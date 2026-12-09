@@ -1,0 +1,83 @@
+# 00 - Non-Coder Operator Guide (Start Here)
+
+Welcome to **shapeshifter**. You do **not** need a computer science degree or deep programming experience to build, customize, and ship fast native desktop apps with this repository.
+
+Think of `shapeshifter` as a **factory assembly line** powered by your AI coding agent:
+1. You design (or ask your AI to design) your app window as a normal webpage (`ui/main.html`), so you can preview it right inside Google Chrome.
+2. When you run one command (`nimble extract`), `shapeshifter` opens Chrome invisibly in the background, measures every box, color, button hover state, and resize rule, and saves a small blueprint (`build/main.ssir.json`).
+3. When you run `nimble release`, `shapeshifter` compiles that blueprint into a tiny (~1-2 MB) standalone desktop program that opens in under 40 milliseconds and **does not include Chrome or any browser at runtime**.
+
+---
+
+## 1. One-Time Computer Setup
+
+You only need **three free tools** installed on your build computer (your end users need none of these!):
+
+1. **Nim 2.x** (the compiler that creates the tiny native app):
+   - Linux/macOS: `curl https://nim-lang.org/choosenim/init.sh -sSf | sh`
+   - Windows: download installer from `https://nim-lang.org/install_windows.html`
+   - Verify by running: `nim --version` (must show `2.0.0` or newer).
+2. **Google Chrome, Chromium, Brave, or Microsoft Edge** (used only during `nimble extract` to measure your HTML layout — zero Python, zero Node.js required).
+3. **SDL2 development library** (used by the MVP window/graphics layer):
+   - Ubuntu / Debian: `sudo apt install libsdl2-dev`
+   - Fedora: `sudo dnf install SDL2-devel`
+   - Arch: `sudo pacman -S sdl2`
+   - macOS: `brew install sdl2`
+   - Windows (MSYS2 MinGW64): `pacman -S mingw-w64-x86_64-SDL2`
+
+---
+
+## 2. The Only 5 Commands You Ever Need
+
+Every command runs from inside the `shapeshifter/` project folder:
+
+| Command | Plain-English Meaning | When to Run It |
+|---|---|---|
+| `nimble extract` | Reads `ui/main.html` in invisible Chrome and generates `build/main.ssir.json`. | Whenever you edit `ui/main.html`. |
+| `nimble check` | Runs every automated rule, unit test, and cross-language accuracy test. | After every change (your AI agent runs this automatically). |
+| `nimble dev` | Extracts the UI, runs all tests, and opens your live native app window. | Day-to-day testing while building features. |
+| `nimble release` | Builds your final stripped ~1-2 MB executable at `build/bin/shapeshifter_app`. | When you are ready to share or ship your app. |
+| `git status` | Shows which files changed so you can save a clean snapshot (`git commit`). | After each finished phase or feature. |
+
+---
+
+## 3. The 5 HTML Tags That Control Everything
+
+You (or your AI agent) can use normal HTML5 and CSS Grid/Flexbox inside `ui/main.html`. Only elements with one of these five `data-*` tags appear in the compiled native app:
+
+| HTML Tag | What It Creates in the Native App | Example |
+|---|---|---|
+| `data-panel="name"` | A static box, bar, background panel, or static text label. | `<header data-panel="topBar">...</header>` |
+| `data-id="name"` | A clickable button or tab (supports `:hover` and `:active` colors). | `<button data-id="btnExport">Export</button>` |
+| `data-input="name"` | A typing box (supports accents like `ação`, mouse drag-select, `Ctrl+C`/`V`/`A`, `:focus` border). | `<input data-input="searchBox" placeholder="Search..." />` |
+| `data-viewport="name"` | A dynamic box where Nim draws 10,000+ scrollable list rows or a custom canvas. | `<div data-viewport="itemList"></div>` |
+| `data-i18n="key"` | Connects the text to `locales/en-US.json` and `locales/pt-BR.json` for instant language switching. | `<button data-id="btnSave" data-i18n="nav.save">Save</button>` |
+
+*(For input placeholders, use `data-i18n-placeholder="search.placeholder"`.)*
+
+---
+
+## 4. How to Work With Your AI Coding Agent
+
+1. **Building the MVP from scratch**: Open [prompts/PROMPT_PLAYBOOK.md](../prompts/PROMPT_PLAYBOOK.md) and paste Prompts `01` through `05` one by one into your AI coding agent.
+2. **Wait for the green light after every prompt**: Do not move to the next prompt until the agent reports:
+   - `"0 warnings, 0 errors"`
+   - `"nimble check passed 100%"`
+   - `PROGRESS.md` updated.
+3. **Save a Git checkpoint after every green phase**:
+   ```bash
+   git add -A && git commit -m "Complete Phase X"
+   ```
+4. **Adding new screens or buttons later**: Copy-paste [prompts/06_prompt_design_new_screen.md](../prompts/06_prompt_design_new_screen.md) and describe what you want in plain English.
+
+---
+
+## 5. Emergency Rescue Prompts (Copy-Paste If Anything Breaks)
+
+### If a command fails with a compiler or test error:
+> Read `AGENTS.md`, `docs/03_STRICT_COMPILATION_AND_QUALITY.md`, and `docs/12_TROUBLESHOOTING_AND_FAQ.md`. I ran `<COMMAND>` and got this error:
+> `<PASTE ERROR HERE>`
+> Fix the root cause cleanly WITHOUT disabling any rule in `nim.cfg` or `tools/audit/audit.nim`, then re-run `nimble check` until there are 0 warnings, 0 errors, and 100% passing tests. Explain what you fixed in 2 plain-English sentences.
+
+### If you start a fresh AI chat session:
+> Read `AGENTS.md` and `PROGRESS.md` first. Summarize where we stopped in 2 sentences, confirm `nimble check` is green, and proceed with the single next task listed in `PROGRESS.md`.

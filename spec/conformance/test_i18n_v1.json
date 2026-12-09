@@ -1,0 +1,298 @@
+{
+  "schemaVersion": "1.0.0",
+  "suite": "i18n",
+  "mockMeasurerFormula": "runeLen(text) * (fontSize * 0.5)",
+  "floatTolerance": 0.01,
+  "catalogs": {
+    "en-US": {
+      "schemaVersion": "1.0.0",
+      "locale": "en-US",
+      "displayName": "English (US)",
+      "direction": "ltr",
+      "messages": {
+        "nav.save": "Save",
+        "greeting": "Hello, {name}! Literal {{braces}}.",
+        "only.english": "English fallback value",
+        "files.selected": {
+          "zero": "No files selected",
+          "one": "{count} file selected",
+          "other": "{count} files selected"
+        }
+      }
+    },
+    "pt": {
+      "schemaVersion": "1.0.0",
+      "locale": "pt",
+      "displayName": "Português",
+      "direction": "ltr",
+      "messages": {
+        "base.only": "Vindo do catálogo base pt"
+      }
+    },
+    "pt-BR": {
+      "schemaVersion": "1.0.0",
+      "locale": "pt-BR",
+      "displayName": "Português (Brasil)",
+      "direction": "ltr",
+      "messages": {
+        "nav.save": "Salvar",
+        "greeting": "Olá, {name}! Chaves {{literais}}.",
+        "files.selected": {
+          "zero": "Nenhum arquivo selecionado",
+          "one": "{count} arquivo selecionado",
+          "other": "{count} arquivos selecionados"
+        }
+      }
+    }
+  },
+  "lookupCases": [
+    {
+      "name": "exact_active_locale",
+      "activeLocale": "pt-BR",
+      "fallbackLocale": "en-US",
+      "key": "nav.save",
+      "params": {},
+      "htmlFallback": "HTML Save",
+      "expected": "Salvar"
+    },
+    {
+      "name": "base_language_fallback_pt",
+      "activeLocale": "pt-BR",
+      "fallbackLocale": "en-US",
+      "key": "base.only",
+      "params": {},
+      "htmlFallback": "HTML Base",
+      "expected": "Vindo do catálogo base pt"
+    },
+    {
+      "name": "fallback_locale_en_us",
+      "activeLocale": "pt-BR",
+      "fallbackLocale": "en-US",
+      "key": "only.english",
+      "params": {},
+      "htmlFallback": "HTML Eng",
+      "expected": "English fallback value"
+    },
+    {
+      "name": "html_fallback_when_missing_in_all_catalogs",
+      "activeLocale": "pt-BR",
+      "fallbackLocale": "en-US",
+      "key": "missing.key",
+      "params": {},
+      "htmlFallback": "Inline HTML Label",
+      "expected": "Inline HTML Label"
+    },
+    {
+      "name": "raw_key_when_no_html_fallback",
+      "activeLocale": "pt-BR",
+      "fallbackLocale": "en-US",
+      "key": "totally.unknown.key",
+      "params": {},
+      "htmlFallback": "",
+      "expected": "totally.unknown.key"
+    },
+    {
+      "name": "interpolation_and_escaped_braces",
+      "activeLocale": "pt-BR",
+      "fallbackLocale": "en-US",
+      "key": "greeting",
+      "params": {
+        "name": "João"
+      },
+      "htmlFallback": "",
+      "expected": "Olá, João! Chaves {literais}."
+    },
+    {
+      "name": "interpolation_no_double_substitution",
+      "activeLocale": "en-US",
+      "fallbackLocale": "en-US",
+      "key": "greeting",
+      "params": {
+        "name": "{other}"
+      },
+      "htmlFallback": "",
+      "expected": "Hello, {other}! Literal {braces}."
+    },
+    {
+      "name": "missing_param_preserved_verbatim",
+      "activeLocale": "en-US",
+      "fallbackLocale": "en-US",
+      "key": "greeting",
+      "params": {},
+      "htmlFallback": "",
+      "expected": "Hello, {name}! Literal {braces}."
+    }
+  ],
+  "pluralCases": [
+    {
+      "name": "en-US_count_0",
+      "activeLocale": "en-US",
+      "fallbackLocale": "en-US",
+      "key": "files.selected",
+      "count": 0,
+      "params": {},
+      "expected": "No files selected"
+    },
+    {
+      "name": "en-US_count_1",
+      "activeLocale": "en-US",
+      "fallbackLocale": "en-US",
+      "key": "files.selected",
+      "count": 1,
+      "params": {},
+      "expected": "1 file selected"
+    },
+    {
+      "name": "en-US_count_-1",
+      "activeLocale": "en-US",
+      "fallbackLocale": "en-US",
+      "key": "files.selected",
+      "count": -1,
+      "params": {},
+      "expected": "-1 file selected"
+    },
+    {
+      "name": "en-US_count_2",
+      "activeLocale": "en-US",
+      "fallbackLocale": "en-US",
+      "key": "files.selected",
+      "count": 2,
+      "params": {},
+      "expected": "2 files selected"
+    },
+    {
+      "name": "en-US_count_42",
+      "activeLocale": "en-US",
+      "fallbackLocale": "en-US",
+      "key": "files.selected",
+      "count": 42,
+      "params": {},
+      "expected": "42 files selected"
+    },
+    {
+      "name": "pt-BR_count_0",
+      "activeLocale": "pt-BR",
+      "fallbackLocale": "en-US",
+      "key": "files.selected",
+      "count": 0,
+      "params": {},
+      "expected": "Nenhum arquivo selecionado"
+    },
+    {
+      "name": "pt-BR_count_1",
+      "activeLocale": "pt-BR",
+      "fallbackLocale": "en-US",
+      "key": "files.selected",
+      "count": 1,
+      "params": {},
+      "expected": "1 arquivo selecionado"
+    },
+    {
+      "name": "pt-BR_count_-1",
+      "activeLocale": "pt-BR",
+      "fallbackLocale": "en-US",
+      "key": "files.selected",
+      "count": -1,
+      "params": {},
+      "expected": "-1 arquivo selecionado"
+    },
+    {
+      "name": "pt-BR_count_2",
+      "activeLocale": "pt-BR",
+      "fallbackLocale": "en-US",
+      "key": "files.selected",
+      "count": 2,
+      "params": {},
+      "expected": "2 arquivos selecionados"
+    },
+    {
+      "name": "pt-BR_count_42",
+      "activeLocale": "pt-BR",
+      "fallbackLocale": "en-US",
+      "key": "files.selected",
+      "count": 42,
+      "params": {},
+      "expected": "42 arquivos selecionados"
+    }
+  ],
+  "overflowCases": [
+    {
+      "name": "fits_without_truncation",
+      "text": "Salvar",
+      "maxWidth": 60.0,
+      "fontSize": 16.0,
+      "policy": "ellipsis",
+      "minFontSize": 10.0,
+      "expected": {
+        "fittedText": "Salvar",
+        "fittedFontSize": 16.0,
+        "needsClip": false
+      }
+    },
+    {
+      "name": "utf8_ellipsis_truncation",
+      "text": "Configurações",
+      "maxWidth": 80.0,
+      "fontSize": 16.0,
+      "policy": "ellipsis",
+      "minFontSize": 10.0,
+      "expected": {
+        "fittedText": "Configu...",
+        "fittedFontSize": 16.0,
+        "needsClip": false
+      }
+    },
+    {
+      "name": "too_narrow_even_for_ellipsis",
+      "text": "Salvar",
+      "maxWidth": 16.0,
+      "fontSize": 16.0,
+      "policy": "ellipsis",
+      "minFontSize": 10.0,
+      "expected": {
+        "fittedText": "",
+        "fittedFontSize": 16.0,
+        "needsClip": true
+      }
+    },
+    {
+      "name": "clip_returns_original_with_needsClip",
+      "text": "Configurações Avançadas",
+      "maxWidth": 80.0,
+      "fontSize": 16.0,
+      "policy": "clip",
+      "minFontSize": 10.0,
+      "expected": {
+        "fittedText": "Configurações Avançadas",
+        "fittedFontSize": 16.0,
+        "needsClip": true
+      }
+    },
+    {
+      "name": "shrink_to_fit_succeeds_above_min",
+      "text": "Configurações",
+      "maxWidth": 84.0,
+      "fontSize": 16.0,
+      "policy": "shrinkToFit",
+      "minFontSize": 10.0,
+      "expected": {
+        "fittedText": "Configurações",
+        "fittedFontSize": 12.5,
+        "needsClip": false
+      }
+    },
+    {
+      "name": "shrink_to_fit_hits_min_then_ellipsizes",
+      "text": "Configurações do Sistema",
+      "maxWidth": 80.0,
+      "fontSize": 16.0,
+      "policy": "shrinkToFit",
+      "minFontSize": 10.0,
+      "expected": {
+        "fittedText": "Configurações...",
+        "fittedFontSize": 10.0,
+        "needsClip": false
+      }
+    }
+  ]
+}

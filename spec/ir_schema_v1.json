@@ -1,0 +1,308 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shapeshifter.dev/schemas/ir/v1.0.0",
+  "title": "shapeshifter Screen IR v1.0.0",
+  "description": "Language-agnostic baked UI intermediate representation produced by tools/extractor and consumed by all shapeshifter language targets (-nim, -rust, -py, -go, -odin, -zig, -c).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "screenId",
+    "title",
+    "titleI18nKey",
+    "direction",
+    "backgroundColor",
+    "fontFamily",
+    "refW1",
+    "refH1",
+    "refW2",
+    "refH2",
+    "minWindowW",
+    "minWindowH",
+    "nodes"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0",
+      "description": "Exact IR schema semantic version."
+    },
+    "screenId": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z_][A-Za-z0-9_.-]*$",
+      "description": "Unique identifier of this screen (from <body data-screen=...> or filename stem)."
+    },
+    "title": {
+      "type": "string",
+      "description": "Fallback window title extracted from <title>."
+    },
+    "titleI18nKey": {
+      "type": "string",
+      "description": "Optional i18n key from <title data-i18n=...>; empty string when not localized."
+    },
+    "direction": {
+      "type": "string",
+      "enum": ["ltr", "rtl"],
+      "description": "Base writing direction of the screen."
+    },
+    "backgroundColor": {
+      "$ref": "#/$defs/Color",
+      "description": "Computed background color of <body> used to clear the framebuffer."
+    },
+    "fontFamily": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Primary CSS font family resolved on <body>."
+    },
+    "refW1": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Reference viewport 1 width in logical CSS pixels (default 1000)."
+    },
+    "refH1": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Reference viewport 1 height in logical CSS pixels (default 700)."
+    },
+    "refW2": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Reference viewport 2 width in logical CSS pixels (default 1200; must differ from refW1)."
+    },
+    "refH2": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Reference viewport 2 height in logical CSS pixels (default 800; must differ from refH1)."
+    },
+    "minWindowW": {
+      "type": "number",
+      "minimum": 1,
+      "description": "Minimum logical window width used for clamping layout evaluation."
+    },
+    "minWindowH": {
+      "type": "number",
+      "minimum": 1,
+      "description": "Minimum logical window height used for clamping layout evaluation."
+    },
+    "nodes": {
+      "type": "array",
+      "description": "Flat painter's-order list of extracted nodes. Semantic invariants enforced by ir_validator: unique non-empty ids, monotonically non-decreasing zOrder, and every non-empty parentClipId references an earlier node id.",
+      "items": {
+        "$ref": "#/$defs/InteractiveNode"
+      }
+    }
+  },
+  "$defs": {
+    "Rect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "w": { "type": "number", "minimum": 0 },
+        "h": { "type": "number", "minimum": 0 }
+      }
+    },
+    "PositiveRect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "w": { "type": "number", "exclusiveMinimum": 0 },
+        "h": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "Color": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["r", "g", "b", "a"],
+      "properties": {
+        "r": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "g": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "b": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "a": { "type": "integer", "minimum": 0, "maximum": 255 }
+      }
+    },
+    "EdgeInsets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["top", "right", "bottom", "left"],
+      "properties": {
+        "top": { "type": "number", "minimum": 0 },
+        "right": { "type": "number", "minimum": 0 },
+        "bottom": { "type": "number", "minimum": 0 },
+        "left": { "type": "number", "minimum": 0 }
+      }
+    },
+    "AnchorSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ax", "ay", "aw", "ah", "minW", "minH"],
+      "properties": {
+        "ax": { "type": "number" },
+        "ay": { "type": "number" },
+        "aw": { "type": "number" },
+        "ah": { "type": "number" },
+        "minW": { "type": "number", "minimum": 0 },
+        "minH": { "type": "number", "minimum": 0 }
+      }
+    },
+    "VisualStyle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bgColor",
+        "borderColor",
+        "textColor",
+        "selectionColor",
+        "borderWidth",
+        "radius",
+        "fontSize",
+        "lineHeight",
+        "fontWeight",
+        "opacity",
+        "padding",
+        "textAlign"
+      ],
+      "properties": {
+        "bgColor": { "$ref": "#/$defs/Color" },
+        "borderColor": { "$ref": "#/$defs/Color" },
+        "textColor": { "$ref": "#/$defs/Color" },
+        "selectionColor": { "$ref": "#/$defs/Color" },
+        "borderWidth": { "type": "number", "minimum": 0 },
+        "radius": { "type": "number", "minimum": 0 },
+        "fontSize": { "type": "number", "exclusiveMinimum": 0 },
+        "lineHeight": { "type": "number", "exclusiveMinimum": 0 },
+        "fontWeight": { "type": "integer", "minimum": 100, "maximum": 900 },
+        "opacity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "padding": { "$ref": "#/$defs/EdgeInsets" },
+        "textAlign": { "type": "string", "enum": ["left", "center", "right"] }
+      }
+    },
+    "ViewportSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rowHeight",
+        "rowPaddingX",
+        "rowHoverColor",
+        "rowSelectedColor",
+        "scrollbarThumbColor"
+      ],
+      "properties": {
+        "rowHeight": { "type": "number", "exclusiveMinimum": 0 },
+        "rowPaddingX": { "type": "number", "minimum": 0 },
+        "rowHoverColor": { "$ref": "#/$defs/Color" },
+        "rowSelectedColor": { "$ref": "#/$defs/Color" },
+        "scrollbarThumbColor": { "$ref": "#/$defs/Color" }
+      }
+    },
+    "InteractiveNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "zOrder",
+        "parentClipId",
+        "baseRect",
+        "anchor",
+        "styleNormal",
+        "text",
+        "i18nKey",
+        "placeholder",
+        "placeholderI18nKey",
+        "placeholderColor",
+        "overflowPolicy",
+        "minFontSize",
+        "textVAlign",
+        "cursor",
+        "disabled",
+        "visible"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_.-]*$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["panel", "button", "textInput", "viewport"]
+        },
+        "zOrder": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "parentClipId": {
+          "type": "string",
+          "description": "ID of nearest tagged ancestor with overflow hidden/clip/scroll/auto, or empty string."
+        },
+        "baseRect": { "$ref": "#/$defs/Rect" },
+        "anchor": { "$ref": "#/$defs/AnchorSpec" },
+        "styleNormal": { "$ref": "#/$defs/VisualStyle" },
+        "styleHover": {
+          "$ref": "#/$defs/VisualStyle",
+          "description": "Optional. When omitted, loaders copy styleNormal."
+        },
+        "styleActive": {
+          "$ref": "#/$defs/VisualStyle",
+          "description": "Optional. When omitted, loaders copy styleNormal."
+        },
+        "styleFocus": {
+          "$ref": "#/$defs/VisualStyle",
+          "description": "Optional. When omitted, loaders copy styleNormal."
+        },
+        "text": { "type": "string" },
+        "i18nKey": { "type": "string" },
+        "placeholder": { "type": "string" },
+        "placeholderI18nKey": { "type": "string" },
+        "placeholderColor": { "$ref": "#/$defs/Color" },
+        "overflowPolicy": {
+          "type": "string",
+          "enum": ["ellipsis", "clip", "shrinkToFit"]
+        },
+        "minFontSize": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "textVAlign": {
+          "type": "string",
+          "enum": ["top", "center"]
+        },
+        "cursor": {
+          "type": "string",
+          "enum": ["default", "pointer", "text"]
+        },
+        "disabled": { "type": "boolean" },
+        "visible": { "type": "boolean" },
+        "viewport": { "$ref": "#/$defs/ViewportSpec" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "kind": { "enum": ["button", "textInput", "viewport"] } },
+            "required": ["kind"]
+          },
+          "then": {
+            "properties": {
+              "baseRect": { "$ref": "#/$defs/PositiveRect" }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "kind": { "const": "viewport" } },
+            "required": ["kind"]
+          },
+          "then": {
+            "required": ["viewport"]
+          }
+        }
+      ]
+    }
+  }
+}

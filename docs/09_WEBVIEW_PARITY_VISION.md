@@ -1,0 +1,40 @@
+# 09 - Long-Term Vision: Full WebView Parity in Pure Compiled Nim (Phases 7-12)
+
+The MVP (Phases 0-6) proves that build-time HTML/CSS baking paired with a pure native engine delivers sub-2 MB binaries, < 20 MB RAM, and < 40 ms startup with zero browser runtime. Because `shapeshifter` enforces Ship-of-Theseus 4-layer isolation (`adr/ADR-006`) and Spec-First governance, it evolves incrementally from MVP toward **full WebView feature parity while remaining 100% pure compiled native Nim with zero browser engine**.
+
+Every post-MVP phase follows the exact same workflow:
+1. Extend `spec/` (new schema minor or `v2` JSON Schema) and add golden conformance vectors to `spec/conformance/`.
+2. Extend `tools/extractor/` to bake the new CSS/HTML capability from Chrome/Chromium.
+3. Extend `src/contracts/` + `src/core/` (pure headless) until conformance passes 100%.
+4. Extend or swap `src/backends/` modules with zero breakage to existing apps.
+
+---
+
+## 1. Post-MVP Evolution Matrix (Phases 7-12)
+
+| Phase | Capability Domain | WebView Parity Unlocked | Spec, Core & Backend Additions | Footprint Target |
+|---|---|---|---|---|
+| **Phase 7** | **Rich Visuals & Media** | Soft Gaussian SDF `box-shadow`, per-side border widths (`border-bottom`, `border-right`) & per-corner radii, linear/radial CSS gradients, PNG/JPEG/WebP images (`vendor/stb_image.h`), baked vector `<svg>` paths (extracted/flattened at build time), custom scrollbar styling, opacity groups. | `ir_schema_v2.json`, `draw_cmd_schema_v2.json` (`cmdImage`, `cmdShadow`, `cmdGradient`, `cmdPath`), `render_gl.nim` shader extensions, `render_software.nim` (CPU golden-pixel CI screenshots). | Binary < 2.5 MB, RAM < 22 MB |
+| **Phase 8** | **CSS Transitions, Keyframes & Overlays** | GPU-interpolated CSS transitions (`transition: background-color 150ms cubic-bezier(...)`), `@keyframes` spinners/pulses, 2D transforms (`translate`, `scale`), slide-in drawers, modals, dropdown popovers, tooltips, and z-layer focus trapping. | `src/core/animator.nim` (deterministic `dt` easing & cubic-bezier solver), `src/core/overlay.nim` (popover stack & click-outside dismissal), extracted CSS timing metadata in IR v2. | Binary < 2.7 MB, RAM < 24 MB |
+| **Phase 9** | **Rich Typography, Multi-Line Text & Full BiDi/i18n** | `<textarea>` multi-line editing (soft word-wrap, line numbers, vertical/horizontal scroll, Undo/Redo stack, `Ctrl+Left/Right` word jump, double/triple-click selection), rich inline spans (`<b>`, `<i>`, `<code>`, `<a>` links), full Unicode UAX #29 grapheme stepping, UAX #9 BiDi + RTL automatic layout mirroring, CLDR `few`/`many` plurals, HarfBuzz + FreeType shaping, emoji & CJK font fallback. | `src/core/multiline_text.nim`, `src/core/rich_text.nim`, optional swappable `src/backends/font_harfbuzz.nim` (leaving `font_stb.nim` available for minimal Latin binaries). | Binary < 3.5 MB (with HarfBuzz opt-in), RAM < 26 MB |
+| **Phase 10** | **Hybrid Dynamic Layout Engine (Runtime Flexbox & Grid)** | True DOM-like runtime reflow when dynamic content expands/collapses (accordions, dynamic tag chips, live show/hide pushing siblings, responsive `@media` viewport breakpoints) without re-running Chrome — seamlessly combining baked chrome with pure-Nim runtime layout containers. | `src/core/flex_solver.nim` (~700-900 LOC pure Nim Flexbox + track Grid solver, zero C deps), IR v2 container layout constraints (`flexDirection`, `gap`, `wrap`, `grow`, `shrink`, breakpoints), `test_flex_solver_v2.json` conformance suite. | Binary < 3.8 MB, RAM < 28 MB |
+| **Phase 11** | **Zero-Dependency Native OS Backends & Accessibility** | Eliminate SDL2 completely via pure-Nim OS adapters: native Win32/Direct3D11/Direct2D, Wayland/X11/Vulkan, Cocoa/Metal; native OS file/folder dialogs, system tray, native menu bar, OS file drag-and-drop, native Accessibility trees (Windows UI Automation, Linux AT-SPI2, macOS NSAccessibility) for screen readers & keyboard navigation. | New isolated adapters in `src/backends/` (`platform_win32.nim`, `platform_wayland.nim`, `platform_cocoa.nim`, `render_vulkan.nim`, `a11y_*.nim`) — **0 lines changed in `src/core/`**. | Binary < 4.0 MB (0 external DLLs!), RAM < 28 MB |
+| **Phase 12** | **Reactive State, Multi-Window & Built-In Inspector** | Declarative reactive data binding (`data-bind="user.name"`), compiled CSS class state toggling (`addClass("selected")` / `removeClass("error")` switching pre-baked numeric style deltas extracted at build time), native multi-window & split-docking, and a debug-only built-in DevTools Inspector overlay (box model, live `DrawCmd` count, frame time). | `src/core/reactive.nim`, `src/core/class_deltas.nim`, `src/core/inspector.nim` (compiled only when `not defined(release)`). | Binary < 5.0 MB, RAM < 30 MB |
+
+---
+
+## 2. Why Full Phase 12 Parity Still Stays < 5 MB & < 30 MB RAM
+
+Even after completing all 12 phases, a `shapeshifter` executable stays an order of magnitude smaller and lighter than Chromium/WebView2/Electron because of three structural invariants:
+
+1. **Zero Legacy Web Platform Surface**: No Quirks Mode, no XSLT, no WebRTC, no WebAudio, no Service Workers, no HTTP/3 disk cache, no multi-process Mojo IPC sandbox, and no V8 JIT compiler (~40 MB alone).
+2. **Whole-Program Compile-Time Tree-Shaking (`-flto`, `--gc-sections`)**: Because Nim compiles ahead-of-time, any application that does not import `multiline_text`, `flex_solver`, `svg`, or `font_harfbuzz` pays **zero bytes** for them in its release executable.
+3. **Build-Time CSS Cascade Resolution**: Even in Phase 12 when runtime class toggling (`addClass("active")`) is supported, Chrome resolves all CSS specificity, variables, and cascade inheritance **at build time** into tiny numeric style deltas in the IR — the runtime binary never ships a CSS selector parser or specificity engine.
+
+---
+
+## 3. Non-Negotiable Compatibility Invariants Across Phases 7-12
+
+- **Zero Browser Runtime Forever**: `adr/ADR-001` remains permanently enforced; runtime binaries never link Chromium/WebView/QuickJS.
+- **v1 Backward Compatibility**: `ir_schema_v1.json` apps continue to compile and pass all 5 v1 conformance suites even after `ir_schema_v2.json` is introduced.
+- **Multi-Target Sync**: Every new core phase (`animator`, `multiline_text`, `flex_solver`) ships with formal `spec/conformance/*_v2.json` vectors so future `-rust`, `-odin`, `-go`, `-zig`, and `-py` ports achieve identical WebView parity cleanly.

@@ -1,0 +1,546 @@
+{
+  "schemaVersion": "1.0.0",
+  "suite": "interaction",
+  "nodes": [
+    {
+      "id": "bgPanel",
+      "kind": "panel",
+      "zOrder": 0,
+      "parentClipId": "",
+      "rect": {
+        "x": 0.0,
+        "y": 0.0,
+        "w": 800.0,
+        "h": 600.0
+      },
+      "disabled": false,
+      "visible": true
+    },
+    {
+      "id": "btnBack",
+      "kind": "button",
+      "zOrder": 1,
+      "parentClipId": "",
+      "rect": {
+        "x": 100.0,
+        "y": 100.0,
+        "w": 160.0,
+        "h": 40.0
+      },
+      "disabled": false,
+      "visible": true
+    },
+    {
+      "id": "btnDisabled",
+      "kind": "button",
+      "zOrder": 2,
+      "parentClipId": "",
+      "rect": {
+        "x": 100.0,
+        "y": 160.0,
+        "w": 160.0,
+        "h": 40.0
+      },
+      "disabled": true,
+      "visible": true
+    },
+    {
+      "id": "btnHidden",
+      "kind": "button",
+      "zOrder": 3,
+      "parentClipId": "",
+      "rect": {
+        "x": 100.0,
+        "y": 100.0,
+        "w": 160.0,
+        "h": 40.0
+      },
+      "disabled": false,
+      "visible": false
+    },
+    {
+      "id": "clipBox",
+      "kind": "panel",
+      "zOrder": 4,
+      "parentClipId": "",
+      "rect": {
+        "x": 300.0,
+        "y": 100.0,
+        "w": 100.0,
+        "h": 50.0
+      },
+      "disabled": false,
+      "visible": true
+    },
+    {
+      "id": "btnClipped",
+      "kind": "button",
+      "zOrder": 5,
+      "parentClipId": "clipBox",
+      "rect": {
+        "x": 350.0,
+        "y": 105.0,
+        "w": 120.0,
+        "h": 36.0
+      },
+      "disabled": false,
+      "visible": true
+    },
+    {
+      "id": "btnModalTop",
+      "kind": "button",
+      "zOrder": 10,
+      "parentClipId": "",
+      "rect": {
+        "x": 180.0,
+        "y": 90.0,
+        "w": 100.0,
+        "h": 60.0
+      },
+      "disabled": false,
+      "visible": true
+    },
+    {
+      "id": "inputName",
+      "kind": "textInput",
+      "zOrder": 11,
+      "parentClipId": "",
+      "rect": {
+        "x": 100.0,
+        "y": 240.0,
+        "w": 220.0,
+        "h": 36.0
+      },
+      "disabled": false,
+      "visible": true
+    }
+  ],
+  "steps": [
+    {
+      "name": "hover_panel_only_no_hit",
+      "input": {
+        "mouseX": 20.0,
+        "mouseY": 20.0,
+        "mouseDown": false,
+        "mouseJustPressed": false,
+        "mouseJustReleased": false
+      },
+      "expectedEvents": [],
+      "expectedState": {
+        "hoveredId": "",
+        "activeId": "",
+        "focusedId": ""
+      },
+      "expectedStyles": {
+        "btnBack": "normal",
+        "btnDisabled": "normal",
+        "btnHidden": "normal",
+        "btnClipped": "normal",
+        "btnModalTop": "normal",
+        "inputName": "normal"
+      }
+    },
+    {
+      "name": "hover_disabled_skipped",
+      "input": {
+        "mouseX": 150.0,
+        "mouseY": 180.0,
+        "mouseDown": false,
+        "mouseJustPressed": false,
+        "mouseJustReleased": false
+      },
+      "expectedEvents": [],
+      "expectedState": {
+        "hoveredId": "",
+        "activeId": "",
+        "focusedId": ""
+      },
+      "expectedStyles": {
+        "btnBack": "normal",
+        "btnDisabled": "normal",
+        "btnHidden": "normal",
+        "btnClipped": "normal",
+        "btnModalTop": "normal",
+        "inputName": "normal"
+      }
+    },
+    {
+      "name": "hover_clipped_outside_ancestor",
+      "input": {
+        "mouseX": 430.0,
+        "mouseY": 120.0,
+        "mouseDown": false,
+        "mouseJustPressed": false,
+        "mouseJustReleased": false
+      },
+      "expectedEvents": [],
+      "expectedState": {
+        "hoveredId": "",
+        "activeId": "",
+        "focusedId": ""
+      },
+      "expectedStyles": {
+        "btnBack": "normal",
+        "btnDisabled": "normal",
+        "btnHidden": "normal",
+        "btnClipped": "normal",
+        "btnModalTop": "normal",
+        "inputName": "normal"
+      }
+    },
+    {
+      "name": "hover_clipped_inside_ancestor",
+      "input": {
+        "mouseX": 380.0,
+        "mouseY": 120.0,
+        "mouseDown": false,
+        "mouseJustPressed": false,
+        "mouseJustReleased": false
+      },
+      "expectedEvents": [
+        {
+          "kind": "mouseEnter",
+          "targetId": "btnClipped",
+          "rowIndex": -1
+        }
+      ],
+      "expectedState": {
+        "hoveredId": "btnClipped",
+        "activeId": "",
+        "focusedId": ""
+      },
+      "expectedStyles": {
+        "btnBack": "normal",
+        "btnDisabled": "normal",
+        "btnHidden": "normal",
+        "btnClipped": "hover",
+        "btnModalTop": "normal",
+        "inputName": "normal"
+      }
+    },
+    {
+      "name": "hover_overlap_reverse_z_wins_modal",
+      "input": {
+        "mouseX": 200.0,
+        "mouseY": 120.0,
+        "mouseDown": false,
+        "mouseJustPressed": false,
+        "mouseJustReleased": false
+      },
+      "expectedEvents": [
+        {
+          "kind": "mouseLeave",
+          "targetId": "btnClipped",
+          "rowIndex": -1
+        },
+        {
+          "kind": "mouseEnter",
+          "targetId": "btnModalTop",
+          "rowIndex": -1
+        }
+      ],
+      "expectedState": {
+        "hoveredId": "btnModalTop",
+        "activeId": "",
+        "focusedId": ""
+      },
+      "expectedStyles": {
+        "btnBack": "normal",
+        "btnDisabled": "normal",
+        "btnHidden": "normal",
+        "btnClipped": "normal",
+        "btnModalTop": "hover",
+        "inputName": "normal"
+      }
+    },
+    {
+      "name": "press_modal_button",
+      "input": {
+        "mouseX": 200.0,
+        "mouseY": 120.0,
+        "mouseDown": true,
+        "mouseJustPressed": true,
+        "mouseJustReleased": false
+      },
+      "expectedEvents": [
+        {
+          "kind": "focus",
+          "targetId": "btnModalTop",
+          "rowIndex": -1
+        }
+      ],
+      "expectedState": {
+        "hoveredId": "btnModalTop",
+        "activeId": "btnModalTop",
+        "focusedId": "btnModalTop"
+      },
+      "expectedStyles": {
+        "btnBack": "normal",
+        "btnDisabled": "normal",
+        "btnHidden": "normal",
+        "btnClipped": "normal",
+        "btnModalTop": "active",
+        "inputName": "normal"
+      }
+    },
+    {
+      "name": "release_inside_modal_emits_click",
+      "input": {
+        "mouseX": 210.0,
+        "mouseY": 125.0,
+        "mouseDown": false,
+        "mouseJustPressed": false,
+        "mouseJustReleased": true
+      },
+      "expectedEvents": [
+        {
+          "kind": "click",
+          "targetId": "btnModalTop",
+          "rowIndex": -1
+        }
+      ],
+      "expectedState": {
+        "hoveredId": "btnModalTop",
+        "activeId": "",
+        "focusedId": "btnModalTop"
+      },
+      "expectedStyles": {
+        "btnBack": "normal",
+        "btnDisabled": "normal",
+        "btnHidden": "normal",
+        "btnClipped": "normal",
+        "btnModalTop": "hover",
+        "inputName": "normal"
+      }
+    },
+    {
+      "name": "hover_back_button_left_half",
+      "input": {
+        "mouseX": 120.0,
+        "mouseY": 120.0,
+        "mouseDown": false,
+        "mouseJustPressed": false,
+        "mouseJustReleased": false
+      },
+      "expectedEvents": [
+        {
+          "kind": "mouseLeave",
+          "targetId": "btnModalTop",
+          "rowIndex": -1
+        },
+        {
+          "kind": "mouseEnter",
+          "targetId": "btnBack",
+          "rowIndex": -1
+        }
+      ],
+      "expectedState": {
+        "hoveredId": "btnBack",
+        "activeId": "",
+        "focusedId": "btnModalTop"
+      },
+      "expectedStyles": {
+        "btnBack": "hover",
+        "btnDisabled": "normal",
+        "btnHidden": "normal",
+        "btnClipped": "normal",
+        "btnModalTop": "normal",
+        "inputName": "normal"
+      }
+    },
+    {
+      "name": "press_back_button",
+      "input": {
+        "mouseX": 120.0,
+        "mouseY": 120.0,
+        "mouseDown": true,
+        "mouseJustPressed": true,
+        "mouseJustReleased": false
+      },
+      "expectedEvents": [
+        {
+          "kind": "blur",
+          "targetId": "btnModalTop",
+          "rowIndex": -1
+        },
+        {
+          "kind": "focus",
+          "targetId": "btnBack",
+          "rowIndex": -1
+        }
+      ],
+      "expectedState": {
+        "hoveredId": "btnBack",
+        "activeId": "btnBack",
+        "focusedId": "btnBack"
+      },
+      "expectedStyles": {
+        "btnBack": "active",
+        "btnDisabled": "normal",
+        "btnHidden": "normal",
+        "btnClipped": "normal",
+        "btnModalTop": "normal",
+        "inputName": "normal"
+      }
+    },
+    {
+      "name": "drag_outside_while_holding",
+      "input": {
+        "mouseX": 50.0,
+        "mouseY": 50.0,
+        "mouseDown": true,
+        "mouseJustPressed": false,
+        "mouseJustReleased": false
+      },
+      "expectedEvents": [
+        {
+          "kind": "mouseLeave",
+          "targetId": "btnBack",
+          "rowIndex": -1
+        }
+      ],
+      "expectedState": {
+        "hoveredId": "",
+        "activeId": "btnBack",
+        "focusedId": "btnBack"
+      },
+      "expectedStyles": {
+        "btnBack": "hover",
+        "btnDisabled": "normal",
+        "btnHidden": "normal",
+        "btnClipped": "normal",
+        "btnModalTop": "normal",
+        "inputName": "normal"
+      }
+    },
+    {
+      "name": "release_outside_cancels_click",
+      "input": {
+        "mouseX": 50.0,
+        "mouseY": 50.0,
+        "mouseDown": false,
+        "mouseJustPressed": false,
+        "mouseJustReleased": true
+      },
+      "expectedEvents": [],
+      "expectedState": {
+        "hoveredId": "",
+        "activeId": "",
+        "focusedId": "btnBack"
+      },
+      "expectedStyles": {
+        "btnBack": "normal",
+        "btnDisabled": "normal",
+        "btnHidden": "normal",
+        "btnClipped": "normal",
+        "btnModalTop": "normal",
+        "inputName": "normal"
+      }
+    },
+    {
+      "name": "click_text_input_gains_focus",
+      "input": {
+        "mouseX": 150.0,
+        "mouseY": 255.0,
+        "mouseDown": true,
+        "mouseJustPressed": true,
+        "mouseJustReleased": false
+      },
+      "expectedEvents": [
+        {
+          "kind": "mouseEnter",
+          "targetId": "inputName",
+          "rowIndex": -1
+        },
+        {
+          "kind": "blur",
+          "targetId": "btnBack",
+          "rowIndex": -1
+        },
+        {
+          "kind": "focus",
+          "targetId": "inputName",
+          "rowIndex": -1
+        }
+      ],
+      "expectedState": {
+        "hoveredId": "inputName",
+        "activeId": "inputName",
+        "focusedId": "inputName"
+      },
+      "expectedStyles": {
+        "btnBack": "normal",
+        "btnDisabled": "normal",
+        "btnHidden": "normal",
+        "btnClipped": "normal",
+        "btnModalTop": "normal",
+        "inputName": "focus"
+      }
+    },
+    {
+      "name": "release_text_input",
+      "input": {
+        "mouseX": 150.0,
+        "mouseY": 255.0,
+        "mouseDown": false,
+        "mouseJustPressed": false,
+        "mouseJustReleased": true
+      },
+      "expectedEvents": [
+        {
+          "kind": "click",
+          "targetId": "inputName",
+          "rowIndex": -1
+        }
+      ],
+      "expectedState": {
+        "hoveredId": "inputName",
+        "activeId": "",
+        "focusedId": "inputName"
+      },
+      "expectedStyles": {
+        "btnBack": "normal",
+        "btnDisabled": "normal",
+        "btnHidden": "normal",
+        "btnClipped": "normal",
+        "btnModalTop": "normal",
+        "inputName": "focus"
+      }
+    },
+    {
+      "name": "click_empty_panel_blurs_input",
+      "input": {
+        "mouseX": 10.0,
+        "mouseY": 10.0,
+        "mouseDown": true,
+        "mouseJustPressed": true,
+        "mouseJustReleased": false
+      },
+      "expectedEvents": [
+        {
+          "kind": "mouseLeave",
+          "targetId": "inputName",
+          "rowIndex": -1
+        },
+        {
+          "kind": "blur",
+          "targetId": "inputName",
+          "rowIndex": -1
+        }
+      ],
+      "expectedState": {
+        "hoveredId": "",
+        "activeId": "",
+        "focusedId": ""
+      },
+      "expectedStyles": {
+        "btnBack": "normal",
+        "btnDisabled": "normal",
+        "btnHidden": "normal",
+        "btnClipped": "normal",
+        "btnModalTop": "normal",
+        "inputName": "normal"
+      }
+    }
+  ]
+}

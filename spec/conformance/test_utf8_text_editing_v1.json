@@ -1,0 +1,450 @@
+{
+  "schemaVersion": "1.0.0",
+  "suite": "utf8_text_editing",
+  "mockMeasurerFormula": "runeLen(text) * (fontSize * 0.5)",
+  "initialField": {
+    "id": "searchBox",
+    "rect": {
+      "x": 20.0,
+      "y": 40.0,
+      "w": 220.0,
+      "h": 36.0
+    },
+    "paddingLeft": 10.0,
+    "fontSize": 16.0,
+    "text": "",
+    "caretRuneIdx": 0,
+    "selectionAnchor": 0,
+    "scrollOffsetX": 0.0,
+    "disabled": false
+  },
+  "steps": [
+    {
+      "name": "type_portuguese_acao",
+      "event": {
+        "textInput": "ação",
+        "keyAction": "none",
+        "shiftDown": false,
+        "ctrlDown": false
+      },
+      "dt": 0.016,
+      "expectedText": "ação",
+      "expectedCaretRuneIdx": 4,
+      "expectedSelectionAnchor": 4,
+      "expectedClipboard": "",
+      "expectedEvents": [
+        {
+          "kind": "change",
+          "targetId": "searchBox",
+          "rowIndex": -1
+        }
+      ]
+    },
+    {
+      "name": "backspace_single_multibyte_rune",
+      "event": {
+        "textInput": "",
+        "keyAction": "backspace",
+        "shiftDown": false,
+        "ctrlDown": false
+      },
+      "dt": 0.016,
+      "expectedText": "açã",
+      "expectedCaretRuneIdx": 3,
+      "expectedSelectionAnchor": 3,
+      "expectedClipboard": "",
+      "expectedEvents": [
+        {
+          "kind": "change",
+          "targetId": "searchBox",
+          "rowIndex": -1
+        }
+      ]
+    },
+    {
+      "name": "type_o_space_euro_cjk",
+      "event": {
+        "textInput": "o €100 日本語",
+        "keyAction": "none",
+        "shiftDown": false,
+        "ctrlDown": false
+      },
+      "dt": 0.016,
+      "expectedText": "ação €100 日本語",
+      "expectedCaretRuneIdx": 13,
+      "expectedSelectionAnchor": 13,
+      "expectedClipboard": "",
+      "expectedEvents": [
+        {
+          "kind": "change",
+          "targetId": "searchBox",
+          "rowIndex": -1
+        }
+      ]
+    },
+    {
+      "name": "home_moves_to_0",
+      "event": {
+        "textInput": "",
+        "keyAction": "home",
+        "shiftDown": false,
+        "ctrlDown": false
+      },
+      "dt": 0.016,
+      "expectedText": "ação €100 日本語",
+      "expectedCaretRuneIdx": 0,
+      "expectedSelectionAnchor": 0,
+      "expectedClipboard": "",
+      "expectedEvents": []
+    },
+    {
+      "name": "shift_right_4_selects_acao_1",
+      "event": {
+        "textInput": "",
+        "keyAction": "right",
+        "shiftDown": true,
+        "ctrlDown": false
+      },
+      "dt": 0.016,
+      "expectedText": "ação €100 日本語",
+      "expectedCaretRuneIdx": 1,
+      "expectedSelectionAnchor": 0,
+      "expectedClipboard": "",
+      "expectedEvents": []
+    },
+    {
+      "name": "shift_right_4_selects_acao_2",
+      "event": {
+        "textInput": "",
+        "keyAction": "right",
+        "shiftDown": true,
+        "ctrlDown": false
+      },
+      "dt": 0.016,
+      "expectedText": "ação €100 日本語",
+      "expectedCaretRuneIdx": 2,
+      "expectedSelectionAnchor": 0,
+      "expectedClipboard": "",
+      "expectedEvents": []
+    },
+    {
+      "name": "shift_right_4_selects_acao_3",
+      "event": {
+        "textInput": "",
+        "keyAction": "right",
+        "shiftDown": true,
+        "ctrlDown": false
+      },
+      "dt": 0.016,
+      "expectedText": "ação €100 日本語",
+      "expectedCaretRuneIdx": 3,
+      "expectedSelectionAnchor": 0,
+      "expectedClipboard": "",
+      "expectedEvents": []
+    },
+    {
+      "name": "shift_right_4_selects_acao_4",
+      "event": {
+        "textInput": "",
+        "keyAction": "right",
+        "shiftDown": true,
+        "ctrlDown": false
+      },
+      "dt": 0.016,
+      "expectedText": "ação €100 日本語",
+      "expectedCaretRuneIdx": 4,
+      "expectedSelectionAnchor": 0,
+      "expectedClipboard": "",
+      "expectedEvents": []
+    },
+    {
+      "name": "ctrl_c_copies_acao",
+      "event": {
+        "textInput": "",
+        "keyAction": "copy",
+        "shiftDown": false,
+        "ctrlDown": true
+      },
+      "dt": 0.016,
+      "expectedText": "ação €100 日本語",
+      "expectedCaretRuneIdx": 4,
+      "expectedSelectionAnchor": 0,
+      "expectedClipboard": "ação",
+      "expectedEvents": []
+    },
+    {
+      "name": "right_without_shift_collapses_to_selection_end",
+      "event": {
+        "textInput": "",
+        "keyAction": "right",
+        "shiftDown": false,
+        "ctrlDown": false
+      },
+      "dt": 0.016,
+      "expectedText": "ação €100 日本語",
+      "expectedCaretRuneIdx": 4,
+      "expectedSelectionAnchor": 4,
+      "expectedClipboard": "ação",
+      "expectedEvents": []
+    },
+    {
+      "name": "ctrl_a_selects_all",
+      "event": {
+        "textInput": "",
+        "keyAction": "selectAll",
+        "shiftDown": false,
+        "ctrlDown": true
+      },
+      "dt": 0.016,
+      "expectedText": "ação €100 日本語",
+      "expectedCaretRuneIdx": 13,
+      "expectedSelectionAnchor": 0,
+      "expectedClipboard": "ação",
+      "expectedEvents": []
+    },
+    {
+      "name": "ctrl_x_cuts_all",
+      "event": {
+        "textInput": "",
+        "keyAction": "cut",
+        "shiftDown": false,
+        "ctrlDown": true
+      },
+      "dt": 0.016,
+      "expectedText": "",
+      "expectedCaretRuneIdx": 0,
+      "expectedSelectionAnchor": 0,
+      "expectedClipboard": "ação €100 日本語",
+      "expectedEvents": [
+        {
+          "kind": "change",
+          "targetId": "searchBox",
+          "rowIndex": -1
+        }
+      ]
+    },
+    {
+      "name": "type_uber_replaces_empty",
+      "event": {
+        "textInput": "über",
+        "keyAction": "none",
+        "shiftDown": false,
+        "ctrlDown": false
+      },
+      "dt": 0.016,
+      "expectedText": "über",
+      "expectedCaretRuneIdx": 4,
+      "expectedSelectionAnchor": 4,
+      "expectedClipboard": "ação €100 日本語",
+      "expectedEvents": [
+        {
+          "kind": "change",
+          "targetId": "searchBox",
+          "rowIndex": -1
+        }
+      ]
+    },
+    {
+      "name": "left_twice",
+      "event": {
+        "textInput": "",
+        "keyAction": "left",
+        "shiftDown": false,
+        "ctrlDown": false
+      },
+      "dt": 0.016,
+      "expectedText": "über",
+      "expectedCaretRuneIdx": 3,
+      "expectedSelectionAnchor": 3,
+      "expectedClipboard": "ação €100 日本語",
+      "expectedEvents": []
+    },
+    {
+      "name": "delete_rune_e",
+      "event": {
+        "textInput": "",
+        "keyAction": "delete",
+        "shiftDown": false,
+        "ctrlDown": false
+      },
+      "dt": 0.016,
+      "expectedText": "übe",
+      "expectedCaretRuneIdx": 3,
+      "expectedSelectionAnchor": 3,
+      "expectedClipboard": "ação €100 日本語",
+      "expectedEvents": [
+        {
+          "kind": "change",
+          "targetId": "searchBox",
+          "rowIndex": -1
+        }
+      ]
+    },
+    {
+      "name": "end_and_paste_multiline_sanitized",
+      "event": {
+        "textInput": "",
+        "keyAction": "end",
+        "shiftDown": false,
+        "ctrlDown": false
+      },
+      "dt": 0.016,
+      "expectedText": "übe",
+      "expectedCaretRuneIdx": 3,
+      "expectedSelectionAnchor": 3,
+      "expectedClipboard": "ação €100 日本語",
+      "expectedEvents": []
+    },
+    {
+      "name": "paste_sanitizes_crlf_and_lf",
+      "presetClipboard": "coração\r\nlinha2\nlinha3",
+      "event": {
+        "textInput": "",
+        "keyAction": "paste",
+        "shiftDown": false,
+        "ctrlDown": true
+      },
+      "dt": 0.016,
+      "expectedText": "übecoração linha2 linha3",
+      "expectedCaretRuneIdx": 24,
+      "expectedSelectionAnchor": 24,
+      "expectedClipboard": "coração\r\nlinha2\nlinha3",
+      "expectedEvents": [
+        {
+          "kind": "change",
+          "targetId": "searchBox",
+          "rowIndex": -1
+        }
+      ]
+    },
+    {
+      "name": "select_all_before_replace",
+      "event": {
+        "textInput": "",
+        "keyAction": "selectAll",
+        "shiftDown": false,
+        "ctrlDown": true
+      },
+      "dt": 0.016,
+      "expectedText": "übecoração linha2 linha3",
+      "expectedCaretRuneIdx": 24,
+      "expectedSelectionAnchor": 0,
+      "expectedClipboard": "coração\r\nlinha2\nlinha3",
+      "expectedEvents": []
+    },
+    {
+      "name": "typing_replaces_selection",
+      "event": {
+        "textInput": "ação",
+        "keyAction": "none",
+        "shiftDown": false,
+        "ctrlDown": false
+      },
+      "dt": 0.016,
+      "expectedText": "ação",
+      "expectedCaretRuneIdx": 4,
+      "expectedSelectionAnchor": 4,
+      "expectedClipboard": "coração\r\nlinha2\nlinha3",
+      "expectedEvents": [
+        {
+          "kind": "change",
+          "targetId": "searchBox",
+          "rowIndex": -1
+        }
+      ]
+    },
+    {
+      "name": "enter_emits_submit",
+      "event": {
+        "textInput": "",
+        "keyAction": "enter",
+        "shiftDown": false,
+        "ctrlDown": false
+      },
+      "dt": 0.016,
+      "expectedText": "ação",
+      "expectedCaretRuneIdx": 4,
+      "expectedSelectionAnchor": 4,
+      "expectedClipboard": "coração\r\nlinha2\nlinha3",
+      "expectedEvents": [
+        {
+          "kind": "submit",
+          "targetId": "searchBox",
+          "rowIndex": -1
+        }
+      ]
+    }
+  ],
+  "clickToCaretCases": [
+    {
+      "name": "before_left_edge",
+      "text": "ação",
+      "rectX": 20.0,
+      "paddingLeft": 10.0,
+      "scrollOffsetX": 0.0,
+      "fontSize": 16.0,
+      "mouseX": 25.0,
+      "expectedRuneIdx": 0
+    },
+    {
+      "name": "left_half_of_rune_0",
+      "text": "ação",
+      "rectX": 20.0,
+      "paddingLeft": 10.0,
+      "scrollOffsetX": 0.0,
+      "fontSize": 16.0,
+      "mouseX": 33.9,
+      "expectedRuneIdx": 0
+    },
+    {
+      "name": "right_half_of_rune_0_snaps_to_1",
+      "text": "ação",
+      "rectX": 20.0,
+      "paddingLeft": 10.0,
+      "scrollOffsetX": 0.0,
+      "fontSize": 16.0,
+      "mouseX": 34.1,
+      "expectedRuneIdx": 1
+    },
+    {
+      "name": "left_half_of_multibyte_cedilla",
+      "text": "ação",
+      "rectX": 20.0,
+      "paddingLeft": 10.0,
+      "scrollOffsetX": 0.0,
+      "fontSize": 16.0,
+      "mouseX": 41.5,
+      "expectedRuneIdx": 1
+    },
+    {
+      "name": "right_half_of_multibyte_cedilla",
+      "text": "ação",
+      "rectX": 20.0,
+      "paddingLeft": 10.0,
+      "scrollOffsetX": 0.0,
+      "fontSize": 16.0,
+      "mouseX": 42.5,
+      "expectedRuneIdx": 2
+    },
+    {
+      "name": "past_end_clamps_to_rune_len",
+      "text": "ação",
+      "rectX": 20.0,
+      "paddingLeft": 10.0,
+      "scrollOffsetX": 0.0,
+      "fontSize": 16.0,
+      "mouseX": 120.0,
+      "expectedRuneIdx": 4
+    },
+    {
+      "name": "with_horizontal_scroll_offset",
+      "text": "ação",
+      "rectX": 20.0,
+      "paddingLeft": 10.0,
+      "scrollOffsetX": 16.0,
+      "fontSize": 16.0,
+      "mouseX": 33.0,
+      "expectedRuneIdx": 2
+    }
+  ]
+}

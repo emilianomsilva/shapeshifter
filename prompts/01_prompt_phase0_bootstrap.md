@@ -1,0 +1,39 @@
+# Prompt 01 - Phase 0: Repository Bootstrap, Static Audit & Pure Contracts
+
+Copy and paste everything inside the block below into your AI coding agent:
+
+```text
+Read AGENTS.md, CONTRIBUTING_LLM.md, nim.cfg, docs/02_ARCHITECTURE.md, docs/03_STRICT_COMPILATION_AND_QUALITY.md, spec/ir_schema_v1.json, spec/draw_cmd_schema_v1.json, spec/i18n_catalog_schema_v1.json, and templates/contracts_reference.nim completely before writing any code.
+
+Task (Phase 0 - Strict Foundation, Static Audit Gate & Pure Contracts):
+1. Initialize the standard repository folder structure defined in AGENTS.md Section 3 (`src/contracts/`, `src/core/`, `src/backends/`, `src/cli/`, `src/app/`, `tools/audit/`, `tools/extractor/`, `tests/mocks/`, `ui/`, `locales/`, `vendor/`, `assets/fonts/`, `build/bin/`).
+2. Copy starter templates into their active paths:
+   - `shapeshifter.nimble.template` -> `shapeshifter.nimble`
+   - `PROGRESS.md.template` -> `PROGRESS.md`
+   - `templates/ui_starter_main.html` -> `ui/main.html`
+   - `templates/locales_en_US.json` -> `locales/en-US.json`
+   - `templates/locales_pt_BR.json` -> `locales/pt-BR.json`
+3. Split `templates/contracts_reference.nim` faithfully (exact field names, fixed-width types, and enums matching `spec/*.json`) into the 7 pure modules inside `src/contracts/`:
+   - `geometry.nim` (`Rect`, `Color`, `EdgeInsets`, `AnchorSpec`)
+   - `style.nim` (`TextAlign`, `TextVAlign`, `OverflowPolicy`, `CursorKind`, `VisualStyle`)
+   - `nodes.nim` (`NodeKind`, `LayoutDirection`, `ViewportSpec`, `VirtualListState`, `InteractiveNode`, `ScreenIR`)
+   - `events.nim` (`UiEventKind`, `UiEvent`, `KeyAction`, `TextInputEvent`, `UiInputState`)
+   - `draw_cmd.nim` (`DrawCmdKind`, `DrawCmd`)
+   - `i18n_types.nim` (`MessageKind`, `Message`, `LocaleCatalog`, `TextMeasurer`, `ClipboardOps`)
+   - `target_types.nim` (`TargetLang`: `tlNim`, `tlRust`, `tlPy`, `tlGo`, `tlOdin`, `tlZig`, `tlC`)
+4. Implement `tools/audit/audit.nim` (pure Nim stdlib, <= 250 LOC) enforcing ALL 8 rules in `docs/03_STRICT_COMPILATION_AND_QUALITY.md` Section 3:
+   - Layer isolation for `src/contracts/`, `src/core/`, and `src/backends/`.
+   - Zero Node.js or Python files (`package.json`, `*.mjs`, `*.cjs`, `*.py`, `requirements.txt`).
+   - Warning/hint suppression containment (forbidden outside `src/backends/`; requires preceding `#` justification comment inside `src/backends/`).
+   - Zero bare `except:` statements.
+   - Zero `else:` branches on core enum `case` statements.
+   - Hard 450-LOC file ceiling (advisory note at > 350 LOC).
+   - Zero `--hints:off` in `nim.cfg` or `shapeshifter.nimble`.
+5. Create `tests/test_contracts.nim` verifying named-field construction, fixed-width sizes (`sizeof(float32) == 4`, `sizeof(int32) == 4`, `sizeof(uint8) == 1`), and exhaustive enum coverage across every contract enum. Add a unit test verifying `tools/audit/audit.nim` rejects a synthetic bad fixture (in a temp dir, cleaned up in `defer:`).
+
+Verification Gate:
+- Run `nimble audit` and `nim c -r tests/test_contracts.nim` under the repo `nim.cfg` (NEVER pass `--hints:off`).
+- Confirm 0 warnings, 0 errors, every `.nim` file under 350 lines, and 100% pass.
+- Update `PROGRESS.md` (< 80 lines) marking Phase 0 complete.
+- Summarize what was built in plain, jargon-free English and name the exact next step.
+```

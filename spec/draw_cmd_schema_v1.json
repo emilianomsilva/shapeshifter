@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shapeshifter.dev/schemas/draw-cmd/v1.0.0",
+  "title": "shapeshifter DrawCmd Frame v1.0.0",
+  "description": "Flat painter's-order 2D drawing command stream emitted by src/core/draw_builder and consumed by any renderer backend (OpenGL 3.3, Software, Vulkan, D3D11, Metal) across all target languages.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "logicalWidth",
+    "logicalHeight",
+    "clearColor",
+    "commands"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "logicalWidth": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "logicalHeight": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "clearColor": {
+      "$ref": "#/$defs/Color"
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DrawCmd"
+      }
+    }
+  },
+  "$defs": {
+    "Rect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "w": { "type": "number", "minimum": 0 },
+        "h": { "type": "number", "minimum": 0 }
+      }
+    },
+    "Color": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["r", "g", "b", "a"],
+      "properties": {
+        "r": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "g": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "b": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "a": { "type": "integer", "minimum": 0, "maximum": 255 }
+      }
+    },
+    "DrawCmd": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "rect",
+            "fillColor",
+            "borderColor",
+            "borderWidth",
+            "radius"
+          ],
+          "properties": {
+            "kind": { "const": "rect" },
+            "rect": { "$ref": "#/$defs/Rect" },
+            "fillColor": { "$ref": "#/$defs/Color" },
+            "borderColor": { "$ref": "#/$defs/Color" },
+            "borderWidth": { "type": "number", "minimum": 0 },
+            "radius": { "type": "number", "minimum": 0 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "x",
+            "y",
+            "lineHeight",
+            "text",
+            "fontSize",
+            "fontWeight",
+            "color"
+          ],
+          "properties": {
+            "kind": { "const": "text" },
+            "x": { "type": "number" },
+            "y": { "type": "number" },
+            "lineHeight": { "type": "number", "exclusiveMinimum": 0 },
+            "text": { "type": "string" },
+            "fontSize": { "type": "number", "exclusiveMinimum": 0 },
+            "fontWeight": { "type": "integer", "minimum": 100, "maximum": 900 },
+            "color": { "$ref": "#/$defs/Color" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "clipRect"],
+          "properties": {
+            "kind": { "const": "clipPush" },
+            "clipRect": { "$ref": "#/$defs/Rect" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "const": "clipPop" }
+          }
+        }
+      ]
+    }
+  }
+}
