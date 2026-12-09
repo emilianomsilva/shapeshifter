@@ -1,0 +1,29 @@
+{
+  "schemaVersion": "1.0.0",
+  "locale": "pt-BR",
+  "displayName": "Português (Brasil)",
+  "direction": "ltr",
+  "messages": {
+    "app.title": "Gerenciador de Apps",
+    "lang.en": "EN",
+    "lang.pt": "PT-BR",
+    "toolbar.refresh": "Recarregar",
+    "filter.label": "Filtrar:",
+    "filter.all": "Todos",
+    "search.placeholder": "Buscar aplicativo...",
+    "col.name": "Nome",
+    "col.type": "Tipo",
+    "col.detail": "Detalhe",
+    "col.source": "Origem",
+    "action.open": "Abrir",
+    "action.rename": "Renomear",
+    "action.update": "Atualizar",
+    "action.remove": "Remover",
+    "status.count": {
+      "zero": "0 aplicativo(s)",
+      "one": "{count} aplicativo(s)",
+      "other": "{count} aplicativo(s)"
+    },
+    "status.selectFirst": "Selecione um aplicativo na lista."
+  }
+}
