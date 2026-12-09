@@ -3,8 +3,11 @@
 ## verifies anchors, pseudo-states (:hover/:active/:focus), --ss-* tokens,
 ## parentClipId, UTF-8 preservation, and temp profile cleanup.
 
-import std/[json, os, strutils, times]
+import std/[json, os, strutils, tables, times]
+import contracts/[draw_cmd, events]
+import core/[anchor_solver, draw_builder, i18n, ir_loader]
 import extractor/[extractor_main, ir_validator]
+import ./mocks/mock_backends
 
 proc nearEq(a, b: float64; tol = 0.01): bool =
   abs(a - b) <= tol
@@ -89,6 +92,31 @@ proc testStarterMainExtraction() =
   doAssert searchBox["styleNormal"]["borderColor"] != searchBox["styleHover"]["borderColor"]
   doAssert searchBox["styleNormal"]["borderColor"] != searchBox["styleFocus"]["borderColor"]
   doAssert searchBox["styleFocus"]["selectionColor"]["a"].getInt() > 0
+
+  # Cross-phase verification: feed extracted build/main.ssir.json into Phase 2 core
+  var screen = parseScreenIr(readFile(outPath))
+  resolveAnchors(screen, 1440.0'f32, 900.0'f32)
+  var store = initI18nStore()
+  registerCatalog(store, parseLocaleCatalog(readFile("locales/en-US.json")))
+  registerCatalog(store, parseLocaleCatalog(readFile("locales/pt-BR.json")))
+  store.activeLocale = "pt-BR"
+  applyLocale(screen, store)
+  var listRows = initTable[string, seq[string]]()
+  listRows["itemList"] = @["Ação 1", "Coração 2", "Über 3"]
+  for i in 0 .. screen.nodes.high:
+    if screen.nodes[i].id == "itemList":
+      screen.nodes[i].list.itemCount = 3'i32
+  var cmds: seq[DrawCmd] = @[]
+  buildFrameDrawCmds(screen, UiInputState(), listRows, makeMockTextMeasurer(), cmds)
+  var sawPtExport = false
+  for c in cmds:
+    case c.kind
+    of cmdText:
+      if c.text == "Exportar":
+        sawPtExport = true
+    of cmdRect, cmdClipPush, cmdClipPop:
+      discard
+  doAssert sawPtExport, "Expected localized 'Exportar' DrawCmd from extracted ui/main.html"
 
 proc testParentClipShrinkAndUtf8Fixture() =
   let stamp = int64(epochTime() * 1000.0)

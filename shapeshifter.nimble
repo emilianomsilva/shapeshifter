@@ -37,18 +37,21 @@ task test, "Run all headless unit tests under strict nim.cfg":
 task conformance, "Run universal language-agnostic JSON conformance suite headlessly":
   exec "nim c -r tests/test_conformance.nim"
 
-task check, "Run full automated quality gate (static audit + unit tests + conformance suite)":
+task gate, "Run full automated quality gate (static audit + unit tests + conformance suite)":
   exec "nimble audit"
   exec "nimble test"
   exec "nimble conformance"
 
+task check, "Alias for gate (note: built-in `nimble check` validates package; run `nimble gate` for tests)":
+  exec "nimble gate"
+
 task dev, "Extract HTML/CSS, run full quality gate, and launch the native Nim app (debug)":
   exec "nimble extract"
-  exec "nimble check"
+  exec "nimble gate"
   exec "nim c -r src/app/main.nim"
 
 task release, "Extract HTML/CSS, run full quality gate, and build stripped single-binary release (-nim)":
   mkDir("build/bin")
   exec "nimble extract"
-  exec "nimble check"
+  exec "nimble gate"
   exec "nim c -d:release -d:shapeshifterGui -o:build/bin/shapeshifter_app src/app/main.nim"

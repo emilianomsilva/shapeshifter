@@ -1,0 +1,210 @@
+## Edge-case headless unit tests for src/core/ beyond the 5 conformance suites.
+## Covers ir_loader defaults/errors, word boundaries on UTF-8, Tab focus cycling,
+## mouse drag-select, caret blink, applyLocale, VirtualList click, and draw clipping.
+
+import std/[strutils, tables]
+import contracts/[draw_cmd, events, geometry, nodes, style]
+import core/[draw_builder, i18n, ir_loader, text_input, text_utf8, virtual_list]
+import ./mocks/mock_backends
+
+proc testIrLoaderDefaultsAndErrors() =
+  let minimalIr = """{
+    "schemaVersion": "1.0.0",
+    "screenId": "unit_test",
+    "title": "Unit",
+    "titleI18nKey": "app.title",
+    "direction": "ltr",
+    "backgroundColor": {"r": 10, "g": 20, "b": 30, "a": 255},
+    "fontFamily": "Inter",
+    "refW1": 1000, "refH1": 700, "refW2": 1200, "refH2": 800,
+    "minWindowW": 640, "minWindowH": 480,
+    "nodes": [{
+      "id": "btnOnly",
+      "kind": "button",
+      "zOrder": 0,
+      "parentClipId": "",
+      "baseRect": {"x": 10, "y": 10, "w": 100, "h": 36},
+      "anchor": {"ax": 0, "ay": 0, "aw": 0, "ah": 0, "minW": 80, "minH": 30},
+      "styleNormal": {
+        "bgColor": {"r": 50, "g": 60, "b": 70, "a": 255},
+        "borderColor": {"r": 80, "g": 90, "b": 100, "a": 255},
+        "textColor": {"r": 255, "g": 255, "b": 255, "a": 255},
+        "selectionColor": {"r": 51, "g": 122, "b": 255, "a": 110},
+        "borderWidth": 1, "radius": 4, "fontSize": 14, "lineHeight": 20,
+        "fontWeight": 500, "opacity": 1.0,
+        "padding": {"top": 0, "right": 10, "bottom": 0, "left": 10},
+        "textAlign": "center"
+      },
+      "text": "Ação", "i18nKey": "toolbar.export",
+      "placeholder": "", "placeholderI18nKey": "",
+      "placeholderColor": {"r": 140, "g": 153, "b": 176, "a": 255},
+      "overflowPolicy": "ellipsis", "minFontSize": 10,
+      "textVAlign": "center", "cursor": "pointer",
+      "disabled": false, "visible": true
+    }]
+  }"""
+  let screen = parseScreenIr(minimalIr)
+  doAssert screen.nodes.len == 1
+  doAssert screen.nodes[0].styleHover == screen.nodes[0].styleNormal
+  doAssert screen.nodes[0].styleActive == screen.nodes[0].styleNormal
+  doAssert screen.nodes[0].styleFocus == screen.nodes[0].styleNormal
+  doAssert screen.nodes[0].caretRuneIdx == 4'i32
+
+  var badVerRaised = false
+  try:
+    discard parseScreenIr("""{"schemaVersion": "9.9.9"}""")
+  except ValueError:
+    badVerRaised = true
+  doAssert badVerRaised
+
+proc testUtf8WordBoundariesAndMouseDrag() =
+  let sample = "ação coração  über"
+  doAssert runeSlice(sample, 0'i32, 4'i32) == "ação"
+  doAssert runeSlice(sample, 5'i32, 12'i32) == "coração"
+  doAssert prevWordBoundary(sample, 12'i32) == 5'i32
+  doAssert prevWordBoundary(sample, 14'i32) == 5'i32
+  doAssert nextWordBoundary(sample, 0'i32) == 5'i32
+  let wr = wordRangeAt(sample, 7'i32)
+  doAssert wr == (5'i32, 12'i32)
+
+  let measure = makeMockTextMeasurer()
+  var field = InteractiveNode(
+    id: "inp", kind: nkTextInput,
+    rect: Rect(x: 0.0'f32, y: 0.0'f32, w: 200.0'f32, h: 36.0'f32),
+    text: "coração", visible: true
+  )
+  field.styleNormal.fontSize = 16.0'f32
+  field.styleNormal.fontWeight = 400'i32
+  # Press at rune 1 (x = 10 + 8 = 18), drag to rune 5 (x = 10 + 40 = 50)
+  var st = UiInputState(
+    mouseX: 18.0'f32, mouseY: 18.0'f32,
+    mouseDown: true, mouseJustPressed: true,
+    hoveredId: "inp", activeId: "inp", focusedId: "inp"
+  )
+  updateTextMouseSelection(field, st, 10.0'f32, measure)
+  doAssert field.caretRuneIdx == 1'i32 and field.selectionAnchor == 1'i32
+  st.mouseJustPressed = false
+  st.mouseX = 50.0'f32
+  updateTextMouseSelection(field, st, 10.0'f32, measure)
+  doAssert field.selectionAnchor == 1'i32 and field.caretRuneIdx == 5'i32
+  doAssert field.getSelectedText() == "oraç"
+
+proc testTabCyclingBlinkAndLocaleSwitch() =
+  var inp1 = InteractiveNode(id: "in1", kind: nkTextInput, text: "a", visible: true)
+  var inp2 = InteractiveNode(id: "in2", kind: nkTextInput, text: "b", disabled: true, visible: true)
+  var inp3 = InteractiveNode(id: "in3", kind: nkTextInput, text: "ação", visible: true)
+  var nodes = @[inp1, inp2, inp3]
+  var st = UiInputState(focusedId: "in1", caretVisible: true, caretBlinkTimer: 0.30'f32)
+  let (clipOps, _) = makeMockClipboard()
+
+  # 0.30 + 0.25 >= 0.53 -> toggles caretVisible to false
+  discard processTextInput(nodes, st, TextInputEvent(keyAction: kaNone), clipOps, 0.25'f32)
+  doAssert not st.caretVisible
+
+  # Tab skips disabled in2 and focuses in3
+  let evs = processTextInput(nodes, st, TextInputEvent(keyAction: kaTab), clipOps, 0.016'f32)
+  doAssert st.focusedId == "in3"
+  doAssert nodes[2].caretRuneIdx == 4'i32
+  doAssert st.caretVisible
+  doAssert evs.len == 2 and evs[0].kind == evBlur and evs[1].kind == evFocus
+
+  # Live locale switching on starter catalogs
+  var store = initI18nStore()
+  registerCatalog(store, parseLocaleCatalog(readFile("locales/en-US.json")))
+  registerCatalog(store, parseLocaleCatalog(readFile("locales/pt-BR.json")))
+  var screen = ScreenIR(
+    nodes: @[
+      InteractiveNode(id: "b", kind: nkButton, text: "Export", i18nKey: "toolbar.export"),
+      InteractiveNode(id: "s", kind: nkTextInput, placeholder: "Search", placeholderI18nKey: "search.placeholder")
+    ]
+  )
+  store.activeLocale = "pt-BR"
+  applyLocale(screen, store)
+  doAssert screen.nodes[0].displayText == "Exportar"
+  doAssert "coração" in screen.nodes[1].displayPlaceholder
+  store.activeLocale = "en-US"
+  applyLocale(screen, store)
+  doAssert screen.nodes[0].displayText == "Export"
+
+proc testVirtualListClickAndDrawEdgeCases() =
+  let measure = makeMockTextMeasurer()
+  var clipParent = InteractiveNode(
+    id: "clip", kind: nkPanel, zOrder: 0'i32,
+    rect: Rect(x: 0.0'f32, y: 0.0'f32, w: 100.0'f32, h: 100.0'f32),
+    visible: true
+  )
+  var disabledBtn = InteractiveNode(
+    id: "btnDis", kind: nkButton, zOrder: 1'i32, parentClipId: "clip",
+    rect: Rect(x: 10.0'f32, y: 10.0'f32, w: 80.0'f32, h: 30.0'f32),
+    text: "Hidden", disabled: true, visible: true
+  )
+  disabledBtn.styleNormal.bgColor = Color(r: 200'u8, g: 200'u8, b: 200'u8, a: 200'u8)
+  disabledBtn.styleNormal.opacity = 1.0'f32
+  disabledBtn.styleNormal.fontSize = 14.0'f32
+  disabledBtn.styleNormal.lineHeight = 20.0'f32
+  disabledBtn.styleNormal.fontWeight = 400'i32
+
+  var placeholderInp = InteractiveNode(
+    id: "phInp", kind: nkTextInput, zOrder: 2'i32,
+    rect: Rect(x: 10.0'f32, y: 50.0'f32, w: 60.0'f32, h: 36.0'f32),
+    text: "", placeholder: "Type...",
+    placeholderColor: Color(r: 120'u8, g: 120'u8, b: 120'u8, a: 255'u8),
+    visible: true
+  )
+  placeholderInp.styleNormal.bgColor = Color(r: 20'u8, g: 20'u8, b: 20'u8, a: 255'u8)
+  placeholderInp.styleNormal.fontSize = 14.0'f32
+  placeholderInp.styleNormal.lineHeight = 20.0'f32
+  placeholderInp.styleNormal.fontWeight = 400'i32
+  placeholderInp.styleNormal.opacity = 1.0'f32
+  placeholderInp.styleNormal.padding = EdgeInsets(left: 10.0'f32, right: 10.0'f32)
+
+  var vp = InteractiveNode(
+    id: "vp", kind: nkViewport, zOrder: 3'i32,
+    rect: Rect(x: 10.0'f32, y: 100.0'f32, w: 200.0'f32, h: 90.0'f32),
+    visible: true,
+    viewport: ViewportSpec(rowHeight: 30.0'f32),
+    list: VirtualListState(itemCount: 10'i32, scrollY: 30.0'f32,
+                           selectedIndex: NoRow, hoveredIndex: NoRow)
+  )
+  var evs: seq[UiEvent] = @[]
+  let vlState = UiInputState(
+    hoveredId: "vp", mouseX: 50.0'f32, mouseY: 140.0'f32, mouseJustPressed: true
+  )
+  updateVirtualList(vp, vlState, evs)
+  # (140 - 100 + 30) / 30 = 2.33 -> row 2
+  doAssert vp.list.hoveredIndex == 2'i32
+  doAssert vp.list.selectedIndex == 2'i32
+  doAssert evs.len == 1 and evs[0].kind == evListSelect and evs[0].rowIndex == 2'i32
+
+  var screen = ScreenIR(nodes: @[clipParent, disabledBtn, placeholderInp])
+  var cmds: seq[DrawCmd] = @[]
+  buildFrameDrawCmds(screen, UiInputState(), initTable[string, seq[string]](), measure, cmds)
+  # Disabled button bg alpha must be halved (200 * 0.5 = 100), wrapped in clipPush/clipPop
+  doAssert cmds[0].kind == cmdClipPush
+  let c1 = cmds[1]
+  case c1.kind
+  of cmdRect:
+    doAssert c1.fillColor.a == 100'u8
+  of cmdText, cmdClipPush, cmdClipPop:
+    doAssert false, "Expected cmdRect"
+  doAssert cmds[3].kind == cmdClipPop
+  # Placeholder must appear in cmdText when text is empty
+  var sawPh = false
+  for c in cmds:
+    case c.kind
+    of cmdText:
+      if c.text == "Type...":
+        sawPh = true
+    of cmdRect, cmdClipPush, cmdClipPop:
+      discard
+  doAssert sawPh
+
+proc runCoreUnitTests*() =
+  testIrLoaderDefaultsAndErrors()
+  testUtf8WordBoundariesAndMouseDrag()
+  testTabCyclingBlinkAndLocaleSwitch()
+  testVirtualListClickAndDrawEdgeCases()
+  echo "test_core_unit.nim passed (ir_loader, word bounds, Tab, i18n applyLocale, VirtualList, DrawBuilder)."
+
+when isMainModule:
+  runCoreUnitTests()

@@ -158,8 +158,10 @@ proc auditNimFile(relPath: string; lines: seq[string];
           if hint in trimmed: caseCoreEnum = true; break
       elif caseActive and indent == caseIndent:
         if trimmed.startsWith("of "):
+          let colonIdx = trimmed.find(':')
+          let patPart = if colonIdx > 3: trimmed[3 ..< colonIdx] else: trimmed
           for v in CoreEnumVariants:
-            if v in tokenizeIdents(trimmed): caseCoreEnum = true; break
+            if v in tokenizeIdents(patPart): caseCoreEnum = true; break
         elif trimmed.startsWith("else:") and caseCoreEnum:
           errors.add(loc & ": `else:` branch forbidden on core enum `case` statement")
 

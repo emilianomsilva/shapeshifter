@@ -1,0 +1,96 @@
+## Pure reverse Z-order hit-testing, pointer state machine, and style priority.
+## Specification: docs/05_INTERACTION_AND_TEXT_ENGINE.md Section 1.
+
+import contracts/[events, geometry, nodes, style]
+
+func rectContains*(r: Rect; px, py: float32): bool {.inline.} =
+  ## Inclusive point-in-rectangle hit test in logical CSS pixels.
+  px >= r.x and px <= (r.x + r.w) and py >= r.y and py <= (r.y + r.h)
+
+func findNodeIndex*(nodes: openArray[InteractiveNode]; id: string): int =
+  for i in 0 .. nodes.high:
+    if nodes[i].id == id:
+      return i
+  result = -1
+
+func isInsideClipChain(nodes: openArray[InteractiveNode]; nodeIdx: int;
+                       px, py: float32): bool =
+  var cid = nodes[nodeIdx].parentClipId
+  var steps = 0
+  while cid.len > 0 and steps <= nodes.len:
+    let ancIdx = findNodeIndex(nodes, cid)
+    if ancIdx < 0:
+      return false
+    if not nodes[ancIdx].visible or not rectContains(nodes[ancIdx].rect, px, py):
+      return false
+    cid = nodes[ancIdx].parentClipId
+    inc steps
+  result = cid.len == 0
+
+func hitTest*(nodes: openArray[InteractiveNode]; px, py: float32): string =
+  ## Reverse painter's-order hit-testing skipping panels, disabled, hidden,
+  ## and ancestor-clipped nodes.
+  for i in countdown(nodes.high, 0):
+    if nodes[i].kind == nkPanel or nodes[i].disabled or not nodes[i].visible:
+      continue
+    if rectContains(nodes[i].rect, px, py) and isInsideClipChain(nodes, i, px, py):
+      return nodes[i].id
+  result = ""
+
+func updateInteraction*(nodes: openArray[InteractiveNode];
+                        state: var UiInputState;
+                        events: var seq[UiEvent]) =
+  ## Advances hover/active/focus state machine and appends UiEvents to events.
+  let hitId = hitTest(nodes, state.mouseX, state.mouseY)
+
+  if hitId != state.hoveredId:
+    if state.hoveredId.len > 0:
+      events.add(UiEvent(kind: evMouseLeave, targetId: state.hoveredId, rowIndex: NoRow))
+    if hitId.len > 0:
+      events.add(UiEvent(kind: evMouseEnter, targetId: hitId, rowIndex: NoRow))
+    state.hoveredId = hitId
+
+  if state.mouseJustPressed:
+    state.activeId = hitId
+    if hitId != state.focusedId:
+      if state.focusedId.len > 0:
+        events.add(UiEvent(kind: evBlur, targetId: state.focusedId, rowIndex: NoRow))
+      state.focusedId = hitId
+      if hitId.len > 0:
+        events.add(UiEvent(kind: evFocus, targetId: hitId, rowIndex: NoRow))
+    state.caretBlinkTimer = 0.0'f32
+    state.caretVisible = true
+
+  if state.mouseJustReleased:
+    if state.activeId.len > 0 and state.activeId == hitId:
+      events.add(UiEvent(kind: evClick, targetId: state.activeId, rowIndex: NoRow))
+    state.activeId = ""
+
+func updateInteraction*(nodes: openArray[InteractiveNode];
+                        state: var UiInputState): seq[UiEvent] =
+  result = @[]
+  updateInteraction(nodes, state, result)
+
+func resolveStyle*(node: InteractiveNode; state: UiInputState): VisualStyle =
+  ## Resolves the active VisualStyle following CSS state priority.
+  case node.kind
+  of nkPanel, nkViewport:
+    result = node.styleNormal
+  of nkButton:
+    if node.disabled:
+      result = node.styleNormal
+    elif state.activeId == node.id and state.hoveredId == node.id:
+      result = node.styleActive
+    elif state.hoveredId == node.id or state.activeId == node.id:
+      result = node.styleHover
+    else:
+      result = node.styleNormal
+  of nkTextInput:
+    if node.disabled:
+      result = node.styleNormal
+    elif state.focusedId == node.id:
+      result = node.styleFocus
+    elif state.hoveredId == node.id:
+      result = node.styleHover
+    else:
+      result = node.styleNormal
