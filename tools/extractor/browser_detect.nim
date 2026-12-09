@@ -110,14 +110,14 @@ proc closeBrowser*(launched: LaunchedBrowser) =
   except CatchableError:
     discard
   if launched.profileDir.len > 0:
-    for attempt in 0 ..< 5:
+    for attempt in 0 ..< 15:
       if not dirExists(launched.profileDir):
         break
       try:
         removeDir(launched.profileDir)
       except CatchableError:
-        if attempt < 4:
-          sleep(40)
+        if attempt < 14:
+          sleep(60)
 
 proc launchHeadlessBrowser*(cfg: BrowserConfig; htmlPath: string): LaunchedBrowser =
   ## Launches headless Chrome/Chromium pointed at htmlPath using an isolated
@@ -142,6 +142,7 @@ proc launchHeadlessBrowser*(cfg: BrowserConfig; htmlPath: string): LaunchedBrows
     "--no-default-browser-check",
     "--disable-gpu",
     "--disable-extensions",
+    "--disk-cache-size=1",
     "--allow-file-access-from-files"
   ]
   if getEnv("SHAPESHIFTER_CHROME_NO_SANDBOX") == "1":

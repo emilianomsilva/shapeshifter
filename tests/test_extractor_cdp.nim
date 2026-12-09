@@ -3,7 +3,7 @@
 ## verifies anchors, pseudo-states (:hover/:active/:focus), --ss-* tokens,
 ## parentClipId, UTF-8 preservation, and temp profile cleanup.
 
-import std/[json, os, strutils, tables, times]
+import std/[json, os, strutils, tables]
 import contracts/[draw_cmd, events]
 import core/[anchor_solver, draw_builder, i18n, ir_loader]
 import extractor/[extractor_main, ir_validator]
@@ -119,23 +119,7 @@ proc testStarterMainExtraction() =
   doAssert sawPtExport, "Expected localized 'Exportar' DrawCmd from extracted ui/main.html"
 
 proc testParentClipShrinkAndUtf8Fixture() =
-  let stamp = int64(epochTime() * 1000.0)
-  let tmpHtml = getTempDir() / ("ss_clip_test_" & $getCurrentProcessId() & "_" & $stamp & ".html")
-  defer:
-    if fileExists(tmpHtml):
-      removeFile(tmpHtml)
-
-  writeFile(tmpHtml, """<!DOCTYPE html>
-<html>
-<body data-screen="clipTest">
-  <div data-panel="clipParent" style="width:200px;height:80px;overflow:hidden;border:2px solid #445566;">
-    <button data-id="btnChild" data-overflow="shrink" data-min-font-size="11"
-            style="width:120px;height:36px;cursor:pointer;">Ação €100</button>
-  </div>
-</body>
-</html>
-""")
-  let ir = extractHtmlToIr(defaultExtractOptions(tmpHtml, ""))
+  let ir = extractHtmlToIr(defaultExtractOptions("tests/fixtures/clip_shrink_utf8.html", ""))
   doAssert validateIrJson(ir).len == 0
   let parent = findNode(ir["nodes"], "clipParent")
   let child = findNode(ir["nodes"], "btnChild")
@@ -146,12 +130,36 @@ proc testParentClipShrinkAndUtf8Fixture() =
   doAssert child["cursor"].getStr() == "pointer"
   doAssert child["text"].getStr() == "Ação €100"
 
+proc testAutoCadStudioFixture() =
+  let outPath = "build/autocad_studio.ssir.json"
+  runExtract(defaultExtractOptions("tests/fixtures/autocad_studio.html", outPath))
+  let errs = validateIrFile(outPath)
+  doAssert errs.len == 0, "autocad_studio IR validation failed:\n" & errs.join("\n")
+
+  let ir = parseJson(readFile(outPath))
+  doAssert ir["screenId"].getStr() == "autocad_studio"
+  doAssert ir["nodes"].len == 48
+
+  let cadCanvas = findNode(ir["nodes"], "cadCanvas")
+  doAssert nearEq(cadCanvas["anchor"]["aw"].getFloat(), 1.0)
+  doAssert nearEq(cadCanvas["anchor"]["ah"].getFloat(), 1.0)
+
+  let layerFilter = findNode(ir["nodes"], "layerFilter")
+  doAssert nearEq(layerFilter["baseRect"]["h"].getFloat(), 26.0)
+
+  var screen = parseScreenIr(readFile(outPath))
+  resolveAnchors(screen, 1440.0'f32, 900.0'f32)
+  var cmds: seq[DrawCmd] = @[]
+  buildFrameDrawCmds(screen, UiInputState(), initTable[string, seq[string]](), makeMockTextMeasurer(), cmds)
+  doAssert cmds.len > 40
+
 proc runExtractorCdpTests*() =
   let beforeProfiles = countTempProfiles()
   testStarterMainExtraction()
   testParentClipShrinkAndUtf8Fixture()
+  testAutoCadStudioFixture()
   doAssert countTempProfiles() <= beforeProfiles, "Temporary Chrome profile directory leaked!"
-  echo "test_extractor_cdp.nim passed (live Chrome CDP extraction, anchors, pseudo-states, clip, UTF-8)."
+  echo "test_extractor_cdp.nim passed (live Chrome CDP extraction, fixtures, AutoCAD layout, anchors, clip, UTF-8)."
 
 when isMainModule:
   runExtractorCdpTests()
