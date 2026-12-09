@@ -1,0 +1,240 @@
+## SDL2 HiDPI window, OpenGL 3.3 Core context, event-driven sleep, IME, cursors, clipboard.
+## Layer 3 (backends): imports contracts/* and sdl_abi ONLY.
+
+import contracts/[events, i18n_types, nodes, style]
+import ./sdl_abi
+
+export sdl_abi.sdlGlGetProcAddress
+
+type
+  SdlPlatform* = ref object
+    window*: SdlWindow
+    glCtx*: SdlGlContext
+    cursorArrow: SdlCursor
+    cursorHand: SdlCursor
+    cursorIbeam: SdlCursor
+    currentCursor: CursorKind
+    imeActive: bool
+    lastImeRect: SdlRect
+    lastTicks: uint32
+
+proc initPlatformWindow*(title: string; width, height, minW, minH: int32;
+                         hidden = false): SdlPlatform =
+  ## Initializes SDL2, creates a resizable HiDPI OpenGL 3.3 Core window, and caches cursors.
+  if sdlInit(SdlInitVideo) != 0:
+    raise newException(IOError, "SDL_Init failed: " & $sdlGetError())
+
+  discard sdlGlSetAttribute(SdlGlContextMajorVersion, 3.cint)
+  discard sdlGlSetAttribute(SdlGlContextMinorVersion, 3.cint)
+  discard sdlGlSetAttribute(SdlGlContextProfileMask, SdlGlContextProfileCore)
+  discard sdlGlSetAttribute(SdlGlDoubleBuffer, 1.cint)
+  when defined(macosx):
+    discard sdlGlSetAttribute(SdlGlContextFlags, SdlGlContextForwardCompatibleFlag)
+
+  var flags = SdlWindowOpenGl or SdlWindowResizable or SdlWindowAllowHighDpi
+  if hidden:
+    flags = flags or SdlWindowHidden
+
+  let win = sdlCreateWindow(title.cstring, SdlWindowPosCentered, SdlWindowPosCentered,
+                            cint(width), cint(height), flags)
+  if win == nil:
+    let err = $sdlGetError()
+    sdlQuit()
+    raise newException(IOError, "SDL_CreateWindow failed: " & err)
+
+  let ctx = sdlGlCreateContext(win)
+  if ctx == nil:
+    let err = $sdlGetError()
+    sdlDestroyWindow(win)
+    sdlQuit()
+    raise newException(IOError, "SDL_GL_CreateContext failed: " & err)
+
+  sdlSetWindowMinimumSize(win, cint(minW), cint(minH))
+  discard sdlGlSetSwapInterval(1.cint)
+  sdlStopTextInput()
+
+  result = SdlPlatform(
+    window: win, glCtx: ctx,
+    cursorArrow: sdlCreateSystemCursor(SdlSysCursorArrow),
+    cursorHand: sdlCreateSystemCursor(SdlSysCursorHand),
+    cursorIbeam: sdlCreateSystemCursor(SdlSysCursorIbeam),
+    currentCursor: ckDefault, imeActive: false,
+    lastImeRect: SdlRect(x: 0.cint, y: 0.cint, w: 0.cint, h: 0.cint),
+    lastTicks: sdlGetTicks()
+  )
+
+proc setWindowTitle*(p: SdlPlatform; title: string) =
+  if p != nil and p.window != nil:
+    sdlSetWindowTitle(p.window, title.cstring)
+
+proc getSizes*(p: SdlPlatform): tuple[logicalW, logicalH, drawableW, drawableH: int32] =
+  var lw, lh, dw, dh: cint
+  sdlGetWindowSize(p.window, addr lw, addr lh)
+  sdlGlGetDrawableSize(p.window, addr dw, addr dh)
+  result = (logicalW: int32(lw), logicalH: int32(lh),
+            drawableW: int32(dw), drawableH: int32(dh))
+
+proc swapBuffers*(p: SdlPlatform) =
+  sdlGlSwapWindow(p.window)
+
+proc makeClipboardOps*(): ClipboardOps =
+  result = ClipboardOps(
+    getText: proc (): string {.gcsafe, raises: [].} =
+      let raw = sdlGetClipboardText()
+      if raw != nil:
+        result = $raw
+        sdlFree(cast[pointer](raw))
+      else:
+        result = "",
+    setText: proc (text: string) {.gcsafe, raises: [].} =
+      discard sdlSetClipboardText(text.cstring)
+  )
+
+proc mapKeyDown(ev: SdlKeyboardEv; keyEv: var TextInputEvent) =
+  let mods = sdlGetModState()
+  keyEv.shiftDown = (mods and KmodShift) != 0'u16
+  keyEv.ctrlDown = (mods and KmodPrimaryCtrl) != 0'u16
+  if keyEv.ctrlDown:
+    case ev.sym
+    of SdlkC:
+      keyEv.keyAction = kaCopy
+      return
+    of SdlkX:
+      keyEv.keyAction = kaCut
+      return
+    of SdlkV:
+      keyEv.keyAction = kaPaste
+      return
+    of SdlkA:
+      keyEv.keyAction = kaSelectAll
+      return
+    else:
+      discard
+  case ev.sym
+  of SdlkBackspace: keyEv.keyAction = kaBackspace
+  of SdlkDelete: keyEv.keyAction = kaDelete
+  of SdlkLeft: keyEv.keyAction = kaLeft
+  of SdlkRight: keyEv.keyAction = kaRight
+  of SdlkHome: keyEv.keyAction = kaHome
+  of SdlkEnd: keyEv.keyAction = kaEnd
+  of SdlkReturn: keyEv.keyAction = kaEnter
+  of SdlkTab: keyEv.keyAction = kaTab
+  else: discard
+
+proc handleSdlEvent(ev: SdlEventRaw; input: var UiInputState;
+                    keyEv: var TextInputEvent; quitRequested, exposedOrResized: var bool) =
+  case ev.evType
+  of SdlQuit:
+    quitRequested = true
+  of SdlWindowEvent:
+    if ev.window.event in [SdlWindowEvExposed, SdlWindowEvSizeChanged]:
+      exposedOrResized = true
+  of SdlMouseMotion:
+    input.mouseX = float32(ev.motion.x)
+    input.mouseY = float32(ev.motion.y)
+  of SdlMouseButtonDown:
+    input.mouseX = float32(ev.button.x)
+    input.mouseY = float32(ev.button.y)
+    if ev.button.button == SdlButtonLeft:
+      input.mouseDown = true
+      input.mouseJustPressed = true
+  of SdlMouseButtonUp:
+    input.mouseX = float32(ev.button.x)
+    input.mouseY = float32(ev.button.y)
+    if ev.button.button == SdlButtonLeft:
+      input.mouseDown = false
+      input.mouseJustReleased = true
+  of SdlMouseWheel:
+    var dy = if ev.wheel.preciseY != 0.0'f32: ev.wheel.preciseY else: float32(ev.wheel.y)
+    if ev.wheel.direction == 1'u32:
+      dy = -dy
+    input.wheelDeltaY += dy
+  of SdlTextInput:
+    var s = ""
+    for ch in ev.text.text:
+      if ch == '\0': break
+      s.add(ch)
+    keyEv.textInput.add(s)
+  of SdlKeyDown:
+    mapKeyDown(ev.key, keyEv)
+  else:
+    discard
+
+proc pollEvents*(p: SdlPlatform; timeoutMs: int32;
+                 input: var UiInputState; keyEv: var TextInputEvent;
+                 dt: var float32; hadInput: var bool): bool =
+  ## Waits up to timeoutMs for OS events, drains queued events, returns false on quit.
+  input.mouseJustPressed = false
+  input.mouseJustReleased = false
+  input.wheelDeltaY = 0.0'f32
+  keyEv.textInput = ""
+  keyEv.keyAction = kaNone
+  keyEv.shiftDown = false
+  keyEv.ctrlDown = false
+
+  var ev = default(SdlEventRaw)
+  var quitRequested = false
+  var exposedOrResized = false
+  let first = sdlWaitEventTimeout(addr ev, cint(timeoutMs))
+  hadInput = first != 0
+  if first != 0:
+    handleSdlEvent(ev, input, keyEv, quitRequested, exposedOrResized)
+    while sdlPollEvent(addr ev) != 0:
+      handleSdlEvent(ev, input, keyEv, quitRequested, exposedOrResized)
+  if exposedOrResized:
+    hadInput = true
+
+  let nowTicks = sdlGetTicks()
+  let elapsedMs = nowTicks - p.lastTicks
+  p.lastTicks = nowTicks
+  dt = clamp(float32(elapsedMs) / 1000.0'f32, 0.0'f32, 0.1'f32)
+  result = not quitRequested
+
+proc syncCursor*(p: SdlPlatform; hoveredId: string; nodes: openArray[InteractiveNode]) =
+  var want = ckDefault
+  if hoveredId.len > 0:
+    for i in 0 .. nodes.high:
+      if nodes[i].id == hoveredId:
+        want = nodes[i].cursor
+        break
+  if want != p.currentCursor:
+    p.currentCursor = want
+    case want
+    of ckDefault: sdlSetCursor(p.cursorArrow)
+    of ckPointer: sdlSetCursor(p.cursorHand)
+    of ckText: sdlSetCursor(p.cursorIbeam)
+
+proc syncIme*(p: SdlPlatform; focusedId: string; nodes: openArray[InteractiveNode]) =
+  var targetIdx = -1
+  if focusedId.len > 0:
+    for i in 0 .. nodes.high:
+      if nodes[i].id == focusedId and nodes[i].kind == nkTextInput and
+         not nodes[i].disabled and nodes[i].visible:
+        targetIdx = i
+        break
+  if targetIdx >= 0:
+    let r = nodes[targetIdx].rect
+    var sr = SdlRect(x: cint(r.x), y: cint(r.y), w: cint(r.w), h: cint(r.h))
+    if not p.imeActive:
+      sdlStartTextInput()
+      p.imeActive = true
+      sdlSetTextInputRect(addr sr)
+      p.lastImeRect = sr
+    elif sr != p.lastImeRect:
+      sdlSetTextInputRect(addr sr)
+      p.lastImeRect = sr
+  elif p.imeActive:
+    sdlStopTextInput()
+    p.imeActive = false
+
+proc destroy*(p: SdlPlatform) =
+  if p == nil:
+    return
+  if p.imeActive:
+    sdlStopTextInput()
+  if p.cursorArrow != nil: sdlFreeCursor(p.cursorArrow)
+  if p.cursorHand != nil: sdlFreeCursor(p.cursorHand)
+  if p.cursorIbeam != nil: sdlFreeCursor(p.cursorIbeam)
+  if p.glCtx != nil: sdlGlDeleteContext(p.glCtx)
+  if p.window != nil: sdlDestroyWindow(p.window)
+  sdlQuit()

@@ -1,16 +1,16 @@
 # PROGRESS.md - Session Handoff State
 
 - **Project**: `shapeshifter` (Flagship Target: `-nim`)
-- **Current Phase**: Phase 3 - OpenGL 3.3 SDF Renderer, stb_truetype Atlas & SDL2 Backend (Ready to Start)
+- **Current Phase**: Phase 4 - Unified CLI & Flagship Demo App (Ready to Start)
 - **Last Verified Nim Version**: Nim 2.4.2 (Linux amd64)
 - **Last Updated**: 2026-12-09
 
 ## Quality Gate Status
 
-- [x] `nimble audit` (0 violations; all modules <= 334 LOC, zero Node/Python, zero bare except)
-- [x] `nimble test` (0 warnings, 0 errors; contracts + ws_client + ir_and_anchor + core_unit passed)
+- [x] `nimble audit` (0 violations; all modules <= 334 LOC, zero Node/Python, zero bare except, zero pragma escapes)
+- [x] `nimble test` (0 warnings, 0 errors; contracts + ws_client + ir_and_anchor + core_unit + backends_unit passed)
 - [x] `nimble conformance` (0 warnings, 0 errors; 5/5 JSON conformance suites passing 100%)
-- [x] `nimble gate` (runs audit + test + conformance; note built-in `nimble check` only checks `.nimble`)
+- [x] `nimble gate` (runs audit + test + conformance; live GPU smoke test `test_gpu_smoke.nim` passed)
 - [ ] `nimble release` (Phase 5 - stripped binary < 2.0 MB)
 
 ## Completed Milestones
@@ -18,7 +18,7 @@
 - [x] Phase 0: Git initialized, folder layout, `nim.cfg`, `shapeshifter.nimble`, `src/contracts/`, `tools/audit/audit.nim`, `tests/test_contracts.nim`.
 - [x] Phase 1: Pure-Nim Chrome/Chromium CDP extractor (`tools/extractor/`) + `tests/{test_ws_client,test_ir_and_anchor,test_extractor_cdp}.nim`.
 - [x] Phase 2: Pure headless core (`src/core/{ir_loader,anchor_solver,i18n,interaction,text_utf8,text_input,virtual_list,draw_builder}.nim`), `tests/mocks/mock_backends.nim`, `tests/test_conformance.nim`, `tests/test_core_unit.nim`.
-- [ ] Phase 3: Swappable backends (`platform_sdl.nim`, `render_gl.nim` SDF, `font_stb.nim`)
+- [x] Phase 3: Swappable backends (`src/backends/{font_stb,gl_loader,render_gl,sdl_abi,platform_sdl}.nim`), vendored `stb_truetype.h` v1.28 + `Inter-Regular.ttf`, `tests/{test_backends_unit,test_gpu_smoke}.nim`.
 - [ ] Phase 4: Unified `shapeshifter` CLI (`extract`, `validate`, `build -nim`, `check`) + demo app
 - [ ] Phase 5: Hardening (HiDPI, IME, clipboard, UTF-8 stress test, idle CPU < 0.5%, binary < 2.0 MB)
 - [ ] Phase 6: MVP Sign-Off & Tag `v0.1.0`
@@ -26,7 +26,8 @@
 ## Active Blockers / Notes
 
 - Note: Nimble v0.26 treats `nimble check` as a built-in command; `nimble gate` runs `audit` + `test` + `conformance` and is wired into `dev`/`release`.
+- Note: `src/backends/` uses runtime dynlib (`libSDL2-2.0.so.0` + `SDL_GL_GetProcAddress`) so no `-dev` C headers beyond libc/clang/gcc are needed to compile backends on Linux/Windows/macOS.
 
 ## Exact Next Atomic Task
 
-Execute `prompts/04_prompt_phase3_renderer_and_sdl2.md` to vendor `stb_truetype.h` + Inter font and implement `src/backends/{font_stb,render_gl,platform_sdl}.nim`.
+Execute `prompts/05_prompt_phase4_cli_and_mvp_app.md` to implement `src/cli/shapeshifter_cli.nim` (`extract`, `validate`, `build -nim`, `check`) and `src/app/main.nim` wiring `ui/main.html` + `VirtualList` + `pt-BR`/`en-US` locale toggle + GPU backends.

@@ -14,8 +14,10 @@ nimcache/
 /tools/audit/audit
 /tools/extractor/extractor_main
 /tests/test_all
+/tests/test_backends_unit
 /tests/test_contracts
 /tests/test_core_unit
+/tests/test_gpu_smoke
 /tests/test_ir_and_anchor
 /tests/test_ws_client
 /tests/test_extractor_cdp
