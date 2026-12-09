@@ -1,0 +1,131 @@
+## Headless unit tests for Pure-Nim SHA-1 and RFC 6455 WebSocket client.
+## Covers RFC 6455 accept vector, loopback guard, 0B/125B/126B/1KB/70KB payloads,
+## fragmented continuation frames, Ping->Pong auto-reply, and Close handling.
+
+import std/[net, strutils]
+import extractor/[sha1_pure, ws_client]
+
+type
+  LoopbackServerArgs = object
+    serverSock: Socket
+    port: Port
+
+proc sendServerFrame(client: Socket; opcode: uint8; payload: string; fin = true) =
+  let zeroMask = [0'u8, 0'u8, 0'u8, 0'u8]
+  client.send(encodeWsFrameWithMask(opcode, payload, masked = false, zeroMask, fin))
+
+proc readHttpUpgradeKey(client: Socket): string =
+  var req = ""
+  var ch = ""
+  while not req.endsWith("\r\n\r\n"):
+    let n = client.recv(ch, 1, 5000)
+    doAssert n == 1
+    req.add(ch[0])
+  for line in splitLines(req):
+    let idx = line.find(':')
+    if idx > 0 and line[0 ..< idx].strip().toLowerAscii() == "sec-websocket-key":
+      return line[idx + 1 .. ^1].strip()
+  doAssert false, "Missing Sec-WebSocket-Key in client upgrade"
+
+proc serverWorker(args: LoopbackServerArgs) {.thread.} =
+  var client: Socket = nil
+  new(client)
+  args.serverSock.accept(client)
+  defer:
+    try:
+      client.close()
+    except CatchableError:
+      discard
+    try:
+      args.serverSock.close()
+    except CatchableError:
+      discard
+
+  let clientKey = readHttpUpgradeKey(client)
+  let acceptVal = computeWebSocketAccept(clientKey)
+  let resp =
+    "HTTP/1.1 101 Switching Protocols\r\n" &
+    "Upgrade: websocket\r\n" &
+    "Connection: Upgrade\r\n" &
+    "Sec-WebSocket-Accept: " & acceptVal & "\r\n\r\n"
+  client.send(resp)
+
+  # 1. Echo small, 125B, 126B, 1KB, and 70KB (>64KB) masked frames
+  for expectedLen in [0, 125, 126, 1024, 70000]:
+    let f = readRawFrame(client, 5000)
+    doAssert f.fin
+    doAssert f.opcode == 0x1'u8
+    doAssert f.payload.len == expectedLen
+    sendServerFrame(client, 0x1'u8, f.payload, fin = true)
+
+  # 2. Send a server Ping interleaved before a fragmented message (3 parts)
+  sendServerFrame(client, 0x9'u8, "ping-ação", fin = true)
+  let pong = readRawFrame(client, 5000)
+  doAssert pong.fin
+  doAssert pong.opcode == 0xA'u8
+  doAssert pong.payload == "ping-ação"
+
+  sendServerFrame(client, 0x1'u8, "part1-", fin = false)
+  sendServerFrame(client, 0x0'u8, "ação-", fin = false)
+  sendServerFrame(client, 0x0'u8, "part3", fin = true)
+
+  # 3. Send Close frame and read client Close echo
+  sendServerFrame(client, 0x8'u8, "", fin = true)
+  discard readRawFrame(client, 5000)
+
+proc testSha1AndUrlGuards() =
+  doAssert computeWebSocketAccept("dGhlIHNhbXBsZSBub25jZQ==") == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
+  var rejected = false
+  try:
+    discard parseWsUrl("ws://example.com:9222/devtools/page/1")
+  except ValueError:
+    rejected = true
+  doAssert rejected, "Non-loopback WebSocket URL must be rejected"
+
+  var schemeRejected = false
+  try:
+    discard parseWsUrl("wss://127.0.0.1:9222/devtools/page/1")
+  except ValueError:
+    schemeRejected = true
+  doAssert schemeRejected, "Non-ws:// URL must be rejected"
+
+proc testLoopbackRoundTrip() =
+  let srv = newSocket()
+  srv.setSockOpt(OptReuseAddr, true)
+  srv.bindAddr(Port(0), "127.0.0.1")
+  srv.listen()
+  let (_, boundPort) = srv.getLocalAddr()
+
+  var thr: Thread[LoopbackServerArgs]
+  createThread(thr, serverWorker, LoopbackServerArgs(serverSock: srv, port: boundPort))
+
+  let url = "ws://127.0.0.1:" & $int(boundPort) & "/devtools/page/test"
+  let ws = wsConnect(url, timeoutMs = 5000)
+  defer:
+    ws.close()
+
+  for payload in ["", repeat("a", 125), repeat("b", 126),
+                  repeat("ç", 512), repeat("x", 70000)]:
+    ws.sendText(payload)
+    let echoed = ws.recvText()
+    doAssert echoed == payload, "Mismatch on payload len " & $payload.len
+
+  let fragMsg = ws.recvText()
+  doAssert fragMsg == "part1-ação-part3"
+
+  var closedRaised = false
+  try:
+    discard ws.recvText()
+  except IOError:
+    closedRaised = true
+  doAssert closedRaised, "Expected IOError on WebSocket Close frame"
+
+  joinThread(thr)
+
+proc runWsClientTests*() =
+  testSha1AndUrlGuards()
+  testLoopbackRoundTrip()
+  echo "test_ws_client.nim passed (RFC 6455 0B..70KB, fragmentation, Ping/Pong, Close)."
+
+when isMainModule:
+  runWsClientTests()

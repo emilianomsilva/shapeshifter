@@ -1,0 +1,129 @@
+## Live headless Chrome/Chromium CDP integration tests for tools/extractor/.
+## Extracts ui/main.html -> build/main.ssir.json, validates schema/invariants,
+## verifies anchors, pseudo-states (:hover/:active/:focus), --ss-* tokens,
+## parentClipId, UTF-8 preservation, and temp profile cleanup.
+
+import std/[json, os, strutils, times]
+import extractor/[extractor_main, ir_validator]
+
+proc nearEq(a, b: float64; tol = 0.01): bool =
+  abs(a - b) <= tol
+
+proc findNode(nodes: JsonNode; id: string): JsonNode =
+  for n in nodes:
+    if n["id"].getStr() == id:
+      return n
+  doAssert false, "Missing expected node id: " & id
+
+proc countTempProfiles(): int =
+  for kind, path in walkDir(getTempDir()):
+    if kind == pcDir and extractFilename(path).startsWith("shapeshifter_cdp_"):
+      inc result
+
+proc testStarterMainExtraction() =
+  let outPath = "build/main.ssir.json"
+  runExtract(defaultExtractOptions("ui/main.html", outPath))
+
+  let errs = validateIrFile(outPath)
+  doAssert errs.len == 0, "build/main.ssir.json validation failed:\n" & errs.join("\n")
+
+  let ir = parseJson(readFile(outPath))
+  doAssert ir["schemaVersion"].getStr() == "1.0.0"
+  doAssert ir["screenId"].getStr() == "main"
+  doAssert ir["titleI18nKey"].getStr() == "app.title"
+  doAssert ir["direction"].getStr() == "ltr"
+  doAssert nearEq(ir["minWindowW"].getFloat(), 720.0)
+  doAssert nearEq(ir["minWindowH"].getFloat(), 480.0)
+
+  let nodes = ir["nodes"]
+  var gotIds: seq[string] = @[]
+  for n in nodes:
+    gotIds.add(n["id"].getStr())
+  let expectedIds = @[
+    "topBar", "brandTitle", "btnLangEn", "btnLangPt", "btnExport",
+    "sideBar", "btnTabAll", "btnTabFavorites", "btnTabSettings",
+    "mainArea", "searchBox", "btnClearSearch", "itemList",
+    "statusBar", "statusLabel"
+  ]
+  doAssert gotIds == expectedIds, "Node order mismatch: " & $gotIds
+
+  # Container panels must not duplicate child text; leaf panels keep direct text
+  for cid in ["topBar", "sideBar", "mainArea", "statusBar"]:
+    doAssert findNode(nodes, cid)["text"].getStr() == "", "Container panel leaked text: " & cid
+  doAssert findNode(nodes, "brandTitle")["text"].getStr() == "Shapeshifter Studio"
+  doAssert findNode(nodes, "statusLabel")["text"].getStr() == "Ready - Zero WebView Runtime"
+
+  # Anchors inferred from 1000x700 -> 1200x800
+  let topBar = findNode(nodes, "topBar")
+  doAssert nearEq(topBar["anchor"]["aw"].getFloat(), 1.0)
+  doAssert nearEq(topBar["anchor"]["ah"].getFloat(), 0.0)
+
+  let btnExport = findNode(nodes, "btnExport")
+  doAssert nearEq(btnExport["anchor"]["ax"].getFloat(), 1.0)
+  doAssert nearEq(btnExport["anchor"]["aw"].getFloat(), 0.0)
+
+  let sideBar = findNode(nodes, "sideBar")
+  doAssert nearEq(sideBar["anchor"]["ax"].getFloat(), 0.0)
+  doAssert nearEq(sideBar["anchor"]["aw"].getFloat(), 0.0)
+  doAssert nearEq(sideBar["anchor"]["ah"].getFloat(), 1.0)
+
+  let searchBox = findNode(nodes, "searchBox")
+  doAssert nearEq(searchBox["anchor"]["aw"].getFloat(), 1.0)
+  doAssert nearEq(searchBox["anchor"]["ah"].getFloat(), 0.0)
+  doAssert "ação" in searchBox["placeholder"].getStr()
+
+  let itemList = findNode(nodes, "itemList")
+  doAssert itemList["kind"].getStr() == "viewport"
+  doAssert nearEq(itemList["anchor"]["aw"].getFloat(), 1.0)
+  doAssert nearEq(itemList["anchor"]["ah"].getFloat(), 1.0)
+  doAssert nearEq(itemList["viewport"]["rowHeight"].getFloat(), 36.0)
+  doAssert nearEq(itemList["viewport"]["rowPaddingX"].getFloat(), 14.0)
+
+  let statusBar = findNode(nodes, "statusBar")
+  doAssert nearEq(statusBar["anchor"]["ay"].getFloat(), 1.0)
+  doAssert nearEq(statusBar["anchor"]["aw"].getFloat(), 1.0)
+
+  # Distinct normal / hover / active / focus pseudo-state colors
+  doAssert btnExport["styleNormal"]["bgColor"] != btnExport["styleHover"]["bgColor"]
+  doAssert btnExport["styleHover"]["bgColor"] != btnExport["styleActive"]["bgColor"]
+  doAssert searchBox["styleNormal"]["borderColor"] != searchBox["styleHover"]["borderColor"]
+  doAssert searchBox["styleNormal"]["borderColor"] != searchBox["styleFocus"]["borderColor"]
+  doAssert searchBox["styleFocus"]["selectionColor"]["a"].getInt() > 0
+
+proc testParentClipShrinkAndUtf8Fixture() =
+  let stamp = int64(epochTime() * 1000.0)
+  let tmpHtml = getTempDir() / ("ss_clip_test_" & $getCurrentProcessId() & "_" & $stamp & ".html")
+  defer:
+    if fileExists(tmpHtml):
+      removeFile(tmpHtml)
+
+  writeFile(tmpHtml, """<!DOCTYPE html>
+<html>
+<body data-screen="clipTest">
+  <div data-panel="clipParent" style="width:200px;height:80px;overflow:hidden;border:2px solid #445566;">
+    <button data-id="btnChild" data-overflow="shrink" data-min-font-size="11"
+            style="width:120px;height:36px;cursor:pointer;">Ação €100</button>
+  </div>
+</body>
+</html>
+""")
+  let ir = extractHtmlToIr(defaultExtractOptions(tmpHtml, ""))
+  doAssert validateIrJson(ir).len == 0
+  let parent = findNode(ir["nodes"], "clipParent")
+  let child = findNode(ir["nodes"], "btnChild")
+  doAssert nearEq(parent["styleNormal"]["borderWidth"].getFloat(), 2.0)
+  doAssert child["parentClipId"].getStr() == "clipParent"
+  doAssert child["overflowPolicy"].getStr() == "shrinkToFit"
+  doAssert nearEq(child["minFontSize"].getFloat(), 11.0)
+  doAssert child["cursor"].getStr() == "pointer"
+  doAssert child["text"].getStr() == "Ação €100"
+
+proc runExtractorCdpTests*() =
+  let beforeProfiles = countTempProfiles()
+  testStarterMainExtraction()
+  testParentClipShrinkAndUtf8Fixture()
+  doAssert countTempProfiles() <= beforeProfiles, "Temporary Chrome profile directory leaked!"
+  echo "test_extractor_cdp.nim passed (live Chrome CDP extraction, anchors, pseudo-states, clip, UTF-8)."
+
+when isMainModule:
+  runExtractorCdpTests()

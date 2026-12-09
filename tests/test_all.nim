@@ -1,10 +1,12 @@
 ## Headless unit test aggregator executed by `nimble test` and `nimble check`.
-## Phase 0 runs contract & audit tests; subsequent phases add extractor and core tests here.
+## Runs pure unit tests (no Chrome/GPU required); live CDP tests are in test_extractor_cdp.nim.
 
-import ./test_contracts
+import ./[test_contracts, test_ws_client, test_ir_and_anchor]
 
 proc main() =
   runContractTests()
+  runWsClientTests()
+  runIrAndAnchorTests()
   echo "test_all.nim passed (100% headless unit tests green)."
 
 when isMainModule:
