@@ -102,22 +102,23 @@ proc closeBrowser*(launched: LaunchedBrowser) =
   ## Terminates the browser subprocess and deletes its temporary profile dir.
   try:
     if launched.process != nil:
-      launched.process.terminate()
-      if launched.process.waitForExit(timeout = 2000) == -1 and launched.process.running():
-        launched.process.kill()
-        discard launched.process.waitForExit(timeout = 1000)
+      if launched.process.waitForExit(timeout = 1200) == -1 and launched.process.running():
+        launched.process.terminate()
+        if launched.process.waitForExit(timeout = 1500) == -1 and launched.process.running():
+          launched.process.kill()
+          discard launched.process.waitForExit(timeout = 1000)
       launched.process.close()
   except CatchableError:
     discard
   if launched.profileDir.len > 0:
-    for attempt in 0 ..< 15:
+    for attempt in 0 ..< 40:
       if not dirExists(launched.profileDir):
         break
       try:
         removeDir(launched.profileDir)
       except CatchableError:
-        if attempt < 14:
-          sleep(60)
+        if attempt < 39:
+          sleep(50)
 
 proc launchHeadlessBrowser*(cfg: BrowserConfig; htmlPath: string): LaunchedBrowser =
   ## Launches headless Chrome/Chromium pointed at htmlPath using an isolated
@@ -142,6 +143,7 @@ proc launchHeadlessBrowser*(cfg: BrowserConfig; htmlPath: string): LaunchedBrows
     "--no-default-browser-check",
     "--disable-gpu",
     "--disable-extensions",
+    "--disable-background-networking",
     "--disk-cache-size=1",
     "--allow-file-access-from-files"
   ]

@@ -131,16 +131,20 @@ proc testExhaustiveEnums() =
     of kaNone, kaBackspace, kaDelete, kaLeft, kaRight, kaHome, kaEnd,
        kaEnter, kaTab, kaCopy, kaCut, kaPaste, kaSelectAll:
       inc seen
+  for v in GradientKind:
+    case v
+    of gkNone, gkLinear, gkRadial: inc seen
   for v in DrawCmdKind:
     case v
-    of cmdRect, cmdText, cmdClipPush, cmdClipPop: inc seen
+    of cmdRect, cmdText, cmdClipPush, cmdClipPop,
+       cmdShadow, cmdGradient, cmdImage, cmdPath: inc seen
   for v in MessageKind:
     case v
     of mkText, mkPlural: inc seen
   for v in TargetLang:
     case v
     of tlNim, tlRust, tlPy, tlGo, tlOdin, tlZig, tlC: inc seen
-  doAssert seen == 3 + 2 + 3 + 3 + 4 + 2 + 8 + 13 + 4 + 2 + 7
+  doAssert seen == 3 + 2 + 3 + 3 + 4 + 2 + 8 + 13 + 3 + 8 + 2 + 7
 
 proc testAuditGateWithFixtures() =
   let stamp = int64(epochTime() * 1000.0)

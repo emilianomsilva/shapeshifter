@@ -136,6 +136,17 @@ proc checkNode(node: JsonNode; idx: int; prevZ: var int; seenIds: var HashSet[st
   for optSt in ["styleHover", "styleActive", "styleFocus"]:
     if node.hasKey(optSt):
       checkStyle(node[optSt], fmt"{p}.{optSt}", errs)
+  for stName in ["styleNormal", "styleHover", "styleActive", "styleFocus"]:
+    if node.hasKey(stName) and node[stName].kind == JObject:
+      let stObj = node[stName]
+      if stObj.hasKey("radii") and stObj["radii"].kind != JObject:
+        errs.add(fmt"{p}.{stName}.radii: expected object.")
+      if stObj.hasKey("gradient"):
+        let gObj = stObj["gradient"]
+        if gObj.kind != JObject or gObj.getOrDefault("kind").getStr() notin ["none", "linear", "radial"]:
+          errs.add(fmt"{p}.{stName}.gradient: invalid gradient.")
+  if node.hasKey("svgPaths") and node["svgPaths"].kind != JArray:
+    errs.add(fmt"{p}.svgPaths: expected array.")
 
   for strField in ["text", "i18nKey", "placeholder", "placeholderI18nKey"]:
     let fn = node.getOrDefault(strField)
@@ -181,8 +192,17 @@ proc validateIrJson*(root: JsonNode): seq[string] =
     result.add("Root JSON value must be an object.")
     return
   let sv = root.getOrDefault("schemaVersion")
-  if sv == nil or sv.kind != JString or sv.getStr() != IrSchemaVersion:
-    result.add(fmt"schemaVersion must be '{IrSchemaVersion}'.")
+  if sv == nil or sv.kind != JString or (sv.getStr() != IrSchemaVersion and sv.getStr() != IrSchemaVersionV2):
+    result.add(fmt"schemaVersion must be '{IrSchemaVersion}' or '{IrSchemaVersionV2}'.")
+  if root.hasKey("images"):
+    let imgs = root["images"]
+    if imgs.kind != JArray:
+      result.add("images must be a JSON array.")
+    else:
+      for idx in 0 ..< imgs.len:
+        let im = imgs[idx]
+        if im.kind != JObject or im.getOrDefault("id").getStr().len == 0:
+          result.add(fmt"images[{idx}]: invalid image asset entry.")
   let sid = root.getOrDefault("screenId")
   if sid == nil or sid.kind != JString or not isValidIdent(sid.getStr()):
     result.add("screenId must be a non-empty valid identifier.")

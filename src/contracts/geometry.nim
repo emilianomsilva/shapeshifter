@@ -20,6 +20,18 @@ type
     bottom*: float32
     left*: float32
 
+  CornerRadii* = object
+    topLeft*: float32
+    topRight*: float32
+    bottomRight*: float32
+    bottomLeft*: float32
+
+  EdgeColors* = object
+    top*: Color
+    right*: Color
+    bottom*: Color
+    left*: Color
+
   AnchorSpec* = object
     ax*: float32   ## x shift per logical pixel of window width delta
     ay*: float32   ## y shift per logical pixel of window height delta

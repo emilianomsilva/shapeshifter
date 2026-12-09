@@ -17,11 +17,14 @@ type
     firstIdx*: int32
     lastIdx*: int32
     hasScrollbar*: bool
+    trackRect*: Rect
     thumbRect*: Rect
 
 func computeVirtualListMetrics*(rect: Rect; rowHeight: float32;
-                                  itemCount: int32; scrollY: float32): VirtualListMetrics =
+                                  itemCount: int32; scrollY: float32;
+                                  barWidth = ScrollbarWidth): VirtualListMetrics =
   ## Computes clamped scroll bounds, visible row slice, and proportional thumb rect.
+  let effBarW = if barWidth > 0.0'f32: barWidth else: ScrollbarWidth
   let safeRowH = max(1.0'f32, rowHeight)
   let totalContentH = float32(max(0'i32, itemCount)) * safeRowH
   let maxScroll = max(0.0'f32, totalContentH - rect.h)
@@ -35,6 +38,7 @@ func computeVirtualListMetrics*(rect: Rect; rowHeight: float32;
     lastIdx = min(itemCount - 1'i32, max(firstIdx - 1'i32, ceilEnd))
 
   var hasBar = false
+  var track = Rect(x: 0.0'f32, y: 0.0'f32, w: 0.0'f32, h: 0.0'f32)
   var thumb = Rect(x: 0.0'f32, y: 0.0'f32, w: 0.0'f32, h: 0.0'f32)
   if maxScroll > 0.0'f32 and rect.h > ScrollbarMarginY * 2.0'f32:
     hasBar = true
@@ -43,18 +47,17 @@ func computeVirtualListMetrics*(rect: Rect; rowHeight: float32;
     let thumbH = clamp(trackH * (rect.h / totalContentH), minThumb, trackH)
     let travel = trackH - thumbH
     let ratio = clampedScroll / maxScroll
-    thumb = Rect(
-      x: rect.x + rect.w - ScrollbarWidth - ScrollbarMarginRight,
-      y: rect.y + ScrollbarMarginY + ratio * travel,
-      w: ScrollbarWidth,
-      h: thumbH
-    )
+    let trackX = rect.x + rect.w - effBarW - ScrollbarMarginRight
+    let trackY = rect.y + ScrollbarMarginY
+    track = Rect(x: trackX, y: trackY, w: effBarW, h: trackH)
+    thumb = Rect(x: trackX, y: trackY + ratio * travel, w: effBarW, h: thumbH)
 
   result = VirtualListMetrics(
     maxScroll: maxScroll,
     firstIdx: firstIdx,
     lastIdx: lastIdx,
     hasScrollbar: hasBar,
+    trackRect: track,
     thumbRect: thumb
   )
 

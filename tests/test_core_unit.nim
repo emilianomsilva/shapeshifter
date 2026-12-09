@@ -185,7 +185,7 @@ proc testVirtualListClickAndDrawEdgeCases() =
   case c1.kind
   of cmdRect:
     doAssert c1.fillColor.a == 100'u8
-  of cmdText, cmdClipPush, cmdClipPop:
+  of cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath:
     doAssert false, "Expected cmdRect"
   doAssert cmds[3].kind == cmdClipPop
   # Placeholder must appear in cmdText when text is empty
@@ -195,7 +195,7 @@ proc testVirtualListClickAndDrawEdgeCases() =
     of cmdText:
       if c.text == "Type...":
         sawPh = true
-    of cmdRect, cmdClipPush, cmdClipPop:
+    of cmdRect, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath:
       discard
   doAssert sawPh
 

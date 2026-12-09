@@ -319,16 +319,87 @@ proc runVirtualListAndDrawSuite() =
       assertRectNear(cmd.clipRect, jRect(ec["clipRect"]), ctx)
     of cmdClipPop:
       doAssert ec["kind"].getStr() == "clipPop", ctx
-  echo "  [5/5] virtual_list_and_draw_v1 passed"
+    of cmdShadow:
+      doAssert ec["kind"].getStr() == "shadow", ctx
+    of cmdGradient:
+      doAssert ec["kind"].getStr() == "gradient", ctx
+    of cmdImage:
+      doAssert ec["kind"].getStr() == "image", ctx
+    of cmdPath:
+      doAssert ec["kind"].getStr() == "path", ctx
+  echo "  [5/6] virtual_list_and_draw_v1 passed"
+
+proc drawCmdKindTag(k: DrawCmdKind): string =
+  case k
+  of cmdRect: "rect"
+  of cmdText: "text"
+  of cmdClipPush: "clipPush"
+  of cmdClipPop: "clipPop"
+  of cmdShadow: "shadow"
+  of cmdGradient: "gradient"
+  of cmdImage: "image"
+  of cmdPath: "path"
+
+proc runPhase7VisualsV2Suite() =
+  let suite = parseJson(readFile("spec/conformance/test_phase7_visuals_v2.json"))
+  let measure = makeMockTextMeasurer()
+  var screen = parseScreenIrJson(suite["screen"])
+  resolveAnchors(screen, 1000.0'f32, 700.0'f32)
+
+  var rowsSeq: seq[string] = @[]
+  for r in suite["listRows"]:
+    rowsSeq.add(r.getStr())
+  var listRows = initTable[string, seq[string]]()
+  listRows["customList"] = rowsSeq
+  for i in 0 .. screen.nodes.high:
+    if screen.nodes[i].id == "customList":
+      screen.nodes[i].list.itemCount = int32(rowsSeq.len)
+
+  var cmds: seq[DrawCmd] = @[]
+  buildFrameDrawCmds(screen, UiInputState(), listRows, measure, cmds)
+  let expSeq = suite["expectedCommandSequence"]
+  doAssert cmds.len == expSeq.len, "v2 DrawCmd count mismatch: " & $cmds.len
+  for i in 0 ..< cmds.len:
+    doAssert drawCmdKindTag(cmds[i].kind) == expSeq[i].getStr(), "v2 DrawCmd[" & $i & "]"
+
+  let a = suite["assertions"]
+  let c0 = cmds[0]
+  case c0.kind
+  of cmdShadow: doAssert nearF32(c0.blurRadius, jF32(a["shadowBlurRadius"]))
+  of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdGradient, cmdImage, cmdPath: doAssert false
+  let c1 = cmds[1]
+  case c1.kind
+  of cmdGradient:
+    doAssert c1.gradient.stops.len == a["gradientStops"].getInt()
+    doAssert nearF32(c1.gradient.angleDeg, jF32(a["gradientAngleDeg"]))
+  of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdImage, cmdPath: doAssert false
+  let c4 = cmds[4]
+  case c4.kind
+  of cmdPath:
+    doAssert nearF32(c4.points[0], jF32(a["svgPoint0X"]))
+    doAssert nearF32(c4.points[1], jF32(a["svgPoint0Y"]))
+  of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage: doAssert false
+  let c10 = cmds[10]
+  case c10.kind
+  of cmdRect:
+    doAssert nearF32(c10.rect.x, jF32(a["scrollbarTrackX"]))
+    doAssert nearF32(c10.rect.w, jF32(a["scrollbarTrackW"]))
+  of cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath: doAssert false
+  let c11 = cmds[11]
+  case c11.kind
+  of cmdRect: doAssert nearF32(c11.radius, jF32(a["scrollbarThumbRadius"]))
+  of cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath: doAssert false
+  echo "  [6/6] phase7_visuals_v2 passed"
 
 proc main() =
-  echo "Running universal conformance suite (5/5)..."
+  echo "Running universal conformance suite (6/6)..."
   runAnchorSuite()
   runInteractionSuite()
   runUtf8TextSuite()
   runI18nSuite()
   runVirtualListAndDrawSuite()
-  echo "ALL 5 CONFORMANCE SUITES PASSED 100%."
+  runPhase7VisualsV2Suite()
+  echo "ALL 6 CONFORMANCE SUITES PASSED 100%."
 
 when isMainModule:
   main()

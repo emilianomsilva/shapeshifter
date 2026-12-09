@@ -1,47 +1,52 @@
-## OpenGL 3.3 Core batched SDF rounded-rect & glyph quad renderer.
-## Layer 3 (backends): imports contracts/*, gl_loader, and font_stb ONLY.
+## OpenGL 3.3 Core batched renderer for Phase 7 rich visuals, media, and glyphs.
+## Layer 3 (backends): imports contracts/* and sibling backend modules ONLY.
 
-import std/[math, unicode]
-import contracts/[draw_cmd, geometry]
-import ./[font_stb, gl_loader]
+import std/[math, tables, unicode]
+import contracts/[draw_cmd, geometry, nodes, style]
+import ./[font_stb, gl_loader, gl_shaders, image_stb, visual_math]
 
 const
-  RectFloatsPerVert = 16
-  TextFloatsPerVert = 8
+  RectFloats = 34
+  ShadowFloats = 12
+  GradFloats = 4
+  ImageFloats = 16
+  TextFloats = 8
+  PathFloats = 6
 
 type
+  GlImageTex = object
+    texId: GlUint
+    w, h: int32
+
   GlRenderer* = ref object
     gl: GlProcs
     font: FontEngine
-    rectProg, textProg: GlUint
-    rectVao, rectVbo: GlUint
-    textVao, textVbo: GlUint
+    rectProg, shadowProg, gradProg, imageProg, textProg, pathProg: GlUint
+    rectVao, rectVbo, shadowVao, shadowVbo, gradVao, gradVbo: GlUint
+    imageVao, imageVbo, textVao, textVbo, pathVao, pathVbo: GlUint
     atlasTex: GlUint
-    uRectViewport, uTextViewport, uTextAtlas: GlInt
-    rectVerts: seq[float32]
-    textVerts: seq[float32]
+    images: Table[string, GlImageTex]
+    uRectVp, uShadowVp, uTextVp, uTextAtlas, uImageVp, uImageTex, uPathVp: GlInt
+    uGradVp, uGradHalf, uGradRadii, uGradKind, uGradAngle, uGradCenter: GlInt
+    uGradCount, uGradOffsets, uGradColors: GlInt
+    rectVerts, shadowVerts, textVerts, pathVerts: seq[float32]
     clipStack: seq[Rect]
-    logicalW, logicalH: float32
-    dpiScale: float32
+    logicalW, logicalH, dpiScale: float32
 
 func intersectRect*(a, b: Rect): Rect =
-  let x0 = max(a.x, b.x)
-  let y0 = max(a.y, b.y)
-  let x1 = min(a.x + a.w, b.x + b.w)
-  let y1 = min(a.y + a.h, b.y + b.h)
+  let x0 = max(a.x, b.x); let y0 = max(a.y, b.y)
+  let x1 = min(a.x + a.w, b.x + b.w); let y1 = min(a.y + a.h, b.y + b.h)
   result = Rect(x: x0, y: y0, w: max(0.0'f32, x1 - x0), h: max(0.0'f32, y1 - y0))
 
 proc compileShader(gl: GlProcs; kind: GlEnum; src: string): GlUint =
   let s = gl.createShader(kind)
-  var cSrc = src.cstring
-  var lenVal = GlInt(src.len)
+  var cSrc = src.cstring; var lenVal = GlInt(src.len)
   gl.shaderSource(s, 1, addr cSrc, addr lenVal)
   gl.compileShader(s)
   var status: GlInt = 0
   gl.getShaderiv(s, GlCompileStatus, addr status)
   if status == 0:
-    var buf = newString(1024)
-    var logLen: GlSizei = 0
+    var buf = newString(1024); var logLen: GlSizei = 0
     gl.getShaderInfoLog(s, 1024, addr logLen, buf.cstring)
     gl.deleteShader(s)
     raise newException(IOError, "GLSL compile error: " & buf[0 ..< int(logLen)])
@@ -51,246 +56,266 @@ proc linkProgram(gl: GlProcs; vsSrc, fsSrc: string): GlUint =
   let vs = compileShader(gl, GlVertexShader, vsSrc)
   let fs = compileShader(gl, GlFragmentShader, fsSrc)
   let prog = gl.createProgram()
-  gl.attachShader(prog, vs)
-  gl.attachShader(prog, fs)
-  gl.linkProgram(prog)
-  gl.deleteShader(vs)
-  gl.deleteShader(fs)
+  gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog)
+  gl.deleteShader(vs); gl.deleteShader(fs)
   var status: GlInt = 0
   gl.getProgramiv(prog, GlLinkStatus, addr status)
   if status == 0:
-    var buf = newString(1024)
-    var logLen: GlSizei = 0
+    var buf = newString(1024); var logLen: GlSizei = 0
     gl.getProgramInfoLog(prog, 1024, addr logLen, buf.cstring)
     gl.deleteProgram(prog)
     raise newException(IOError, "GLSL link error: " & buf[0 ..< int(logLen)])
   result = prog
 
-proc setupAttrib(gl: GlProcs; idx: GlUint; comps, strideFloats, offsetFloats: int) =
-  gl.enableVertexAttribArray(idx)
-  let strideBytes = GlSizei(strideFloats * sizeof(float32))
-  let byteOffset = offsetFloats * sizeof(float32)
-  # OpenGL API encodes byte offset into VBO as void* pointer argument.
-  gl.vertexAttribPointer(idx, GlInt(comps), GlFloatType, GlFalse, strideBytes,
-                         cast[pointer](byteOffset))
+proc setupVao(gl: GlProcs; vao, vbo: var GlUint; totalFloats: int; comps: openArray[int]) =
+  gl.genVertexArrays(1, addr vao); gl.genBuffers(1, addr vbo)
+  gl.bindVertexArray(vao); gl.bindBuffer(GlArrayBuffer, vbo)
+  let strideBytes = GlSizei(totalFloats * sizeof(float32))
+  var off = 0
+  for idx, c in comps:
+    gl.enableVertexAttribArray(GlUint(idx))
+    # OpenGL vertexAttribPointer encodes VBO byte offset as void* pointer.
+    gl.vertexAttribPointer(GlUint(idx), GlInt(c), GlFloatType, GlFalse, strideBytes, cast[pointer](off * sizeof(float32)))
+    off += c
 
-proc flushRects(r: GlRenderer) =
-  if r.rectVerts.len == 0:
-    return
-  r.gl.useProgram(r.rectProg)
-  r.gl.uniform2f(r.uRectViewport, r.logicalW, r.logicalH)
-  r.gl.bindVertexArray(r.rectVao)
-  r.gl.bindBuffer(GlArrayBuffer, r.rectVbo)
-  r.gl.bufferData(GlArrayBuffer, r.rectVerts.len * sizeof(float32),
-                  addr r.rectVerts[0], GlDynamicDraw)
-  r.gl.drawArrays(GlTriangles, 0, GlSizei(r.rectVerts.len div RectFloatsPerVert))
-  r.rectVerts.setLen(0)
+proc flushBuf(r: GlRenderer; prog, vao, vbo: GlUint; uVp: GlInt;
+              verts: var seq[float32]; floatsPerVert: int) =
+  if verts.len == 0: return
+  r.gl.useProgram(prog)
+  r.gl.uniform2f(uVp, r.logicalW, r.logicalH)
+  r.gl.bindVertexArray(vao); r.gl.bindBuffer(GlArrayBuffer, vbo)
+  r.gl.bufferData(GlArrayBuffer, verts.len * sizeof(float32), addr verts[0], GlDynamicDraw)
+  r.gl.drawArrays(GlTriangles, 0, GlSizei(verts.len div floatsPerVert))
+  verts.setLen(0)
 
 proc flushText(r: GlRenderer) =
-  if r.textVerts.len == 0:
-    return
-  r.gl.useProgram(r.textProg)
-  r.gl.uniform2f(r.uTextViewport, r.logicalW, r.logicalH)
-  r.gl.uniform1i(r.uTextAtlas, 0)
-  r.gl.activeTexture(GlTexture0)
-  r.gl.bindTexture(GlTexture2D, r.atlasTex)
-  r.gl.bindVertexArray(r.textVao)
-  r.gl.bindBuffer(GlArrayBuffer, r.textVbo)
-  r.gl.bufferData(GlArrayBuffer, r.textVerts.len * sizeof(float32),
-                  addr r.textVerts[0], GlDynamicDraw)
-  r.gl.drawArrays(GlTriangles, 0, GlSizei(r.textVerts.len div TextFloatsPerVert))
-  r.textVerts.setLen(0)
+  if r.textVerts.len == 0: return
+  r.gl.useProgram(r.textProg); r.gl.uniform1i(r.uTextAtlas, 0)
+  r.gl.activeTexture(GlTexture0); r.gl.bindTexture(GlTexture2D, r.atlasTex)
+  r.flushBuf(r.textProg, r.textVao, r.textVbo, r.uTextVp, r.textVerts, TextFloats)
 
-proc flushAll(r: GlRenderer) {.inline.} =
-  r.flushRects()
+proc flushAll(r: GlRenderer) =
+  r.flushBuf(r.shadowProg, r.shadowVao, r.shadowVbo, r.uShadowVp, r.shadowVerts, ShadowFloats)
+  r.flushBuf(r.rectProg, r.rectVao, r.rectVbo, r.uRectVp, r.rectVerts, RectFloats)
+  r.flushBuf(r.pathProg, r.pathVao, r.pathVbo, r.uPathVp, r.pathVerts, PathFloats)
   r.flushText()
 
 proc applyScissor(r: GlRenderer; rect: Rect) =
-  let sx = GlInt(floor(rect.x * r.dpiScale))
-  let sy = GlInt(floor((r.logicalH - (rect.y + rect.h)) * r.dpiScale))
-  let sw = GlSizei(max(0.0'f32, ceil(rect.w * r.dpiScale)))
-  let sh = GlSizei(max(0.0'f32, ceil(rect.h * r.dpiScale)))
   r.gl.enable(GlScissorTest)
-  r.gl.scissor(sx, sy, sw, sh)
+  r.gl.scissor(GlInt(floor(rect.x * r.dpiScale)),
+               GlInt(floor((r.logicalH - (rect.y + rect.h)) * r.dpiScale)),
+               GlSizei(max(0.0'f32, ceil(rect.w * r.dpiScale))),
+               GlSizei(max(0.0'f32, ceil(rect.h * r.dpiScale))))
+
+proc registerImages*(r: GlRenderer; assets: openArray[ImageAsset]) =
+  for _, info in r.images:
+    var tid = info.texId
+    r.gl.deleteTextures(1, addr tid)
+  r.images.clear()
+  for a in assets:
+    if a.dataBase64.len == 0: continue
+    let decoded = decodeBase64Image(a.dataBase64)
+    var tid: GlUint = 0
+    r.gl.genTextures(1, addr tid); r.gl.bindTexture(GlTexture2D, tid)
+    r.gl.pixelStorei(GlUnpackAlignment, 1)
+    r.gl.texParameteri(GlTexture2D, GlTextureMinFilter, GlLinear)
+    r.gl.texParameteri(GlTexture2D, GlTextureMagFilter, GlLinear)
+    r.gl.texParameteri(GlTexture2D, GlTextureWrapS, GlClampToEdge)
+    r.gl.texParameteri(GlTexture2D, GlTextureWrapT, GlClampToEdge)
+    r.gl.texImage2D(GlTexture2D, 0, GlRgba8, decoded.width, decoded.height, 0, GlRgba, GlUnsignedByte, unsafeAddr decoded.rgba[0])
+    r.images[a.id] = GlImageTex(texId: tid, w: decoded.width, h: decoded.height)
 
 proc initGlRenderer*(getProc: GlGetProc; font: FontEngine): GlRenderer =
-  ## Initializes OpenGL 3.3 Core shaders, dynamic VAOs/VBOs, and R8 glyph atlas.
   let gl = loadGlProcs(getProc)
   let r = GlRenderer(
     gl: gl, font: font,
-    rectProg: linkProgram(gl, RectVertSrc, RectFragSrc),
-    textProg: linkProgram(gl, TextVertSrc, TextFragSrc),
-    rectVerts: newSeqOfCap[float32](1024),
-    textVerts: newSeqOfCap[float32](2048),
-    clipStack: @[],
+    rectProg: linkProgram(gl, RectVertSrc, RectFragSrc), shadowProg: linkProgram(gl, ShadowVertSrc, ShadowFragSrc),
+    gradProg: linkProgram(gl, GradVertSrc, GradFragSrc), imageProg: linkProgram(gl, ImageVertSrc, ImageFragSrc),
+    textProg: linkProgram(gl, TextVertSrc, TextFragSrc), pathProg: linkProgram(gl, PathVertSrc, PathFragSrc),
+    images: initTable[string, GlImageTex](),
+    rectVerts: newSeqOfCap[float32](1024), shadowVerts: newSeqOfCap[float32](256),
+    textVerts: newSeqOfCap[float32](2048), pathVerts: newSeqOfCap[float32](512), clipStack: @[],
     logicalW: 1000.0'f32, logicalH: 700.0'f32, dpiScale: 1.0'f32
   )
-  r.uRectViewport = gl.getUniformLocation(r.rectProg, "uViewportSize".cstring)
-  r.uTextViewport = gl.getUniformLocation(r.textProg, "uViewportSize".cstring)
+  r.uRectVp = gl.getUniformLocation(r.rectProg, "uViewportSize".cstring)
+  r.uShadowVp = gl.getUniformLocation(r.shadowProg, "uViewportSize".cstring)
+  r.uTextVp = gl.getUniformLocation(r.textProg, "uViewportSize".cstring)
   r.uTextAtlas = gl.getUniformLocation(r.textProg, "uAtlas".cstring)
+  r.uImageVp = gl.getUniformLocation(r.imageProg, "uViewportSize".cstring)
+  r.uImageTex = gl.getUniformLocation(r.imageProg, "uImage".cstring)
+  r.uPathVp = gl.getUniformLocation(r.pathProg, "uViewportSize".cstring)
+  r.uGradVp = gl.getUniformLocation(r.gradProg, "uViewportSize".cstring)
+  r.uGradHalf = gl.getUniformLocation(r.gradProg, "uHalfSize".cstring)
+  r.uGradRadii = gl.getUniformLocation(r.gradProg, "uRadii".cstring)
+  r.uGradKind = gl.getUniformLocation(r.gradProg, "uKind".cstring)
+  r.uGradAngle = gl.getUniformLocation(r.gradProg, "uAngleRad".cstring)
+  r.uGradCenter = gl.getUniformLocation(r.gradProg, "uCenter".cstring)
+  r.uGradCount = gl.getUniformLocation(r.gradProg, "uStopCount".cstring)
+  r.uGradOffsets = gl.getUniformLocation(r.gradProg, "uOffsets[0]".cstring)
+  r.uGradColors = gl.getUniformLocation(r.gradProg, "uStopColors[0]".cstring)
 
-  gl.genVertexArrays(1, addr r.rectVao)
-  gl.genBuffers(1, addr r.rectVbo)
-  gl.bindVertexArray(r.rectVao)
-  gl.bindBuffer(GlArrayBuffer, r.rectVbo)
-  setupAttrib(gl, 0, 2, RectFloatsPerVert, 0)
-  setupAttrib(gl, 1, 2, RectFloatsPerVert, 2)
-  setupAttrib(gl, 2, 2, RectFloatsPerVert, 4)
-  setupAttrib(gl, 3, 2, RectFloatsPerVert, 6)
-  setupAttrib(gl, 4, 4, RectFloatsPerVert, 8)
-  setupAttrib(gl, 5, 4, RectFloatsPerVert, 12)
+  setupVao(gl, r.rectVao, r.rectVbo, RectFloats, [2, 2, 2, 4, 4, 4, 4, 4, 4, 4])
+  setupVao(gl, r.shadowVao, r.shadowVbo, ShadowFloats, [2, 2, 2, 2, 4])
+  setupVao(gl, r.gradVao, r.gradVbo, GradFloats, [2, 2])
+  setupVao(gl, r.imageVao, r.imageVbo, ImageFloats, [2, 2, 2, 2, 4, 4])
+  setupVao(gl, r.textVao, r.textVbo, TextFloats, [2, 2, 4])
+  setupVao(gl, r.pathVao, r.pathVbo, PathFloats, [2, 4])
 
-  gl.genVertexArrays(1, addr r.textVao)
-  gl.genBuffers(1, addr r.textVbo)
-  gl.bindVertexArray(r.textVao)
-  gl.bindBuffer(GlArrayBuffer, r.textVbo)
-  setupAttrib(gl, 0, 2, TextFloatsPerVert, 0)
-  setupAttrib(gl, 1, 2, TextFloatsPerVert, 2)
-  setupAttrib(gl, 2, 4, TextFloatsPerVert, 4)
-
-  gl.genTextures(1, addr r.atlasTex)
-  gl.bindTexture(GlTexture2D, r.atlasTex)
+  gl.genTextures(1, addr r.atlasTex); gl.bindTexture(GlTexture2D, r.atlasTex)
   gl.pixelStorei(GlUnpackAlignment, 1)
-  gl.texParameteri(GlTexture2D, GlTextureMinFilter, GlLinear)
-  gl.texParameteri(GlTexture2D, GlTextureMagFilter, GlLinear)
-  gl.texParameteri(GlTexture2D, GlTextureWrapS, GlClampToEdge)
-  gl.texParameteri(GlTexture2D, GlTextureWrapT, GlClampToEdge)
+  gl.texParameteri(GlTexture2D, GlTextureMinFilter, GlLinear); gl.texParameteri(GlTexture2D, GlTextureMagFilter, GlLinear)
+  gl.texParameteri(GlTexture2D, GlTextureWrapS, GlClampToEdge); gl.texParameteri(GlTexture2D, GlTextureWrapT, GlClampToEdge)
   var zeroTex = newSeq[uint8](int(AtlasSize * AtlasSize))
-  gl.texImage2D(GlTexture2D, 0, GlR8, AtlasSize, AtlasSize, 0,
-                GlRed, GlUnsignedByte, addr zeroTex[0])
+  gl.texImage2D(GlTexture2D, 0, GlR8, AtlasSize, AtlasSize, 0, GlRed, GlUnsignedByte, addr zeroTex[0])
 
-  let uploadCb: GlyphUploadProc = proc (x, y, w, h: int32;
-                                        pixels: openArray[uint8]) {.gcsafe, raises: [].} =
-    if pixels.len > 0:
+  r.font.setAtlasCallbacks(
+    proc (x, y, w, h: int32; pixels: openArray[uint8]) {.gcsafe, raises: [].} =
+      if pixels.len > 0:
+        r.gl.bindTexture(GlTexture2D, r.atlasTex); r.gl.pixelStorei(GlUnpackAlignment, 1)
+        r.gl.texSubImage2D(GlTexture2D, 0, x, y, w, h, GlRed, GlUnsignedByte, unsafeAddr pixels[0]),
+    proc () {.gcsafe, raises: [].} =
+      r.flushText()
+      var blank = newSeq[uint8](int(AtlasSize * AtlasSize))
       r.gl.bindTexture(GlTexture2D, r.atlasTex)
-      r.gl.pixelStorei(GlUnpackAlignment, 1)
-      r.gl.texSubImage2D(GlTexture2D, 0, x, y, w, h, GlRed, GlUnsignedByte,
-                         unsafeAddr pixels[0])
-  let clearCb: AtlasClearProc = proc () {.gcsafe, raises: [].} =
-    r.flushText()
-    var blank = newSeq[uint8](int(AtlasSize * AtlasSize))
-    r.gl.bindTexture(GlTexture2D, r.atlasTex)
-    r.gl.texImage2D(GlTexture2D, 0, GlR8, AtlasSize, AtlasSize, 0,
-                    GlRed, GlUnsignedByte, addr blank[0])
-  r.font.setAtlasCallbacks(uploadCb, clearCb)
+      r.gl.texImage2D(GlTexture2D, 0, GlR8, AtlasSize, AtlasSize, 0, GlRed, GlUnsignedByte, addr blank[0])
+  )
   result = r
 
-proc pushRectVert(r: GlRenderer; px, py, lx, ly, hw, hh, rad, bw: float32;
-                  fc, bc: array[4, float32]) {.inline.} =
-  r.rectVerts.add([px, py, lx, ly, hw, hh, rad, bw,
-                   fc[0], fc[1], fc[2], fc[3], bc[0], bc[1], bc[2], bc[3]])
+proc pushRect(r: GlRenderer; rect: Rect; radii: CornerRadii; edges: EdgeInsets; fillColor: Color; ec: EdgeColors) =
+  if rect.w <= 0.0'f32 or rect.h <= 0.0'f32: return
+  r.flushBuf(r.shadowProg, r.shadowVao, r.shadowVbo, r.uShadowVp, r.shadowVerts, ShadowFloats)
+  r.flushBuf(r.pathProg, r.pathVao, r.pathVbo, r.uPathVp, r.pathVerts, PathFloats); r.flushText()
+  let hw = rect.w * 0.5'f32; let hh = rect.h * 0.5'f32; const p = 1.0'f32
+  let x0 = rect.x - p; let y0 = rect.y - p; let x1 = rect.x + rect.w + p; let y1 = rect.y + rect.h + p
+  let lx0 = -hw - p; let lx1 = hw + p; let ly0 = -hh - p; let ly1 = hh + p
+  let fc = colorF4(fillColor); let et = colorF4(ec.top); let er = colorF4(ec.right)
+  let eb = colorF4(ec.bottom); let el = colorF4(ec.left)
+  for xy in [(x0, y0, lx0, ly0), (x1, y0, lx1, ly0), (x1, y1, lx1, ly1),
+             (x0, y0, lx0, ly0), (x1, y1, lx1, ly1), (x0, y1, lx0, ly1)]:
+    r.rectVerts.add([xy[0], xy[1], xy[2], xy[3], hw, hh, radii.topLeft, radii.topRight, radii.bottomRight, radii.bottomLeft,
+      edges.top, edges.right, edges.bottom, edges.left, fc[0], fc[1], fc[2], fc[3], et[0], et[1], et[2], et[3],
+      er[0], er[1], er[2], er[3], eb[0], eb[1], eb[2], eb[3], el[0], el[1], el[2], el[3]])
 
-proc emitRectCmd(r: GlRenderer; rect: Rect; fillColor, borderColor: Color;
-                 borderWidth, radius: float32) =
-  if rect.w <= 0.0'f32 or rect.h <= 0.0'f32:
-    return
-  r.flushText()
-  let hw = rect.w * 0.5'f32
-  let hh = rect.h * 0.5'f32
-  const pad = 1.0'f32
-  let x0 = rect.x - pad; let y0 = rect.y - pad
-  let x1 = rect.x + rect.w + pad; let y1 = rect.y + rect.h + pad
-  let lx0 = -hw - pad; let lx1 = hw + pad
-  let ly0 = -hh - pad; let ly1 = hh + pad
-  let fc = [float32(fillColor.r) / 255.0'f32, float32(fillColor.g) / 255.0'f32,
-            float32(fillColor.b) / 255.0'f32, float32(fillColor.a) / 255.0'f32]
-  let bc = [float32(borderColor.r) / 255.0'f32, float32(borderColor.g) / 255.0'f32,
-            float32(borderColor.b) / 255.0'f32, float32(borderColor.a) / 255.0'f32]
-  r.pushRectVert(x0, y0, lx0, ly0, hw, hh, radius, borderWidth, fc, bc)
-  r.pushRectVert(x1, y0, lx1, ly0, hw, hh, radius, borderWidth, fc, bc)
-  r.pushRectVert(x1, y1, lx1, ly1, hw, hh, radius, borderWidth, fc, bc)
-  r.pushRectVert(x0, y0, lx0, ly0, hw, hh, radius, borderWidth, fc, bc)
-  r.pushRectVert(x1, y1, lx1, ly1, hw, hh, radius, borderWidth, fc, bc)
-  r.pushRectVert(x0, y1, lx0, ly1, hw, hh, radius, borderWidth, fc, bc)
+proc emitShadow(r: GlRenderer; rc: Rect; rad: CornerRadii; offX, offY, blur, spread: float32; col: Color) =
+  if rc.w <= 0.0'f32 or rc.h <= 0.0'f32: return
+  r.flushBuf(r.rectProg, r.rectVao, r.rectVbo, r.uRectVp, r.rectVerts, RectFloats)
+  r.flushBuf(r.pathProg, r.pathVao, r.pathVbo, r.uPathVp, r.pathVerts, PathFloats); r.flushText()
+  let hw = max(1.0'f32, rc.w + spread * 2.0'f32) * 0.5'f32
+  let hh = max(1.0'f32, rc.h + spread * 2.0'f32) * 0.5'f32
+  let pad = ceil(max(1.5'f32, blur * 1.6'f32))
+  let cx = rc.x + rc.w * 0.5'f32 + offX; let cy = rc.y + rc.h * 0.5'f32 + offY
+  let lx0 = -hw - pad; let lx1 = hw + pad; let ly0 = -hh - pad; let ly1 = hh + pad
+  let sc = colorF4(col)
+  for xy in [(cx + lx0, cy + ly0, lx0, ly0), (cx + lx1, cy + ly0, lx1, ly0), (cx + lx1, cy + ly1, lx1, ly1),
+             (cx + lx0, cy + ly0, lx0, ly0), (cx + lx1, cy + ly1, lx1, ly1), (cx + lx0, cy + ly1, lx0, ly1)]:
+    r.shadowVerts.add([xy[0], xy[1], xy[2], xy[3], hw, hh, rad.topLeft, blur, sc[0], sc[1], sc[2], sc[3]])
 
-proc pushTextVert(r: GlRenderer; px, py, u, v: float32; col: array[4, float32]) {.inline.} =
-  r.textVerts.add([px, py, u, v, col[0], col[1], col[2], col[3]])
+proc emitGradient(r: GlRenderer; rc: Rect; rad: CornerRadii; g: GradientSpec; ew: EdgeInsets; ec: EdgeColors) =
+  if rc.w <= 0.0'f32 or rc.h <= 0.0'f32: return
+  r.flushAll()
+  let hw = rc.w * 0.5'f32; let hh = rc.h * 0.5'f32
+  var offs: array[8, float32]; var cols: array[32, float32]
+  let cnt = min(8, g.stops.len)
+  for i in 0 ..< cnt:
+    offs[i] = g.stops[i].offset
+    let cf = colorF4(g.stops[i].color)
+    cols[i * 4 + 0] = cf[0]; cols[i * 4 + 1] = cf[1]; cols[i * 4 + 2] = cf[2]; cols[i * 4 + 3] = cf[3]
+  var verts = [rc.x, rc.y, -hw, -hh, rc.x + rc.w, rc.y, hw, -hh, rc.x + rc.w, rc.y + rc.h, hw, hh,
+               rc.x, rc.y, -hw, -hh, rc.x + rc.w, rc.y + rc.h, hw, hh, rc.x, rc.y + rc.h, -hw, hh]
+  r.gl.useProgram(r.gradProg); r.gl.uniform2f(r.uGradVp, r.logicalW, r.logicalH)
+  r.gl.uniform2f(r.uGradHalf, hw, hh); r.gl.uniform4f(r.uGradRadii, rad.topLeft, rad.topRight, rad.bottomRight, rad.bottomLeft)
+  r.gl.uniform1i(r.uGradKind, if g.kind == gkLinear: 1 else: 2)
+  r.gl.uniform1f(r.uGradAngle, g.angleDeg * PI / 180.0'f32); r.gl.uniform2f(r.uGradCenter, g.cx, g.cy)
+  r.gl.uniform1i(r.uGradCount, GlInt(cnt)); r.gl.uniform1fv(r.uGradOffsets, 8, addr offs[0])
+  r.gl.uniform4fv(r.uGradColors, 8, addr cols[0])
+  r.gl.bindVertexArray(r.gradVao); r.gl.bindBuffer(GlArrayBuffer, r.gradVbo)
+  r.gl.bufferData(GlArrayBuffer, verts.len * sizeof(float32), addr verts[0], GlDynamicDraw)
+  r.gl.drawArrays(GlTriangles, 0, 6)
+  if ew.top > 0.0'f32 or ew.right > 0.0'f32 or ew.bottom > 0.0'f32 or ew.left > 0.0'f32:
+    r.pushRect(rc, rad, ew, Color(), ec)
 
-proc emitTextCmd(r: GlRenderer; x, y, lineHeight: float32; text: string;
-                 fontSize: float32; fontWeight: int32; color: Color) =
-  if text.len == 0:
-    return
-  r.flushRects()
+proc emitImage(r: GlRenderer; rc: Rect; rad: CornerRadii; id: string; tint: Color) =
+  if id notin r.images or rc.w <= 0.0'f32 or rc.h <= 0.0'f32: return
+  r.flushAll()
+  let hw = rc.w * 0.5'f32; let hh = rc.h * 0.5'f32; let tc = colorF4(tint)
+  var verts: seq[float32] = @[]
+  for xy in [(rc.x, rc.y, 0.0'f32, 0.0'f32, -hw, -hh), (rc.x + rc.w, rc.y, 1.0'f32, 0.0'f32, hw, -hh),
+             (rc.x + rc.w, rc.y + rc.h, 1.0'f32, 1.0'f32, hw, hh), (rc.x, rc.y, 0.0'f32, 0.0'f32, -hw, -hh),
+             (rc.x + rc.w, rc.y + rc.h, 1.0'f32, 1.0'f32, hw, hh), (rc.x, rc.y + rc.h, 0.0'f32, 1.0'f32, -hw, hh)]:
+    verts.add([xy[0], xy[1], xy[2], xy[3], xy[4], xy[5], hw, hh,
+      rad.topLeft, rad.topRight, rad.bottomRight, rad.bottomLeft, tc[0], tc[1], tc[2], tc[3]])
+  r.gl.useProgram(r.imageProg); r.gl.uniform1i(r.uImageTex, 0)
+  r.gl.activeTexture(GlTexture0); r.gl.bindTexture(GlTexture2D, r.images[id].texId)
+  r.flushBuf(r.imageProg, r.imageVao, r.imageVbo, r.uImageVp, verts, ImageFloats)
+
+proc emitPath(r: GlRenderer; pts: openArray[float32]; closed: bool; fillCol, strokeCol: Color; strokeW: float32) =
+  if pts.len < 4: return
+  r.flushBuf(r.shadowProg, r.shadowVao, r.shadowVbo, r.uShadowVp, r.shadowVerts, ShadowFloats)
+  r.flushBuf(r.rectProg, r.rectVao, r.rectVbo, r.uRectVp, r.rectVerts, RectFloats); r.flushText()
+  if closed and fillCol.a > 0'u8:
+    let fc = colorF4(fillCol); let tris = triangulatePolygon(pts); var i = 0
+    while i + 1 < tris.len: r.pathVerts.add([tris[i], tris[i + 1], fc[0], fc[1], fc[2], fc[3]]); i += 2
+  if strokeW > 0.0'f32 and strokeCol.a > 0'u8:
+    let sc = colorF4(strokeCol); let tris = buildStrokeQuads(pts, closed, strokeW); var i = 0
+    while i + 1 < tris.len: r.pathVerts.add([tris[i], tris[i + 1], sc[0], sc[1], sc[2], sc[3]]); i += 2
+
+proc emitTextCmd(r: GlRenderer; x, y, lineHeight: float32; text: string; fontSize: float32; fontWeight: int32; color: Color) =
+  if text.len == 0: return
+  r.flushBuf(r.shadowProg, r.shadowVao, r.shadowVbo, r.uShadowVp, r.shadowVerts, ShadowFloats)
+  r.flushBuf(r.rectProg, r.rectVao, r.rectVbo, r.uRectVp, r.rectVerts, RectFloats)
+  r.flushBuf(r.pathProg, r.pathVao, r.pathVbo, r.uPathVp, r.pathVerts, PathFloats)
   let (asc, desc) = r.font.getVerticalMetrics(fontSize, fontWeight)
-  let baselineY = y + (lineHeight - (asc - desc)) * 0.5'f32 + asc
-  let col = [float32(color.r) / 255.0'f32, float32(color.g) / 255.0'f32,
-             float32(color.b) / 255.0'f32, float32(color.a) / 255.0'f32]
-  var penX = x
-  var prevCp = 0'i32
-  var hasPrev = false
+  let baselineY = y + (lineHeight - (asc - desc)) * 0.5'f32 + asc; let col = colorF4(color)
+  var penX = x; var prevCp = 0'i32; var hasPrev = false
   for rune in runes(text):
     let cp = int32(rune)
-    if hasPrev:
-      penX += r.font.getKernLogical(prevCp, cp, fontSize, fontWeight)
+    if hasPrev: penX += r.font.getKernLogical(prevCp, cp, fontSize, fontWeight)
     let g = r.font.ensureGlyph(cp, fontSize, fontWeight, r.dpiScale)
     if g.bmpW > 0'i32 and g.bmpH > 0'i32:
-      let gx = penX + float32(g.offX) / r.dpiScale
-      let gy = baselineY + float32(g.offY) / r.dpiScale
-      let gw = float32(g.bmpW) / r.dpiScale
-      let gh = float32(g.bmpH) / r.dpiScale
-      r.pushTextVert(gx, gy, g.u0, g.v0, col)
-      r.pushTextVert(gx + gw, gy, g.u1, g.v0, col)
-      r.pushTextVert(gx + gw, gy + gh, g.u1, g.v1, col)
-      r.pushTextVert(gx, gy, g.u0, g.v0, col)
-      r.pushTextVert(gx + gw, gy + gh, g.u1, g.v1, col)
-      r.pushTextVert(gx, gy + gh, g.u0, g.v1, col)
-    penX += g.advanceLogical
-    prevCp = cp
-    hasPrev = true
+      let gx = penX + float32(g.offX) / r.dpiScale; let gy = baselineY + float32(g.offY) / r.dpiScale
+      let gw = float32(g.bmpW) / r.dpiScale; let gh = float32(g.bmpH) / r.dpiScale
+      for v in [(gx, gy, g.u0, g.v0), (gx + gw, gy, g.u1, g.v0), (gx + gw, gy + gh, g.u1, g.v1),
+                (gx, gy, g.u0, g.v0), (gx + gw, gy + gh, g.u1, g.v1), (gx, gy + gh, g.u0, g.v1)]:
+        r.textVerts.add([v[0], v[1], v[2], v[3], col[0], col[1], col[2], col[3]])
+    penX += g.advanceLogical; prevCp = cp; hasPrev = true
 
-proc renderFrame*(r: GlRenderer; logicalW, logicalH, drawableW, drawableH: int32;
-                  clearColor: Color; cmds: openArray[DrawCmd]) =
-  ## Renders one complete painter's-order frame via OpenGL 3.3 Core.
-  r.logicalW = max(1.0'f32, float32(logicalW))
-  r.logicalH = max(1.0'f32, float32(logicalH))
-  r.dpiScale = max(0.5'f32, float32(drawableW) / r.logicalW)
-  r.clipStack.setLen(0)
-
-  r.gl.viewport(0, 0, drawableW, drawableH)
-  r.gl.disable(GlScissorTest)
-  r.gl.clearColor(float32(clearColor.r) / 255.0'f32,
-                  float32(clearColor.g) / 255.0'f32,
-                  float32(clearColor.b) / 255.0'f32,
-                  float32(clearColor.a) / 255.0'f32)
-  r.gl.clear(GlColorBufferBit)
-  r.gl.enable(GlBlend)
-  r.gl.blendFunc(GlSrcAlpha, GlOneMinusSrcAlpha)
-
+proc renderFrame*(r: GlRenderer; logicalW, logicalH, drawableW, drawableH: int32; clearColor: Color; cmds: openArray[DrawCmd]) =
+  r.logicalW = max(1.0'f32, float32(logicalW)); r.logicalH = max(1.0'f32, float32(logicalH))
+  r.dpiScale = max(0.5'f32, float32(drawableW) / r.logicalW); r.clipStack.setLen(0)
+  r.gl.viewport(0, 0, drawableW, drawableH); r.gl.disable(GlScissorTest)
+  let cc = colorF4(clearColor)
+  r.gl.clearColor(cc[0], cc[1], cc[2], cc[3]); r.gl.clear(GlColorBufferBit)
+  r.gl.enable(GlBlend); r.gl.blendFunc(GlSrcAlpha, GlOneMinusSrcAlpha)
   for cmd in cmds:
     case cmd.kind
     of cmdRect:
-      r.emitRectCmd(cmd.rect, cmd.fillColor, cmd.borderColor,
-                    cmd.borderWidth, cmd.radius)
-    of cmdText:
-      r.emitTextCmd(cmd.x, cmd.y, cmd.lineHeight, cmd.text,
-                    cmd.fontSize, cmd.fontWeight, cmd.color)
+      let rad = if cmd.hasRadii: cmd.radii else: CornerRadii(topLeft: cmd.radius, topRight: cmd.radius, bottomRight: cmd.radius, bottomLeft: cmd.radius)
+      let ew = if cmd.hasEdgeBorders: cmd.edgeWidths else: EdgeInsets(top: cmd.borderWidth, right: cmd.borderWidth, bottom: cmd.borderWidth, left: cmd.borderWidth)
+      let ec = if cmd.hasEdgeBorders: cmd.edgeColors else: EdgeColors(top: cmd.borderColor, right: cmd.borderColor, bottom: cmd.borderColor, left: cmd.borderColor)
+      r.pushRect(cmd.rect, rad, ew, cmd.fillColor, ec)
+    of cmdText: r.emitTextCmd(cmd.x, cmd.y, cmd.lineHeight, cmd.text, cmd.fontSize, cmd.fontWeight, cmd.color)
     of cmdClipPush:
       r.flushAll()
-      let eff = if r.clipStack.len == 0: cmd.clipRect
-                else: intersectRect(r.clipStack[^1], cmd.clipRect)
-      r.clipStack.add(eff)
-      r.applyScissor(eff)
+      let eff = if r.clipStack.len == 0: cmd.clipRect else: intersectRect(r.clipStack[^1], cmd.clipRect)
+      r.clipStack.add(eff); r.applyScissor(eff)
     of cmdClipPop:
       r.flushAll()
-      if r.clipStack.len > 0:
-        discard r.clipStack.pop()
-      if r.clipStack.len == 0:
-        r.gl.disable(GlScissorTest)
-      else:
-        r.applyScissor(r.clipStack[^1])
-
+      if r.clipStack.len > 0: discard r.clipStack.pop()
+      if r.clipStack.len == 0: r.gl.disable(GlScissorTest) else: r.applyScissor(r.clipStack[^1])
+    of cmdShadow: r.emitShadow(cmd.shadowRect, cmd.shadowRadii, cmd.offsetX, cmd.offsetY, cmd.blurRadius, cmd.spreadRadius, cmd.shadowColor)
+    of cmdGradient: r.emitGradient(cmd.gradRect, cmd.gradRadii, cmd.gradient, cmd.gradEdgeWidths, cmd.gradEdgeColors)
+    of cmdImage: r.emitImage(cmd.imageRect, cmd.imageRadii, cmd.imageId, cmd.tint)
+    of cmdPath: r.emitPath(cmd.points, cmd.closed, cmd.pathFillColor, cmd.strokeColor, cmd.strokeWidth)
   r.flushAll()
-  if r.clipStack.len > 0:
-    r.clipStack.setLen(0)
-    r.gl.disable(GlScissorTest)
+  if r.clipStack.len > 0: r.clipStack.setLen(0); r.gl.disable(GlScissorTest)
 
 proc destroy*(r: GlRenderer) =
-  if r == nil:
-    return
+  if r == nil: return
+  for _, info in r.images:
+    var tid = info.texId; r.gl.deleteTextures(1, addr tid)
   r.gl.deleteTextures(1, addr r.atlasTex)
-  r.gl.deleteBuffers(1, addr r.rectVbo)
-  r.gl.deleteVertexArrays(1, addr r.rectVao)
-  r.gl.deleteBuffers(1, addr r.textVbo)
-  r.gl.deleteVertexArrays(1, addr r.textVao)
-  r.gl.deleteProgram(r.rectProg)
-  r.gl.deleteProgram(r.textProg)
+  for v in [r.rectVbo, r.shadowVbo, r.gradVbo, r.imageVbo, r.textVbo, r.pathVbo]:
+    var vb = v; r.gl.deleteBuffers(1, addr vb)
+  for a in [r.rectVao, r.shadowVao, r.gradVao, r.imageVao, r.textVao, r.pathVao]:
+    var va = a; r.gl.deleteVertexArrays(1, addr va)
+  for p in [r.rectProg, r.shadowProg, r.gradProg, r.imageProg, r.textProg, r.pathProg]: r.gl.deleteProgram(p)

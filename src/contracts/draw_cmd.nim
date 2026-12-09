@@ -1,10 +1,12 @@
-## Pure 2D drawing command contracts mirroring spec/draw_cmd_schema_v1.json.
-## Layer 1 (contracts): imports geometry only.
+## Pure 2D drawing command contracts mirroring spec/draw_cmd_schema_v1.json & v2.0.0.
+## Layer 1 (contracts): imports geometry and style only.
 
 import ./geometry
+import ./style
 
 const
-  DrawCmdSchemaVersion* = "1.0.0" ## spec/draw_cmd_schema_v1.json
+  DrawCmdSchemaVersion* = "1.0.0"   ## spec/draw_cmd_schema_v1.json
+  DrawCmdSchemaVersionV2* = "2.0.0" ## spec/draw_cmd_schema_v2.json
 
 type
   DrawCmdKind* = enum
@@ -12,6 +14,10 @@ type
     cmdText
     cmdClipPush
     cmdClipPop
+    cmdShadow
+    cmdGradient
+    cmdImage
+    cmdPath
 
   DrawCmd* = object
     case kind*: DrawCmdKind
@@ -21,6 +27,11 @@ type
       borderColor*: Color
       borderWidth*: float32
       radius*: float32
+      radii*: CornerRadii
+      hasRadii*: bool
+      edgeWidths*: EdgeInsets
+      edgeColors*: EdgeColors
+      hasEdgeBorders*: bool
     of cmdText:
       x*: float32          ## left edge of the line box, logical px
       y*: float32          ## top edge of the line box, logical px
@@ -33,3 +44,29 @@ type
       clipRect*: Rect
     of cmdClipPop:
       discard
+    of cmdShadow:
+      shadowRect*: Rect
+      shadowRadii*: CornerRadii
+      offsetX*: float32
+      offsetY*: float32
+      blurRadius*: float32
+      spreadRadius*: float32
+      shadowColor*: Color
+      inset*: bool
+    of cmdGradient:
+      gradRect*: Rect
+      gradRadii*: CornerRadii
+      gradient*: GradientSpec
+      gradEdgeWidths*: EdgeInsets
+      gradEdgeColors*: EdgeColors
+    of cmdImage:
+      imageRect*: Rect
+      imageRadii*: CornerRadii
+      imageId*: string
+      tint*: Color
+    of cmdPath:
+      points*: seq[float32] ## alternating x, y in logical px
+      closed*: bool
+      pathFillColor*: Color
+      strokeColor*: Color
+      strokeWidth*: float32

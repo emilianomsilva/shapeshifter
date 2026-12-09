@@ -1,12 +1,13 @@
-## Pure UI screen IR and node contracts mirroring spec/ir_schema_v1.json.
+## Pure UI screen IR and node contracts mirroring spec/ir_schema_v1.json & v2.0.0.
 ## Layer 1 (contracts): imports geometry and style only.
 
 import ./geometry
 import ./style
 
 const
-  IrSchemaVersion* = "1.0.0" ## spec/ir_schema_v1.json
-  NoRow* = -1'i32            ## "no row" sentinel for list indices/events
+  IrSchemaVersion* = "1.0.0"   ## spec/ir_schema_v1.json
+  IrSchemaVersionV2* = "2.0.0" ## spec/ir_schema_v2.json
+  NoRow* = -1'i32              ## "no row" sentinel for list indices/events
 
 type
   NodeKind* = enum
@@ -26,6 +27,22 @@ type
     rowHoverColor*: Color
     rowSelectedColor*: Color
     scrollbarThumbColor*: Color
+    scrollbarTrackColor*: Color
+    scrollbarWidth*: float32
+    scrollbarRadius*: float32
+
+  VectorPathOp* = object
+    ## Normalized [0..1] polyline/polygon inside node.rect (flattened at build time).
+    points*: seq[float32]
+    closed*: bool
+    fillColor*: Color
+    strokeColor*: Color
+    strokeWidth*: float32
+
+  ImageAsset* = object
+    id*: string
+    mimeType*: string
+    dataBase64*: string
 
   VirtualListState* = object
     ## Runtime-only (never serialized). Owned by the core for nkViewport nodes.
@@ -58,6 +75,8 @@ type
     disabled*: bool
     visible*: bool
     viewport*: ViewportSpec
+    imageId*: string            ## optional baked image asset ID (IR v2)
+    svgPaths*: seq[VectorPathOp] ## optional baked SVG paths (IR v2)
     # ---- Runtime-only state (never serialized) ----
     rect*: Rect                 ## resolved by anchor_solver for the current window
     displayText*: string        ## localized label actually drawn (panel/button)
@@ -81,4 +100,5 @@ type
     refH2*: float32
     minWindowW*: float32
     minWindowH*: float32
+    images*: seq[ImageAsset]
     nodes*: seq[InteractiveNode]

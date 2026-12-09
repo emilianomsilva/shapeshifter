@@ -28,6 +28,7 @@ proc runApp() =
   defer: plat.destroy()
 
   let renderer = initGlRenderer(sdlGlGetProcAddress, font)
+  renderer.registerImages(app.screen.images)
   defer: renderer.destroy()
 
   let clipboard = makeClipboardOps()

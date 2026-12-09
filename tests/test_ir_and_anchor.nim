@@ -62,9 +62,11 @@ proc testIrValidatorRules() =
   let okErrs = validateIrJson(validIr)
   doAssert okErrs.len == 0, "Expected valid ScreenIR to pass: " & okErrs.join("; ")
 
-  # 1. Bad schemaVersion
+  # 1. Version 2.0.0 valid (Phase 7), unknown version rejected
   var bad = copy(validIr)
   bad["schemaVersion"] = %"2.0.0"
+  doAssert validateIrJson(bad).len == 0
+  bad["schemaVersion"] = %"99.0.0"
   doAssert "schemaVersion" in validateIrJson(bad).join("\n")
 
   # 2. Bad screenId

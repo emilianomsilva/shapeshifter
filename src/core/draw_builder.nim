@@ -15,16 +15,85 @@ func scaleAlpha*(c: Color; opacity: float32): Color {.inline.} =
     a: uint8(clamp(int(round(float32(c.a) * clamped)), 0, 255))
   )
 
+func effRadii(style: VisualStyle): CornerRadii {.inline.} =
+  if style.hasRadii: style.radii
+  else: CornerRadii(topLeft: style.radius, topRight: style.radius,
+                    bottomRight: style.radius, bottomLeft: style.radius)
+
+func effEdgeWidths(style: VisualStyle): EdgeInsets {.inline.} =
+  if style.hasEdgeBorders: style.edgeWidths
+  else: EdgeInsets(top: style.borderWidth, right: style.borderWidth,
+                   bottom: style.borderWidth, left: style.borderWidth)
+
+func effEdgeColors(style: VisualStyle; effOpacity: float32): EdgeColors {.inline.} =
+  if style.hasEdgeBorders:
+    EdgeColors(
+      top: scaleAlpha(style.edgeColors.top, effOpacity),
+      right: scaleAlpha(style.edgeColors.right, effOpacity),
+      bottom: scaleAlpha(style.edgeColors.bottom, effOpacity),
+      left: scaleAlpha(style.edgeColors.left, effOpacity)
+    )
+  else:
+    let bc = scaleAlpha(style.borderColor, effOpacity)
+    EdgeColors(top: bc, right: bc, bottom: bc, left: bc)
+
+func hasAnyBorder(ew: EdgeInsets; ec: EdgeColors): bool {.inline.} =
+  (ew.top > 0.0'f32 and ec.top.a > 0'u8) or
+    (ew.right > 0.0'f32 and ec.right.a > 0'u8) or
+    (ew.bottom > 0.0'f32 and ec.bottom.a > 0'u8) or
+    (ew.left > 0.0'f32 and ec.left.a > 0'u8)
+
+proc scaleGradient(g: GradientSpec; effOpacity: float32): GradientSpec =
+  var scaled = newSeqOfCap[GradientStop](g.stops.len)
+  for s in g.stops:
+    scaled.add(GradientStop(offset: s.offset, color: scaleAlpha(s.color, effOpacity)))
+  result = GradientSpec(
+    kind: g.kind, angleDeg: g.angleDeg, cx: g.cx, cy: g.cy, stops: scaled
+  )
+
 proc emitPanelOrButton(node: InteractiveNode; style: VisualStyle;
                        effOpacity: float32; measure: TextMeasurer;
                        cmds: var seq[DrawCmd]) =
-  let effBg = scaleAlpha(style.bgColor, effOpacity)
-  let effBorder = scaleAlpha(style.borderColor, effOpacity)
-  if effBg.a > 0'u8 or (style.borderWidth > 0.0'f32 and effBorder.a > 0'u8):
-    cmds.add(DrawCmd(
-      kind: cmdRect, rect: node.rect, fillColor: effBg, borderColor: effBorder,
-      borderWidth: style.borderWidth, radius: style.radius
-    ))
+  let radii = effRadii(style)
+  let ew = effEdgeWidths(style)
+  let ec = effEdgeColors(style, effOpacity)
+
+  if style.shadow.color.a > 0'u8:
+    let sc = scaleAlpha(style.shadow.color, effOpacity)
+    if sc.a > 0'u8:
+      cmds.add(DrawCmd(kind: cmdShadow, shadowRect: node.rect, shadowRadii: radii,
+        offsetX: style.shadow.offsetX, offsetY: style.shadow.offsetY,
+        blurRadius: style.shadow.blurRadius, spreadRadius: style.shadow.spreadRadius,
+        shadowColor: sc, inset: style.shadow.inset))
+
+  if style.gradient.kind != gkNone and style.gradient.stops.len >= 2:
+    cmds.add(DrawCmd(kind: cmdGradient, gradRect: node.rect, gradRadii: radii,
+      gradient: scaleGradient(style.gradient, effOpacity),
+      gradEdgeWidths: ew, gradEdgeColors: ec))
+  else:
+    let effBg = scaleAlpha(style.bgColor, effOpacity)
+    let effBorder = scaleAlpha(style.borderColor, effOpacity)
+    if effBg.a > 0'u8 or hasAnyBorder(ew, ec):
+      cmds.add(DrawCmd(kind: cmdRect, rect: node.rect, fillColor: effBg, borderColor: effBorder,
+        borderWidth: style.borderWidth, radius: style.radius, radii: radii,
+        hasRadii: style.hasRadii, edgeWidths: ew, edgeColors: ec, hasEdgeBorders: style.hasEdgeBorders))
+
+  if node.imageId.len > 0:
+    let tintAlpha = uint8(clamp(int(round(255.0'f32 * clamp(effOpacity, 0.0'f32, 1.0'f32))), 0, 255))
+    cmds.add(DrawCmd(kind: cmdImage, imageRect: node.rect, imageRadii: radii, imageId: node.imageId,
+      tint: Color(r: 255'u8, g: 255'u8, b: 255'u8, a: tintAlpha)))
+
+  for op in node.svgPaths:
+    if op.points.len >= 4:
+      var worldPts = newSeqOfCap[float32](op.points.len)
+      var pi = 0
+      while pi + 1 < op.points.len:
+        worldPts.add(node.rect.x + op.points[pi] * node.rect.w)
+        worldPts.add(node.rect.y + op.points[pi + 1] * node.rect.h)
+        pi += 2
+      cmds.add(DrawCmd(kind: cmdPath, points: worldPts, closed: op.closed,
+        pathFillColor: scaleAlpha(op.fillColor, effOpacity),
+        strokeColor: scaleAlpha(op.strokeColor, effOpacity), strokeWidth: op.strokeWidth))
 
   let label = if node.displayText.len > 0: node.displayText else: node.text
   if label.len == 0:
@@ -169,8 +238,10 @@ proc emitViewport(node: InteractiveNode; style: VisualStyle;
 
   let vp = node.viewport
   let safeCount = min(node.list.itemCount, int32(rows.len))
-  let metrics = computeVirtualListMetrics(node.rect, vp.rowHeight, safeCount, node.list.scrollY)
-  let barReserve = if metrics.hasScrollbar: ScrollbarWidth + ScrollbarMarginRight else: 0.0'f32
+  let barW = if vp.scrollbarWidth > 0.0'f32: vp.scrollbarWidth else: ScrollbarWidth
+  let barRad = if vp.scrollbarWidth > 0.0'f32: vp.scrollbarRadius else: 3.0'f32
+  let metrics = computeVirtualListMetrics(node.rect, vp.rowHeight, safeCount, node.list.scrollY, barW)
+  let barReserve = if metrics.hasScrollbar: barW + ScrollbarMarginRight else: 0.0'f32
   let maxTextW = max(0.0'f32, node.rect.w - vp.rowPaddingX * 2.0'f32 - barReserve)
   let effText = scaleAlpha(style.textColor, effOpacity)
 
@@ -208,10 +279,16 @@ proc emitViewport(node: InteractiveNode; style: VisualStyle;
         ))
 
   if metrics.hasScrollbar:
+    if vp.scrollbarTrackColor.a > 0'u8:
+      cmds.add(DrawCmd(
+        kind: cmdRect, rect: metrics.trackRect,
+        fillColor: scaleAlpha(vp.scrollbarTrackColor, effOpacity),
+        borderColor: TransparentColor, borderWidth: 0.0'f32, radius: barRad
+      ))
     cmds.add(DrawCmd(
       kind: cmdRect, rect: metrics.thumbRect,
       fillColor: scaleAlpha(vp.scrollbarThumbColor, effOpacity),
-      borderColor: TransparentColor, borderWidth: 0.0'f32, radius: 3.0'f32
+      borderColor: TransparentColor, borderWidth: 0.0'f32, radius: barRad
     ))
   cmds.add(DrawCmd(kind: cmdClipPop))
 

@@ -2,6 +2,7 @@
 ## Kept separate from cdp_session.nim to respect the <=350-LOC file ceiling.
 
 import std/strformat
+import ./cdp_scripts_v2
 
 const
   WaitReadyJs* = """
@@ -81,6 +82,20 @@ function ssReadVisualStyle(el, probe) {
   const bb = cs.borderBottomStyle === "none" ? 0 : (parseFloat(cs.borderBottomWidth) || 0);
   const bl = cs.borderLeftStyle === "none" ? 0 : (parseFloat(cs.borderLeftWidth) || 0);
   const uniformBorder = (bt > 0 && Math.abs(bt - br) < 0.01 && Math.abs(bt - bb) < 0.01 && Math.abs(bt - bl) < 0.01) ? bt : 0;
+  const anyBorder = (bt > 0 || br > 0 || bb > 0 || bl > 0);
+  const cTop = bt > 0 ? ssParseRgba(cs.borderTopColor, { r: 0, g: 0, b: 0, a: 0 }) : { r: 0, g: 0, b: 0, a: 0 };
+  const cRight = br > 0 ? ssParseRgba(cs.borderRightColor, { r: 0, g: 0, b: 0, a: 0 }) : { r: 0, g: 0, b: 0, a: 0 };
+  const cBottom = bb > 0 ? ssParseRgba(cs.borderBottomColor, { r: 0, g: 0, b: 0, a: 0 }) : { r: 0, g: 0, b: 0, a: 0 };
+  const cLeft = bl > 0 ? ssParseRgba(cs.borderLeftColor, { r: 0, g: 0, b: 0, a: 0 }) : { r: 0, g: 0, b: 0, a: 0 };
+  const sameBorderCols = JSON.stringify(cTop) === JSON.stringify(cRight) && JSON.stringify(cTop) === JSON.stringify(cBottom) && JSON.stringify(cTop) === JSON.stringify(cLeft);
+  const needsEdgeBorders = anyBorder && (uniformBorder === 0 || !sameBorderCols);
+  const rtl = Math.max(0, parseFloat(cs.borderTopLeftRadius) || 0);
+  const rtr = Math.max(0, parseFloat(cs.borderTopRightRadius) || 0);
+  const rbr = Math.max(0, parseFloat(cs.borderBottomRightRadius) || 0);
+  const rbl = Math.max(0, parseFloat(cs.borderBottomLeftRadius) || 0);
+  const needsAsymRadii = Math.abs(rtl - rtr) > 0.01 || Math.abs(rtl - rbr) > 0.01 || Math.abs(rtl - rbl) > 0.01;
+  const shadow = ssParseShadow(cs.boxShadow);
+  const gradient = ssParseGradient(cs.backgroundImage);
   const fs = Math.max(1, parseFloat(cs.fontSize) || 14);
   const lh = cs.lineHeight === "normal" ? fs * 1.2 : (parseFloat(cs.lineHeight) || fs * 1.2);
   let fw = 400;
@@ -88,13 +103,13 @@ function ssReadVisualStyle(el, probe) {
   else if (cs.fontWeight !== "normal") fw = Math.max(100, Math.min(900, parseInt(cs.fontWeight, 10) || 400));
   const ta = cs.textAlign === "center" ? "center" : ((cs.textAlign === "right" || cs.textAlign === "end") ? "right" : "left");
   const selRaw = cs.getPropertyValue("--ss-selection-color");
-  return {
+  const styleOut = {
     bgColor: bg,
     borderColor: borderCol,
     textColor: ssParseRgba(cs.color, { r: 230, g: 236, b: 245, a: 255 }),
     selectionColor: ssResolveCssColor(probe, selRaw, { r: 51, g: 122, b: 255, a: 110 }),
     borderWidth: uniformBorder,
-    radius: Math.max(0, parseFloat(cs.borderTopLeftRadius) || 0),
+    radius: rtl,
     fontSize: fs,
     lineHeight: lh,
     fontWeight: fw,
@@ -107,8 +122,18 @@ function ssReadVisualStyle(el, probe) {
     },
     textAlign: ta
   };
+  if (needsAsymRadii) {
+    styleOut.radii = { topLeft: rtl, topRight: rtr, bottomRight: rbr, bottomLeft: rbl };
+  }
+  if (needsEdgeBorders) {
+    styleOut.edgeWidths = { top: bt, right: br, bottom: bb, left: bl };
+    styleOut.edgeColors = { top: cTop, right: cRight, bottom: cBottom, left: cLeft };
+  }
+  if (shadow) styleOut.shadow = shadow;
+  if (gradient) styleOut.gradient = gradient;
+  return styleOut;
 }
-"""
+""" & V2JsHelpers
 
   DiscoverR1Js* = "(() => {\n" & SharedJsHelpers & """
   const SEL = "[data-panel],[data-id],[data-input],[data-viewport]";
@@ -135,6 +160,8 @@ function ssReadVisualStyle(el, probe) {
   items.sort((a, b) => (a.z !== b.z) ? (a.z - b.z) : (a.domIdx - b.domIdx));
   const titleEl = document.querySelector("title");
   const bodyCs = getComputedStyle(document.body);
+  const images = [];
+  const seenImgMap = new Map();
   const nodes = items.map((it, idx) => {
     const { el, kind, id } = it;
     el.setAttribute("data-ss-idx", String(idx));
@@ -180,14 +207,35 @@ function ssReadVisualStyle(el, probe) {
       disabled: el.hasAttribute("disabled"),
       visible: !el.hasAttribute("hidden") && cs.display !== "none" && cs.visibility !== "hidden"
     };
+    const vpOut = {
+      rowHeight: Math.max(1, parseFloat(cs.getPropertyValue("--ss-row-height")) || 32),
+      rowPaddingX: Math.max(0, parseFloat(cs.getPropertyValue("--ss-row-padding-x")) || 12),
+      rowHoverColor: ssResolveCssColor(probe, cs.getPropertyValue("--ss-row-hover"), { r: 30, g: 38, b: 54, a: 255 }),
+      rowSelectedColor: ssResolveCssColor(probe, cs.getPropertyValue("--ss-row-selected"), { r: 36, g: 52, b: 82, a: 255 }),
+      scrollbarThumbColor: ssResolveCssColor(probe, cs.getPropertyValue("--ss-scrollbar-thumb"), { r: 140, g: 153, b: 176, a: 115 })
+    };
+    const trackColRaw = cs.getPropertyValue("--ss-scrollbar-track").trim();
+    if (trackColRaw) vpOut.scrollbarTrackColor = ssResolveCssColor(probe, trackColRaw, { r: 0, g: 0, b: 0, a: 0 });
+    const sbW = parseFloat(cs.getPropertyValue("--ss-scrollbar-width"));
+    if (sbW > 0) vpOut.scrollbarWidth = sbW;
+    const sbR = parseFloat(cs.getPropertyValue("--ss-scrollbar-radius"));
+    if (sbR >= 0) vpOut.scrollbarRadius = sbR;
     if (kind === "viewport") {
-      out.viewport = {
-        rowHeight: Math.max(1, parseFloat(cs.getPropertyValue("--ss-row-height")) || 32),
-        rowPaddingX: Math.max(0, parseFloat(cs.getPropertyValue("--ss-row-padding-x")) || 12),
-        rowHoverColor: ssResolveCssColor(probe, cs.getPropertyValue("--ss-row-hover"), { r: 30, g: 38, b: 54, a: 255 }),
-        rowSelectedColor: ssResolveCssColor(probe, cs.getPropertyValue("--ss-row-selected"), { r: 36, g: 52, b: 82, a: 255 }),
-        scrollbarThumbColor: ssResolveCssColor(probe, cs.getPropertyValue("--ss-scrollbar-thumb"), { r: 140, g: 153, b: 176, a: 115 })
-      };
+      out.viewport = vpOut;
+    } else {
+      const b64 = ssExtractImageB64(el);
+      if (b64) {
+        const imgId = "img_" + id;
+        if (!seenImgMap.has(imgId)) {
+          seenImgMap.set(imgId, true);
+          images.push({ id: imgId, mimeType: "image/png", dataBase64: b64 });
+        }
+        out.imageId = imgId;
+      }
+      const svgOps = ssFlattenSvgShapes(el, r, SEL);
+      if (svgOps.length > 0) {
+        out.svgPaths = svgOps;
+      }
     }
     return out;
   });
@@ -200,6 +248,7 @@ function ssReadVisualStyle(el, probe) {
     fontFamily: (bodyCs.fontFamily || "Inter").trim() || "Inter",
     minWindowW: Math.max(1, parseFloat(bodyCs.minWidth) || 320),
     minWindowH: Math.max(1, parseFloat(bodyCs.minHeight) || 240),
+    images,
     nodes
   });
 })()

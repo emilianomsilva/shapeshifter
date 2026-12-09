@@ -207,8 +207,25 @@ proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
     if r1Data["screenId"].getStr().len > 0: r1Data["screenId"].getStr()
     else: stem
 
+  let imagesNode = r1Data.getOrDefault("images")
+  var usesV2 = imagesNode != nil and imagesNode.kind == JArray and imagesNode.len > 0
+  if not usesV2:
+    for node in nodes:
+      if node.hasKey("imageId") or node.hasKey("svgPaths"):
+        usesV2 = true; break
+      for stKey in ["styleNormal", "styleHover", "styleActive", "styleFocus"]:
+        if node.hasKey(stKey):
+          let st = node[stKey]
+          if st.hasKey("radii") or st.hasKey("edgeWidths") or st.hasKey("shadow") or st.hasKey("gradient"):
+            usesV2 = true; break
+      if node.hasKey("viewport"):
+        let vp = node["viewport"]
+        if vp.hasKey("scrollbarTrackColor") or vp.hasKey("scrollbarWidth") or vp.hasKey("scrollbarRadius"):
+          usesV2 = true
+      if usesV2: break
+
   result = %*{
-    "schemaVersion": "1.0.0",
+    "schemaVersion": (if usesV2: "2.0.0" else: "1.0.0"),
     "screenId": screenId,
     "title": r1Data["title"],
     "titleI18nKey": r1Data["titleI18nKey"],
@@ -223,3 +240,5 @@ proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
     "minWindowH": r1Data["minWindowH"],
     "nodes": nodes
   }
+  if usesV2 and imagesNode != nil and imagesNode.kind == JArray and imagesNode.len > 0:
+    result["images"] = imagesNode

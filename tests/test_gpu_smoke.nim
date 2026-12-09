@@ -4,10 +4,11 @@
 ## verifies GL error == 0 and non-background rendered pixels via glReadPixels,
 ## exercises cursor/IME/clipboard helpers, and cleans up with zero leaks.
 
-import std/[os, tables]
-import contracts/[draw_cmd, events, nodes]
+import std/[json, os, tables]
+import contracts/[draw_cmd, events]
 import core/[anchor_solver, draw_builder, i18n, ir_loader]
-import backends/[font_stb, gl_loader, platform_sdl, render_gl]
+import backends/[font_stb, gl_loader, platform_sdl, render_gl, render_software]
+import ./mocks/mock_backends
 
 const
   EmbeddedFont = staticRead("../assets/fonts/Inter-Regular.ttf")
@@ -102,7 +103,40 @@ proc main() =
   if showWindow:
     sleep(1500)
 
-  echo "test_gpu_smoke.nim passed (GL 3.3 Core shaders, SDF rects, stb_truetype atlas, SDL2 HiDPI)."
+  # Verify Phase 7 GPU shaders match CPU software renderer pixels on test_phase7_visuals_v2
+  let suite = parseJson(readFile("spec/conformance/test_phase7_visuals_v2.json"))
+  var v2Screen = parseScreenIrJson(suite["screen"])
+  const TinyPngB64 = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR42mP8z8Dwn4EIwDiqBgAACRcD/58wL2wAAAAASUVORK5CYII="
+  for i in 0 .. v2Screen.images.high:
+    if v2Screen.images[i].id == "badgePng":
+      v2Screen.images[i].dataBase64 = TinyPngB64
+  resolveAnchors(v2Screen, float32(sizes.logicalW), float32(sizes.logicalH))
+  renderer.registerImages(v2Screen.images)
+  var v2Rows = initTable[string, seq[string]]()
+  v2Rows["customList"] = @["Alpha", "Beta", "Gamma", "Delta"]
+  for i in 0 .. v2Screen.nodes.high:
+    if v2Screen.nodes[i].id == "customList":
+      v2Screen.nodes[i].list.itemCount = 4'i32
+  var v2Cmds: seq[DrawCmd] = @[]
+  buildFrameDrawCmds(v2Screen, UiInputState(), v2Rows, makeMockTextMeasurer(), v2Cmds)
+  renderer.renderFrame(sizes.logicalW, sizes.logicalH,
+                       sizes.drawableW, sizes.drawableH,
+                       v2Screen.backgroundColor, v2Cmds)
+  doAssert glGetError() == 0'u32, "OpenGL reported error during Phase 7 v2 renderFrame"
+
+  let cpuFont = initFontEngine(EmbeddedFont)
+  let cpuSurf = renderToRgba(sizes.logicalW, sizes.logicalH, v2Screen.backgroundColor,
+                             v2Cmds, cpuFont, v2Screen.images)
+  for pt in [(41'i32, 100'i32), (180'i32, 100'i32), (392'i32, 80'i32)]:
+    var gpuPx: array[4, uint8] = [0'u8, 0'u8, 0'u8, 0'u8]
+    glReadPixels(GlInt(float32(pt[0]) * dpi), GlInt(float32(sizes.logicalH - pt[1]) * dpi),
+                 1, 1, 0x1908'u32, GlUnsignedByte, addr gpuPx[0])
+    let off = (int(pt[1]) * int(cpuSurf.width) + int(pt[0])) * 4
+    for ch in 0 .. 2:
+      doAssert abs(int(gpuPx[ch]) - int(cpuSurf.rgba[off + ch])) <= 12,
+        "GPU vs CPU pixel mismatch at (" & $pt[0] & "," & $pt[1] & ")"
+
+  echo "test_gpu_smoke.nim passed (GL 3.3 Core v1+v2 shaders, CPU-vs-GPU parity, stb_truetype, SDL2 HiDPI)."
 
 when isMainModule:
   main()

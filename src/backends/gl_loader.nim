@@ -29,7 +29,9 @@ const
   GlClampToEdge* = 0x812F'i32
   GlUnpackAlignment* = 0x0CF5'u32
   GlRed* = 0x1903'u32
+  GlRgba* = 0x1908'u32
   GlR8* = 0x8229'i32
+  GlRgba8* = 0x8058'i32
   GlUnsignedByte* = 0x1401'u32
   GlFloatType* = 0x1406'u32
   GlArrayBuffer* = 0x8892'u32
@@ -39,90 +41,6 @@ const
   GlCompileStatus* = 0x8B81'u32
   GlLinkStatus* = 0x8B82'u32
   GlFalse* = 0'u8
-
-  RectVertSrc* = """
-#version 330 core
-layout(location = 0) in vec2 aPos;
-layout(location = 1) in vec2 aLocalPos;
-layout(location = 2) in vec2 aHalfSize;
-layout(location = 3) in vec2 aParams;
-layout(location = 4) in vec4 aFillColor;
-layout(location = 5) in vec4 aBorderColor;
-uniform vec2 uViewportSize;
-out vec2 vLocalPos;
-flat out vec2 vHalfSize;
-flat out float vRadius;
-flat out float vBorderWidth;
-flat out vec4 vFillColor;
-flat out vec4 vBorderColor;
-void main() {
-  vec2 ndc = (aPos / uViewportSize) * 2.0 - 1.0;
-  gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
-  vLocalPos = aLocalPos;
-  vHalfSize = aHalfSize;
-  vRadius = aParams.x;
-  vBorderWidth = aParams.y;
-  vFillColor = aFillColor;
-  vBorderColor = aBorderColor;
-}
-"""
-
-  RectFragSrc* = """
-#version 330 core
-in vec2 vLocalPos;
-flat in vec2 vHalfSize;
-flat in float vRadius;
-flat in float vBorderWidth;
-flat in vec4 vFillColor;
-flat in vec4 vBorderColor;
-out vec4 FragColor;
-float sdRoundedBox(vec2 p, vec2 b, float r) {
-  vec2 q = abs(p) - b + vec2(r);
-  return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
-}
-void main() {
-  float r = min(vRadius, min(vHalfSize.x, vHalfSize.y));
-  float d = sdRoundedBox(vLocalPos, vHalfSize, r);
-  float aa = max(fwidth(d), 0.5);
-  float outerAlpha = 1.0 - smoothstep(-aa, aa, d);
-  if (outerAlpha <= 0.001) discard;
-  vec4 color = vFillColor;
-  if (vBorderWidth > 0.0) {
-    float innerMask = 1.0 - smoothstep(-aa, aa, d + vBorderWidth);
-    color = mix(vBorderColor, vFillColor, innerMask);
-  }
-  FragColor = vec4(color.rgb, color.a * outerAlpha);
-}
-"""
-
-  TextVertSrc* = """
-#version 330 core
-layout(location = 0) in vec2 aPos;
-layout(location = 1) in vec2 aUv;
-layout(location = 2) in vec4 aColor;
-uniform vec2 uViewportSize;
-out vec2 vUv;
-out vec4 vColor;
-void main() {
-  vec2 ndc = (aPos / uViewportSize) * 2.0 - 1.0;
-  gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
-  vUv = aUv;
-  vColor = aColor;
-}
-"""
-
-  TextFragSrc* = """
-#version 330 core
-in vec2 vUv;
-in vec4 vColor;
-uniform sampler2D uAtlas;
-out vec4 FragColor;
-void main() {
-  float coverage = texture(uAtlas, vUv).r;
-  if (coverage <= 0.001) discard;
-  FragColor = vec4(vColor.rgb, vColor.a * coverage);
-}
-"""
 
 type
   GlProcs* = object
@@ -162,8 +80,12 @@ type
                               length: ptr GlSizei; log: cstring) {.cdecl, gcsafe, raises: [].}
     useProgram*: proc (prog: GlUint) {.cdecl, gcsafe, raises: [].}
     getUniformLocation*: proc (prog: GlUint; name: cstring): GlInt {.cdecl, gcsafe, raises: [].}
+    uniform1f*: proc (loc: GlInt; v0: GlFloat) {.cdecl, gcsafe, raises: [].}
     uniform2f*: proc (loc: GlInt; v0, v1: GlFloat) {.cdecl, gcsafe, raises: [].}
+    uniform4f*: proc (loc: GlInt; v0, v1, v2, v3: GlFloat) {.cdecl, gcsafe, raises: [].}
     uniform1i*: proc (loc: GlInt; v0: GlInt) {.cdecl, gcsafe, raises: [].}
+    uniform1fv*: proc (loc: GlInt; count: GlSizei; value: ptr GlFloat) {.cdecl, gcsafe, raises: [].}
+    uniform4fv*: proc (loc: GlInt; count: GlSizei; value: ptr GlFloat) {.cdecl, gcsafe, raises: [].}
     genVertexArrays*: proc (n: GlSizei; arrays: ptr GlUint) {.cdecl, gcsafe, raises: [].}
     deleteVertexArrays*: proc (n: GlSizei; arrays: ptr GlUint) {.cdecl, gcsafe, raises: [].}
     bindVertexArray*: proc (arr: GlUint) {.cdecl, gcsafe, raises: [].}
@@ -219,8 +141,12 @@ proc loadGlProcs*(getProc: GlGetProc): GlProcs =
   loadSym(getProc, "glGetProgramInfoLog", result.getProgramInfoLog)
   loadSym(getProc, "glUseProgram", result.useProgram)
   loadSym(getProc, "glGetUniformLocation", result.getUniformLocation)
+  loadSym(getProc, "glUniform1f", result.uniform1f)
   loadSym(getProc, "glUniform2f", result.uniform2f)
+  loadSym(getProc, "glUniform4f", result.uniform4f)
   loadSym(getProc, "glUniform1i", result.uniform1i)
+  loadSym(getProc, "glUniform1fv", result.uniform1fv)
+  loadSym(getProc, "glUniform4fv", result.uniform4fv)
   loadSym(getProc, "glGenVertexArrays", result.genVertexArrays)
   loadSym(getProc, "glDeleteVertexArrays", result.deleteVertexArrays)
   loadSym(getProc, "glBindVertexArray", result.bindVertexArray)

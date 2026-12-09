@@ -86,6 +86,73 @@ func parseLayoutDirection(s: string): LayoutDirection =
   of "rtl": ldRtl
   else: raise newException(ValueError, fmt"Unknown direction: {s}")
 
+proc parseRadii(n: JsonNode): CornerRadii =
+  if n == nil or n.kind != JObject:
+    raise newException(ValueError, "Expected CornerRadii JSON object.")
+  result = CornerRadii(
+    topLeft: numF32(n["topLeft"]), topRight: numF32(n["topRight"]),
+    bottomRight: numF32(n["bottomRight"]), bottomLeft: numF32(n["bottomLeft"])
+  )
+
+proc parseEdgeColors(n: JsonNode): EdgeColors =
+  if n == nil or n.kind != JObject:
+    raise newException(ValueError, "Expected EdgeColors JSON object.")
+  result = EdgeColors(
+    top: parseColor(n["top"]), right: parseColor(n["right"]),
+    bottom: parseColor(n["bottom"]), left: parseColor(n["left"])
+  )
+
+proc parseBoxShadow(n: JsonNode): BoxShadow =
+  if n == nil or n.kind != JObject:
+    raise newException(ValueError, "Expected BoxShadow JSON object.")
+  result = BoxShadow(
+    offsetX: numF32(n["offsetX"]), offsetY: numF32(n["offsetY"]),
+    blurRadius: max(0.0'f32, numF32(n["blurRadius"])),
+    spreadRadius: numF32(n["spreadRadius"]),
+    color: parseColor(n["color"]),
+    inset: n["inset"].getBool()
+  )
+
+func parseGradientKind(s: string): GradientKind =
+  case s
+  of "none": gkNone
+  of "linear": gkLinear
+  of "radial": gkRadial
+  else: raise newException(ValueError, fmt"Unknown gradient kind: {s}")
+
+proc parseGradient(n: JsonNode): GradientSpec =
+  if n == nil or n.kind != JObject:
+    raise newException(ValueError, "Expected GradientSpec JSON object.")
+  let stopsArr = n["stops"]
+  var stops = newSeqOfCap[GradientStop](stopsArr.len)
+  for s in stopsArr:
+    stops.add(GradientStop(
+      offset: clamp(numF32(s["offset"]), 0.0'f32, 1.0'f32),
+      color: parseColor(s["color"])
+    ))
+  result = GradientSpec(
+    kind: parseGradientKind(n["kind"].getStr()),
+    angleDeg: numF32(n["angleDeg"]),
+    cx: numF32(n["cx"]), cy: numF32(n["cy"]),
+    stops: stops
+  )
+
+proc parseSvgPaths(arr: JsonNode): seq[VectorPathOp] =
+  if arr == nil or arr.kind != JArray:
+    return @[]
+  result = newSeqOfCap[VectorPathOp](arr.len)
+  for p in arr:
+    var pts: seq[float32] = @[]
+    for v in p["points"]:
+      pts.add(numF32(v))
+    result.add(VectorPathOp(
+      points: pts,
+      closed: p["closed"].getBool(),
+      fillColor: parseColor(p["fillColor"]),
+      strokeColor: parseColor(p["strokeColor"]),
+      strokeWidth: max(0.0'f32, numF32(p["strokeWidth"]))
+    ))
+
 proc parseVisualStyle(n: JsonNode): VisualStyle =
   if n == nil or n.kind != JObject:
     raise newException(ValueError, "Expected VisualStyle JSON object.")
@@ -104,7 +171,14 @@ proc parseVisualStyle(n: JsonNode): VisualStyle =
     fontWeight: int32(fw),
     opacity: numF32(n["opacity"]),
     padding: parseEdgeInsets(n["padding"]),
-    textAlign: parseTextAlign(n["textAlign"].getStr())
+    textAlign: parseTextAlign(n["textAlign"].getStr()),
+    hasRadii: n.hasKey("radii"),
+    radii: (if n.hasKey("radii"): parseRadii(n["radii"]) else: CornerRadii()),
+    hasEdgeBorders: n.hasKey("edgeWidths") or n.hasKey("edgeColors"),
+    edgeWidths: (if n.hasKey("edgeWidths"): parseEdgeInsets(n["edgeWidths"]) else: EdgeInsets()),
+    edgeColors: (if n.hasKey("edgeColors"): parseEdgeColors(n["edgeColors"]) else: EdgeColors()),
+    shadow: (if n.hasKey("shadow"): parseBoxShadow(n["shadow"]) else: BoxShadow()),
+    gradient: (if n.hasKey("gradient"): parseGradient(n["gradient"]) else: GradientSpec(kind: gkNone, stops: @[]))
   )
 
 proc parseViewportSpec(n: JsonNode): ViewportSpec =
@@ -115,7 +189,10 @@ proc parseViewportSpec(n: JsonNode): ViewportSpec =
     rowPaddingX: numF32(n["rowPaddingX"]),
     rowHoverColor: parseColor(n["rowHoverColor"]),
     rowSelectedColor: parseColor(n["rowSelectedColor"]),
-    scrollbarThumbColor: parseColor(n["scrollbarThumbColor"])
+    scrollbarThumbColor: parseColor(n["scrollbarThumbColor"]),
+    scrollbarTrackColor: (if n.hasKey("scrollbarTrackColor"): parseColor(n["scrollbarTrackColor"]) else: Color()),
+    scrollbarWidth: (if n.hasKey("scrollbarWidth"): numF32(n["scrollbarWidth"]) else: 0.0'f32),
+    scrollbarRadius: (if n.hasKey("scrollbarRadius"): numF32(n["scrollbarRadius"]) else: 0.0'f32)
   )
 
 proc parseScreenIrJson*(root: JsonNode): ScreenIR =
@@ -123,8 +200,17 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
   if root == nil or root.kind != JObject:
     raise newException(ValueError, "ScreenIR root must be a JSON object.")
   let ver = root["schemaVersion"].getStr()
-  if ver != IrSchemaVersion:
+  if ver != IrSchemaVersion and ver != IrSchemaVersionV2:
     raise newException(ValueError, fmt"Unsupported IR schemaVersion: {ver}")
+
+  var parsedImages: seq[ImageAsset] = @[]
+  if root.hasKey("images") and root["images"].kind == JArray:
+    for im in root["images"]:
+      parsedImages.add(ImageAsset(
+        id: im["id"].getStr(),
+        mimeType: im["mimeType"].getStr(),
+        dataBase64: im["dataBase64"].getStr()
+      ))
 
   let nodesArr = root["nodes"]
   if nodesArr.kind != JArray:
@@ -180,6 +266,8 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
       cursor: parseCursorKind(n["cursor"].getStr()),
       disabled: n["disabled"].getBool(), visible: n["visible"].getBool(),
       viewport: vpSpec,
+      imageId: (if n.hasKey("imageId"): n["imageId"].getStr() else: ""),
+      svgPaths: (if n.hasKey("svgPaths"): parseSvgPaths(n["svgPaths"]) else: @[]),
       rect: baseRect, displayText: textVal, displayPlaceholder: phVal,
       caretRuneIdx: caretEnd, selectionAnchor: caretEnd, scrollOffsetX: 0.0'f32,
       list: VirtualListState(itemCount: 0'i32, scrollY: 0.0'f32,
@@ -198,6 +286,7 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
     refW1: numF32(root["refW1"]), refH1: numF32(root["refH1"]),
     refW2: numF32(root["refW2"]), refH2: numF32(root["refH2"]),
     minWindowW: numF32(root["minWindowW"]), minWindowH: numF32(root["minWindowH"]),
+    images: parsedImages,
     nodes: parsedNodes
   )
 

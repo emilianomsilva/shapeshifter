@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Phase 7 Rich Visuals Showcase</title>
+  <style>
+    :root {
+      --ss-scrollbar-track: rgba(15, 19, 26, 0.72);
+      --ss-scrollbar-width: 10px;
+      --ss-scrollbar-radius: 5px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Inter", sans-serif; }
+    html, body {
+      width: 100%; height: 100%; min-width: 640px; min-height: 480px;
+      background-color: #0f131a; color: #e6ecf5; overflow: hidden;
+    }
+    .canvas { padding: 32px; display: flex; flex-direction: column; gap: 20px; width: 100%; height: 100%; }
+    .row { display: flex; gap: 20px; align-items: center; }
+    .hero-card {
+      width: 340px; height: 110px; padding: 16px;
+      background-image: linear-gradient(90deg, rgb(37, 99, 235) 0%, rgb(124, 58, 237) 100%);
+      border-top: 0px none transparent; border-right: 0px none transparent;
+      border-bottom: 3px solid rgb(96, 165, 250);
+      border-left: 5px solid rgb(16, 185, 129);
+      border-radius: 16px 4px 16px 4px;
+      box-shadow: 0px 8px 18px 2px rgba(0, 0, 0, 0.55);
+      display: flex; align-items: center;
+      font-size: 18px; font-weight: 700; color: #ffffff;
+    }
+    .radial-btn {
+      width: 160px; height: 48px; border: 1px solid #5eead4; border-radius: 24px;
+      background-image: radial-gradient(circle, rgb(20, 184, 166) 0%, rgb(15, 118, 110) 100%);
+      color: #ffffff; font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    .badge-img { width: 64px; height: 64px; border-radius: 12px; display: block; }
+    .svg-box { width: 64px; height: 64px; background-color: #171d27; border: 1px solid #2c3649; border-radius: 10px; }
+    .custom-list {
+      flex: 1; width: 100%; background-color: #171d27;
+      border: 1px solid #2c3649; border-radius: 8px; overflow: hidden;
+      --ss-row-height: 32px; --ss-row-padding-x: 12px;
+      --ss-row-hover: #1e2636; --ss-row-selected: #243452;
+      --ss-scrollbar-thumb: rgba(124, 58, 237, 0.8);
+    }
+  </style>
+</head>
+<body data-screen="rich_visuals_v2">
+  <div class="canvas">
+    <div class="row">
+      <div class="hero-card" data-panel="heroCard">Phase 7 Gradient &amp; Shadow</div>
+      <button type="button" class="radial-btn" data-id="btnRadial">Radial Pill</button>
+      <img class="badge-img" data-panel="badgeImg"
+           src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR42mP8z8DwnwEImBgAAQcDAf9Y5a1kAAAAAElFTkSuQmCC"
+           alt="2x2 test sprite" />
+      <div class="svg-box" data-panel="svgLogo">
+        <svg viewBox="0 0 64 64" width="64" height="64">
+          <polygon points="10,52 32,12 54,52" fill="#5eead4" stroke="#ffffff" stroke-width="2" />
+          <circle cx="32" cy="38" r="7" fill="#0f131a" stroke="#3b82f6" stroke-width="2" />
+        </svg>
+      </div>
+    </div>
+    <div class="custom-list" data-viewport="styledList"></div>
+  </div>
+</body>
+</html>

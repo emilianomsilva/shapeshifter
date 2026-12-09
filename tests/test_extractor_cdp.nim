@@ -31,7 +31,7 @@ proc testStarterMainExtraction() =
   doAssert errs.len == 0, "build/main.ssir.json validation failed:\n" & errs.join("\n")
 
   let ir = parseJson(readFile(outPath))
-  doAssert ir["schemaVersion"].getStr() == "1.0.0"
+  doAssert ir["schemaVersion"].getStr() == "2.0.0"
   doAssert ir["screenId"].getStr() == "main"
   doAssert ir["titleI18nKey"].getStr() == "app.title"
   doAssert ir["direction"].getStr() == "ltr"
@@ -58,6 +58,7 @@ proc testStarterMainExtraction() =
 
   # Anchors inferred from 1000x700 -> 1200x800
   let topBar = findNode(nodes, "topBar")
+  doAssert nearEq(topBar["styleNormal"]["edgeWidths"]["bottom"].getFloat(), 1.0)
   doAssert nearEq(topBar["anchor"]["aw"].getFloat(), 1.0)
   doAssert nearEq(topBar["anchor"]["ah"].getFloat(), 0.0)
 
@@ -114,7 +115,7 @@ proc testStarterMainExtraction() =
     of cmdText:
       if c.text == "Exportar":
         sawPtExport = true
-    of cmdRect, cmdClipPush, cmdClipPop:
+    of cmdRect, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath:
       discard
   doAssert sawPtExport, "Expected localized 'Exportar' DrawCmd from extracted ui/main.html"
 
@@ -130,12 +131,54 @@ proc testParentClipShrinkAndUtf8Fixture() =
   doAssert child["cursor"].getStr() == "pointer"
   doAssert child["text"].getStr() == "Ação €100"
 
+proc testRichVisualsV2Fixture() =
+  let outPath = "build/rich_visuals_v2.ssir.json"
+  runExtract(defaultExtractOptions("tests/fixtures/rich_visuals_v2.html", outPath))
+  let errs = validateIrFile(outPath)
+  doAssert errs.len == 0, "rich_visuals_v2 IR validation failed:\n" & errs.join("\n")
+
+  let ir = parseJson(readFile(outPath))
+  doAssert ir["schemaVersion"].getStr() == "2.0.0"
+  doAssert ir.hasKey("images") and ir["images"].len >= 1
+
+  let hero = findNode(ir["nodes"], "heroCard")
+  doAssert hero["styleNormal"].hasKey("shadow")
+  doAssert hero["styleNormal"].hasKey("gradient")
+  doAssert hero["styleNormal"].hasKey("edgeWidths")
+  doAssert hero["styleNormal"].hasKey("radii")
+  doAssert nearEq(hero["styleNormal"]["radii"]["topLeft"].getFloat(), 16.0)
+  doAssert nearEq(hero["styleNormal"]["radii"]["topRight"].getFloat(), 4.0)
+  doAssert nearEq(hero["styleNormal"]["edgeWidths"]["bottom"].getFloat(), 3.0)
+  doAssert nearEq(hero["styleNormal"]["edgeWidths"]["left"].getFloat(), 5.0)
+
+  let svgLogo = findNode(ir["nodes"], "svgLogo")
+  doAssert svgLogo.hasKey("svgPaths") and svgLogo["svgPaths"].len >= 2
+
+  let styledList = findNode(ir["nodes"], "styledList")
+  doAssert styledList["viewport"].hasKey("scrollbarTrackColor")
+  doAssert nearEq(styledList["viewport"]["scrollbarWidth"].getFloat(), 10.0)
+
+  var screen = parseScreenIr(readFile(outPath))
+  doAssert screen.images.len >= 1
+  var cmds: seq[DrawCmd] = @[]
+  buildFrameDrawCmds(screen, UiInputState(), initTable[string, seq[string]](), makeMockTextMeasurer(), cmds)
+  var sawShadow, sawGrad, sawImg, sawPath = false
+  for c in cmds:
+    case c.kind
+    of cmdShadow: sawShadow = true
+    of cmdGradient: sawGrad = true
+    of cmdImage: sawImg = true
+    of cmdPath: sawPath = true
+    of cmdRect, cmdText, cmdClipPush, cmdClipPop: discard
+  doAssert sawShadow and sawGrad and sawImg and sawPath
+
 proc runExtractorCdpTests*() =
   let beforeProfiles = countTempProfiles()
   testStarterMainExtraction()
   testParentClipShrinkAndUtf8Fixture()
+  testRichVisualsV2Fixture()
   doAssert countTempProfiles() <= beforeProfiles, "Temporary Chrome profile directory leaked!"
-  echo "test_extractor_cdp.nim passed (live Chrome CDP extraction, anchors, pseudo-states, clip, UTF-8)."
+  echo "test_extractor_cdp.nim passed (live Chrome CDP extraction v1+v2, anchors, visuals, media, clip, UTF-8)."
 
 when isMainModule:
   runExtractorCdpTests()

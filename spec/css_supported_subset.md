@@ -118,16 +118,23 @@ Note: Active forces `["hover", "active"]` together because a real desktop pointe
 
 ---
 
-## 5. Explicitly Unsupported in MVP (Planned Post-MVP)
+## 5. Phase 7 Rich Visuals & Media (IR v2.0.0) & Post-Phase-7 Roadmap
+
+Phase 7 extends the extractor (`2.0.0`, while staying 100% backward-compatible with `1.0.0`) with:
+
+- **Per-side borders & per-corner radii**: `border-top/right/bottom/left-width`, `border-top/right/bottom/left-color`, and `border-*-radius` extract directly into `edgeWidths`, `edgeColors`, and `radii`.
+- **Drop shadows**: Single/first `box-shadow` layer extracts into `VisualStyle.shadow` (`offsetX`, `offsetY`, `blurRadius`, `spreadRadius`, `color`, `inset`) rendered via analytical Gaussian SDF `cmdShadow`.
+- **Gradients**: `background-image: linear-gradient(...)` and `radial-gradient(...)` extract into `VisualStyle.gradient` (`kind`, `angleDeg`, `cx`, `cy`, `stops[]`) rendered via `cmdGradient`.
+- **Images**: `<img data-panel="...">` or `background-image: url(...)` (PNG/JPEG/WebP, data URI, or local relative file) extracts into `ScreenIR.images[]` as base64 PNG/JPEG decoded via `vendor/stb_image.h` and emitted as `cmdImage`.
+- **Baked vector `<svg>`**: Inline `<svg>` shapes (`<path>`, `<circle>`, `<rect>`, `<line>`, `<polygon>`, `<polyline>`, `<ellipse>`) inside a tagged element are flattened at build time into `InteractiveNode.svgPaths[]` (emitted as `cmdPath`, scaled smoothly with node bounds).
+- **Custom scrollbars**: `--ss-scrollbar-track`, `--ss-scrollbar-width`, `--ss-scrollbar-radius` customize `VirtualList` tracks and thumbs.
+
+### Still Deferred to Phases 8–12
 
 | Feature | Status | Target Phase |
 |---|---|---|
-| `box-shadow`, `linear-gradient`, `radial-gradient` | Ignored in v1 | Phase 7 (IR v2) |
-| `<img>`, `background-image`, inline `<svg>` | Ignored in v1 | Phase 7 (IR v2) |
-| Non-uniform borders (`border-bottom` only) or per-corner radii | Uses `border-top-*` / `border-top-left-radius` in v1 (see note below) | Phase 7 (IR v2) |
-| `transition`, `@keyframes`, `transform` | Disabled during v1 baking (`transition: none !important`) | Phase 8 |
-| `<textarea>`, multi-line wrapping, inline `<b>`/`<i>`, RTL/BiDi | Single-line LTR in v1 | Phase 9 |
-| Runtime `@media` breakpoints, dynamic Flexbox/Grid reflow | Linear 2-res anchors in v1 | Phase 10 |
-| Native HTML `<select>`, `<input type="date">`, `<table>` | Build via `button` + `viewport` in v1 | Phase 12 |
-
-**Single-edge border note (MVP v1)**: If a panel uses only `border-bottom: 1px solid ...` (like `.topbar`) or `border-right: 1px solid ...` (like `.sidebar`), MVP v1 checks `borderTopWidth`, `borderRightWidth`, `borderBottomWidth`, `borderLeftWidth`: if all four are equal, it emits that uniform `borderWidth` and `borderColor`; if only one edge is non-zero, MVP v1 sets `borderWidth: 0` on the panel (or the author can add a dedicated 1 px divider `data-panel` if a hairline edge is required) until Phase 7 adds per-side `EdgeBorder` widths in IR v2.
+| `transition`, `@keyframes`, `transform`, modals/popovers | Deferred | Phase 8 |
+| `<textarea>`, multi-line wrapping, inline `<b>`/`<i>`, RTL/BiDi | Single-line LTR | Phase 9 |
+| Runtime `@media` breakpoints, dynamic Flexbox/Grid reflow | Linear 2-res anchors | Phase 10 |
+| Native OS file dialogs / tray / accessibility / zero-DLL backends | SDL2 + OpenGL | Phase 11 |
+| Native `<select>`, `<input type="date">`, `<table>`, `data-bind` | Build via `button` + `viewport` | Phase 12 |

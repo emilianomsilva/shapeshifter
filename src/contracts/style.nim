@@ -1,4 +1,4 @@
-## Pure visual styling contracts mirroring spec/ir_schema_v1.json.
+## Pure visual styling contracts mirroring spec/ir_schema_v1.json & v2.0.0.
 ## Layer 1 (contracts): imports geometry only.
 
 import ./geometry
@@ -23,6 +23,30 @@ type
     ckPointer
     ckText
 
+  GradientKind* = enum
+    gkNone
+    gkLinear
+    gkRadial
+
+  BoxShadow* = object
+    offsetX*: float32
+    offsetY*: float32
+    blurRadius*: float32
+    spreadRadius*: float32
+    color*: Color
+    inset*: bool
+
+  GradientStop* = object
+    offset*: float32
+    color*: Color
+
+  GradientSpec* = object
+    kind*: GradientKind
+    angleDeg*: float32
+    cx*: float32
+    cy*: float32
+    stops*: seq[GradientStop]
+
   VisualStyle* = object
     bgColor*: Color
     borderColor*: Color
@@ -36,3 +60,11 @@ type
     opacity*: float32     ## 0.0 .. 1.0, multiplies every color alpha
     padding*: EdgeInsets
     textAlign*: TextAlign
+    # ---- Phase 7 Rich Visuals (IR v2.0.0, optional defaults for v1 compat) ----
+    radii*: CornerRadii
+    hasRadii*: bool
+    edgeWidths*: EdgeInsets
+    edgeColors*: EdgeColors
+    hasEdgeBorders*: bool
+    shadow*: BoxShadow
+    gradient*: GradientSpec

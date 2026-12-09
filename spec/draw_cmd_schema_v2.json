@@ -1,0 +1,215 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shapeshifter.dev/schemas/draw-cmd/v2.0.0",
+  "title": "shapeshifter DrawCmd Frame v2.0.0 (Phase 7 Rich Visuals & Media)",
+  "description": "Backward-compatible extension of draw_cmd_schema_v1 adding shadows, linear/radial gradients, images, vector paths, per-side borders, and per-corner radii.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "logicalWidth",
+    "logicalHeight",
+    "clearColor",
+    "commands"
+  ],
+  "properties": {
+    "schemaVersion": { "enum": ["1.0.0", "2.0.0"] },
+    "logicalWidth": { "type": "number", "exclusiveMinimum": 0 },
+    "logicalHeight": { "type": "number", "exclusiveMinimum": 0 },
+    "clearColor": { "$ref": "#/$defs/Color" },
+    "commands": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/DrawCmd" }
+    }
+  },
+  "$defs": {
+    "Rect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "w": { "type": "number", "minimum": 0 },
+        "h": { "type": "number", "minimum": 0 }
+      }
+    },
+    "Color": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["r", "g", "b", "a"],
+      "properties": {
+        "r": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "g": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "b": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "a": { "type": "integer", "minimum": 0, "maximum": 255 }
+      }
+    },
+    "CornerRadii": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["topLeft", "topRight", "bottomRight", "bottomLeft"],
+      "properties": {
+        "topLeft": { "type": "number", "minimum": 0 },
+        "topRight": { "type": "number", "minimum": 0 },
+        "bottomRight": { "type": "number", "minimum": 0 },
+        "bottomLeft": { "type": "number", "minimum": 0 }
+      }
+    },
+    "EdgeBorders": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["top", "right", "bottom", "left"],
+      "properties": {
+        "top": { "type": "number", "minimum": 0 },
+        "right": { "type": "number", "minimum": 0 },
+        "bottom": { "type": "number", "minimum": 0 },
+        "left": { "type": "number", "minimum": 0 }
+      }
+    },
+    "EdgeColors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["top", "right", "bottom", "left"],
+      "properties": {
+        "top": { "$ref": "#/$defs/Color" },
+        "right": { "$ref": "#/$defs/Color" },
+        "bottom": { "$ref": "#/$defs/Color" },
+        "left": { "$ref": "#/$defs/Color" }
+      }
+    },
+    "GradientStop": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["offset", "color"],
+      "properties": {
+        "offset": { "type": "number", "minimum": 0, "maximum": 1 },
+        "color": { "$ref": "#/$defs/Color" }
+      }
+    },
+    "GradientSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "angleDeg", "cx", "cy", "stops"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["none", "linear", "radial"] },
+        "angleDeg": { "type": "number" },
+        "cx": { "type": "number" },
+        "cy": { "type": "number" },
+        "stops": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/GradientStop" }
+        }
+      }
+    },
+    "DrawCmd": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "rect", "fillColor", "borderColor", "borderWidth", "radius"],
+          "properties": {
+            "kind": { "const": "rect" },
+            "rect": { "$ref": "#/$defs/Rect" },
+            "fillColor": { "$ref": "#/$defs/Color" },
+            "borderColor": { "$ref": "#/$defs/Color" },
+            "borderWidth": { "type": "number", "minimum": 0 },
+            "radius": { "type": "number", "minimum": 0 },
+            "radii": { "$ref": "#/$defs/CornerRadii" },
+            "edgeWidths": { "$ref": "#/$defs/EdgeBorders" },
+            "edgeColors": { "$ref": "#/$defs/EdgeColors" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "x", "y", "lineHeight", "text", "fontSize", "fontWeight", "color"],
+          "properties": {
+            "kind": { "const": "text" },
+            "x": { "type": "number" },
+            "y": { "type": "number" },
+            "lineHeight": { "type": "number", "exclusiveMinimum": 0 },
+            "text": { "type": "string" },
+            "fontSize": { "type": "number", "exclusiveMinimum": 0 },
+            "fontWeight": { "type": "integer", "minimum": 100, "maximum": 900 },
+            "color": { "$ref": "#/$defs/Color" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "clipRect"],
+          "properties": {
+            "kind": { "const": "clipPush" },
+            "clipRect": { "$ref": "#/$defs/Rect" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "const": "clipPop" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "rect", "radii", "offsetX", "offsetY", "blurRadius", "spreadRadius", "color", "inset"],
+          "properties": {
+            "kind": { "const": "shadow" },
+            "rect": { "$ref": "#/$defs/Rect" },
+            "radii": { "$ref": "#/$defs/CornerRadii" },
+            "offsetX": { "type": "number" },
+            "offsetY": { "type": "number" },
+            "blurRadius": { "type": "number", "minimum": 0 },
+            "spreadRadius": { "type": "number" },
+            "color": { "$ref": "#/$defs/Color" },
+            "inset": { "type": "boolean" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "rect", "radii", "gradient", "edgeWidths", "edgeColors"],
+          "properties": {
+            "kind": { "const": "gradient" },
+            "rect": { "$ref": "#/$defs/Rect" },
+            "radii": { "$ref": "#/$defs/CornerRadii" },
+            "gradient": { "$ref": "#/$defs/GradientSpec" },
+            "edgeWidths": { "$ref": "#/$defs/EdgeBorders" },
+            "edgeColors": { "$ref": "#/$defs/EdgeColors" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "rect", "radii", "imageId", "tint"],
+          "properties": {
+            "kind": { "const": "image" },
+            "rect": { "$ref": "#/$defs/Rect" },
+            "radii": { "$ref": "#/$defs/CornerRadii" },
+            "imageId": { "type": "string", "minLength": 1 },
+            "tint": { "$ref": "#/$defs/Color" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "points", "closed", "fillColor", "strokeColor", "strokeWidth"],
+          "properties": {
+            "kind": { "const": "path" },
+            "points": {
+              "type": "array",
+              "items": { "type": "number" }
+            },
+            "closed": { "type": "boolean" },
+            "fillColor": { "$ref": "#/$defs/Color" },
+            "strokeColor": { "$ref": "#/$defs/Color" },
+            "strokeWidth": { "type": "number", "minimum": 0 }
+          }
+        }
+      ]
+    }
+  }
+}

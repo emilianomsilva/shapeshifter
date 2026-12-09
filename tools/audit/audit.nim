@@ -19,6 +19,8 @@ const
   CoreEnumVariants = [
     "nkPanel", "nkButton", "nkTextInput", "nkViewport",
     "cmdRect", "cmdText", "cmdClipPush", "cmdClipPop",
+    "cmdShadow", "cmdGradient", "cmdImage", "cmdPath",
+    "gkNone", "gkLinear", "gkRadial",
     "evClick", "evMouseEnter", "evMouseLeave", "evFocus", "evBlur",
     "evChange", "evSubmit", "evListSelect",
     "kaNone", "kaBackspace", "kaDelete", "kaLeft", "kaRight",

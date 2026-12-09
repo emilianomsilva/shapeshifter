@@ -1,0 +1,200 @@
+{
+  "suite": "phase7_visuals_v2",
+  "spec": "spec/ir_schema_v2.json + spec/draw_cmd_schema_v2.json",
+  "description": "Verifies IR v2 parsing, emission of cmdShadow/cmdGradient/cmdImage/cmdPath, asymmetric radii/per-side borders, and custom scrollbar tracks.",
+  "screen": {
+    "schemaVersion": "2.0.0",
+    "screenId": "phase7_demo",
+    "title": "Phase 7 Visuals",
+    "titleI18nKey": "",
+    "direction": "ltr",
+    "backgroundColor": { "r": 15, "g": 19, "b": 26, "a": 255 },
+    "fontFamily": "Inter",
+    "refW1": 1000,
+    "refH1": 700,
+    "refW2": 1200,
+    "refH2": 800,
+    "minWindowW": 320,
+    "minWindowH": 240,
+    "images": [
+      {
+        "id": "badgePng",
+        "mimeType": "image/png",
+        "dataBase64": ""
+      }
+    ],
+    "nodes": [
+      {
+        "id": "heroCard",
+        "kind": "panel",
+        "zOrder": 0,
+        "parentClipId": "",
+        "baseRect": { "x": 40, "y": 40, "w": 300, "h": 120 },
+        "anchor": { "ax": 0.0, "ay": 0.0, "aw": 0.0, "ah": 0.0, "minW": 0, "minH": 0 },
+        "styleNormal": {
+          "bgColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "borderColor": { "r": 59, "g": 130, "b": 246, "a": 255 },
+          "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 },
+          "selectionColor": { "r": 51, "g": 122, "b": 255, "a": 110 },
+          "borderWidth": 0,
+          "radius": 0,
+          "fontSize": 16,
+          "lineHeight": 20,
+          "fontWeight": 600,
+          "opacity": 1.0,
+          "padding": { "top": 12, "right": 12, "bottom": 12, "left": 12 },
+          "textAlign": "left",
+          "radii": { "topLeft": 16, "topRight": 4, "bottomRight": 16, "bottomLeft": 4 },
+          "edgeWidths": { "top": 0, "right": 0, "bottom": 2, "left": 4 },
+          "edgeColors": {
+            "top": { "r": 0, "g": 0, "b": 0, "a": 0 },
+            "right": { "r": 0, "g": 0, "b": 0, "a": 0 },
+            "bottom": { "r": 59, "g": 130, "b": 246, "a": 255 },
+            "left": { "r": 16, "g": 185, "b": 129, "a": 255 }
+          },
+          "shadow": {
+            "offsetX": 0,
+            "offsetY": 8,
+            "blurRadius": 18,
+            "spreadRadius": 2,
+            "color": { "r": 0, "g": 0, "b": 0, "a": 140 },
+            "inset": false
+          },
+          "gradient": {
+            "kind": "linear",
+            "angleDeg": 90,
+            "cx": 0.5,
+            "cy": 0.5,
+            "stops": [
+              { "offset": 0.0, "color": { "r": 59, "g": 130, "b": 246, "a": 255 } },
+              { "offset": 1.0, "color": { "r": 124, "g": 58, "b": 237, "a": 255 } }
+            ]
+          }
+        },
+        "text": "Hero",
+        "i18nKey": "",
+        "placeholder": "",
+        "placeholderI18nKey": "",
+        "placeholderColor": { "r": 140, "g": 153, "b": 176, "a": 255 },
+        "overflowPolicy": "ellipsis",
+        "minFontSize": 10,
+        "textVAlign": "center",
+        "cursor": "default",
+        "disabled": false,
+        "visible": true
+      },
+      {
+        "id": "logoBox",
+        "kind": "panel",
+        "zOrder": 1,
+        "parentClipId": "",
+        "baseRect": { "x": 360, "y": 40, "w": 64, "h": 64 },
+        "anchor": { "ax": 0.0, "ay": 0.0, "aw": 0.0, "ah": 0.0, "minW": 0, "minH": 0 },
+        "styleNormal": {
+          "bgColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "borderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 },
+          "selectionColor": { "r": 51, "g": 122, "b": 255, "a": 110 },
+          "borderWidth": 0,
+          "radius": 0,
+          "fontSize": 14,
+          "lineHeight": 18,
+          "fontWeight": 400,
+          "opacity": 1.0,
+          "padding": { "top": 0, "right": 0, "bottom": 0, "left": 0 },
+          "textAlign": "left"
+        },
+        "text": "",
+        "i18nKey": "",
+        "placeholder": "",
+        "placeholderI18nKey": "",
+        "placeholderColor": { "r": 140, "g": 153, "b": 176, "a": 255 },
+        "overflowPolicy": "ellipsis",
+        "minFontSize": 10,
+        "textVAlign": "top",
+        "cursor": "default",
+        "disabled": false,
+        "visible": true,
+        "imageId": "badgePng",
+        "svgPaths": [
+          {
+            "points": [0.1, 0.8, 0.5, 0.2, 0.9, 0.8],
+            "closed": true,
+            "fillColor": { "r": 94, "g": 234, "b": 212, "a": 255 },
+            "strokeColor": { "r": 255, "g": 255, "b": 255, "a": 255 },
+            "strokeWidth": 2.0
+          }
+        ]
+      },
+      {
+        "id": "customList",
+        "kind": "viewport",
+        "zOrder": 2,
+        "parentClipId": "",
+        "baseRect": { "x": 40, "y": 200, "w": 300, "h": 80 },
+        "anchor": { "ax": 0.0, "ay": 0.0, "aw": 0.0, "ah": 0.0, "minW": 0, "minH": 0 },
+        "styleNormal": {
+          "bgColor": { "r": 23, "g": 29, "b": 39, "a": 255 },
+          "borderColor": { "r": 44, "g": 54, "b": 73, "a": 255 },
+          "textColor": { "r": 230, "g": 236, "b": 245, "a": 255 },
+          "selectionColor": { "r": 51, "g": 122, "b": 255, "a": 110 },
+          "borderWidth": 1,
+          "radius": 6,
+          "fontSize": 14,
+          "lineHeight": 20,
+          "fontWeight": 400,
+          "opacity": 1.0,
+          "padding": { "top": 0, "right": 0, "bottom": 0, "left": 0 },
+          "textAlign": "left"
+        },
+        "text": "",
+        "i18nKey": "",
+        "placeholder": "",
+        "placeholderI18nKey": "",
+        "placeholderColor": { "r": 140, "g": 153, "b": 176, "a": 255 },
+        "overflowPolicy": "ellipsis",
+        "minFontSize": 10,
+        "textVAlign": "top",
+        "cursor": "default",
+        "disabled": false,
+        "visible": true,
+        "viewport": {
+          "rowHeight": 30,
+          "rowPaddingX": 10,
+          "rowHoverColor": { "r": 30, "g": 38, "b": 54, "a": 255 },
+          "rowSelectedColor": { "r": 36, "g": 52, "b": 82, "a": 255 },
+          "scrollbarThumbColor": { "r": 124, "g": 58, "b": 237, "a": 200 },
+          "scrollbarTrackColor": { "r": 15, "g": 19, "b": 26, "a": 180 },
+          "scrollbarWidth": 10,
+          "scrollbarRadius": 5
+        }
+      }
+    ]
+  },
+  "listRows": ["Row A", "Row B", "Row C", "Row D"],
+  "expectedCommandSequence": [
+    "shadow",
+    "gradient",
+    "text",
+    "image",
+    "path",
+    "rect",
+    "clipPush",
+    "text",
+    "text",
+    "text",
+    "rect",
+    "rect",
+    "clipPop"
+  ],
+  "assertions": {
+    "gradientStops": 2,
+    "gradientAngleDeg": 90.0,
+    "shadowBlurRadius": 18.0,
+    "svgPoint0X": 366.4,
+    "svgPoint0Y": 91.2,
+    "scrollbarTrackX": 327.0,
+    "scrollbarTrackW": 10.0,
+    "scrollbarThumbRadius": 5.0
+  }
+}
