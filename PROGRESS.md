@@ -1,7 +1,7 @@
 # PROGRESS.md - Session Handoff State
 
 - **Project**: `shapeshifter` (Flagship Target: `-nim`)
-- **Current Phase**: Phase 6 - MVP Sign-Off & Tag `v0.1.0` (Ready to Start)
+- **Current Phase**: MVP Complete (`v0.1.0` Signed Off)
 - **Last Verified Nim Version**: Nim 2.4.2 (Linux amd64)
 - **Last Updated**: 2026-12-09
 
@@ -12,6 +12,7 @@
 - [x] `nimble conformance` (0 warnings, 0 errors; 5/5 JSON conformance suites passing 100%)
 - [x] `nimble gate` (runs audit + test + conformance; live GPU smoke test `test_gpu_smoke.nim` passed)
 - [x] `nimble release` (`build/bin/shapeshifter_app` = 719,776 bytes / 0.69 MB stripped, < 2.0 MB budget; 0.00% idle CPU)
+- [x] Clean-checkout walkthrough (`docs/00_NON_CODER_GUIDE.md`) verified from fresh `git clone`
 
 ## Completed Milestones
 
@@ -21,7 +22,7 @@
 - [x] Phase 3: Swappable backends (`src/backends/{font_stb,gl_loader,render_gl,sdl_abi,platform_sdl}.nim`), vendored `stb_truetype.h` v1.28 + `Inter-Regular.ttf`, `tests/{test_backends_unit,test_gpu_smoke}.nim`.
 - [x] Phase 4: Unified `shapeshifter` CLI (`src/cli/shapeshifter_cli.nim`) + Flagship Studio MVP App (`src/app/{demo_state,main}.nim`) + `tests/test_app_and_cli.nim`.
 - [x] Phase 5: Hardening verified (`build/bin/shapeshifter_app` = 719,776 bytes / 0.69 MB < 2.0 MB, 720x480<->2560x1440 resize, UTF-8 + CRLF paste, 10k row scroll, EN<->PT-BR toggle, 0.00% idle CPU).
-- [ ] Phase 6: MVP Sign-Off & Tag `v0.1.0`
+- [x] Phase 6: MVP Sign-Off & Tag `v0.1.0`
 
 ## Active Blockers / Notes
 
@@ -30,4 +31,4 @@
 
 ## Exact Next Atomic Task
 
-Execute Phase 6 MVP Sign-Off (`docs/08_MVP_ROADMAP_ZERO_TO_SHIP.md`): walk through `docs/00_NON_CODER_GUIDE.md` in a clean checkout, verify `nimble gate && nimble release`, and create annotated tag `v0.1.0`.
+Launch `./build/bin/shapeshifter_app` (or `nimble dev`), or follow `prompts/06_prompt_design_new_screen.md` / `prompts/07_prompt_port_new_language_target.md` for post-MVP screens or targets.
