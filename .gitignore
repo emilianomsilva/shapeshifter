@@ -15,7 +15,6 @@ nimcache/
 /tools/extractor/extractor_main
 /tests/test_all
 /tests/test_app_and_cli
-/tests/test_app_manager
 /tests/test_backends_unit
 /tests/test_contracts
 /tests/test_core_unit

@@ -55,10 +55,3 @@ task release, "Extract HTML/CSS, run full quality gate, and build stripped singl
   exec "nimble extract"
   exec "nimble gate"
   exec "nim c -d:release -d:shapeshifterGui -o:build/bin/shapeshifter_app src/app/main.nim"
-
-task app_manager, "Extract SolidJS App Manager UI and build native pure-Nim App Manager binary":
-  mkDir("build/bin")
-  exec "nimble build_cli"
-  exec "build/bin/shapeshifter extract tests/fixtures/app_manager_solid.html -o build/app_manager_solid.ssir.json"
-  exec "nimble gate"
-  exec "nim c -d:release -d:shapeshifterGui -o:build/bin/app_manager src/app/am_main.nim"

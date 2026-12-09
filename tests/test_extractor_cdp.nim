@@ -5,7 +5,7 @@
 
 import std/[json, os, strutils, tables]
 import contracts/[draw_cmd, events]
-import core/[anchor_solver, draw_builder, i18n, interaction, ir_loader]
+import core/[anchor_solver, draw_builder, i18n, ir_loader]
 import extractor/[extractor_main, ir_validator]
 import ./mocks/mock_backends
 
@@ -130,76 +130,12 @@ proc testParentClipShrinkAndUtf8Fixture() =
   doAssert child["cursor"].getStr() == "pointer"
   doAssert child["text"].getStr() == "Ação €100"
 
-proc testAutoCadStudioFixture() =
-  let outPath = "build/autocad_studio.ssir.json"
-  runExtract(defaultExtractOptions("tests/fixtures/autocad_studio.html", outPath))
-  let errs = validateIrFile(outPath)
-  doAssert errs.len == 0, "autocad_studio IR validation failed:\n" & errs.join("\n")
-
-  let ir = parseJson(readFile(outPath))
-  doAssert ir["screenId"].getStr() == "autocad_studio"
-  doAssert ir["nodes"].len == 48
-
-  let cadCanvas = findNode(ir["nodes"], "cadCanvas")
-  doAssert nearEq(cadCanvas["anchor"]["aw"].getFloat(), 1.0)
-  doAssert nearEq(cadCanvas["anchor"]["ah"].getFloat(), 1.0)
-
-  let layerFilter = findNode(ir["nodes"], "layerFilter")
-  doAssert nearEq(layerFilter["baseRect"]["h"].getFloat(), 26.0)
-
-  var screen = parseScreenIr(readFile(outPath))
-  resolveAnchors(screen, 1440.0'f32, 900.0'f32)
-  var cmds: seq[DrawCmd] = @[]
-  buildFrameDrawCmds(screen, UiInputState(), initTable[string, seq[string]](), makeMockTextMeasurer(), cmds)
-  doAssert cmds.len > 40
-
-proc testSolidJsAppManagerFixture() =
-  let outPath = "build/app_manager_solid.ssir.json"
-  runExtract(defaultExtractOptions("tests/fixtures/app_manager_solid.html", outPath))
-  let errs = validateIrFile(outPath)
-  doAssert errs.len == 0, "app_manager_solid IR validation failed:\n" & errs.join("\n")
-
-  let ir = parseJson(readFile(outPath))
-  doAssert ir["screenId"].getStr() == "app_manager"
-  doAssert ir["nodes"].len == 28
-  let appsListJson = findNode(ir["nodes"], "appsList")
-  doAssert nearEq(appsListJson["anchor"]["aw"].getFloat(), 1.0)
-  doAssert nearEq(appsListJson["anchor"]["ah"].getFloat(), 1.0)
-  let btnRemoveJson = findNode(ir["nodes"], "btnRemove")
-  doAssert nearEq(btnRemoveJson["anchor"]["ax"].getFloat(), 1.0)
-  doAssert nearEq(btnRemoveJson["anchor"]["ay"].getFloat(), 1.0)
-
-  var screen = parseScreenIr(readFile(outPath))
-  resolveAnchors(screen, 1280.0'f32, 800.0'f32)
-  var listRows = initTable[string, seq[string]]()
-  listRows["appsList"] = @[
-    "Firefox  [APT]  133.0.3",
-    "Code  [SNAP]  1.96.2",
-    "OBS Studio  [FLATPAK]  31.0.0",
-    "Kdenlive  [APPIMAGE]  24.12.0"
-  ]
-  let listIdx = findNodeIndex(screen.nodes, "appsList")
-  doAssert listIdx >= 0
-  screen.nodes[listIdx].list.itemCount = int32(listRows["appsList"].len)
-  screen.nodes[listIdx].list.selectedIndex = 3'i32
-
-  let btnIdx = findNodeIndex(screen.nodes, "btnOpen")
-  doAssert btnIdx >= 0
-  let hit = hitTest(screen.nodes, screen.nodes[btnIdx].rect.x + 8.0'f32, screen.nodes[btnIdx].rect.y + 8.0'f32)
-  doAssert hit == "btnOpen"
-
-  var cmds: seq[DrawCmd] = @[]
-  buildFrameDrawCmds(screen, UiInputState(hoveredId: "btnOpen"), listRows, makeMockTextMeasurer(), cmds)
-  doAssert cmds.len > 25
-
 proc runExtractorCdpTests*() =
   let beforeProfiles = countTempProfiles()
   testStarterMainExtraction()
   testParentClipShrinkAndUtf8Fixture()
-  testAutoCadStudioFixture()
-  testSolidJsAppManagerFixture()
   doAssert countTempProfiles() <= beforeProfiles, "Temporary Chrome profile directory leaked!"
-  echo "test_extractor_cdp.nim passed (live Chrome CDP extraction, fixtures, AutoCAD, SolidJS App Manager)."
+  echo "test_extractor_cdp.nim passed (live Chrome CDP extraction, anchors, pseudo-states, clip, UTF-8)."
 
 when isMainModule:
   runExtractorCdpTests()

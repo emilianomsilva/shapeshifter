@@ -4,7 +4,7 @@
 ## verifies GL error == 0 and non-background rendered pixels via glReadPixels,
 ## exercises cursor/IME/clipboard helpers, and cleans up with zero leaks.
 
-import std/[os, strutils, tables]
+import std/[os, tables]
 import contracts/[draw_cmd, events, nodes]
 import core/[anchor_solver, draw_builder, i18n, ir_loader]
 import backends/[font_stb, gl_loader, platform_sdl, render_gl]
@@ -19,11 +19,7 @@ type
 
 proc main() =
   let showWindow = "--show" in commandLineParams()
-  var irPath = "build/main.ssir.json"
-  for arg in commandLineParams():
-    if arg.startsWith("--ir="):
-      irPath = arg[5 .. ^1]
-  var screen = parseScreenIr(readFile(irPath))
+  var screen = parseScreenIr(readFile("build/main.ssir.json"))
   resolveAnchors(screen, 1000.0'f32, 700.0'f32)
 
   var store = initI18nStore()
@@ -33,17 +29,15 @@ proc main() =
   applyLocale(screen, store)
 
   var listRows = initTable[string, seq[string]]()
-  let demoRows = @[
+  listRows["itemList"] = @[
     "001 - Ação Principal (€100)",
     "002 - Coração do Sistema",
     "003 - Über Optimization",
     "004 - Configurações Avançadas"
   ]
-  listRows["itemList"] = demoRows
-  listRows["appsList"] = demoRows
   for i in 0 .. screen.nodes.high:
-    if screen.nodes[i].id in ["itemList", "appsList"]:
-      screen.nodes[i].list.itemCount = int32(demoRows.len)
+    if screen.nodes[i].id == "itemList":
+      screen.nodes[i].list.itemCount = int32(listRows["itemList"].len)
       screen.nodes[i].list.selectedIndex = 1'i32
       screen.nodes[i].list.hoveredIndex = 0'i32
     elif screen.nodes[i].id == "searchBox":
@@ -67,8 +61,7 @@ proc main() =
   let measure = font.makeTextMeasurer()
   var cmds = newSeqOfCap[DrawCmd](128)
   let state = UiInputState(
-    hoveredId: (if screen.screenId == "app_manager": "btnOpen" else: "btnExport"),
-    focusedId: "searchBox", caretVisible: true
+    hoveredId: "btnExport", focusedId: "searchBox", caretVisible: true
   )
   buildFrameDrawCmds(screen, state, listRows, measure, cmds)
 
@@ -85,11 +78,10 @@ proc main() =
   doAssert glGetError() == 0'u32, "OpenGL reported an error after renderFrame"
 
   var px: array[4, uint8] = [0'u8, 0'u8, 0'u8, 0'u8]
+  # Sample center of top-right btnExport (logical y=26 -> GL bottom-left y = drawableH - 26*dpi)
   let dpi = float32(sizes.drawableW) / float32(sizes.logicalW)
-  let targetY = if screen.screenId == "app_manager": 643.0'f32 else: 26.0'f32
-  let targetX = if screen.screenId == "app_manager": float32(sizes.logicalW - 404) else: float32(sizes.logicalW - 60)
-  let sampleX = GlInt(targetX * dpi)
-  let sampleY = GlInt((float32(sizes.logicalH) - targetY) * dpi)
+  let sampleX = GlInt(float32(sizes.logicalW - 60) * dpi)
+  let sampleY = GlInt(float32(sizes.logicalH - 26) * dpi)
   glReadPixels(sampleX, sampleY, 1, 1, 0x1908'u32, GlUnsignedByte, addr px[0]) # GL_RGBA = 0x1908
   doAssert px != [screen.backgroundColor.r, screen.backgroundColor.g,
                   screen.backgroundColor.b, screen.backgroundColor.a],
