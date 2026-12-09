@@ -1,0 +1,197 @@
+## Phase 0 unit tests: pure contract verification + static audit negative/positive fixtures.
+
+import std/[os, strutils, tables, times]
+import contracts/[geometry, style, nodes, events, draw_cmd, i18n_types, target_types]
+import audit/audit
+
+proc testFixedWidthNumerics() =
+  doAssert sizeof(float32) == 4
+  doAssert sizeof(int32) == 4
+  doAssert sizeof(uint8) == 1
+  doAssert sizeof(uint32) == 4
+  doAssert sizeof(bool) == 1
+  doAssert IrSchemaVersion == "1.0.0"
+  doAssert DrawCmdSchemaVersion == "1.0.0"
+  doAssert I18nSchemaVersion == "1.0.0"
+  doAssert CaretBlinkPeriod == 0.53'f32
+  doAssert NoRow == -1'i32
+
+proc testNamedConstructionAndVariants() =
+  let r = Rect(x: 10.0'f32, y: 20.0'f32, w: 120.0'f32, h: 36.0'f32)
+  let c = Color(r: 59'u8, g: 130'u8, b: 246'u8, a: 255'u8)
+  let ins = EdgeInsets(top: 0.0'f32, right: 12.0'f32, bottom: 0.0'f32, left: 12.0'f32)
+  let anc = AnchorSpec(ax: 0.0'f32, ay: 0.0'f32, aw: 1.0'f32, ah: 0.0'f32,
+                       minW: 96.0'f32, minH: 34.0'f32)
+  let st = VisualStyle(
+    bgColor: c, borderColor: c, textColor: c, selectionColor: c,
+    borderWidth: 1.0'f32, radius: 6.0'f32, fontSize: 14.0'f32,
+    lineHeight: 20.0'f32, fontWeight: 500'i32, opacity: 1.0'f32,
+    padding: ins, textAlign: taCenter
+  )
+  let vp = ViewportSpec(
+    rowHeight: 36.0'f32, rowPaddingX: 12.0'f32,
+    rowHoverColor: c, rowSelectedColor: c, scrollbarThumbColor: c
+  )
+  let vl = VirtualListState(
+    itemCount: 100'i32, scrollY: 0.0'f32,
+    selectedIndex: NoRow, hoveredIndex: NoRow
+  )
+  let node = InteractiveNode(
+    id: "btnSave", kind: nkButton, zOrder: 0'i32, parentClipId: "",
+    baseRect: r, anchor: anc, styleNormal: st, styleHover: st,
+    styleActive: st, styleFocus: st, text: "Save", i18nKey: "nav.save",
+    placeholder: "", placeholderI18nKey: "", placeholderColor: c,
+    overflowPolicy: opEllipsis, minFontSize: 10.0'f32, textVAlign: tvCenter,
+    cursor: ckPointer, disabled: false, visible: true, viewport: vp,
+    rect: r, displayText: "Save", displayPlaceholder: "",
+    caretRuneIdx: 0'i32, selectionAnchor: 0'i32, scrollOffsetX: 0.0'f32,
+    list: vl
+  )
+  let screen = ScreenIR(
+    schemaVersion: IrSchemaVersion, screenId: "main", title: "App",
+    titleI18nKey: "app.title", direction: ldLtr, backgroundColor: c,
+    fontFamily: "Inter", refW1: 1000.0'f32, refH1: 700.0'f32,
+    refW2: 1200.0'f32, refH2: 800.0'f32, minWindowW: 640.0'f32,
+    minWindowH: 480.0'f32, nodes: @[node]
+  )
+  doAssert screen.nodes.len == 1
+  doAssert screen.nodes[0].id == "btnSave"
+
+  let ev = UiEvent(kind: evListSelect, targetId: "itemList", rowIndex: 3'i32)
+  let kev = TextInputEvent(textInput: "ação", keyAction: kaNone,
+                           shiftDown: false, ctrlDown: false)
+  let inp = UiInputState(
+    mouseX: 15.0'f32, mouseY: 25.0'f32, wheelDeltaY: 0.0'f32,
+    mouseDown: false, mouseJustPressed: false, mouseJustReleased: false,
+    hoveredId: "btnSave", activeId: "", focusedId: "",
+    caretBlinkTimer: 0.0'f32, caretVisible: false
+  )
+  doAssert ev.rowIndex == 3'i32
+  doAssert kev.textInput == "ação"
+  doAssert inp.hoveredId == "btnSave"
+
+  let cmds = [
+    DrawCmd(kind: cmdRect, rect: r, fillColor: c, borderColor: c,
+            borderWidth: 1.0'f32, radius: 4.0'f32),
+    DrawCmd(kind: cmdText, x: 10.0'f32, y: 20.0'f32, lineHeight: 20.0'f32,
+            text: "ação", fontSize: 14.0'f32, fontWeight: 400'i32, color: c),
+    DrawCmd(kind: cmdClipPush, clipRect: r),
+    DrawCmd(kind: cmdClipPop)
+  ]
+  doAssert cmds.len == 4
+
+  var msgTable = initTable[string, Message]()
+  msgTable["save"] = Message(kind: mkText, text: "Salvar")
+  msgTable["items"] = Message(kind: mkPlural, zero: "0", one: "1",
+                              other: "{count}", hasZero: true, hasOne: true)
+  let cat = LocaleCatalog(
+    schemaVersion: I18nSchemaVersion, locale: "pt-BR",
+    displayName: "Português", direction: ldLtr, messages: msgTable
+  )
+  var clipBuf = ""
+  let clip = ClipboardOps(
+    getText: proc (): string = clipBuf,
+    setText: proc (t: string) = clipBuf = t
+  )
+  let measurer: TextMeasurer = proc (text: string; fontSize: float32;
+                                     fontWeight: int32): float32 =
+    discard fontWeight
+    float32(text.len) * fontSize * 0.5'f32
+  clip.setText("coração")
+  doAssert clip.getText() == "coração"
+  doAssert measurer("abc", 16.0'f32, 400'i32) == 24.0'f32
+  doAssert cat.messages.len == 2
+
+proc testExhaustiveEnums() =
+  var seen = 0
+  for v in TextAlign:
+    case v
+    of taLeft, taCenter, taRight: inc seen
+  for v in TextVAlign:
+    case v
+    of tvTop, tvCenter: inc seen
+  for v in OverflowPolicy:
+    case v
+    of opEllipsis, opClip, opShrinkToFit: inc seen
+  for v in CursorKind:
+    case v
+    of ckDefault, ckPointer, ckText: inc seen
+  for v in NodeKind:
+    case v
+    of nkPanel, nkButton, nkTextInput, nkViewport: inc seen
+  for v in LayoutDirection:
+    case v
+    of ldLtr, ldRtl: inc seen
+  for v in UiEventKind:
+    case v
+    of evClick, evMouseEnter, evMouseLeave, evFocus, evBlur, evChange, evSubmit, evListSelect:
+      inc seen
+  for v in KeyAction:
+    case v
+    of kaNone, kaBackspace, kaDelete, kaLeft, kaRight, kaHome, kaEnd,
+       kaEnter, kaTab, kaCopy, kaCut, kaPaste, kaSelectAll:
+      inc seen
+  for v in DrawCmdKind:
+    case v
+    of cmdRect, cmdText, cmdClipPush, cmdClipPop: inc seen
+  for v in MessageKind:
+    case v
+    of mkText, mkPlural: inc seen
+  for v in TargetLang:
+    case v
+    of tlNim, tlRust, tlPy, tlGo, tlOdin, tlZig, tlC: inc seen
+  doAssert seen == 3 + 2 + 3 + 3 + 4 + 2 + 8 + 13 + 4 + 2 + 7
+
+proc testAuditGateWithFixtures() =
+  let stamp = int64(epochTime() * 1000.0)
+  let tmpRoot = getTempDir() / ("shapeshifter_audit_test_" & $getCurrentProcessId() & "_" & $stamp)
+  createDir(tmpRoot / "src" / "contracts")
+  createDir(tmpRoot / "src" / "core")
+  createDir(tmpRoot / "src" / "backends")
+  defer:
+    if dirExists(tmpRoot):
+      removeDir(tmpRoot)
+
+  # 1. Valid minimal fixture (including justified pragma in src/backends/)
+  writeFile(tmpRoot / "nim.cfg", "--warnings:on\n")
+  writeFile(tmpRoot / "src" / "contracts" / "ok.nim", "import std/tables\ntype X* = Table[string, int]\n")
+  writeFile(
+    tmpRoot / "src" / "backends" / "ok_gl.nim",
+    "# Silence C header warning from vendor/stb_truetype.h\n{.push warning[User]: off.}\n{.pop.}\n"
+  )
+  let cleanRep = auditRepo(tmpRoot)
+  doAssert cleanRep.errors.len == 0, "Expected clean fixture to pass, got: " & cleanRep.errors.join("; ")
+
+  # 2. Inject violations across all 8 audit rules
+  writeFile(tmpRoot / "src" / "contracts" / "bad_imp.nim", "import std/os\n")
+  writeFile(tmpRoot / "src" / "core" / "bad_core.nim", "import std/times\nproc f() =\n  try:\n    discard\n  except:\n    discard\n")
+  writeFile(tmpRoot / "src" / "core" / "bad_enum.nim", "proc g(k: int) =\n  case k\n  of nkPanel: discard\n  else: discard\n")
+  writeFile(tmpRoot / "src" / "core" / "bad_pragma.nim", "{.push warning[User]: off.}\n")
+  writeFile(tmpRoot / "src" / "core" / "huge.nim", repeat("let x = 1\n", 451))
+  writeFile(tmpRoot / "src" / "backends" / "bad_back.nim", "import core/anchor_solver\n{.push warning[User]: off.}\n")
+  writeFile(tmpRoot / "package.json", "{}\n")
+  writeFile(tmpRoot / "nim.cfg", "--hints:off\n")
+
+  let badRep = auditRepo(tmpRoot)
+  let joined = badRep.errors.join("\n")
+  doAssert badRep.errors.len >= 9, "Expected >= 9 violations, got " & $badRep.errors.len & ":\n" & joined
+  doAssert "forbidden import in src/contracts/" in joined
+  doAssert "forbidden import in src/core/" in joined
+  doAssert "bare `except:`" in joined
+  doAssert "`else:` branch forbidden on core enum `case`" in joined
+  doAssert "suppression pragma forbidden outside src/backends/" in joined
+  doAssert "exceeds hard 450-line limit" in joined
+  doAssert "forbidden import in src/backends/" in joined
+  doAssert "requires a preceding # justification comment" in joined
+  doAssert "Node.js/Python files are forbidden" in joined
+  doAssert "`--hints:off` is forbidden" in joined
+
+proc runContractTests*() =
+  testFixedWidthNumerics()
+  testNamedConstructionAndVariants()
+  testExhaustiveEnums()
+  testAuditGateWithFixtures()
+  echo "test_contracts.nim passed (all contract & audit tests green)."
+
+when isMainModule:
+  runContractTests()

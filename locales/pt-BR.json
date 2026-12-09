@@ -1,0 +1,23 @@
+{
+  "schemaVersion": "1.0.0",
+  "locale": "pt-BR",
+  "displayName": "Português (Brasil)",
+  "direction": "ltr",
+  "messages": {
+    "app.title": "Shapeshifter Estúdio",
+    "lang.en": "EN",
+    "lang.pt": "PT-BR",
+    "toolbar.export": "Exportar",
+    "nav.allItems": "Todos os Itens",
+    "nav.favorites": "Favoritos",
+    "nav.settings": "Configurações",
+    "search.placeholder": "Filtrar 10.000 itens (UTF-8: ação, coração)...",
+    "search.clear": "Limpar",
+    "status.ready": "Pronto - Execução Nativa Sem WebView",
+    "files.selected": {
+      "zero": "Nenhum item selecionado",
+      "one": "{count} item selecionado",
+      "other": "{count} itens selecionados"
+    }
+  }
+}

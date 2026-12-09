@@ -1,0 +1,84 @@
+## Pure UI screen IR and node contracts mirroring spec/ir_schema_v1.json.
+## Layer 1 (contracts): imports geometry and style only.
+
+import ./geometry
+import ./style
+
+const
+  IrSchemaVersion* = "1.0.0" ## spec/ir_schema_v1.json
+  NoRow* = -1'i32            ## "no row" sentinel for list indices/events
+
+type
+  NodeKind* = enum
+    nkPanel
+    nkButton
+    nkTextInput
+    nkViewport
+
+  LayoutDirection* = enum
+    ldLtr
+    ldRtl
+
+  ViewportSpec* = object
+    ## Only meaningful when kind == nkViewport (zero-valued otherwise).
+    rowHeight*: float32
+    rowPaddingX*: float32
+    rowHoverColor*: Color
+    rowSelectedColor*: Color
+    scrollbarThumbColor*: Color
+
+  VirtualListState* = object
+    ## Runtime-only (never serialized). Owned by the core for nkViewport nodes.
+    itemCount*: int32
+    scrollY*: float32
+    selectedIndex*: int32 ## NoRow when nothing is selected
+    hoveredIndex*: int32  ## NoRow when the pointer is not over a row
+
+  InteractiveNode* = object
+    # ---- Baked IR data (serialized in *.ssir.json) ----
+    id*: string
+    kind*: NodeKind
+    zOrder*: int32
+    parentClipId*: string ## "" when not clipped by an ancestor
+    baseRect*: Rect       ## rect at reference viewport R1
+    anchor*: AnchorSpec
+    styleNormal*: VisualStyle
+    styleHover*: VisualStyle
+    styleActive*: VisualStyle
+    styleFocus*: VisualStyle
+    text*: string               ## label (panel/button) or initial value (textInput)
+    i18nKey*: string            ## "" when the label is not localized
+    placeholder*: string        ## textInput only, "" otherwise
+    placeholderI18nKey*: string
+    placeholderColor*: Color
+    overflowPolicy*: OverflowPolicy
+    minFontSize*: float32
+    textVAlign*: TextVAlign
+    cursor*: CursorKind
+    disabled*: bool
+    visible*: bool
+    viewport*: ViewportSpec
+    # ---- Runtime-only state (never serialized) ----
+    rect*: Rect                 ## resolved by anchor_solver for the current window
+    displayText*: string        ## localized label actually drawn (panel/button)
+    displayPlaceholder*: string ## localized placeholder actually drawn (textInput)
+    caretRuneIdx*: int32        ## caret position in Unicode code points
+    selectionAnchor*: int32     ## == caretRuneIdx means "no selection"
+    scrollOffsetX*: float32     ## horizontal text scroll of a textInput
+    list*: VirtualListState     ## nkViewport only
+
+  ScreenIR* = object
+    schemaVersion*: string
+    screenId*: string
+    title*: string
+    titleI18nKey*: string
+    direction*: LayoutDirection
+    backgroundColor*: Color
+    fontFamily*: string
+    refW1*: float32
+    refH1*: float32
+    refW2*: float32
+    refH2*: float32
+    minWindowW*: float32
+    minWindowH*: float32
+    nodes*: seq[InteractiveNode]

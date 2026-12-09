@@ -1,0 +1,23 @@
+{
+  "schemaVersion": "1.0.0",
+  "locale": "en-US",
+  "displayName": "English (US)",
+  "direction": "ltr",
+  "messages": {
+    "app.title": "Shapeshifter Studio",
+    "lang.en": "EN",
+    "lang.pt": "PT-BR",
+    "toolbar.export": "Export",
+    "nav.allItems": "All Items",
+    "nav.favorites": "Favorites",
+    "nav.settings": "Settings",
+    "search.placeholder": "Filter 10,000 items (UTF-8: ação, über)...",
+    "search.clear": "Clear",
+    "status.ready": "Ready - Zero WebView Runtime",
+    "files.selected": {
+      "zero": "No items selected",
+      "one": "{count} item selected",
+      "other": "{count} items selected"
+    }
+  }
+}
