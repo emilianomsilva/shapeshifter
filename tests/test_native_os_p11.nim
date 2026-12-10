@@ -5,8 +5,8 @@
 import std/[json, strutils]
 import contracts/[animation_types, draw_cmd, events, geometry, layout_types, nodes, os_types]
 import core/[a11y_tree, draw_builder, flex_solver, interaction, overlay, virtual_list]
-import backends/[a11y_linux, font_stb, os_services, platform_cocoa, platform_wayland,
-                 platform_win32, render_software, render_vulkan]
+import backends/[a11y_linux, cocoa_abi, font_stb, os_services, platform_cocoa,
+                 platform_wayland, platform_win32, render_software, render_vulkan, win32_abi]
 import app/vault_state
 import ./mocks/mock_backends
 
@@ -186,11 +186,21 @@ proc testAuditHardeningRegressions() =
   resolveHybridLayout(bpScr, 900.0'f32, 600.0'f32)
   doAssert bpScr.nodes[0].visible == false
 
+proc testNativeAbisAndHelpers() =
+  let utf16 = utf8ToUtf16Le("🚀 ação €100 日本語")
+  doAssert utf16[^1] == 0'u16
+  doAssert utf16LeToUtf8(utf16) == "🚀 ação €100 日本語"
+  doAssert mapWinVkToKeyAction(0x43'u32, true, false) == kaCopy
+  doAssert mapWinVkToKeyAction(0x5A'u32, true, true) == kaRedo
+  doAssert mapMacKeyCode(0x08'u16, true, false) == kaCopy
+  doAssert mapMacKeyCode(0x33'u16, false, false) == kaBackspace
+
 proc runNativeOsP11Tests*() =
   testOsProbesAndDrops()
   testVaultFlowScrollbarDragAndA11y()
   testAuditHardeningRegressions()
-  echo "test_native_os_p11.nim passed (zero-SDL2 probes, Xdnd drops, scrollbar drag, A11y modal/key, audit hardening)."
+  testNativeAbisAndHelpers()
+  echo "test_native_os_p11.nim passed (zero-SDL2 probes, Win32/Cocoa/Wayland ABIs, Xdnd drops, A11y, audit)."
 
 when isMainModule:
   runNativeOsP11Tests()

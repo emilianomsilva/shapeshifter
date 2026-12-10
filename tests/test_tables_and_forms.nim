@@ -1,0 +1,86 @@
+## Headless unit & CPU framebuffer verification for Formatted Tables & Form Widgets.
+
+import std/[strutils, tables]
+import contracts/[draw_cmd, events, geometry, nodes, style, widget_types]
+import core/[draw_builder, ir_loader, widgets_forms, widgets_table]
+import backends/[font_stb, render_software]
+
+const
+  SuiteJson = staticRead("../spec/conformance/test_phase13_tables_forms_v2.json")
+  EmbeddedFont = staticRead("../assets/fonts/Inter-Regular.ttf")
+
+proc testLargeVirtualTableScrollAndSort() =
+  var n = InteractiveNode(
+    id: "bigTbl", kind: nkTable, rect: Rect(x: 0.0'f32, y: 0.0'f32, w: 500.0'f32, h: 200.0'f32),
+    visible: true, baseVisible: true,
+    table: TableSpec(
+      columns: @[
+        TableColSpec(title: "ID", width: 80.0'f32, align: taLeft, sortable: true),
+        TableColSpec(title: "Score", width: 120.0'f32, align: taRight, sortable: true)
+      ],
+      headerHeight: 30.0'f32, rowHeight: 24.0'f32, cellPaddingX: 8.0'f32,
+      scrollbarWidth: 10.0'f32, scrollbarRadius: 5.0'f32
+    ),
+    tableState: TableState(selectedRow: -1'i32, hoveredRow: -1'i32, sortCol: -1'i32)
+  )
+  var rows = newSeqOfCap[seq[string]](500)
+  for i in 0 ..< 500:
+    rows.add(@["Row " & $i, "$" & $(500 - i) & ".25"])
+  initTableRows(n, rows)
+  doAssert n.tableState.rows.len == 500
+
+  var evs: seq[UiEvent] = @[]
+  var drag = UiInputState(mouseX: 492.0'f32, mouseY: 45.0'f32, mouseDown: true, mouseJustPressed: true)
+  updateTable(n, drag, evs)
+  doAssert n.tableState.draggingScrollbar
+  drag.mouseJustPressed = false; drag.mouseY = 175.0'f32
+  updateTable(n, drag, evs)
+  doAssert n.tableState.scrollY > 5000.0'f32
+
+  sortTableByColumn(n, 1'i32) # ascending score -> $1.25 first
+  doAssert n.tableState.rows[0][1] == "$1.25"
+
+  # Mixed numeric/label column obeys strict weak order and preserves selectedRow
+  var mixTbl = InteractiveNode(
+    id: "mixTbl", kind: nkTable, rect: Rect(x: 0.0'f32, y: 0.0'f32, w: 300.0'f32, h: 180.0'f32),
+    visible: true, baseVisible: true,
+    table: TableSpec(columns: @[TableColSpec(title: "Val", width: 200.0'f32, align: taLeft, sortable: true)],
+                     headerHeight: 30.0'f32, rowHeight: 24.0'f32, cellPaddingX: 8.0'f32),
+    tableState: TableState(selectedRow: 0'i32, hoveredRow: -1'i32, sortCol: -1'i32)
+  )
+  initTableRows(mixTbl, @[@["Mesh-2D"], @["10 ms"], @["Mesh-3D"], @["2 ms"]])
+  sortTableByColumn(mixTbl, 0'i32)
+  doAssert mixTbl.tableState.rows == @[@["2 ms"], @["10 ms"], @["Mesh-2D"], @["Mesh-3D"]]
+  doAssert mixTbl.tableState.selectedRow == 2'i32
+
+proc testCpuRenderTablesAndOpenSelectPopup() =
+  let font = initFontEngine(EmbeddedFont)
+  let measure = font.makeTextMeasurer()
+  var scr = parseScreenIr(SuiteJson.substr(SuiteJson.find("\"screen\":") + 9, SuiteJson.rfind("}") - 1))
+  scr.nodes[4].form.open = true # Verify deferred select popup renders cleanly on CPU
+  var evs: seq[UiEvent] = @[]
+  discard updateFormWidgets(scr.nodes, UiInputState(focusedId: "sldRiskCap"),
+                            TextInputEvent(keyAction: kaRight), evs)
+  doAssert scr.nodes[5].form.sliderValue > 25.0'f32
+  # Clicking trigger while popup is open dismisses popup cleanly without click-through
+  var popSt = UiInputState(mouseX: scr.nodes[4].rect.x + 10.0'f32,
+                           mouseY: scr.nodes[4].rect.y + 10.0'f32,
+                           mouseDown: true, mouseJustPressed: true)
+  doAssert routeFormPopupPreHit(scr.nodes, popSt, evs, 700.0'f32)
+  doAssert not scr.nodes[4].form.open and popSt.activeId.len == 0
+  var cmds: seq[DrawCmd] = @[]
+  buildFrameDrawCmds(scr, UiInputState(), initTable[string, seq[string]](), measure, cmds)
+  let surf = renderToRgba(1000'i32, 700'i32, scr.backgroundColor, cmds, font, scr.images)
+  var nonBg = 0
+  for i in countup(0, surf.rgba.len - 4, 16):
+    if surf.rgba[i] != scr.backgroundColor.r or surf.rgba[i + 1] != scr.backgroundColor.g:
+      inc nonBg
+  doAssert nonBg > 12000
+
+proc runTablesAndFormsTests*() =
+  testLargeVirtualTableScrollAndSort()
+  testCpuRenderTablesAndOpenSelectPopup()
+  echo "test_tables_and_forms.nim passed (multi-column sort, scrollbar drag, forms, open select popup, CPU render)."
+
+when isMainModule:
+  runTablesAndFormsTests()

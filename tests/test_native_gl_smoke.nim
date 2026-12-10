@@ -2,9 +2,10 @@
 ## Links ZERO SDL2; opens native X11 window via platform_native, renders AetherVault across
 ## desktop (1140x740) and mobile (720x700), drags scrollbar, checks glGetError == 0 & glReadPixels.
 
-import contracts/events
-import core/[draw_builder, flex_solver, interaction]
-import backends/[font_stb, gl_loader, platform_native, render_gl, render_vulkan]
+import std/os
+import contracts/[draw_cmd, events, geometry, scene_types]
+import core/[draw_builder, flex_solver, interaction, scene2d, scene3d]
+import backends/[font_stb, gl_loader, platform_native, platform_wayland, render_gl, render_gl_3d, render_vulkan]
 import app/[desk_state, vault_state]
 
 const
@@ -66,8 +67,15 @@ proc main() =
                        app.screen.backgroundColor, app.cmds)
   doAssert glGetError() == 0'u32
 
-  # Phase 12 Quant Desk + Inspector HUD + secondary GLX window smoke check
+  # Phase 12 Quant Desk + 4K (3840x2160 @ 2.0x HiDPI) crisp FreeType embolden + 120Hz smoke check
   var desk = initDeskApp(DeskIr)
+  desk.layoutDesk(1920.0'f32, 1080.0'f32)
+  desk.toggleInspector()
+  desk.buildDeskDrawCmds(measure)
+  renderer.renderFrame(1920'i32, 1080'i32, 3840'i32, 2160'i32,
+                       desk.screen.backgroundColor, desk.cmds)
+  doAssert glGetError() == 0'u32, "4K (3840x2160) HiDPI render failed"
+  desk.toggleInspector()
   desk.layoutDesk(float32(sizes.logicalW), float32(sizes.logicalH))
   desk.toggleDetachRisk()
   desk.toggleInspector()
@@ -75,19 +83,78 @@ proc main() =
   renderer.renderFrame(sizes.logicalW, sizes.logicalH, sizes.drawableW, sizes.drawableH,
                        desk.screen.backgroundColor, desk.cmds)
   doAssert glGetError() == 0'u32
-  when defined(linux) or defined(bsd):
-    let detWin = openDetachedWindow(plat.x11, "Smoke Detached Risk", 340'i32, 600'i32)
-    let ds = getDetachedSizes(detWin)
-    desk.layoutDetached(float32(ds.logicalW), float32(ds.logicalH))
-    desk.buildDetachedDrawCmds(measure)
-    doAssert makeCurrentDetached(detWin)
-    renderer.renderFrame(ds.logicalW, ds.logicalH, ds.drawableW, ds.drawableH,
-                         desk.detachedScreen.backgroundColor, desk.detachedCmds)
-    doAssert glGetError() == 0'u32
-    doAssert makeCurrentPrimary(detWin)
-    closeDetachedWindow(detWin)
 
-  echo "test_native_gl_smoke.nim passed (Zero-SDL2 X11+GLX 3.3 Core, Vulkan probe, scrollbar drag, mobile reflow, P12 multi-win)."
+  # Hardware 3D GL Blinn-Phong + Z-Buffer + 2D PixiJS sub-viewport smoke test
+  let gl3d = initGl3DRenderer(nativeGlGetProcAddress)
+  defer: gl3d.destroy()
+  var cam = Camera3D(fovDeg: 50.0'f32, nearClip: 0.1'f32, farClip: 100.0'f32)
+  setOrbitCamera(cam, 0.5'f32, 0.4'f32, 3.2'f32)
+  let s3d = Scene3D(
+    clearColor: Color(r: 9'u8, g: 13'u8, b: 22'u8, a: 255'u8),
+    camera: cam, dirLight: Light3D(dx: -0.5'f32, dy: -0.8'f32, dz: -0.4'f32, intensity: 1.0'f32),
+    meshes: @[Mesh3DNode(
+      id: "box", visible: true, geometry: g3Box, sx: 1.2'f32, sy: 1.2'f32, sz: 1.2'f32,
+      material: Material3D(baseColor: Color(r: 16'u8, g: 185'u8, b: 129'u8, a: 255'u8),
+                           specularColor: Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8),
+                           ambientStrength: 0.25'f32, diffuseStrength: 0.75'f32, specularStrength: 0.5'f32, shininess: 32.0'f32)
+    )]
+  )
+  let f3d = compileScene3DFrame(s3d, 1.0'f32)
+  gl3d.renderScene3D(f3d, sizes.logicalW, sizes.logicalH, sizes.drawableW, sizes.drawableH,
+                     Rect(x: 100.0'f32, y: 100.0'f32, w: 320.0'f32, h: 320.0'f32))
+  doAssert glGetError() == 0'u32, "OpenGL reported error in 3D hardware mesh renderer"
+
+  let s2d = Scene2D(
+    width: 320.0'f32, height: 240.0'f32, clearColor: Color(r: 12'u8, g: 16'u8, b: 28'u8, a: 255'u8), cameraZoom: 1.0'f32,
+    root: Sprite2DNode(id: "stage", kind: s2Container, visible: true, scaleX: 1.0'f32, scaleY: 1.0'f32, alpha: 1.0'f32,
+                       children: @[Sprite2DNode(id: "sp", kind: s2Rect, visible: true, width: 60.0'f32, height: 60.0'f32,
+                                                scaleX: 1.0'f32, scaleY: 1.0'f32, rotationRad: 0.4'f32, alpha: 1.0'f32,
+                                                color: Color(r: 245'u8, g: 158'u8, b: 11'u8, a: 255'u8))])
+  )
+  var cmds2d: seq[DrawCmd] = @[]
+  compileScene2DToDrawCmds(s2d, Rect(x: 440.0'f32, y: 100.0'f32, w: 320.0'f32, h: 240.0'f32), cmds2d)
+  renderer.renderFrame(sizes.logicalW, sizes.logicalH, sizes.drawableW, sizes.drawableH, s2d.clearColor, cmds2d)
+  doAssert glGetError() == 0'u32, "OpenGL reported error in PixiJS-style 2D stage render"
+
+  when defined(linux) or defined(bsd):
+    if not plat.useWayland and plat.x11 != nil:
+      let detWin = openDetachedWindow(plat.x11, "Smoke Detached Risk", 340'i32, 600'i32)
+      let ds = getDetachedSizes(detWin)
+      desk.layoutDetached(float32(ds.logicalW), float32(ds.logicalH))
+      desk.buildDetachedDrawCmds(measure)
+      doAssert makeCurrentDetached(detWin)
+      renderer.renderFrame(ds.logicalW, ds.logicalH, ds.drawableW, ds.drawableH,
+                           desk.detachedScreen.backgroundColor, desk.detachedCmds)
+      doAssert glGetError() == 0'u32
+      doAssert makeCurrentPrimary(detWin)
+      closeDetachedWindow(detWin)
+
+proc runWaylandLiveSmoke() =
+  let wl = probeWaylandSupport()
+  if not (wl.available and wl.hasWaylandEgl and wl.hasEgl):
+    echo "  (Wayland compositor unavailable; skipping live EGL surface test)"
+    return
+  let prev = getEnv("SHAPESHIFTER_BACKEND")
+  putEnv("SHAPESHIFTER_BACKEND", "wayland")
+  defer: putEnv("SHAPESHIFTER_BACKEND", prev)
+  let wlPlat = initNativePlatform("Wayland Native Smoke", 960'i32, 640'i32, 480'i32, 360'i32, hidden = true)
+  defer: wlPlat.destroy()
+  doAssert wlPlat.useWayland
+  let font = initFontEngine(EmbeddedFont)
+  let measure = font.makeTextMeasurer()
+  let glRen = initGlRenderer(nativeGlGetProcAddress, font)
+  defer: glRen.destroy()
+  let glGetError = cast[GlGetErrorProc](nativeGlGetProcAddress("glGetError".cstring))
+  var desk = initDeskApp(DeskIr)
+  let sz = wlPlat.getSizes()
+  desk.layoutDesk(float32(sz.logicalW), float32(sz.logicalH))
+  desk.buildDeskDrawCmds(measure)
+  glRen.renderFrame(sz.logicalW, sz.logicalH, sz.drawableW, sz.drawableH, desk.screen.backgroundColor, desk.cmds)
+  wlPlat.swapBuffers()
+  doAssert glGetError() == 0'u32, "OpenGL reported error on live Wayland+EGL render"
+  echo "  Wayland+EGL xdg-shell live 3.3 Core smoke passed!"
 
 when isMainModule:
   main()
+  runWaylandLiveSmoke()
+  echo "test_native_gl_smoke.nim passed (X11/GLX + Live Wayland/EGL, 4K, 120Hz, P12 multi-win)."

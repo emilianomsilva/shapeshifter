@@ -17,6 +17,7 @@ proc syncSecondaryWindowLifecycle(app: var DeskApp; plat: NativePlatform;
                                   prevDetW, prevDetH: var int32;
                                   detNeedsRedraw, primNeedsRedraw: var bool) =
   when defined(linux) or defined(bsd):
+    if plat.useWayland or plat.x11 == nil: return
     if app.wantDockDetach and detachedWin == nil:
       detachedWin = openDetachedWindow(plat.x11, "Risk & Margin Window - Meridian Quant", 340'i32, 600'i32)
       prevDetW = 0'i32; prevDetH = 0'i32
@@ -95,7 +96,7 @@ proc runQuantDesk() =
       let ms = float32((epochTime() - t0) * 1000.0)
       app.inspector.frameTimeMs = ms
       if ms > 0.05'f32:
-        app.inspector.fpsEstimate = min(144'i32, int32(1000.0'f32 / ms))
+        app.inspector.fpsEstimate = min(240'i32, int32(1000.0'f32 / ms))
       needsRedraw = false
 
     if detachedWin != nil:
@@ -113,7 +114,10 @@ proc runQuantDesk() =
         discard makeCurrentPrimary(detachedWin)
         detNeedsRedraw = false
 
-    let timeoutMs = if app.input.focusedId.len > 0: 120'i32 else: 500'i32
+    let timeoutMs =
+      if app.input.mouseDown or app.detachedInput.mouseDown: 8'i32 # 120 Hz active drag pacing
+      elif app.input.focusedId.len > 0: 100'i32
+      else: 500'i32
     if not plat.pollEvents(timeoutMs, app.input, keyEv, dt, hadInput):
       break
 

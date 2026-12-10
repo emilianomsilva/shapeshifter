@@ -222,7 +222,7 @@ proc rasterText(surf: var SoftwareSurface; clip: Rect; atlas: seq[uint8]; font: 
           if px < cb.x0 or px >= cb.x1: continue
           let rawCov = float32(atlas[(ay0 + int(row)) * int(AtlasSize) + (ax0 + int(colIdx))]) / 255.0'f32
           if rawCov > 0.002'f32:
-            let cov = pow(rawCov, 0.85'f32)
+            let cov = pow(rawCov, 0.96'f32)
             surf.rgba.blendPx(surf.width, px, py, float32(color.r),
                               float32(color.g), float32(color.b), fa * cov)
     penX += g.advanceLogical; prevCp = cp; hasPrev = true

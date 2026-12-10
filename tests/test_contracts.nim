@@ -1,7 +1,7 @@
 ## Phase 0 unit tests: pure contract verification + static audit negative/positive fixtures.
 
 import std/[os, strutils, tables, times]
-import contracts/[animation_types, geometry, layout_types, os_types, reactive_types, style, nodes, events, draw_cmd, i18n_types, target_types]
+import contracts/[animation_types, geometry, layout_types, os_types, reactive_types, scene_types, style, nodes, events, draw_cmd, i18n_types, target_types]
 import audit/audit
 
 proc testFixedWidthNumerics() =
@@ -118,7 +118,8 @@ proc testExhaustiveEnums() =
     of ckDefault, ckPointer, ckText: inc seen
   for v in NodeKind:
     case v
-    of nkPanel, nkButton, nkTextInput, nkViewport, nkTextArea, nkRichText: inc seen
+    of nkPanel, nkButton, nkTextInput, nkViewport, nkTextArea, nkRichText,
+       nkTable, nkCheckbox, nkRadio, nkSelect, nkSlider: inc seen
   for v in LayoutDirection:
     case v
     of ldLtr, ldRtl: inc seen
@@ -191,7 +192,16 @@ proc testExhaustiveEnums() =
   for v in DockZone:
     case v
     of dzNone, dzLeft, dzRight, dzTop, dzBottom, dzCenter, dzFloating: inc seen
-  doAssert seen == 3 + 2 + 3 + 3 + 6 + 2 + 11 + 18 + 8 + 4 + 4 + 5 + 3 + 8 + 2 + 7 + 3 + 4 + 2 + 6 + 4 + 4 + 9 + 4 + 4 + 4 + 7
+  for v in Blend2DMode:
+    case v
+    of bmNormal, bmAdditive, bmMultiply: inc seen
+  for v in Sprite2DKind:
+    case v
+    of s2Container, s2Rect, s2Circle, s2Image, s2Polygon, s2LineStrip: inc seen
+  for v in Geometry3DKind:
+    case v
+    of g3Box, g3Sphere, g3Plane, g3CustomMesh: inc seen
+  doAssert seen == 3 + 2 + 3 + 3 + 11 + 2 + 11 + 18 + 8 + 4 + 4 + 5 + 3 + 8 + 2 + 7 + 3 + 4 + 2 + 6 + 4 + 4 + 9 + 4 + 4 + 4 + 7 + 3 + 6 + 4
 
 proc testAuditGateWithFixtures() =
   let stamp = int64(epochTime() * 1000.0)

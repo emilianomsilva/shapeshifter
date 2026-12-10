@@ -6,7 +6,7 @@ import contracts/i18n_types
 import ./font_ft_hinter
 
 const
-  AtlasSize* = 1024'i32
+  AtlasSize* = 2048'i32
   VendorDir = parentDir(parentDir(parentDir(currentSourcePath()))) / "vendor"
 
 {.passc: "-I\"" & VendorDir & "\"".}
@@ -222,15 +222,17 @@ proc ensureGlyph*(eng: FontEngine; codepoint: int32; fontSize: float32;
 
   var ix0, iy0, rawW, bh: int32
   var srcBmp: seq[uint8] = @[]
+  var ftDidBold = false
   let ftIdx = ftFaceIdxForCp(eng, codepoint, fontWeight, monospace)
-  let gotFt = rasterizeHintedGlyph(eng.ftHinter, ftIdx, codepoint, pxHeight, ix0, iy0, rawW, bh, srcBmp)
+  let gotFt = rasterizeHintedGlyph(eng.ftHinter, ftIdx, codepoint, pxHeight, synthBold,
+                                   ix0, iy0, rawW, bh, srcBmp, ftDidBold)
   if not gotFt:
     var c0, c1, c2, c3: cint
     stbttGetCodepointBitmapBox(info, cint(codepoint), cfloat(scale), cfloat(scale),
                                addr c0, addr c1, addr c2, addr c3)
     ix0 = int32(c0); iy0 = int32(c1); rawW = int32(c2 - c0); bh = int32(c3 - c1)
 
-  let boldPad = if synthBold and rawW > 0'i32 and bh > 0'i32: max(1'i32, int32(round(safeDpi))) else: 0'i32
+  let boldPad = if synthBold and not ftDidBold and rawW > 0'i32 and bh > 0'i32: max(1'i32, int32(round(safeDpi))) else: 0'i32
   let shearPad = if italic and bh > 0'i32: int32(ceil(float32(bh) * 0.22'f32)) else: 0'i32
   let bw = rawW + boldPad + shearPad
 

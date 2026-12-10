@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Formatted Tables &amp; Form Widgets Fixture</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #0c111d; color: #f1f5f9; font-family: Inter, sans-serif; font-size: 13px; }
+    #ledgerTable {
+      position: fixed; left: 20px; top: 20px; width: 640px; height: 260px;
+      background: #0f172a; border: 1px solid #334155; border-radius: 6px; border-collapse: collapse;
+      --ss-header-bg: #1e293b; --ss-header-color: #f8fafc; --ss-row-even: #0f172a; --ss-row-odd: #162038;
+      --ss-grid-line: #293548; --ss-row-height: 28px; --ss-header-height: 32px;
+    }
+    #ledgerTable th { padding: 6px 10px; background: #1e293b; color: #f8fafc; }
+    .num { text-align: right; }
+    #chkAuto { position: fixed; left: 20px; top: 300px; width: 190px; height: 32px; color: #f1f5f9; accent-color: #10b981; }
+    #radFast { position: fixed; left: 20px; top: 344px; width: 130px; height: 32px; color: #f1f5f9; }
+    #selVenue { position: fixed; left: 20px; top: 390px; width: 220px; height: 36px; background: #0f172a; border: 1px solid #475569; color: #f1f5f9; padding: 6px 10px; border-radius: 6px; }
+    #sldLev { position: fixed; left: 20px; top: 440px; width: 220px; height: 28px; background: #1e293b; accent-color: #f59e0b; }
+  </style>
+</head>
+<body data-screen="tables_forms_fixture">
+  <table id="ledgerTable" data-table="ledgerTable">
+    <thead>
+      <tr>
+        <th>Ticker (Ação)</th>
+        <th class="num">Price</th>
+        <th class="num" data-sortable="false">Notes</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>BTC-USD</td><td class="num">$64,210.50</td><td class="num">€100 Fee</td></tr>
+      <tr><td>ETH-USD</td><td class="num">$3,418.20</td><td class="num">L2 DMA</td></tr>
+    </tbody>
+  </table>
+  <input id="chkAuto" data-checkbox="chkAuto" type="checkbox" checked data-label="Auto-Hedge" />
+  <input id="radFast" data-radio="radFast" type="radio" name="mode" checked data-label="Fast Exec" />
+  <select id="selVenue" data-select="selVenue">
+    <option>Coinbase Pro</option>
+    <option selected>CME Futures</option>
+  </select>
+  <input id="sldLev" data-slider="sldLev" type="range" min="1" max="50" step="1" value="15" />
+</body>
+</html>

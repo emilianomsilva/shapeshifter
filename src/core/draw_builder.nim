@@ -4,7 +4,7 @@
 import std/[math, tables]
 import contracts/[animation_types, draw_cmd, events, geometry, i18n_types, nodes, style]
 import ./[animator, i18n, interaction, multiline_text, overlay, rich_text,
-          text_input, text_utf8, virtual_list]
+          text_input, text_utf8, virtual_list, widgets_forms, widgets_table]
 
 const
   TransparentColor = Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 0'u8)
@@ -279,6 +279,10 @@ proc emitSingleNode(screen: var ScreenIR; i: int; state: UiInputState;
     emitTextAreaDrawCmds(screen.nodes[i], state, rm.style, rm.effOpacity, measure, cmds)
   of nkRichText:
     emitRichTextDrawCmds(screen.nodes[i], rm.style, screen.direction, rm.effOpacity, measure, cmds)
+  of nkTable:
+    emitTableDrawCmds(screen.nodes[i], rm.style, rm.effOpacity, measure, cmds)
+  of nkCheckbox, nkRadio, nkSelect, nkSlider:
+    emitFormWidgetDrawCmds(screen.nodes[i], rm.style, state, rm.effOpacity, measure, cmds)
   screen.nodes[i].rect = savedRect
   for _ in 0 ..< clipIds.len:
     cmds.add(DrawCmd(kind: cmdClipPop))
@@ -327,11 +331,18 @@ proc buildFrameDrawCmds*(screen: var ScreenIR; state: UiInputState;
     for i in 0 .. screen.nodes.high:
       if rootOverlayForNode(screen.nodes, i) == ovId:
         emitSingleNode(screen, i, state, listRows, animator, measure, cmds)
+  let effWinH = if viewportH > 0.0'f32: viewportH else: screen.refH1
+  for i in 0 .. screen.nodes.high:
+    if screen.nodes[i].kind == nkSelect and screen.nodes[i].form.open and isAncestorTreeVisible(screen.nodes, i):
+      let rm = resolveNodeMotion(animator, screen, i, state)
+      if rm.visible:
+        emitSelectPopupDrawCmds(screen.nodes[i], rm.style, state, rm.effOpacity, measure, effWinH, cmds)
 
 proc buildFrameDrawCmds*(screen: var ScreenIR; state: UiInputState;
                          listRows: Table[string, seq[string]];
-                         measure: TextMeasurer; cmds: var seq[DrawCmd]) =
+                         measure: TextMeasurer; cmds: var seq[DrawCmd];
+                         viewportW = 0.0'f32; viewportH = 0.0'f32) =
   ## Rebuilds painter's-order DrawCmds into reusable buffer cmds (backward-compatible entrypoint).
   let emptyAnim = AnimatorState()
   let ov = initOverlays(screen)
-  buildFrameDrawCmds(screen, state, listRows, emptyAnim, ov, measure, cmds)
+  buildFrameDrawCmds(screen, state, listRows, emptyAnim, ov, measure, cmds, viewportW, viewportH)

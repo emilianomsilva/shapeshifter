@@ -35,7 +35,8 @@ func inferA11yRole*(node: InteractiveNode): A11yRole =
     of nkPanel: arGroup
     of nkButton: arButton
     of nkTextInput, nkTextArea: arTextBox
-    of nkViewport: arList
+    of nkViewport, nkTable: arList
+    of nkCheckbox, nkRadio, nkSelect, nkSlider: arButton
     of nkRichText:
       var hasHref = false
       for sp in node.spans:

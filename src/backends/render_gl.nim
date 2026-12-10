@@ -38,35 +38,6 @@ func intersectRect*(a, b: Rect): Rect =
   let x1 = min(a.x + a.w, b.x + b.w); let y1 = min(a.y + a.h, b.y + b.h)
   result = Rect(x: x0, y: y0, w: max(0.0'f32, x1 - x0), h: max(0.0'f32, y1 - y0))
 
-proc compileShader(gl: GlProcs; kind: GlEnum; src: string): GlUint =
-  let s = gl.createShader(kind)
-  var cSrc = src.cstring; var lenVal = GlInt(src.len)
-  gl.shaderSource(s, 1, addr cSrc, addr lenVal)
-  gl.compileShader(s)
-  var status: GlInt = 0
-  gl.getShaderiv(s, GlCompileStatus, addr status)
-  if status == 0:
-    var buf = newString(1024); var logLen: GlSizei = 0
-    gl.getShaderInfoLog(s, 1024, addr logLen, buf.cstring)
-    gl.deleteShader(s)
-    raise newException(IOError, "GLSL compile error: " & buf[0 ..< int(logLen)])
-  result = s
-
-proc linkProgram(gl: GlProcs; vsSrc, fsSrc: string): GlUint =
-  let vs = compileShader(gl, GlVertexShader, vsSrc)
-  let fs = compileShader(gl, GlFragmentShader, fsSrc)
-  let prog = gl.createProgram()
-  gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog)
-  gl.deleteShader(vs); gl.deleteShader(fs)
-  var status: GlInt = 0
-  gl.getProgramiv(prog, GlLinkStatus, addr status)
-  if status == 0:
-    var buf = newString(1024); var logLen: GlSizei = 0
-    gl.getProgramInfoLog(prog, 1024, addr logLen, buf.cstring)
-    gl.deleteProgram(prog)
-    raise newException(IOError, "GLSL link error: " & buf[0 ..< int(logLen)])
-  result = prog
-
 proc setupVao(gl: GlProcs; vao, vbo: var GlUint; totalFloats: int; comps: openArray[int]) =
   gl.genVertexArrays(1, addr vao); gl.genBuffers(1, addr vbo)
   gl.bindVertexArray(vao); gl.bindBuffer(GlArrayBuffer, vbo)
@@ -129,9 +100,9 @@ proc initGlRenderer*(getProc: GlGetProc; font: FontEngine): GlRenderer =
   let gl = loadGlProcs(getProc)
   let r = GlRenderer(
     gl: gl, font: font,
-    rectProg: linkProgram(gl, RectVertSrc, RectFragSrc), shadowProg: linkProgram(gl, ShadowVertSrc, ShadowFragSrc),
-    gradProg: linkProgram(gl, GradVertSrc, GradFragSrc), imageProg: linkProgram(gl, ImageVertSrc, ImageFragSrc),
-    textProg: linkProgram(gl, TextVertSrc, TextFragSrc), pathProg: linkProgram(gl, PathVertSrc, PathFragSrc),
+    rectProg: linkGlProgram(gl, RectVertSrc, RectFragSrc), shadowProg: linkGlProgram(gl, ShadowVertSrc, ShadowFragSrc),
+    gradProg: linkGlProgram(gl, GradVertSrc, GradFragSrc), imageProg: linkGlProgram(gl, ImageVertSrc, ImageFragSrc),
+    textProg: linkGlProgram(gl, TextVertSrc, TextFragSrc), pathProg: linkGlProgram(gl, PathVertSrc, PathFragSrc),
     images: initTable[string, GlImageTex](),
     rectVerts: newSeqOfCap[float32](1024), shadowVerts: newSeqOfCap[float32](256),
     textVerts: newSeqOfCap[float32](2048), pathVerts: newSeqOfCap[float32](512), clipStack: @[],
@@ -301,14 +272,14 @@ proc emitTextCmd(r: GlRenderer; x, y, lineHeight: float32; text: string; fontSiz
         r.textVerts.add([v[0], v[1], v[2], v[3], col[0], col[1], col[2], col[3]])
     penX += g.advanceLogical; prevCp = cp; hasPrev = true
 
-proc renderFrame*(r: GlRenderer; logicalW, logicalH, drawableW, drawableH: int32; clearColor: Color; cmds: openArray[DrawCmd]) =
+proc beginPassSetup(r: GlRenderer; logicalW, logicalH, drawableW, drawableH: int32) =
   r.logicalW = max(1.0'f32, float32(logicalW)); r.logicalH = max(1.0'f32, float32(logicalH))
   r.dpiScale = max(0.5'f32, float32(drawableW) / r.logicalW)
   r.dpiScaleY = max(0.5'f32, float32(drawableH) / r.logicalH)
   r.clipStack.setLen(0)
   r.gl.viewport(0, 0, drawableW, drawableH); r.gl.disable(GlScissorTest)
-  let cc = colorF4(clearColor)
-  r.gl.clearColor(cc[0], cc[1], cc[2], cc[3]); r.gl.clear(GlColorBufferBit)
+
+proc dispatchCmds(r: GlRenderer; cmds: openArray[DrawCmd]) =
   r.gl.enable(GlBlend); r.gl.blendFunc(GlSrcAlpha, GlOneMinusSrcAlpha)
   for cmd in cmds:
     case cmd.kind
@@ -332,6 +303,18 @@ proc renderFrame*(r: GlRenderer; logicalW, logicalH, drawableW, drawableH: int32
     of cmdPath: r.emitPath(cmd.points, cmd.closed, cmd.pathFillColor, cmd.strokeColor, cmd.strokeWidth)
   r.flushAll()
   if r.clipStack.len > 0: r.clipStack.setLen(0); r.gl.disable(GlScissorTest)
+
+proc renderFrame*(r: GlRenderer; logicalW, logicalH, drawableW, drawableH: int32; clearColor: Color; cmds: openArray[DrawCmd]) =
+  r.beginPassSetup(logicalW, logicalH, drawableW, drawableH)
+  let cc = colorF4(clearColor)
+  r.gl.clearColor(cc[0], cc[1], cc[2], cc[3]); r.gl.clear(GlColorBufferBit)
+  r.dispatchCmds(cmds)
+
+proc renderOverlayPass*(r: GlRenderer; logicalW, logicalH, drawableW, drawableH: int32; cmds: openArray[DrawCmd]) =
+  ## Renders transparent 2D HUD / PixiJS stage / inspector pass without clearing framebuffer.
+  if cmds.len == 0: return
+  r.beginPassSetup(logicalW, logicalH, drawableW, drawableH)
+  r.dispatchCmds(cmds)
 
 proc destroy*(r: GlRenderer) =
   if r == nil: return

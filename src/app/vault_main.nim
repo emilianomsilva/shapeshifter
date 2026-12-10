@@ -103,7 +103,7 @@ proc runVaultApp() =
       needsRedraw = false
 
     let timeoutMs =
-      if hasActiveAnimations(app.animator): 16'i32
+      if hasActiveAnimations(app.animator) or app.input.mouseDown: 8'i32
       elif app.input.focusedId.len > 0: 100'i32
       else: 500'i32
     if not plat.pollEvents(timeoutMs, app.input, keyEv, dt, hadInput):

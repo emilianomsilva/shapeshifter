@@ -63,6 +63,8 @@ type
   FtSetPixelSizesProc = proc (face: pointer; w, h: uint32): cint {.cdecl.}
   FtGetCharIdxProc = proc (face: pointer; charCode: culong): cuint {.cdecl.}
   FtLoadGlyphProc = proc (face: pointer; glyphIdx: cuint; flags: int32): cint {.cdecl.}
+  FtEmboldenProc = proc (slot: pointer) {.cdecl.}
+  FtRenderGlyphProc = proc (slot: pointer; renderMode: cint): cint {.cdecl.}
 
   FtHinterObj = object
     libHandle: LibHandle
@@ -74,6 +76,8 @@ type
     getCharIdx: FtGetCharIdxProc
     loadGlyph: FtLoadGlyphProc
     newMemFace: FtNewMemFaceProc
+    emboldenSlot: FtEmboldenProc
+    renderGlyph: FtRenderGlyphProc
 
   FtHinter* = ref FtHinterObj
 
@@ -103,6 +107,8 @@ proc initFtHinter*(): FtHinter =
   let setPx = cast[FtSetPixelSizesProc](lib.symAddr("FT_Set_Pixel_Sizes"))
   let getIdx = cast[FtGetCharIdxProc](lib.symAddr("FT_Get_Char_Index"))
   let loadG = cast[FtLoadGlyphProc](lib.symAddr("FT_Load_Glyph"))
+  let emb = cast[FtEmboldenProc](lib.symAddr("FT_GlyphSlot_Embolden"))
+  let renG = cast[FtRenderGlyphProc](lib.symAddr("FT_Render_Glyph"))
   if initFn == nil or doneFn == nil or newFace == nil or doneFace == nil or
      setPx == nil or getIdx == nil or loadG == nil:
     unloadLib(lib); return nil
@@ -111,7 +117,8 @@ proc initFtHinter*(): FtHinter =
     unloadLib(lib); return nil
   result = FtHinter(
     libHandle: lib, ftLib: ftL, faces: @[], doneFace: doneFace, doneLib: doneFn,
-    setPixelSizes: setPx, getCharIdx: getIdx, loadGlyph: loadG, newMemFace: newFace
+    setPixelSizes: setPx, getCharIdx: getIdx, loadGlyph: loadG, newMemFace: newFace,
+    emboldenSlot: emb, renderGlyph: renG
   )
 
 proc addMemoryFace*(h: FtHinter; bytes: var string): int =
@@ -124,17 +131,29 @@ proc addMemoryFace*(h: FtHinter; bytes: var string): int =
   result = h.faces.high
 
 proc rasterizeHintedGlyph*(h: FtHinter; faceIdx: int; codepoint, pxHeight: int32;
-                           offX, offY, bw, bh: var int32; outPixels: var seq[uint8]): bool =
-  ## Renders light auto-hinted grayscale glyph matching desktop GTK/Chrome crispness.
+                           bold: bool; offX, offY, bw, bh: var int32;
+                           outPixels: var seq[uint8]; didEmbolden: var bool): bool =
+  ## Renders full-grid-fitted (X+Y) auto-hinted grayscale glyph with outline-level bold when requested.
+  didEmbolden = false
   if h == nil or faceIdx < 0 or faceIdx > h.faces.high or pxHeight <= 0'i32: return false
   let face = h.faces[faceIdx]
   if face == nil: return false
   let gIdx = h.getCharIdx(face, culong(codepoint))
   if gIdx == 0'u32: return false
   discard h.setPixelSizes(face, 0'u32, uint32(pxHeight))
-  if h.loadGlyph(face, gIdx, FtLoadRender or FtLoadForceAutohint or FtLoadTargetLight) != 0:
-    return false
   let faceHdr = cast[ptr FtFaceRecHeader](face)
+  if bold and h.emboldenSlot != nil and h.renderGlyph != nil:
+    if h.loadGlyph(face, gIdx, FtLoadForceAutohint) != 0:
+      return false
+    let slotRaw = faceHdr.glyph
+    if slotRaw == nil: return false
+    h.emboldenSlot(slotRaw)
+    if h.renderGlyph(slotRaw, 0'i32) != 0:
+      return false
+    didEmbolden = true
+  else:
+    if h.loadGlyph(face, gIdx, FtLoadRender or FtLoadForceAutohint) != 0:
+      return false
   let slotPtr = faceHdr.glyph
   if slotPtr == nil: return false
   let slot = cast[ptr FtGlyphSlotRecHeader](slotPtr)

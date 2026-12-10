@@ -14,9 +14,17 @@ type
 
 const
   GlColorBufferBit* = 0x00004000'u32
+  GlDepthBufferBit* = 0x00000100'u32
   GlTriangles* = 0x0004'u32
+  GlLines* = 0x0001'u32
   GlBlend* = 0x0BE2'u32
+  GlDepthTest* = 0x0B71'u32
+  GlCullFace* = 0x0B44'u32
+  GlBack* = 0x0405'u32
   GlScissorTest* = 0x0C11'u32
+  GlFrontAndBack* = 0x0408'u32
+  GlLineMode* = 0x1B01'u32
+  GlFillMode* = 0x1B02'u32
   GlSrcAlpha* = 0x0302'u32
   GlOneMinusSrcAlpha* = 0x0303'u32
   GlTexture2D* = 0x0DE1'u32
@@ -34,8 +42,10 @@ const
   GlR8* = 0x8229'i32
   GlRgba8* = 0x8058'i32
   GlUnsignedByte* = 0x1401'u32
+  GlUnsignedInt* = 0x1405'u32
   GlFloatType* = 0x1406'u32
   GlArrayBuffer* = 0x8892'u32
+  GlElementArrayBuffer* = 0x8893'u32
   GlDynamicDraw* = 0x88E8'u32
   GlFragmentShader* = 0x8B30'u32
   GlVertexShader* = 0x8B31'u32
@@ -83,10 +93,13 @@ type
     getUniformLocation*: proc (prog: GlUint; name: cstring): GlInt {.cdecl, gcsafe, raises: [].}
     uniform1f*: proc (loc: GlInt; v0: GlFloat) {.cdecl, gcsafe, raises: [].}
     uniform2f*: proc (loc: GlInt; v0, v1: GlFloat) {.cdecl, gcsafe, raises: [].}
+    uniform3f*: proc (loc: GlInt; v0, v1, v2: GlFloat) {.cdecl, gcsafe, raises: [].}
     uniform4f*: proc (loc: GlInt; v0, v1, v2, v3: GlFloat) {.cdecl, gcsafe, raises: [].}
     uniform1i*: proc (loc: GlInt; v0: GlInt) {.cdecl, gcsafe, raises: [].}
     uniform1fv*: proc (loc: GlInt; count: GlSizei; value: ptr GlFloat) {.cdecl, gcsafe, raises: [].}
     uniform4fv*: proc (loc: GlInt; count: GlSizei; value: ptr GlFloat) {.cdecl, gcsafe, raises: [].}
+    uniformMatrix4fv*: proc (loc: GlInt; count: GlSizei; transpose: GlBool; value: ptr GlFloat) {.cdecl, gcsafe, raises: [].}
+    polygonMode*: proc (face, mode: GlEnum) {.cdecl, gcsafe, raises: [].}
     genVertexArrays*: proc (n: GlSizei; arrays: ptr GlUint) {.cdecl, gcsafe, raises: [].}
     deleteVertexArrays*: proc (n: GlSizei; arrays: ptr GlUint) {.cdecl, gcsafe, raises: [].}
     bindVertexArray*: proc (arr: GlUint) {.cdecl, gcsafe, raises: [].}
@@ -100,6 +113,7 @@ type
                                 normalized: GlBool; stride: GlSizei;
                                 offset: pointer) {.cdecl, gcsafe, raises: [].}
     drawArrays*: proc (mode: GlEnum; first: GlInt; count: GlSizei) {.cdecl, gcsafe, raises: [].}
+    drawElements*: proc (mode: GlEnum; count: GlSizei; kind: GlEnum; indices: pointer) {.cdecl, gcsafe, raises: [].}
 
 proc loadSym[T](getProc: GlGetProc; symName: string; dst: var T) =
   let raw = getProc(symName.cstring)
@@ -144,10 +158,13 @@ proc loadGlProcs*(getProc: GlGetProc): GlProcs =
   loadSym(getProc, "glGetUniformLocation", result.getUniformLocation)
   loadSym(getProc, "glUniform1f", result.uniform1f)
   loadSym(getProc, "glUniform2f", result.uniform2f)
+  loadSym(getProc, "glUniform3f", result.uniform3f)
   loadSym(getProc, "glUniform4f", result.uniform4f)
   loadSym(getProc, "glUniform1i", result.uniform1i)
   loadSym(getProc, "glUniform1fv", result.uniform1fv)
   loadSym(getProc, "glUniform4fv", result.uniform4fv)
+  loadSym(getProc, "glUniformMatrix4fv", result.uniformMatrix4fv)
+  loadSym(getProc, "glPolygonMode", result.polygonMode)
   loadSym(getProc, "glGenVertexArrays", result.genVertexArrays)
   loadSym(getProc, "glDeleteVertexArrays", result.deleteVertexArrays)
   loadSym(getProc, "glBindVertexArray", result.bindVertexArray)
@@ -158,3 +175,33 @@ proc loadGlProcs*(getProc: GlGetProc): GlProcs =
   loadSym(getProc, "glEnableVertexAttribArray", result.enableVertexAttribArray)
   loadSym(getProc, "glVertexAttribPointer", result.vertexAttribPointer)
   loadSym(getProc, "glDrawArrays", result.drawArrays)
+  loadSym(getProc, "glDrawElements", result.drawElements)
+
+proc compileGlShader*(gl: GlProcs; kind: GlEnum; src: string): GlUint =
+  let s = gl.createShader(kind)
+  var cSrc = src.cstring; var lenVal = GlInt(src.len)
+  gl.shaderSource(s, 1, addr cSrc, addr lenVal)
+  gl.compileShader(s)
+  var status: GlInt = 0
+  gl.getShaderiv(s, GlCompileStatus, addr status)
+  if status == 0:
+    var buf = newString(1024); var logLen: GlSizei = 0
+    gl.getShaderInfoLog(s, 1024, addr logLen, buf.cstring)
+    gl.deleteShader(s)
+    raise newException(IOError, "GLSL compile error: " & buf[0 ..< int(logLen)])
+  s
+
+proc linkGlProgram*(gl: GlProcs; vsSrc, fsSrc: string): GlUint =
+  let vs = compileGlShader(gl, GlVertexShader, vsSrc)
+  let fs = compileGlShader(gl, GlFragmentShader, fsSrc)
+  let prog = gl.createProgram()
+  gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog)
+  gl.deleteShader(vs); gl.deleteShader(fs)
+  var status: GlInt = 0
+  gl.getProgramiv(prog, GlLinkStatus, addr status)
+  if status == 0:
+    var buf = newString(1024); var logLen: GlSizei = 0
+    gl.getProgramInfoLog(prog, 1024, addr logLen, buf.cstring)
+    gl.deleteProgram(prog)
+    raise newException(IOError, "GLSL link error: " & buf[0 ..< int(logLen)])
+  prog

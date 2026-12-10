@@ -217,8 +217,9 @@ proc rasterizeHbGlyph*(eng: HbFontEngine; faceIdx: int; glyphId: uint32; fontSiz
   let buf = cast[ptr UncheckedArray[uint8]](bmp.buffer)
   let pitch = abs(bmp.pitch)
   for r in 0 ..< int(bh):
+    let srcRow = if bmp.pitch < 0: int(bh) - 1 - r else: r
     for c in 0 ..< int(bw):
-      alpha[r * int(bw) + c] = buf[r * pitch + c]
+      alpha[r * int(bw) + c] = buf[srcRow * pitch + c]
   result = (bw, bh, left, top, alpha)
 
 proc makeTextMeasurer*(eng: HbFontEngine): TextMeasurer =

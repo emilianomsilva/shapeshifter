@@ -3,6 +3,7 @@
 
 import std/[json, os, sets, strformat]
 import contracts/nodes
+import ./ir_validator_widgets
 
 func isValidIdent(s: string): bool =
   if s.len == 0:
@@ -109,7 +110,8 @@ proc checkNode(node: JsonNode; idx: int; prevZ: var int; seenIds: var HashSet[st
 
   let kindNode = node.getOrDefault("kind")
   let kindStr = if kindNode != nil and kindNode.kind == JString: kindNode.getStr() else: ""
-  if kindStr notin ["panel", "button", "textInput", "viewport", "textArea", "richText"]:
+  if kindStr notin ["panel", "button", "textInput", "viewport", "textArea", "richText",
+                    "table", "checkbox", "radio", "select", "slider"]:
     errs.add(fmt"{p}.kind: unknown node kind '{kindStr}'.")
 
   let zNode = node.getOrDefault("zOrder")
@@ -129,7 +131,8 @@ proc checkNode(node: JsonNode; idx: int; prevZ: var int; seenIds: var HashSet[st
     if cid.len > 0 and cid notin seenIds:
       errs.add(fmt"{p}.parentClipId: '{cid}' does not reference an earlier node in painter's order.")
 
-  let needsPositive = kindStr in ["button", "textInput", "viewport", "textArea", "richText"]
+  let needsPositive = kindStr in ["button", "textInput", "viewport", "textArea", "richText",
+                                  "table", "checkbox", "radio", "select", "slider"]
   checkRect(node.getOrDefault("baseRect"), fmt"{p}.baseRect", needsPositive, errs)
   checkAnchor(node.getOrDefault("anchor"), fmt"{p}.anchor", errs)
   checkStyle(node.getOrDefault("styleNormal"), fmt"{p}.styleNormal", errs)
@@ -248,6 +251,7 @@ proc checkNode(node: JsonNode; idx: int; prevZ: var int; seenIds: var HashSet[st
         errs.add(fmt"{p}.viewport.rowPaddingX: must be >= 0.")
       for cf in ["rowHoverColor", "rowSelectedColor", "scrollbarThumbColor"]:
         checkColor(vp.getOrDefault(cf), fmt"{p}.viewport.{cf}", errs)
+  checkTableAndFormSpecs(node, p, kindStr, errs)
 
   if idStr.len > 0:
     seenIds.incl(idStr)

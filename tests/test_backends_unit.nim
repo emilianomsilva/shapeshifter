@@ -46,10 +46,10 @@ proc testFontStbHeadless() =
   doAssert eng.cachedGlyphCount() == countAfterFirst
   doAssert uploads == uploadsAfterFirst
 
-  # Stress shelf-packing until atlas overflows and resets cleanly
-  for px in [120.0'f32, 150.0'f32, 180.0'f32, 210.0'f32]:
+  # Stress shelf-packing until 2048x2048 4K-ready atlas overflows and resets cleanly
+  for px in [160.0'f32, 200.0'f32, 240.0'f32, 280.0'f32, 320.0'f32, 360.0'f32]:
     for code in 0x0041'i32 .. 0x007A'i32:
-      discard eng.ensureGlyph(code, px, 400'i32, 1.0'f32)
+      discard eng.ensureGlyph(code, px, 700'i32, 1.0'f32)
   doAssert clears >= 1, "Expected atlas reset on shelf overflow"
 
 proc testIntersectRect() =

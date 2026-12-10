@@ -445,6 +445,58 @@
         "scrollbarRadius": { "type": "number", "minimum": 0 }
       }
     },
+    "TableColSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "width", "align", "sortable"],
+      "properties": {
+        "title": { "type": "string" },
+        "width": { "type": "number", "exclusiveMinimum": 0 },
+        "align": { "type": "string", "enum": ["left", "center", "right"] },
+        "sortable": { "type": "boolean" }
+      }
+    },
+    "TableSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["columns", "headerHeight", "rowHeight", "cellPaddingX", "headerBgColor", "headerTextColor", "rowEvenBgColor", "rowOddBgColor", "rowHoverColor", "rowSelectedColor", "gridLineColor", "scrollbarThumbColor"],
+      "properties": {
+        "columns": { "type": "array", "items": { "$ref": "#/$defs/TableColSpec" } },
+        "initialRows": {
+          "type": "array",
+          "items": { "type": "array", "items": { "type": "string" } }
+        },
+        "headerHeight": { "type": "number", "exclusiveMinimum": 0 },
+        "rowHeight": { "type": "number", "exclusiveMinimum": 0 },
+        "cellPaddingX": { "type": "number", "minimum": 0 },
+        "headerBgColor": { "$ref": "#/$defs/Color" },
+        "headerTextColor": { "$ref": "#/$defs/Color" },
+        "rowEvenBgColor": { "$ref": "#/$defs/Color" },
+        "rowOddBgColor": { "$ref": "#/$defs/Color" },
+        "rowHoverColor": { "$ref": "#/$defs/Color" },
+        "rowSelectedColor": { "$ref": "#/$defs/Color" },
+        "gridLineColor": { "$ref": "#/$defs/Color" },
+        "scrollbarThumbColor": { "$ref": "#/$defs/Color" },
+        "scrollbarTrackColor": { "$ref": "#/$defs/Color" },
+        "scrollbarWidth": { "type": "number", "minimum": 1 },
+        "scrollbarRadius": { "type": "number", "minimum": 0 }
+      }
+    },
+    "FormControlSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "checked": { "type": "boolean" },
+        "radioGroup": { "type": "string" },
+        "sliderMin": { "type": "number" },
+        "sliderMax": { "type": "number" },
+        "sliderStep": { "type": "number", "minimum": 0 },
+        "sliderValue": { "type": "number" },
+        "options": { "type": "array", "items": { "type": "string" } },
+        "selectedIndex": { "type": "integer" },
+        "accentColor": { "$ref": "#/$defs/Color" }
+      }
+    },
     "InteractiveNode": {
       "type": "object",
       "additionalProperties": false,
@@ -470,7 +522,7 @@
       ],
       "properties": {
         "id": { "type": "string", "minLength": 1, "pattern": "^[A-Za-z_][A-Za-z0-9_.-]*$" },
-        "kind": { "type": "string", "enum": ["panel", "button", "textInput", "viewport", "textArea", "richText"] },
+        "kind": { "type": "string", "enum": ["panel", "button", "textInput", "viewport", "textArea", "richText", "table", "checkbox", "radio", "select", "slider"] },
         "zOrder": { "type": "integer", "minimum": 0 },
         "parentClipId": { "type": "string" },
         "baseRect": { "$ref": "#/$defs/Rect" },
@@ -523,7 +575,9 @@
         "classDeltas": { "type": "array", "items": { "$ref": "#/$defs/StyleDelta" } },
         "dockZone": { "type": "string", "enum": ["", "left", "right", "top", "bottom", "center", "floating"] },
         "dockTitle": { "type": "string" },
-        "splitRatio": { "type": "number", "minimum": 0, "maximum": 1 }
+        "splitRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+        "table": { "$ref": "#/$defs/TableSpec" },
+        "form": { "$ref": "#/$defs/FormControlSpec" }
       }
     }
   }

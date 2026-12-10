@@ -1,102 +1,73 @@
-# 10 - Multi-Language Target Architecture (`-nim`, `-rust`, `-py`, `-go`, `-odin`, `-zig`, `-c`)
+# 10 - Multi-Language Target Specification (`docs/10_MULTI_LANGUAGE_TARGET_SPEC.md`)
 
-`shapeshifter` is designed from Day 1 as a **multi-language ecosystem** controlled by one unified CLI (`shapeshifter`), **without generating cross-language FFI or C-ABI bindings** (`adr/ADR-003`).
-
----
-
-## 1. The Zero-Bindings Clean-Room Principle
-
-Traditional multi-language GUI frameworks maintain a massive C/C++ library and generate brittle bindings for Rust, Go, Python, and Nim. That architecture introduces ownership bugs across FFI seams, fragile binding generators, and complex cross-language builds.
-
-`shapeshifter` inverts the architecture:
-
-### Shared Once Across Every Language (100% Universal)
-1. **Build-Time Extractor & CLI**: `tools/extractor/` + `src/cli/shapeshifter_cli.nim` (one compiled pure-Nim binary `shapeshifter` that bakes any `ui/*.html` via local Chrome/Chromium CDP).
-2. **Formal Schemas**: `spec/ir_schema_v1.json`, `spec/draw_cmd_schema_v1.json`, `spec/i18n_catalog_schema_v1.json`, `spec/css_supported_subset.md`.
-3. **User UI & Localization Assets**: `ui/*.html`, `build/*.ssir.json`, `locales/*.json` — 100% reusable across languages with zero edits.
-4. **Universal Conformance Suite**: All 5 golden suites in `spec/conformance/*_v1.json`.
-
-### Native Clean-Room Implementation Per Target
-Each language target implements the compact pure core (~1,500-2,500 LOC) + idiomatic backend natively under that language's strictest compiler/linter configuration, verified to **100% mathematical and behavioral parity** by running `spec/conformance/*_v1.json`.
+**Status**: **FROZEN v2.0.0 SPECIFICATION** (Updated for 4K/120Hz, Tables/Forms, Cross-Platform Zero-SDL2 Backends & 2D/3D Engines)  
+**Active Implementation Language**: **Nim 2.x (`-nim`)** following incremental **Ship-of-Theseus** modular refinement.  
+**Multi-Language Policy**: No other language target (`-rust`, `-go`, `-odin`, `-zig`, `-c`, `-py`) is active yet; when future clean-room targets are started under `targets/<lang>/`, they must conform 1:1 to this frozen contract with zero cross-language FFI bindings.
 
 ---
 
-## 2. Unified CLI Flag Specification
+## 1. Purpose & Clean-Room Guarantee
 
-`src/cli/shapeshifter_cli.nim` parses an exhaustive `TargetLang` enum (`tlNim`, `tlRust`, `tlPy`, `tlGo`, `tlOdin`, `tlZig`, `tlC`) accepting either shorthand flags (`-nim`, `-rust`, `-py`, `-go`, `-odin`, `-zig`, `-c`) or explicit `--target=<lang>`:
-
-```bash
-# Universal (target-independent) commands
-shapeshifter extract ui/main.html -o build/main.ssir.json
-shapeshifter validate build/main.ssir.json
-
-# Flagship Nim target (implemented in MVP)
-shapeshifter build -nim --release
-shapeshifter check -nim
-
-# Future clean-room native targets (identical IR, identical UX)
-shapeshifter init my_app -rust
-shapeshifter build -rust --release
-shapeshifter check -rust
-
-shapeshifter init my_app -odin
-shapeshifter build -odin --release
-shapeshifter check -odin
-
-shapeshifter init my_app -go
-shapeshifter build -go --release
-shapeshifter check -go
-
-shapeshifter init my_app -zig
-shapeshifter build -zig --release
-shapeshifter check -zig
-
-shapeshifter init my_app -py
-shapeshifter check -py
-```
-
-In the MVP, passing `-nim` (or `--target=nim`, or omitting target on `build`/`check` with default `-nim`) executes the full Nim pipeline; passing any unimplemented future target prints a clear message referencing this document and `prompts/07_prompt_port_new_language_target.md`, and exits with status code `2`.
+**shapeshifter** guarantees bit-equivalent / float-tolerant deterministic UI, layout, interaction, table/form, and 2D/3D scene behavior across independent language runtimes without ever linking Nim libraries via C FFI. All build-time HTML/CSS extraction happens inside `tools/extractor/` (headless Chrome/Chromium CDP -> `.ssir.json`), while each runtime consumes `.ssir.json` purely in native code.
 
 ---
 
-## 3. Multi-Target Repository Layout
+## 2. Frozen Specification Artifacts (`spec/`)
 
-```text
-shapeshifter/
-├── spec/                  # Universal Draft 2020-12 JSON Schemas + 5 golden conformance suites
-├── tools/extractor/       # Universal 100% pure-Nim Chrome/Chromium CDP extractor
-├── src/                   # Flagship Nim target (-nim, MVP)
-└── targets/               # Future clean-room native ports (zero bindings to Nim)
-    ├── rust/              # Cargo crate: pure Rust core + sdl2/winit + glow/wgpu + fontdue/ab_glyph
-    ├── odin/              # Pure Odin core + vendor:sdl2 + vendor:OpenGL + vendor:stb/truetype
-    ├── go/                # Pure Go core + Ebitengine / SDL2 + OpenGL
-    ├── zig/               # Pure Zig core + SDL2/GLFW + OpenGL + stb_truetype
-    ├── c/                 # Strict C11 core (-Wall -Wextra -Werror) + SDL2 + OpenGL + stb_truetype
-    └── py/                # Pure Python 3.12+ core (mypy --strict + ruff) + PySDL2/ModernGL
-```
+Every target implements against these frozen Draft 2020-12 JSON Schemas and universal test suites:
 
----
+| Artifact | Scope |
+|---|---|
+| `spec/ir_schema_v2.json` | Frozen ScreenIR v2 schema (`nkPanel`, `nkButton`, `nkTextInput`, `nkViewport`, `nkTextArea`, `nkRichText`, `nkTable`, `nkCheckbox`, `nkRadio`, `nkSelect`, `nkSlider`, Flexbox/Grid/@media, ClassDeltas, Reactive bindings, SplitDock, A11y, TableSpec, FormControlSpec). |
+| `spec/draw_cmd_schema_v2.json` | Painter's-order 2D DrawCmd v2 output (`cmdRect`, `cmdText`, `cmdClipPush`, `cmdClipPop`, `cmdShadow`, `cmdGradient`, `cmdImage`, `cmdPath`). |
+| `spec/i18n_catalog_schema_v1.json` | BCP-47 catalog, `{var}` interpolation, CLDR plural rules, 5-step fallback chain. |
+| `spec/ir_schema_v1.json`, `spec/draw_cmd_schema_v1.json` | Frozen v1 backward-compatible baseline contracts. |
 
-## 4. Exact Cross-Language Type & Strictness Mapping Table
+### Universal Conformance Test Matrix (12/12 Suites)
 
-Because `src/contracts/` and `spec/*.json` mandate fixed-width value types, every target language maps 1-to-1 with zero ambiguity:
+Any clean-room implementation must execute and pass **100% of vectors** in `spec/conformance/` (`abs(actual - expected) <= 0.01`):
 
-| Spec Type (`spec/*.json`) | Nim (`-nim`) | Rust (`-rust`) | Odin (`-odin`) | Go (`-go`) | Zig (`-zig`) | C (`-c`) | Python (`-py`) |
-|---|---|---|---|---|---|---|---|
-| `float32` | `float32` | `f32` | `f32` | `float32` | `f32` | `float` | `float` (float32-checked) |
-| `int32` | `int32` | `i32` | `i32` | `int32` | `i32` | `int32_t` | `int` |
-| `uint8` (`0..255`) | `uint8` | `u8` | `u8` | `uint8` | `u8` | `uint8_t` | `int` (`0..255`) |
-| `string` (UTF-8 runes) | `string` + `std/unicode` | `String` + `.chars()` | `string` + `core:unicode/utf8` | `string` + `[]rune` | `[]const u8` + `std.unicode` | UTF-8 byte slice + rune decoder | `str` (native code points) |
-| `DrawCmd` (tagged union) | `case kind` object variant | `enum DrawCmd` | `union` | tagged struct / interface | `union(enum)` | `struct` + `enum` tag | `@dataclass` union |
-| Strict Compiler / Linter Gate | `nim.cfg` + `tools/audit` | `#![deny(warnings)]` + `clippy -D warnings` | `-vet -strict-style` | `go vet` + `staticcheck` | Zig compiler errors | `-std=c11 -Wall -Wextra -Werror -Wpedantic` | `mypy --strict` + `ruff check` |
-| Recommended MVP Backend | SDL2 + GL 3.3 + `stb_truetype` | `winit`/`sdl2` + `glow` + `fontdue` | `vendor:sdl2` + `vendor:OpenGL` + `vendor:stb/truetype` | `go-sdl2` / Ebitengine | SDL2 + GL 3.3 + `stb_truetype` | SDL2 + GL 3.3 + `stb_truetype` | PySDL2 + ModernGL |
+1. `test_anchor_solver_v1.json`
+2. `test_interaction_v1.json`
+3. `test_utf8_text_editing_v1.json`
+4. `test_i18n_v1.json`
+5. `test_virtual_list_and_draw_v1.json`
+6. `test_phase7_visuals_v2.json`
+7. `test_phase8_animation_and_overlay_v2.json`
+8. `test_phase9_typography_bidi_v2.json`
+9. `test_flex_solver_v2.json`
+10. `test_a11y_and_os_v2.json`
+11. `test_phase12_reactive_v2.json`
+12. `test_phase13_tables_forms_v2.json`
 
 ---
 
-## 5. 3-Step Clean-Room Target Certification Protocol
+## 3. Fixed-Width Contract & Architecture Layer Rules
 
-To officially certify and register a new target `<lang>` in `src/cli/shapeshifter_cli.nim`, an AI agent or contributor executes `prompts/07_prompt_port_new_language_target.md` and satisfies all 3 gates:
+Every target isolates code strictly into 4 unidirectional layers (`src/contracts/` -> `src/core/` -> `src/backends/` -> `src/app/`):
 
-1. **Pure Core Implementation**: Implement all 8 pure headless core modules (`ir_loader`, `anchor_solver`, `i18n`, `interaction`, `text_utf8`, `text_input`, `virtual_list`, `draw_builder`) natively inside `targets/<lang>/` with zero FFI bindings to Nim and strict 4-layer isolation.
-2. **Conformance Runner Parity**: Implement the deterministic mock `TextMeasurer` (`runeLen(text) * (fontSize * 0.5)`) and in-memory `ClipboardOps`, plus a headless conformance runner executing **every vector in all 5 files** under `spec/conformance/*_v1.json` with float tolerance `<= 0.01`.
-3. **Strict Compiler + CLI Registration**: Achieve **0 warnings / 0 linter errors** under that language's strict gate, wire `shapeshifter check -<lang>` and `shapeshifter build -<lang>` in `src/cli/shapeshifter_cli.nim`, and document build prerequisites in `targets/<lang>/README.md`.
+### Layer 1: Pure Value Contracts (`src/contracts/`, 14 modules)
+Numeric primitives must use fixed widths (`float32`, `int32`, `uint8`, `uint32`, `bool`, `string`):
+- `geometry.nim`, `style.nim`, `nodes.nim`, `events.nim`, `draw_cmd.nim`, `i18n_types.nim`, `target_types.nim`
+- `animation_types.nim`, `typography_types.nim`, `layout_types.nim`, `os_types.nim`, `reactive_types.nim`, `widget_types.nim`, `scene_types.nim`
+
+### Layer 2: Pure Deterministic Headless Engine (`src/core/`, 29 modules)
+Must compile and pass all tests with zero display server, GPU, C FFI, or wall-clock calls (explicit `dt: float32`):
+- **Core Baseline**: `ir_loader`, `ir_loader_v2`, `anchor_solver`, `i18n`, `interaction`, `text_utf8`, `text_input`, `virtual_list`, `draw_builder`
+- **Visuals, Motion & Typography**: `easing`, `animator`, `overlay`, `bidi`, `multiline_text`, `rich_text`
+- **Layout & OS Core**: `flex_solver`, `grid_solver`, `breakpoint_solver`, `a11y_tree`
+- **Reactive & Tooling**: `reactive`, `class_deltas`, `split_dock`, `inspector`
+- **Tables & Form Controls**: `ir_loader_widgets`, `widgets_table`, `widgets_forms`
+- **2D (PixiJS-style) & 3D (Three.js-style) Scene Engines**: `math3d`, `scene2d`, `scene3d`
+
+### Layer 3: Swappable Zero-SDL2 Native Backends (`src/backends/`)
+- **Display & Windowing (Zero SDL2)**: Linux Wayland (`wayland_abi`, `platform_wayland` + `EGL`), Linux X11/GLX (`platform_x11`, `platform_x11_multi`, `x11_clipboard_dnd`, `x11_gl_abi`), Windows (`win32_abi`, `platform_win32` + `WGL`), macOS (`cocoa_abi`, `platform_cocoa` + `NSOpenGL`), dispatched uniformly by `platform_native.nim`.
+- **4K HiDPI & 120Hz Rendering Contract**: Support fractional/integer DPI scales up to `4.0x` (`3840x2160+`), adaptive swap interval (`setSwapInterval`), FreeType full X+Y autohinting + outline-space bold (`font_ft_hinter.nim`, `font_harfbuzz.nim`, `2048x2048` atlas in `font_stb.nim`), pixel-snapped OpenGL 3.3 Core 2D SDF (`render_gl.nim`, `gl_shaders.nim`), hardware Blinn-Phong 3D mesh/depth pipeline (`render_gl_3d.nim`), and headless CPU software renderer (`render_software.nim`) parity.
+
+---
+
+## 4. Target Checklist for Future Clean-Room Ports (`targets/<lang>/`)
+
+1. Implement all 14 contract modules and 29 pure headless core modules inside `targets/<lang>/` with zero FFI bindings.
+2. Provide deterministic mock `TextMeasurer` (`runeLen(text) * (fontSize * 0.5)`) and in-memory `ClipboardOps` passing **all 12 suites** in `spec/conformance/*.json` (`<= 0.01` float tolerance).
+3. Pass strict zero-warning compilation, register `-<lang>` in `src/cli/shapeshifter_cli.nim`, and document prerequisites in `targets/<lang>/README.md`.

@@ -6,7 +6,7 @@ import contracts/[draw_cmd, events, geometry, nodes, style]
 import core/[anchor_solver, draw_builder, i18n, interaction, ir_loader, text_input, virtual_list]
 import extractor/anchor_infer
 import ./mocks/mock_backends
-import ./[conformance_v2, conformance_v2_p12]
+import ./[conformance_v2, conformance_v2_p12, conformance_v2_p13]
 
 const
   FloatTol = 0.01'f32
@@ -339,7 +339,7 @@ proc runVirtualListAndDrawSuite() =
   echo "  [5/10] virtual_list_and_draw_v1 passed"
 
 proc main() =
-  echo "Running universal conformance suite (11/11)..."
+  echo "Running universal conformance suite (12/12)..."
   runAnchorSuite()
   runInteractionSuite()
   runUtf8TextSuite()
@@ -351,7 +351,8 @@ proc main() =
   runFlexSolverV2Suite()
   runA11yAndOsV2Suite()
   runPhase12ReactiveV2Suite()
-  echo "ALL 11 CONFORMANCE SUITES PASSED 100%."
+  runPhase13TablesFormsV2Suite()
+  echo "ALL 12 CONFORMANCE SUITES PASSED 100%."
 
 when isMainModule:
   main()

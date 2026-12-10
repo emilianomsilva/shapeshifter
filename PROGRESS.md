@@ -1,24 +1,27 @@
 # PROGRESS.md - Session Handoff State
 
-- **Project**: `shapeshifter` (Flagship Target: `-nim`)
-- **Current Phase**: Phase 12 Complete — WebView Parity Roadmap Shipped (`0..12`)
+- **Project**: `shapeshifter` (Flagship Target: `-nim` — Ship-of-Theseus Modular Architecture)
+- **Current Phase**: Frozen v2.0.0 — 4K/120Hz, Tables/Forms, Win32/Cocoa/Wayland, 2D+3D Engines & Studio Showcase Complete
 - **Last Verified Nim Version**: Nim 2.4.2 (Linux amd64)
 - **Last Updated**: 2026-12-10
 
 ## Quality Gate Status
 
-- [x] `nimble audit` (0 violations, 0 notes; all modules <= 350 LOC, zero Node/Python, zero bare except, zero pragma escapes)
-- [x] `nimble test` (0 warnings, 0 errors; 13/13 suites including `test_phase12_reactive`)
-- [x] `nimble conformance` (0 warnings, 0 errors; 11/11 JSON conformance suites v1+v2 passing 100%)
-- [x] `nimble gate` (runs audit + test + conformance; live Chrome CDP v1+v2+p10+p11+p12 + Zero-SDL2 GL + SDL2 GPU smoke passed)
-- [x] `nimble release` (`build/bin/shapeshifter_app` & `build/bin/shapeshifter_desk` = `1,073,480` bytes (~1.02 MB) with 0 `libSDL2` deps)
-- [x] Agnostic subagent audit completed & all CRITICAL/HIGH/MEDIUM findings resolved
+- [x] `nimble audit` (0 violations, 0 notes; all `.nim` files <= 350 LOC, zero Node/Python, zero bare except)
+- [x] `nimble test` (0 warnings, 0 errors; 15/15 headless unit test suites passing)
+- [x] `nimble conformance` (0 warnings, 0 errors; 12/12 JSON conformance suites passing 100%)
+- [x] `nimble gate` + Live Chrome CDP + Native X11/Wayland 4K/120Hz GPU smoke tests passed
+- [x] Release binaries (`shapeshifter_studio`, `shapeshifter_desk`, `shapeshifter_app`) ~1.0 MB, zero `libSDL2`
+- [x] Agnostic `research` subagent audit completed & all CRITICAL/HIGH/MEDIUM findings resolved and verified
 
-## Completed Milestones
+## Completed Capabilities
 
-- [x] Phase 0–11: MVP, Rich Visuals, Motion/Overlays, Typography/BiDi, Hybrid Runtime Flexbox/Grid/@media, Zero-SDL2 Native OS Backends & AT-SPI2 A11y (`build/bin/shapeshifter_{app,pipeline,vault}`).
-- [x] Phase 12: Reactive State (`src/core/reactive.nim`), Compiled CSS ClassDeltas (`src/core/class_deltas.nim`), Split-Docking Multi-Window (`src/core/split_dock.nim` + `src/backends/{platform_x11_multi,x11_clipboard_dnd}.nim`), Built-In F12 Inspector (`src/core/inspector.nim`), FreeType Light Auto-Hinter + Pixel-Snapped GL Crispness (`src/backends/font_ft_hinter.nim`, `render_gl.nim`), Meridian Quant Desk (`ui/quant_desk_p12.html` + `src/app/desk_{state,main}.nim`).
+- **4K / 120Hz Crisp Rendering**: FreeType X+Y stem autohinting + outline bold (`font_ft_hinter.nim`), `2048x2048` glyph atlas, tuned SDF/gamma shaders (`gl_shaders.nim`), `4.0x` HiDPI scaling, 120Hz pacing.
+- **Tables & Forms (v2)**: `nkTable` (sortable headers, strict weak ordering, aligned columns, virtualized scrollbars) + `nkCheckbox`, `nkRadio`, `nkSelect` (modal non-click-through popup), `nkSlider` (`spec/ir_schema_v2.json` + extractor + validator + conformance).
+- **Cross-Platform Zero-SDL2 Backends**: Native Win32 (`platform_win32.nim`), macOS Cocoa (`platform_cocoa.nim`), Linux Wayland + EGL (`platform_wayland.nim` live-tested), and X11/GLX (`platform_x11.nim`).
+- **2D (PixiJS-style) & 3D (Three.js-style) Engines**: `scene2d.nim`, `math3d.nim`, `scene3d.nim`, hardware GL3.3 `render_gl_3d.nim`, showcased in `ui/studio_3d_table_p13.html` (`src/app/studio_{state,main}.nim`).
+- **Frozen Spec**: `docs/10_MULTI_LANGUAGE_TARGET_SPEC.md` frozen for `-nim` baseline and future clean-room targets.
 
-## Exact Next Atomic Task
+## Active Engineering Model
 
-Optional clean-room port to another target (`-rust`, `-zig`, `-odin`, `-go`, `-c`, `-py`) per `docs/10_MULTI_LANGUAGE_TARGET_SPEC.md`, passing all 11 conformance suites in `spec/conformance/`.
+Stay purely in Nim 2.x (`-nim`), refining each module incrementally under `nimble gate` following the Ship-of-Theseus philosophy.

@@ -18,10 +18,12 @@ const
     "transitionProperty", "fillMode", "overlayKind",
     "layoutMode", "flexDirection", "flexWrap", "justifyContent", "alignItems", "gridTrackKind",
     "a11yRole", "fileDialogKind", "menuItemKind",
-    "bindAttr", "dockZone"
+    "bindAttr", "dockZone",
+    "blend", "geometry", "align"
   ]
   CoreEnumVariants = [
     "nkPanel", "nkButton", "nkTextInput", "nkViewport", "nkTextArea", "nkRichText",
+    "nkTable", "nkCheckbox", "nkRadio", "nkSelect", "nkSlider",
     "cmdRect", "cmdText", "cmdClipPush", "cmdClipPop",
     "cmdShadow", "cmdGradient", "cmdImage", "cmdPath",
     "gkNone", "gkLinear", "gkRadial",
@@ -49,7 +51,10 @@ const
     "fdOpenFile", "fdOpenMultiple", "fdSaveFile", "fdSelectFolder",
     "mkAction", "mkSeparator", "mkCheckbox", "mkSubmenu",
     "btText", "btValue", "btVisible", "btDisabled",
-    "dzNone", "dzLeft", "dzRight", "dzTop", "dzBottom", "dzCenter", "dzFloating"
+    "dzNone", "dzLeft", "dzRight", "dzTop", "dzBottom", "dzCenter", "dzFloating",
+    "bmNormal", "bmAdditive", "bmMultiply",
+    "s2Container", "s2Rect", "s2Circle", "s2Image", "s2Polygon", "s2LineStrip",
+    "g3Box", "g3Sphere", "g3Plane", "g3CustomMesh"
   ]
   CoreForbiddenModules = [
     "backends", "app", "cli", "tools", "os", "osproc",

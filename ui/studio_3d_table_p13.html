@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Shapeshifter Studio - Tables, Forms, 2D &amp; 3D Engine</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #070b12; color: #f1f5f9; font-family: Inter, sans-serif; font-size: 13px; overflow: hidden; }
+    #studioTop {
+      position: fixed; top: 12px; left: 16px; right: 16px; height: 50px;
+      display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+      background: #0f172a; border: 1px solid #1e293b; border-radius: 8px;
+    }
+    #studioBrand {
+      width: 170px; height: 34px; padding: 7px 12px; flex: 0 0 170px;
+      background: #065f46; border: 1px solid #10b981; color: #ecfdf5;
+      font-size: 13px; font-weight: 700; border-radius: 6px;
+    }
+    #studioStats {
+      height: 34px; padding: 6px 12px; flex: 1 1 200px;
+      background: #111b2e; border: 1px solid #26354d; color: #6ee7b7;
+      font-size: 13px; font-weight: 600; border-radius: 6px;
+    }
+    #btnStudioInspect {
+      width: 112px; height: 34px; flex: 0 0 112px;
+      background: #172033; border: 1px solid #334155; color: #f1f5f9;
+      font-size: 12px; font-weight: 600; border-radius: 6px; cursor: pointer;
+    }
+    #controlsPane {
+      position: fixed; top: 74px; left: 16px; bottom: 16px; width: 290px;
+      background: #0c1322; border: 1px solid #1e293b; border-radius: 8px;
+      padding: 12px; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    }
+    .sec-hdr { height: 22px; font-size: 14px; font-weight: 700; color: #f8fafc; flex: 0 0 22px; }
+    .ctl-row {
+      height: 34px; padding: 4px 10px; flex: 0 0 34px;
+      background: #111b2e; border: 1px solid #26354d; color: #f1f5f9;
+      font-size: 13px; border-radius: 6px; accent-color: #10b981;
+    }
+    #selRenderPreset {
+      height: 36px; padding: 6px 10px; flex: 0 0 36px;
+      background: #111b2e; border: 1px solid #334155; color: #f1f5f9;
+      font-size: 13px; border-radius: 6px; accent-color: #10b981;
+    }
+    #sldOrbitSpeed {
+      height: 30px; flex: 0 0 30px; background: #1e293b;
+      border: 1px solid #334155; border-radius: 6px; accent-color: #f59e0b;
+    }
+    #sliderCaption {
+      height: 28px; padding: 4px 8px; flex: 0 0 28px;
+      background: #0f172a; border: 1px solid #1e293b; color: #fde68a;
+      font-size: 12px; border-radius: 6px;
+    }
+    #viewport3D {
+      position: fixed; top: 74px; left: 318px; right: 16px; height: 316px;
+      background: #080d18; border: 1px solid #26354d; border-radius: 8px;
+    }
+    #sceneMetricsTable {
+      position: fixed; top: 402px; left: 318px; width: calc(100% - 334px); height: calc(100% - 418px);
+      display: block; overflow: hidden;
+      background: #0c1322; border: 1px solid #1e293b; border-radius: 8px;
+      --ss-header-bg: #162136; --ss-header-color: #f8fafc;
+      --ss-row-even: #0c1322; --ss-row-odd: #111b2e;
+      --ss-row-hover: #192842; --ss-row-selected: #064e3b;
+      --ss-grid-line: #1e293b; --ss-header-height: 32px; --ss-row-height: 28px;
+      --ss-scrollbar-width: 12px; --ss-scrollbar-thumb: #10b981; --ss-scrollbar-track: #080d18;
+    }
+    #sceneMetricsTable table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    #sceneMetricsTable th { background: #162136; color: #f8fafc; padding: 6px 10px; }
+    .right { text-align: right; }
+  </style>
+</head>
+<body data-screen="studio_3d_table_p13">
+  <header id="studioTop" data-panel="studioTop" data-layout="flex" data-auto-height="false">
+    <div id="studioBrand" data-panel="studioBrand">SHAPESHIFTER STUDIO</div>
+    <div id="studioStats" data-panel="studioStats" data-bind="studio.stats" data-bind-attr="text">3D Blinn-Phong + 2D PixiJS Stage | 120Hz Ready</div>
+    <button id="btnStudioInspect" data-id="btnStudioInspect" data-classes="selected" role="button">Inspect F12</button>
+  </header>
+
+  <aside id="controlsPane" data-panel="controlsPane" data-layout="flex" data-auto-height="false">
+    <h2 id="ctlHdr" class="sec-hdr" data-panel="ctlHdr">Scene &amp; Widget Controls</h2>
+    <input id="chkAutoOrbit" class="ctl-row" data-checkbox="chkAutoOrbit" type="checkbox" checked data-label="Auto-Orbit 3D Camera" />
+    <input id="chkWireframe" class="ctl-row" data-checkbox="chkWireframe" type="checkbox" data-label="Wireframe Mesh Mode" />
+    <input id="radBoxMesh" class="ctl-row" data-radio="radBoxMesh" type="radio" name="meshKind" checked data-label="Primitive: Cube Cluster" />
+    <input id="radSphereMesh" class="ctl-row" data-radio="radSphereMesh" type="radio" name="meshKind" data-label="Primitive: UV Sphere" />
+    <select id="selRenderPreset" data-select="selRenderPreset">
+      <option>Emerald Quant Palette</option>
+      <option>Amber Telemetry Rig</option>
+      <option>Arctic Crisp Light</option>
+    </select>
+    <div id="sliderCaption" data-panel="sliderCaption" data-bind="slider.caption" data-bind-attr="text">Light Power: 100% | Click/Drag Slider:</div>
+    <input id="sldOrbitSpeed" data-slider="sldOrbitSpeed" type="range" min="10" max="200" step="5" value="100" />
+  </aside>
+
+  <section id="viewport3D" data-panel="viewport3D">Hardware 3D + 2D Stage</section>
+
+  <div id="sceneMetricsTable" data-table="sceneMetricsTable">
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 34%">Mesh / Pass</th>
+          <th class="right" style="width: 22%">Triangles</th>
+          <th class="right" style="width: 22%">GPU (ms)</th>
+          <th class="right" style="width: 22%" data-sortable="false">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>Emerald Hero Mesh</td><td class="right">320</td><td class="right">0.14</td><td class="right">Active</td></tr>
+        <tr><td>Orbiting Satellite</td><td class="right">560</td><td class="right">0.18</td><td class="right">Active</td></tr>
+        <tr><td>Ground Grid Plane</td><td class="right">32</td><td class="right">0.05</td><td class="right">Baked</td></tr>
+        <tr><td>PixiJS 2D HUD Stage</td><td class="right">44</td><td class="right">0.08</td><td class="right">2D+3D</td></tr>
+      </tbody>
+    </table>
+  </div>
+</body>
+</html>

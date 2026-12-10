@@ -96,9 +96,9 @@ func updateInteraction*(nodes: openArray[InteractiveNode];
 func resolveStyle*(node: InteractiveNode; state: UiInputState): VisualStyle =
   ## Resolves the active VisualStyle following CSS state priority.
   case node.kind
-  of nkPanel, nkViewport, nkRichText:
+  of nkPanel, nkViewport, nkRichText, nkTable:
     result = node.styleNormal
-  of nkButton:
+  of nkButton, nkCheckbox, nkRadio, nkSelect, nkSlider:
     if node.disabled:
       result = node.styleNormal
     elif state.activeId == node.id and state.hoveredId == node.id:

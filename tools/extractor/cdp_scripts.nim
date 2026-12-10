@@ -2,7 +2,7 @@
 ## Kept separate from cdp_session.nim to respect the <=350-LOC file ceiling.
 
 import std/strformat
-import ./[cdp_scripts_p10, cdp_scripts_p12, cdp_scripts_p8, cdp_scripts_v2]
+import ./[cdp_scripts_p10, cdp_scripts_p12, cdp_scripts_p8, cdp_scripts_v2, cdp_scripts_widgets]
 
 const
   WaitReadyJs* = """
@@ -140,10 +140,10 @@ function ssReadVisualStyle(el, probe) {
   }
   return styleOut;
 }
-""" & V2JsHelpers & P8JsHelpers & P10JsHelpers & P12JsHelpers
+""" & V2JsHelpers & P8JsHelpers & P10JsHelpers & P12JsHelpers & WidgetJsHelpers
 
   ExtractMotionJs* = "(() => {\n" & SharedJsHelpers & """
-  const SEL = "[data-panel],[data-id],[data-input],[data-viewport],[data-textarea],[data-rich]";
+  const SEL = "[data-panel],[data-id],[data-input],[data-viewport],[data-textarea],[data-rich],[data-table],[data-checkbox],[data-radio],[data-select],[data-slider]";
   const probe = ssEnsureProbe();
   const rawEls = Array.from(document.querySelectorAll(SEL));
   const items = [];
@@ -174,7 +174,7 @@ function ssReadVisualStyle(el, probe) {
 """
 
   DiscoverR1Js* = "(() => {\n" & SharedJsHelpers & """
-  const SEL = "[data-panel],[data-id],[data-input],[data-viewport],[data-textarea],[data-rich]";
+  const SEL = "[data-panel],[data-id],[data-input],[data-viewport],[data-textarea],[data-rich],[data-table],[data-checkbox],[data-radio],[data-select],[data-slider]";
   const probe = ssEnsureProbe();
   const rawEls = Array.from(document.querySelectorAll(SEL));
   const items = [];
@@ -187,7 +187,12 @@ function ssReadVisualStyle(el, probe) {
       el.hasAttribute("data-input") ? [el.tagName === "TEXTAREA" ? "textArea" : "textInput", el.getAttribute("data-input")] : null,
       el.hasAttribute("data-textarea") ? ["textArea", el.getAttribute("data-textarea")] : null,
       el.hasAttribute("data-rich") ? ["richText", el.getAttribute("data-rich")] : null,
-      el.hasAttribute("data-viewport") ? ["viewport", el.getAttribute("data-viewport")] : null
+      el.hasAttribute("data-viewport") ? ["viewport", el.getAttribute("data-viewport")] : null,
+      el.hasAttribute("data-table") ? ["table", el.getAttribute("data-table")] : null,
+      el.hasAttribute("data-checkbox") ? ["checkbox", el.getAttribute("data-checkbox")] : null,
+      el.hasAttribute("data-radio") ? ["radio", el.getAttribute("data-radio")] : null,
+      el.hasAttribute("data-select") ? ["select", el.getAttribute("data-select")] : null,
+      el.hasAttribute("data-slider") ? ["slider", el.getAttribute("data-slider")] : null
     ].filter(Boolean);
     if (tags.length !== 1) return JSON.stringify({ error: "Element has multiple structural data-* tags at DOM index " + i });
     let [kind, id] = tags[0];
@@ -214,7 +219,7 @@ function ssReadVisualStyle(el, probe) {
     let hasLayoutParent = false;
     let p = el.parentElement;
     while (p && p !== document.body) {
-      const pid = p.getAttribute("data-panel") || p.getAttribute("data-id") || p.getAttribute("data-input") || p.getAttribute("data-viewport") || p.getAttribute("data-textarea") || p.getAttribute("data-rich");
+      const pid = p.getAttribute("data-panel") || p.getAttribute("data-id") || p.getAttribute("data-input") || p.getAttribute("data-viewport") || p.getAttribute("data-textarea") || p.getAttribute("data-rich") || p.getAttribute("data-table");
       if (pid) {
         if (!parentId) {
           parentId = pid;
@@ -230,9 +235,10 @@ function ssReadVisualStyle(el, probe) {
     const r = el.getBoundingClientRect();
     const uRect = ssUntransformRect(r, cs);
     let text = "";
-    if (kind === "button") text = (el.textContent || "").replace(/\s+/g, " ").trim();
+    if (kind === "button" || kind === "checkbox" || kind === "radio") text = (el.getAttribute("data-label") || el.textContent || "").replace(/\s+/g, " ").trim();
     else if (kind === "panel" && !el.querySelector(SEL)) text = (el.textContent || "").replace(/\s+/g, " ").trim();
     else if (kind === "textInput" || kind === "textArea") text = el.value !== undefined ? el.value : (el.textContent || "");
+    else if (kind === "select") { const opts = Array.from(el.querySelectorAll("option")); const sel = opts[el.selectedIndex >= 0 ? el.selectedIndex : 0]; text = sel ? (sel.textContent || "").trim() : ""; }
     const ovAttr = (el.getAttribute("data-overflow") || "").trim();
     const overflowPolicy = (ovAttr === "shrink" || ovAttr === "shrinkToFit") ? "shrinkToFit" : ((ovAttr === "clip" || ovAttr === "ellipsis") ? ovAttr : ((kind === "textInput" || kind === "textArea") ? "clip" : "ellipsis"));
     const vaAttr = (el.getAttribute("data-valign") || "").trim();
@@ -269,26 +275,22 @@ function ssReadVisualStyle(el, probe) {
     if (sbW > 0) vpOut.scrollbarWidth = sbW;
     const sbR = parseFloat(cs.getPropertyValue("--ss-scrollbar-radius"));
     if (sbR >= 0) vpOut.scrollbarRadius = sbR;
-    if (kind === "viewport") {
-      out.viewport = vpOut;
-    } else if (kind === "textArea") {
-      out.textArea = ssExtractTextAreaSpec(el, cs, probe);
-    } else if (kind === "richText") {
-      out.spans = ssCollectRichSpans(el, out.styleNormal.textColor);
-    } else {
+    if (kind === "viewport") out.viewport = vpOut;
+    else if (kind === "table") out.table = ssExtractTableSpec(el, cs, probe);
+    else if (kind === "checkbox" || kind === "radio" || kind === "select" || kind === "slider") {
+      out.form = ssExtractFormSpec(el, kind, cs, probe);
+      if (out.cursor === "default") out.cursor = "pointer";
+    } else if (kind === "textArea") out.textArea = ssExtractTextAreaSpec(el, cs, probe);
+    else if (kind === "richText") out.spans = ssCollectRichSpans(el, out.styleNormal.textColor);
+    else {
       const b64 = ssExtractImageB64(el);
       if (b64) {
         const imgId = "img_" + id;
-        if (!seenImgMap.has(imgId)) {
-          seenImgMap.set(imgId, true);
-          images.push({ id: imgId, mimeType: "image/png", dataBase64: b64 });
-        }
+        if (!seenImgMap.has(imgId)) { seenImgMap.set(imgId, true); images.push({ id: imgId, mimeType: "image/png", dataBase64: b64 }); }
         out.imageId = imgId;
       }
       const svgOps = ssFlattenSvgShapes(el, r, SEL);
-      if (svgOps.length > 0) {
-        out.svgPaths = svgOps;
-      }
+      if (svgOps.length > 0) out.svgPaths = svgOps;
     }
     if (parentId) out.parentId = parentId;
     const layOut = ssExtractContainerLayout(el, cs);

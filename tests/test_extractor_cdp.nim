@@ -287,6 +287,25 @@ proc testQuantDeskP12Fixture() =
   let sparkIdx = findNodeIndex(screen.nodes, "sparkCard")
   doAssert sparkIdx >= 0 and screen.nodes[sparkIdx].svgPaths.len >= 4
 
+proc testTableAndFormsFixture() =
+  let outPath = "build/table_and_forms.ssir.json"
+  var opts = defaultExtractOptions("tests/fixtures/table_and_forms.html", outPath)
+  runExtract(opts)
+  let errs = validateIrFile(outPath)
+  doAssert errs.len == 0, "table_and_forms IR validation failed:\n" & errs.join("\n")
+
+  let screen = parseScreenIr(readFile(outPath))
+  let tIdx = findNodeIndex(screen.nodes, "ledgerTable")
+  doAssert tIdx >= 0 and screen.nodes[tIdx].kind == nkTable
+  doAssert screen.nodes[tIdx].table.columns.len == 3
+  doAssert screen.nodes[tIdx].tableState.rows.len == 2
+  let cIdx = findNodeIndex(screen.nodes, "chkAuto")
+  doAssert cIdx >= 0 and screen.nodes[cIdx].kind == nkCheckbox and screen.nodes[cIdx].form.checked
+  let sIdx = findNodeIndex(screen.nodes, "selVenue")
+  doAssert sIdx >= 0 and screen.nodes[sIdx].kind == nkSelect and screen.nodes[sIdx].form.selectedIndex == 1'i32
+  let rIdx = findNodeIndex(screen.nodes, "sldLev")
+  doAssert rIdx >= 0 and screen.nodes[rIdx].kind == nkSlider and abs(screen.nodes[rIdx].form.sliderValue - 15.0'f32) < 0.01'f32
+
 proc runExtractorCdpTests*() =
   let beforeProfiles = countTempProfiles()
   testStarterMainExtraction()
@@ -297,8 +316,9 @@ proc runExtractorCdpTests*() =
   testCloudPipelineP10Fixture()
   testMediaVaultP11Fixture()
   testQuantDeskP12Fixture()
+  testTableAndFormsFixture()
   doAssert countTempProfiles() <= beforeProfiles, "Temporary Chrome profile directory leaked!"
-  echo "test_extractor_cdp.nim passed (live Chrome CDP extraction v1+v2+p10+p11+p12, anchors, flex/grid/@media, reactive/dock, UTF-8)."
+  echo "test_extractor_cdp.nim passed (live Chrome CDP extraction v1+v2+p10+p11+p12+tables_forms)."
 
 when isMainModule:
   runExtractorCdpTests()

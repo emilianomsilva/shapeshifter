@@ -73,7 +73,7 @@ vec4 pickEdgeCol(vec2 p, vec2 b, vec4 ew) {
 
 void main() {
   float d = sdBox4(vLocalPos, vHalfSize, vRadii);
-  float aa = clamp(fwidth(d) * 0.55, 0.35, 0.70);
+  float aa = clamp(fwidth(d) * 0.45, 0.08, 0.50);
   float outerAlpha = 1.0 - smoothstep(-aa, aa, d);
   if (outerAlpha <= 0.001) discard;
   vec4 color = vFillColor;
@@ -193,7 +193,7 @@ float sdBox4(vec2 p, vec2 b, vec4 rtltrbrbl) {
 
 void main() {
   float d = sdBox4(vLocalPos, uHalfSize, uRadii);
-  float aa = clamp(fwidth(d) * 0.55, 0.35, 0.70);
+  float aa = clamp(fwidth(d) * 0.45, 0.08, 0.50);
   float alpha = 1.0 - smoothstep(-aa, aa, d);
   if (alpha <= 0.001) discard;
   float t = 0.0;
@@ -257,7 +257,7 @@ float sdBox4(vec2 p, vec2 b, vec4 rtltrbrbl) {
 }
 void main() {
   float d = sdBox4(vLocalPos, vHalfSize, vRadii);
-  float aa = clamp(fwidth(d) * 0.55, 0.35, 0.70);
+  float aa = clamp(fwidth(d) * 0.45, 0.08, 0.50);
   float mask = 1.0 - smoothstep(-aa, aa, d);
   vec4 tex = texture(uImage, vUv) * vTint;
   if (tex.a * mask <= 0.001) discard;
@@ -289,7 +289,7 @@ out vec4 FragColor;
 void main() {
   float rawCov = texture(uAtlas, vUv).r;
   if (rawCov <= 0.002) discard;
-  float coverage = pow(rawCov, 0.85);
+  float coverage = pow(rawCov, 0.96);
   FragColor = vec4(vColor.rgb, vColor.a * coverage);
 }
 """

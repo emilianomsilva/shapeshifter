@@ -2,8 +2,8 @@
 ## Layer 2 (core): imports contracts and pure stdlib (json, sets, strformat, unicode) only.
 
 import std/[json, sets, strformat, unicode]
-import contracts/[animation_types, geometry, layout_types, nodes, style, typography_types]
-import ./[class_deltas, ir_loader_v2]
+import contracts/[animation_types, geometry, layout_types, nodes, style, typography_types, widget_types]
+import ./[class_deltas, ir_loader_v2, ir_loader_widgets]
 
 proc parseRect(n: JsonNode): Rect =
   if n == nil or n.kind != JObject:
@@ -65,6 +65,11 @@ func parseNodeKind(s: string): NodeKind =
   of "viewport": nkViewport
   of "textArea": nkTextArea
   of "richText": nkRichText
+  of "table": nkTable
+  of "checkbox": nkCheckbox
+  of "radio": nkRadio
+  of "select": nkSelect
+  of "slider": nkSlider
   else: raise newException(ValueError, fmt"Unknown node kind: {s}")
 
 func parseLayoutDirection(s: string): LayoutDirection =
@@ -262,6 +267,9 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
     let clsDeltas = if n.hasKey("classDeltas"): parseStyleDeltas(n["classDeltas"]) else: @[]
     let dockStr = if n.hasKey("dockZone"): n["dockZone"].getStr() else: ""
     let bindAttrStr = if n.hasKey("bindAttr"): n["bindAttr"].getStr() else: "text"
+    let tblParsed = if kind == nkTable and n.hasKey("table"): parseTableSpec(n["table"])
+                    else: (TableSpec(), TableState(selectedRow: -1'i32, hoveredRow: -1'i32, sortCol: -1'i32))
+    let formSpec = if n.hasKey("form"): parseFormControlSpec(n["form"]) else: FormControlSpec(selectedIndex: -1'i32)
     parsedNodes.add(InteractiveNode(
       id: idStr, kind: kind, zOrder: z, parentClipId: clipId,
       baseRect: baseRect, anchor: parseAnchor(n["anchor"]),
@@ -296,6 +304,9 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
       dockTitle: (if n.hasKey("dockTitle"): n["dockTitle"].getStr() else: ""),
       splitRatio: (if n.hasKey("splitRatio"): numF32(n["splitRatio"]) else: 0.25'f32),
       baseStyleNormal: styleNorm,
+      table: tblParsed.spec,
+      tableState: tblParsed.initState,
+      form: formSpec,
       rect: baseRect, displayText: textVal, displayPlaceholder: phVal,
       caretRuneIdx: caretEnd, selectionAnchor: caretEnd, scrollOffsetX: 0.0'f32,
       list: VirtualListState(itemCount: 0'i32, scrollY: 0.0'f32,

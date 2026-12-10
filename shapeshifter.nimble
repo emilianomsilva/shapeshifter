@@ -35,6 +35,8 @@ task extract, "Bake starter and phase showcase HTML/CSS screens into build/*.ssi
   exec "build/bin/shapeshifter validate build/media_vault_p11.ssir.json"
   exec "build/bin/shapeshifter extract ui/quant_desk_p12.html -o build/quant_desk_p12.ssir.json --w1=1140 --h1=700 --w2=1280 --h2=840"
   exec "build/bin/shapeshifter validate build/quant_desk_p12.ssir.json"
+  exec "build/bin/shapeshifter extract ui/studio_3d_table_p13.html -o build/studio_3d_table_p13.ssir.json --w1=1160 --h1=720 --w2=1320 --h2=860"
+  exec "build/bin/shapeshifter validate build/studio_3d_table_p13.ssir.json"
 
 task audit, "Run static architecture, boundary, line-count, bare-except, and exhaustive-enum audit":
   exec "nim c -r tools/audit/audit.nim"

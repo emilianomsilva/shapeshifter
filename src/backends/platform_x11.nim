@@ -1,7 +1,7 @@
 ## Pure-Nim Native Linux X11/XWayland GLX 3.3 Core window + Xdnd Drag-Drop + XIM UTF-8 + Clipboard (ZERO SDL2).
 ## Layer 3 (backends): imports contracts/*, os_services, x11_gl_abi, and std/* ONLY.
 
-import std/[math, posix, strutils, times]
+import std/[math, os, posix, strutils, times]
 import contracts/[events, i18n_types, nodes, os_types, style]
 import ./[os_services, x11_clipboard_dnd, x11_gl_abi]
 
@@ -60,15 +60,28 @@ proc makeX11ClipboardOps*(p: X11Platform): ClipboardOps =
   ClipboardOps(getText: x11ClipboardGet, setText: x11ClipboardSet)
 
 proc detectX11DpiScale(dpy: XDisplay): float32 =
+  for envKey in ["SHAPESHIFTER_SCALE", "GDK_SCALE", "QT_SCALE_FACTOR"]:
+    let v = getEnv(envKey).strip()
+    if v.len > 0:
+      try:
+        let s = parseFloat(v)
+        if s >= 1.0 and s <= 4.0: return clamp(float32(s), 1.0'f32, 4.0'f32)
+      except ValueError: discard
   let res = xResourceManagerString(dpy)
   if res != nil:
     for line in ($res).splitLines():
       if line.startsWith("Xft.dpi:"):
         try:
           let dpi = parseFloat(line.split(':')[1].strip())
-          if dpi >= 72.0 and dpi <= 480.0: return clamp(float32(dpi / 96.0), 1.0'f32, 3.0'f32)
+          if dpi >= 72.0 and dpi <= 480.0: return clamp(float32(dpi / 96.0), 1.0'f32, 4.0'f32)
         except ValueError: discard
   result = 1.0'f32
+
+proc setSwapInterval*(p: X11Platform; interval: int32) =
+  ## Controls GLX vsync interval (1 = compositor synced up to 120/144/240Hz, 0 = unlocked).
+  if p == nil or p.dpy == nil or p.win == 0'u64: return
+  let swapExt = cast[GlxSwapIntervalExtProc](glXGetProcAddressArb("glXSwapIntervalEXT".cstring))
+  if swapExt != nil: swapExt(p.dpy, p.win, cint(interval))
 
 proc initX11Platform*(title: string; width, height, minW, minH: int32; hidden = false): X11Platform =
   ## Opens a native pure-Nim X11/XWayland OpenGL 3.3 Core window (ZERO SDL2).
@@ -157,8 +170,8 @@ proc handleKeyPress(p: X11Platform; kev: var XKeyEv) =
           else: xLookupString(addr kev, buf.cstring, 63, addr ks, nil)
   var outEv = TextInputEvent(shiftDown: (kev.state and ShiftMask) != 0'u32,
                              ctrlDown: (kev.state and ControlMask) != 0'u32)
-  if outEv.ctrlDown:
-    case toLowerAscii(char(uint8(ks and 0xFF'u64)))
+  if outEv.ctrlDown and ks <= 0xFF'u64:
+    case toLowerAscii(char(uint8(ks)))
     of 'c': outEv.keyAction = kaCopy
     of 'x': outEv.keyAction = kaCut
     of 'v': outEv.keyAction = kaPaste
