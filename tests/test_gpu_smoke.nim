@@ -6,7 +6,7 @@
 
 import std/[json, os, tables]
 import contracts/[draw_cmd, events]
-import core/[anchor_solver, animator, draw_builder, i18n, ir_loader, overlay]
+import core/[anchor_solver, animator, draw_builder, flex_solver, i18n, ir_loader, overlay]
 import backends/[font_stb, gl_loader, platform_sdl, render_gl, render_software]
 import ./mocks/mock_backends
 
@@ -171,7 +171,26 @@ proc main() =
                        p9Screen.backgroundColor, p9Cmds)
   doAssert glGetError() == 0'u32, "OpenGL reported error during Phase 9 showcase renderFrame"
 
-  echo "test_gpu_smoke.nim passed (GL 3.3 Core v1+v2+p8+p9 shaders, CPU-vs-GPU parity, stb_truetype, SDL2 HiDPI)."
+  # Verify Phase 10 KubePulse Hybrid Flexbox + Grid + @media reflow renders cleanly on GL 3.3 Core
+  let p10Ir = readFile("build/cloud_pipeline_p10.ssir.json")
+  var p10Screen = parseScreenIr(p10Ir)
+  resolveHybridLayout(p10Screen, 1100.0'f32, 720.0'f32)
+  var p10Ov = initOverlays(p10Screen)
+  var p10Anim = initAnimator(p10Screen, p10Ov.openIds)
+  var p10Cmds: seq[DrawCmd] = @[]
+  buildFrameDrawCmds(p10Screen, UiInputState(), initTable[string, seq[string]](), p10Anim, p10Ov,
+                     measure, p10Cmds, float32(sizes.logicalW), float32(sizes.logicalH))
+  renderer.renderFrame(sizes.logicalW, sizes.logicalH, sizes.drawableW, sizes.drawableH,
+                       p10Screen.backgroundColor, p10Cmds)
+  doAssert glGetError() == 0'u32, "OpenGL reported error during Phase 10 desktop renderFrame"
+  resolveHybridLayout(p10Screen, 680.0'f32, 720.0'f32)
+  buildFrameDrawCmds(p10Screen, UiInputState(), initTable[string, seq[string]](), p10Anim, p10Ov,
+                     measure, p10Cmds, float32(sizes.logicalW), float32(sizes.logicalH))
+  renderer.renderFrame(sizes.logicalW, sizes.logicalH, sizes.drawableW, sizes.drawableH,
+                       p10Screen.backgroundColor, p10Cmds)
+  doAssert glGetError() == 0'u32, "OpenGL reported error during Phase 10 mobile @media renderFrame"
+
+  echo "test_gpu_smoke.nim passed (GL 3.3 Core v1+v2+p8+p9+p10 shaders, CPU-vs-GPU parity, stb_truetype, SDL2 HiDPI)."
 
 when isMainModule:
   main()

@@ -1,0 +1,230 @@
+{
+  "schemaVersion": "2.0.0",
+  "suite": "flex_solver_v2",
+  "flexRowGrowScreen": {
+    "schemaVersion": "2.0.0",
+    "screenId": "flex_row_test",
+    "title": "", "titleI18nKey": "", "direction": "ltr",
+    "backgroundColor": { "r": 15, "g": 19, "b": 26, "a": 255 },
+    "fontFamily": "Inter", "refW1": 410, "refH1": 100, "refW2": 820, "refH2": 200, "minWindowW": 200, "minWindowH": 100,
+    "nodes": [
+      {
+        "id": "c1", "kind": "panel", "zOrder": 0, "parentClipId": "", "parentId": "",
+        "baseRect": { "x": 0, "y": 0, "w": 410, "h": 100 },
+        "anchor": { "ax": 0, "ay": 0, "aw": 1, "ah": 1, "minW": 100, "minH": 50 },
+        "layout": { "mode": "flex", "flexDirection": "row", "flexWrap": "nowrap", "justifyContent": "flex-start", "alignItems": "stretch", "rowGap": 0, "columnGap": 20, "autoHeight": false },
+        "styleNormal": {
+          "bgColor": { "r": 20, "g": 24, "b": 32, "a": 255 }, "borderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 }, "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "borderWidth": 0, "radius": 0, "fontSize": 14, "lineHeight": 20, "fontWeight": 400, "opacity": 1,
+          "padding": { "top": 10, "right": 10, "bottom": 10, "left": 10 }, "textAlign": "left"
+        },
+        "text": "", "i18nKey": "", "placeholder": "", "placeholderI18nKey": "", "placeholderColor": { "r": 140, "g": 153, "b": 176, "a": 255 },
+        "overflowPolicy": "clip", "minFontSize": 10, "textVAlign": "top", "cursor": "default", "disabled": false, "visible": true
+      },
+      {
+        "id": "a", "kind": "panel", "zOrder": 1, "parentClipId": "", "parentId": "c1",
+        "baseRect": { "x": 0, "y": 0, "w": 80, "h": 40 }, "anchor": { "ax": 0, "ay": 0, "aw": 0, "ah": 0, "minW": 40, "minH": 20 },
+        "flexItem": { "grow": 0, "shrink": 0, "basis": 80 },
+        "styleNormal": {
+          "bgColor": { "r": 50, "g": 80, "b": 140, "a": 255 }, "borderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 }, "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "borderWidth": 0, "radius": 0, "fontSize": 14, "lineHeight": 20, "fontWeight": 400, "opacity": 1,
+          "padding": { "top": 0, "right": 0, "bottom": 0, "left": 0 }, "textAlign": "left"
+        },
+        "text": "", "i18nKey": "", "placeholder": "", "placeholderI18nKey": "", "placeholderColor": { "r": 140, "g": 153, "b": 176, "a": 255 },
+        "overflowPolicy": "clip", "minFontSize": 10, "textVAlign": "top", "cursor": "default", "disabled": false, "visible": true
+      },
+      {
+        "id": "b", "kind": "panel", "zOrder": 2, "parentClipId": "", "parentId": "c1",
+        "baseRect": { "x": 0, "y": 0, "w": 50, "h": 40 }, "anchor": { "ax": 0, "ay": 0, "aw": 0, "ah": 0, "minW": 20, "minH": 20 },
+        "flexItem": { "grow": 1, "shrink": 1, "basis": 0 },
+        "styleNormal": {
+          "bgColor": { "r": 50, "g": 140, "b": 80, "a": 255 }, "borderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 }, "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "borderWidth": 0, "radius": 0, "fontSize": 14, "lineHeight": 20, "fontWeight": 400, "opacity": 1,
+          "padding": { "top": 0, "right": 0, "bottom": 0, "left": 0 }, "textAlign": "left"
+        },
+        "text": "", "i18nKey": "", "placeholder": "", "placeholderI18nKey": "", "placeholderColor": { "r": 140, "g": 153, "b": 176, "a": 255 },
+        "overflowPolicy": "clip", "minFontSize": 10, "textVAlign": "top", "cursor": "default", "disabled": false, "visible": true
+      },
+      {
+        "id": "c", "kind": "panel", "zOrder": 3, "parentClipId": "", "parentId": "c1",
+        "baseRect": { "x": 0, "y": 0, "w": 50, "h": 40 }, "anchor": { "ax": 0, "ay": 0, "aw": 0, "ah": 0, "minW": 20, "minH": 20 },
+        "flexItem": { "grow": 2, "shrink": 1, "basis": 0 },
+        "styleNormal": {
+          "bgColor": { "r": 140, "g": 80, "b": 50, "a": 255 }, "borderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 }, "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "borderWidth": 0, "radius": 0, "fontSize": 14, "lineHeight": 20, "fontWeight": 400, "opacity": 1,
+          "padding": { "top": 0, "right": 0, "bottom": 0, "left": 0 }, "textAlign": "left"
+        },
+        "text": "", "i18nKey": "", "placeholder": "", "placeholderI18nKey": "", "placeholderColor": { "r": 140, "g": 153, "b": 176, "a": 255 },
+        "overflowPolicy": "clip", "minFontSize": 10, "textVAlign": "top", "cursor": "default", "disabled": false, "visible": true
+      }
+    ]
+  },
+  "expectedFlexRow": {
+    "a": { "x": 10, "y": 10, "w": 80, "h": 80 },
+    "b": { "x": 110, "y": 10, "w": 90, "h": 80 },
+    "c": { "x": 220, "y": 10, "w": 180, "h": 80 }
+  },
+  "wrapAccordionScreen": {
+    "schemaVersion": "2.0.0", "screenId": "wrap_accordion_test",
+    "title": "", "titleI18nKey": "", "direction": "ltr",
+    "backgroundColor": { "r": 15, "g": 19, "b": 26, "a": 255 }, "fontFamily": "Inter",
+    "refW1": 400, "refH1": 300, "refW2": 800, "refH2": 600, "minWindowW": 200, "minWindowH": 200,
+    "nodes": [
+      {
+        "id": "outerCol", "kind": "panel", "zOrder": 0, "parentClipId": "", "parentId": "",
+        "baseRect": { "x": 20, "y": 20, "w": 240, "h": 200 }, "anchor": { "ax": 0, "ay": 0, "aw": 0, "ah": 0, "minW": 240, "minH": 100 },
+        "layout": { "mode": "flex", "flexDirection": "column", "flexWrap": "nowrap", "justifyContent": "flex-start", "alignItems": "stretch", "rowGap": 12, "columnGap": 0, "autoHeight": true },
+        "styleNormal": {
+          "bgColor": { "r": 0, "g": 0, "b": 0, "a": 0 }, "borderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 }, "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "borderWidth": 0, "radius": 0, "fontSize": 14, "lineHeight": 20, "fontWeight": 400, "opacity": 1,
+          "padding": { "top": 0, "right": 0, "bottom": 0, "left": 0 }, "textAlign": "left"
+        },
+        "text": "", "i18nKey": "", "placeholder": "", "placeholderI18nKey": "", "placeholderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+        "overflowPolicy": "clip", "minFontSize": 10, "textVAlign": "top", "cursor": "default", "disabled": false, "visible": true
+      },
+      {
+        "id": "chipsBox", "kind": "panel", "zOrder": 1, "parentClipId": "", "parentId": "outerCol",
+        "baseRect": { "x": 0, "y": 0, "w": 240, "h": 48 }, "anchor": { "ax": 0, "ay": 0, "aw": 0, "ah": 0, "minW": 200, "minH": 40 },
+        "layout": { "mode": "flex", "flexDirection": "row", "flexWrap": "wrap", "justifyContent": "flex-start", "alignItems": "flex-start", "rowGap": 8, "columnGap": 10, "autoHeight": true },
+        "styleNormal": {
+          "bgColor": { "r": 20, "g": 25, "b": 35, "a": 255 }, "borderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 }, "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "borderWidth": 0, "radius": 6, "fontSize": 14, "lineHeight": 20, "fontWeight": 400, "opacity": 1,
+          "padding": { "top": 10, "right": 10, "bottom": 10, "left": 10 }, "textAlign": "left"
+        },
+        "text": "", "i18nKey": "", "placeholder": "", "placeholderI18nKey": "", "placeholderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+        "overflowPolicy": "clip", "minFontSize": 10, "textVAlign": "top", "cursor": "default", "disabled": false, "visible": true
+      },
+      {
+        "id": "chip1", "kind": "button", "zOrder": 2, "parentClipId": "", "parentId": "chipsBox",
+        "baseRect": { "x": 0, "y": 0, "w": 100, "h": 28 }, "anchor": { "ax": 0, "ay": 0, "aw": 0, "ah": 0, "minW": 60, "minH": 28 },
+        "flexItem": { "grow": 0, "shrink": 0, "basis": 100 },
+        "styleNormal": {
+          "bgColor": { "r": 59, "g": 130, "b": 246, "a": 255 }, "borderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 }, "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "borderWidth": 0, "radius": 14, "fontSize": 12, "lineHeight": 18, "fontWeight": 500, "opacity": 1,
+          "padding": { "top": 0, "right": 8, "bottom": 0, "left": 8 }, "textAlign": "center"
+        },
+        "text": "Tag 1", "i18nKey": "", "placeholder": "", "placeholderI18nKey": "", "placeholderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+        "overflowPolicy": "ellipsis", "minFontSize": 10, "textVAlign": "center", "cursor": "pointer", "disabled": false, "visible": true
+      },
+      {
+        "id": "chip2", "kind": "button", "zOrder": 3, "parentClipId": "", "parentId": "chipsBox",
+        "baseRect": { "x": 0, "y": 0, "w": 100, "h": 28 }, "anchor": { "ax": 0, "ay": 0, "aw": 0, "ah": 0, "minW": 60, "minH": 28 },
+        "flexItem": { "grow": 0, "shrink": 0, "basis": 100 },
+        "styleNormal": {
+          "bgColor": { "r": 59, "g": 130, "b": 246, "a": 255 }, "borderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 }, "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "borderWidth": 0, "radius": 14, "fontSize": 12, "lineHeight": 18, "fontWeight": 500, "opacity": 1,
+          "padding": { "top": 0, "right": 8, "bottom": 0, "left": 8 }, "textAlign": "center"
+        },
+        "text": "Tag 2", "i18nKey": "", "placeholder": "", "placeholderI18nKey": "", "placeholderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+        "overflowPolicy": "ellipsis", "minFontSize": 10, "textVAlign": "center", "cursor": "pointer", "disabled": false, "visible": true
+      },
+      {
+        "id": "chip3", "kind": "button", "zOrder": 4, "parentClipId": "", "parentId": "chipsBox",
+        "baseRect": { "x": 0, "y": 0, "w": 100, "h": 28 }, "anchor": { "ax": 0, "ay": 0, "aw": 0, "ah": 0, "minW": 60, "minH": 28 },
+        "flexItem": { "grow": 0, "shrink": 0, "basis": 100 },
+        "styleNormal": {
+          "bgColor": { "r": 59, "g": 130, "b": 246, "a": 255 }, "borderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 }, "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "borderWidth": 0, "radius": 14, "fontSize": 12, "lineHeight": 18, "fontWeight": 500, "opacity": 1,
+          "padding": { "top": 0, "right": 8, "bottom": 0, "left": 8 }, "textAlign": "center"
+        },
+        "text": "Tag 3", "i18nKey": "", "placeholder": "", "placeholderI18nKey": "", "placeholderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+        "overflowPolicy": "ellipsis", "minFontSize": 10, "textVAlign": "center", "cursor": "pointer", "disabled": false, "visible": true
+      },
+      {
+        "id": "belowCard", "kind": "panel", "zOrder": 5, "parentClipId": "", "parentId": "outerCol",
+        "baseRect": { "x": 0, "y": 0, "w": 240, "h": 50 }, "anchor": { "ax": 0, "ay": 0, "aw": 0, "ah": 0, "minW": 200, "minH": 50 },
+        "styleNormal": {
+          "bgColor": { "r": 30, "g": 40, "b": 55, "a": 255 }, "borderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 }, "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "borderWidth": 0, "radius": 6, "fontSize": 14, "lineHeight": 20, "fontWeight": 400, "opacity": 1,
+          "padding": { "top": 8, "right": 8, "bottom": 8, "left": 8 }, "textAlign": "left"
+        },
+        "text": "Sibling", "i18nKey": "", "placeholder": "", "placeholderI18nKey": "", "placeholderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+        "overflowPolicy": "ellipsis", "minFontSize": 10, "textVAlign": "top", "cursor": "default", "disabled": false, "visible": true
+      }
+    ]
+  },
+  "expectedWrapWith3Chips": { "chipsHeight": 84, "chip3X": 30, "chip3Y": 66, "belowCardY": 116 },
+  "expectedWrapCollapsed2Chips": { "chipsHeight": 48, "belowCardY": 80 },
+  "gridAndMediaScreen": {
+    "schemaVersion": "2.0.0", "screenId": "grid_media_test",
+    "title": "", "titleI18nKey": "", "direction": "ltr",
+    "backgroundColor": { "r": 15, "g": 19, "b": 26, "a": 255 }, "fontFamily": "Inter",
+    "refW1": 900, "refH1": 600, "refW2": 1200, "refH2": 800, "minWindowW": 320, "minWindowH": 240,
+    "nodes": [
+      {
+        "id": "gridBox", "kind": "panel", "zOrder": 0, "parentClipId": "", "parentId": "",
+        "baseRect": { "x": 0, "y": 0, "w": 380, "h": 200 }, "anchor": { "ax": 0, "ay": 0, "aw": 0, "ah": 0, "minW": 200, "minH": 100 },
+        "layout": {
+          "mode": "grid", "flexDirection": "row", "flexWrap": "nowrap", "justifyContent": "flex-start", "alignItems": "stretch",
+          "rowGap": 12, "columnGap": 10, "autoHeight": false,
+          "gridCols": [ { "kind": "px", "value": 100 }, { "kind": "fr", "value": 1 }, { "kind": "fr", "value": 2 } ]
+        },
+        "breakpoints": [
+          { "maxWidth": 720, "gridCols": [ { "kind": "fr", "value": 1 } ], "rowGap": 8 }
+        ],
+        "styleNormal": {
+          "bgColor": { "r": 18, "g": 22, "b": 30, "a": 255 }, "borderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 }, "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "borderWidth": 0, "radius": 0, "fontSize": 14, "lineHeight": 20, "fontWeight": 400, "opacity": 1,
+          "padding": { "top": 10, "right": 10, "bottom": 10, "left": 10 }, "textAlign": "left"
+        },
+        "text": "", "i18nKey": "", "placeholder": "", "placeholderI18nKey": "", "placeholderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+        "overflowPolicy": "clip", "minFontSize": 10, "textVAlign": "top", "cursor": "default", "disabled": false, "visible": true
+      },
+      {
+        "id": "g0", "kind": "panel", "zOrder": 1, "parentClipId": "", "parentId": "gridBox",
+        "baseRect": { "x": 0, "y": 0, "w": 80, "h": 40 }, "anchor": { "ax": 0, "ay": 0, "aw": 0, "ah": 0, "minW": 40, "minH": 40 },
+        "flexItem": { "grow": 0, "shrink": 0, "basis": 0, "colSpan": 1, "rowSpan": 1 },
+        "styleNormal": {
+          "bgColor": { "r": 50, "g": 70, "b": 100, "a": 255 }, "borderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 }, "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "borderWidth": 0, "radius": 0, "fontSize": 14, "lineHeight": 20, "fontWeight": 400, "opacity": 1,
+          "padding": { "top": 0, "right": 0, "bottom": 0, "left": 0 }, "textAlign": "left"
+        },
+        "text": "", "i18nKey": "", "placeholder": "", "placeholderI18nKey": "", "placeholderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+        "overflowPolicy": "clip", "minFontSize": 10, "textVAlign": "top", "cursor": "default", "disabled": false, "visible": true
+      },
+      {
+        "id": "g1", "kind": "panel", "zOrder": 2, "parentClipId": "", "parentId": "gridBox",
+        "baseRect": { "x": 0, "y": 0, "w": 80, "h": 40 }, "anchor": { "ax": 0, "ay": 0, "aw": 0, "ah": 0, "minW": 40, "minH": 40 },
+        "flexItem": { "grow": 0, "shrink": 0, "basis": 0, "colSpan": 2, "rowSpan": 1 },
+        "breakpoints": [
+          { "maxWidth": 720, "visible": false }
+        ],
+        "styleNormal": {
+          "bgColor": { "r": 70, "g": 100, "b": 150, "a": 255 }, "borderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 }, "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "borderWidth": 0, "radius": 0, "fontSize": 14, "lineHeight": 20, "fontWeight": 400, "opacity": 1,
+          "padding": { "top": 0, "right": 0, "bottom": 0, "left": 0 }, "textAlign": "left"
+        },
+        "text": "", "i18nKey": "", "placeholder": "", "placeholderI18nKey": "", "placeholderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+        "overflowPolicy": "clip", "minFontSize": 10, "textVAlign": "top", "cursor": "default", "disabled": false, "visible": true
+      },
+      {
+        "id": "g2", "kind": "panel", "zOrder": 3, "parentClipId": "", "parentId": "gridBox",
+        "baseRect": { "x": 0, "y": 0, "w": 80, "h": 40 }, "anchor": { "ax": 0, "ay": 0, "aw": 0, "ah": 0, "minW": 40, "minH": 40 },
+        "flexItem": { "grow": 0, "shrink": 0, "basis": 0, "colSpan": 1, "rowSpan": 1 },
+        "styleNormal": {
+          "bgColor": { "r": 90, "g": 120, "b": 180, "a": 255 }, "borderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 }, "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "borderWidth": 0, "radius": 0, "fontSize": 14, "lineHeight": 20, "fontWeight": 400, "opacity": 1,
+          "padding": { "top": 0, "right": 0, "bottom": 0, "left": 0 }, "textAlign": "left"
+        },
+        "text": "", "i18nKey": "", "placeholder": "", "placeholderI18nKey": "", "placeholderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+        "overflowPolicy": "clip", "minFontSize": 10, "textVAlign": "top", "cursor": "default", "disabled": false, "visible": true
+      }
+    ]
+  },
+  "expectedGridDesktop": { "g0X": 10, "g0W": 100, "g1X": 120, "g1W": 250, "g2X": 10, "g2Y": 62 },
+  "expectedGridMobile": { "g1Visible": false, "g2X": 10, "g2Y": 58, "g2W": 360 }
+}

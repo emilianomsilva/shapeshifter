@@ -152,10 +152,17 @@ Phase 9 extends IR v2.0.0 backward-compatibly with:
 - **UAX #29 Grapheme Clusters & UAX #9 BiDi / RTL Mirroring**: Caret navigation respects combining diacritics, ZWJ emoji sequences, and regional indicators; UAX #9 reorders mixed LTR/RTL runs & mirrors directional brackets; runtime switching to an `rtl` locale catalog automatically mirrors anchors horizontally.
 - **CLDR Cardinal Plurals**: Runtime `locales/*.json` catalogs support full CLDR `zero`, `one`, `two`, `few`, `many`, `other` plural keys.
 
-### Still Deferred to Phases 10–12
+## 8. Phase 10 Hybrid Dynamic Layout Engine: Runtime Flexbox, Grid & Breakpoints (IR v2.0.0)
+
+Phase 10 extends IR v2.0.0 so UI containers marked with `data-layout="flex"` or `data-layout="grid"` perform true runtime CSS reflow inside the pure-Nim binary whenever children show/hide, expand/collapse (accordions), wrap (dynamic tag chips), or cross `@media` viewport breakpoints:
+
+- **Runtime Flexbox (`layout.mode: "flex"`)**: `flex-direction` (`row`, `row-reverse`, `column`, `column-reverse`), `flex-wrap` (`nowrap`, `wrap`), `justify-content`, `align-items`, `row-gap`/`column-gap`, `flex-grow`, `flex-shrink`, `flex-basis`, `order`, `min-width`/`min-height`/`max-width`/`max-height`, and content-driven `autoHeight` expansion pushing downstream siblings.
+- **Runtime CSS Grid (`layout.mode: "grid"`)**: `grid-template-columns` / `grid-template-rows` supporting `px`, `fr`, `auto`, and `%` tracks, explicit `colSpan`/`rowSpan`, and `gap`.
+- **Responsive `@media` Viewport Breakpoints (`breakpoints[]`)**: `(min-width)`, `(max-width)`, `(min-height)`, and `(max-height)` CSS rules automatically override `visible`, `flexDirection`, `flexWrap`, `gridCols`, `rowGap`/`columnGap`, `basis`, and `grow` on live window resize without invoking Chrome.
+
+### Still Deferred to Phases 11–12
 
 | Feature | Status | Target Phase |
 |---|---|---|
-| Runtime `@media` breakpoints, dynamic Flexbox/Grid reflow | Linear 2-res anchors | Phase 10 |
 | Native OS file dialogs / tray / accessibility / zero-DLL backends | SDL2 + OpenGL | Phase 11 |
 | Native `<select>`, `<input type="date">`, `<table>`, `data-bind` | Build via `button` + `viewport` | Phase 12 |

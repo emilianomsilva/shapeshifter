@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://shapeshifter.dev/schemas/ir/v2.0.0",
-  "title": "shapeshifter Screen IR v2.0.0 (Phases 7-8 Visuals, Motion & Overlays)",
-  "description": "Backward-compatible extension of ir_schema_v1 adding Phase 7 rich visuals/media and Phase 8 CSS transitions, @keyframes, 2D transforms, and overlay layers.",
+  "title": "shapeshifter Screen IR v2.0.0 (Phases 7-10 Visuals, Motion, Typography & Hybrid Layout)",
+  "description": "Backward-compatible extension of ir_schema_v1 adding Phase 7 visuals, Phase 8 motion/overlays, Phase 9 rich/multiline typography, and Phase 10 runtime Flexbox/Grid containers & breakpoints.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -348,6 +348,67 @@
         "lineNumberColor": { "$ref": "#/$defs/Color" }
       }
     },
+    "GridTrack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "value"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["px", "fr", "auto", "percent"] },
+        "value": { "type": "number", "minimum": 0 }
+      }
+    },
+    "ContainerLayout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "flexDirection", "flexWrap", "justifyContent", "alignItems", "rowGap", "columnGap"],
+      "properties": {
+        "mode": { "type": "string", "enum": ["none", "flex", "grid"] },
+        "flexDirection": { "type": "string", "enum": ["row", "row-reverse", "column", "column-reverse"] },
+        "flexWrap": { "type": "string", "enum": ["nowrap", "wrap"] },
+        "justifyContent": { "type": "string", "enum": ["flex-start", "flex-end", "center", "space-between", "space-around", "space-evenly"] },
+        "alignItems": { "type": "string", "enum": ["stretch", "flex-start", "flex-end", "center"] },
+        "rowGap": { "type": "number", "minimum": 0 },
+        "columnGap": { "type": "number", "minimum": 0 },
+        "autoHeight": { "type": "boolean" },
+        "gridCols": { "type": "array", "items": { "$ref": "#/$defs/GridTrack" } },
+        "gridRows": { "type": "array", "items": { "$ref": "#/$defs/GridTrack" } }
+      }
+    },
+    "FlexItemSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["grow", "shrink", "basis"],
+      "properties": {
+        "grow": { "type": "number", "minimum": 0 },
+        "shrink": { "type": "number", "minimum": 0 },
+        "basis": { "type": "number" },
+        "minW": { "type": "number", "minimum": 0 },
+        "minH": { "type": "number", "minimum": 0 },
+        "maxW": { "type": "number", "minimum": 0 },
+        "maxH": { "type": "number", "minimum": 0 },
+        "order": { "type": "integer" },
+        "colSpan": { "type": "integer", "minimum": 1 },
+        "rowSpan": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "BreakpointOverride": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "minWidth": { "type": "number", "minimum": 0 },
+        "maxWidth": { "type": "number", "minimum": 0 },
+        "minHeight": { "type": "number", "minimum": 0 },
+        "maxHeight": { "type": "number", "minimum": 0 },
+        "visible": { "type": "boolean" },
+        "flexDirection": { "type": "string", "enum": ["row", "row-reverse", "column", "column-reverse"] },
+        "flexWrap": { "type": "string", "enum": ["nowrap", "wrap"] },
+        "rowGap": { "type": "number", "minimum": 0 },
+        "columnGap": { "type": "number", "minimum": 0 },
+        "basis": { "type": "number" },
+        "grow": { "type": "number", "minimum": 0 },
+        "gridCols": { "type": "array", "items": { "$ref": "#/$defs/GridTrack" } }
+      }
+    },
     "ViewportSpec": {
       "type": "object",
       "additionalProperties": false,
@@ -432,6 +493,12 @@
         "spans": {
           "type": "array",
           "items": { "$ref": "#/$defs/RichSpan" }
+        },
+        "layout": { "$ref": "#/$defs/ContainerLayout" },
+        "flexItem": { "$ref": "#/$defs/FlexItemSpec" },
+        "breakpoints": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/BreakpointOverride" }
         }
       }
     }

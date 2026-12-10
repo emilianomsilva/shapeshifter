@@ -2,7 +2,7 @@
 ## Kept separate from cdp_session.nim to respect the <=350-LOC file ceiling.
 
 import std/strformat
-import ./[cdp_scripts_p8, cdp_scripts_v2]
+import ./[cdp_scripts_p10, cdp_scripts_p8, cdp_scripts_v2]
 
 const
   WaitReadyJs* = """
@@ -140,7 +140,7 @@ function ssReadVisualStyle(el, probe) {
   }
   return styleOut;
 }
-""" & V2JsHelpers & P8JsHelpers
+""" & V2JsHelpers & P8JsHelpers & P10JsHelpers
 
   ExtractMotionJs* = "(() => {\n" & SharedJsHelpers & """
   const SEL = "[data-panel],[data-id],[data-input],[data-viewport],[data-textarea],[data-rich]";
@@ -211,11 +211,15 @@ function ssReadVisualStyle(el, probe) {
     const cs = getComputedStyle(el);
     let parentClipId = "";
     let parentId = "";
+    let hasLayoutParent = false;
     let p = el.parentElement;
     while (p && p !== document.body) {
       const pid = p.getAttribute("data-panel") || p.getAttribute("data-id") || p.getAttribute("data-input") || p.getAttribute("data-viewport") || p.getAttribute("data-textarea") || p.getAttribute("data-rich");
       if (pid) {
-        if (!parentId) parentId = pid;
+        if (!parentId) {
+          parentId = pid;
+          hasLayoutParent = p.hasAttribute("data-layout");
+        }
         const pcs = getComputedStyle(p);
         if (!parentClipId && (["hidden", "clip", "scroll", "auto"].includes(pcs.overflowX) || ["hidden", "clip", "scroll", "auto"].includes(pcs.overflowY))) {
           parentClipId = pid;
@@ -287,6 +291,12 @@ function ssReadVisualStyle(el, probe) {
       }
     }
     if (parentId) out.parentId = parentId;
+    const layOut = ssExtractContainerLayout(el, cs);
+    if (layOut) out.layout = layOut;
+    const fiOut = ssExtractFlexItem(el, cs, hasLayoutParent);
+    if (fiOut) out.flexItem = fiOut;
+    const bpsOut = ssCollectBreakpoints(el);
+    if (bpsOut.length > 0) out.breakpoints = bpsOut;
     return out;
   });
   return JSON.stringify({

@@ -5,6 +5,7 @@ import ./geometry
 import ./style
 import ./animation_types
 import ./typography_types
+import ./layout_types
 
 const
   IrSchemaVersion* = "1.0.0"   ## spec/ir_schema_v1.json
@@ -90,6 +91,14 @@ type
     # ---- Phase 9 Rich Typography & Multi-Line Editing (IR v2, optional) ----
     textArea*: TextAreaSpec
     spans*: seq[RichSpan]
+    # ---- Phase 10 Runtime Flexbox, Grid & Breakpoints (IR v2, optional) ----
+    baseVisible*: bool
+    baseLayout*: ContainerLayout
+    layout*: ContainerLayout
+    baseFlexItem*: FlexItemSpec
+    flexItem*: FlexItemSpec
+    breakpoints*: seq[BreakpointOverride]
+    bpHidNode*: bool
     # ---- Runtime-only state (never serialized) ----
     rect*: Rect                 ## resolved by anchor_solver for the current window
     displayText*: string        ## localized label actually drawn (panel/button)

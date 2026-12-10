@@ -17,7 +17,7 @@ func evaluateAnchor*(baseRect: Rect; anchor: AnchorSpec;
     h: max(anchor.minH, baseRect.h + anchor.ah * dH)
   )
 
-func resolveAnchors*(screen: var ScreenIR; winW, winH: float32) =
+func resolveAnchors*(screen: var ScreenIR; winW, winH: float32; applyMirror = true) =
   ## Updates node.rect in-place across all nodes for current window dimensions.
   let effW = max(screen.minWindowW, winW)
   for i in 0 .. screen.nodes.high:
@@ -26,5 +26,5 @@ func resolveAnchors*(screen: var ScreenIR; winW, winH: float32) =
       screen.refW1, screen.refH1, winW, winH,
       screen.minWindowW, screen.minWindowH
     )
-    if screen.mirroredRtl:
+    if applyMirror and screen.mirroredRtl:
       screen.nodes[i].rect.x = effW - (screen.nodes[i].rect.x + screen.nodes[i].rect.w)

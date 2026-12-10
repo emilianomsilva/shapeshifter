@@ -336,10 +336,10 @@ proc runVirtualListAndDrawSuite() =
       doAssert ec["kind"].getStr() == "image", ctx
     of cmdPath:
       doAssert ec["kind"].getStr() == "path", ctx
-  echo "  [5/8] virtual_list_and_draw_v1 passed"
+  echo "  [5/9] virtual_list_and_draw_v1 passed"
 
 proc main() =
-  echo "Running universal conformance suite (8/8)..."
+  echo "Running universal conformance suite (9/9)..."
   runAnchorSuite()
   runInteractionSuite()
   runUtf8TextSuite()
@@ -348,7 +348,8 @@ proc main() =
   runPhase7VisualsV2Suite()
   runPhase8MotionAndOverlayV2Suite()
   runPhase9TypographyBidiV2Suite()
-  echo "ALL 8 CONFORMANCE SUITES PASSED 100%."
+  runFlexSolverV2Suite()
+  echo "ALL 9 CONFORMANCE SUITES PASSED 100%."
 
 when isMainModule:
   main()

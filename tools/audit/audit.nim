@@ -15,7 +15,8 @@ const
   CoreEnumHints = [
     "kind", "keyAction", "overflowPolicy", "textAlign",
     "textVAlign", "cursor", "direction", "targetLang",
-    "transitionProperty", "fillMode", "overlayKind"
+    "transitionProperty", "fillMode", "overlayKind",
+    "layoutMode", "flexDirection", "flexWrap", "justifyContent", "alignItems", "gridTrackKind"
   ]
   CoreEnumVariants = [
     "nkPanel", "nkButton", "nkTextInput", "nkViewport", "nkTextArea", "nkRichText",
@@ -35,7 +36,13 @@ const
     "tpOpacity", "tpTransform", "tpBorderRadius", "tpBoxShadow",
     "adNormal", "adReverse", "adAlternate", "adAlternateReverse",
     "afNone", "afForwards", "afBackwards", "afBoth",
-    "okNone", "okModal", "okDrawer", "okPopover", "okTooltip"
+    "okNone", "okModal", "okDrawer", "okPopover", "okTooltip",
+    "lmNone", "lmFlex", "lmGrid",
+    "fdRow", "fdRowReverse", "fdColumn", "fdColumnReverse",
+    "fwNowrap", "fwWrap",
+    "jcFlexStart", "jcFlexEnd", "jcCenter", "jcSpaceBetween", "jcSpaceAround", "jcSpaceEvenly",
+    "aiStretch", "aiFlexStart", "aiFlexEnd", "aiCenter",
+    "gtkPx", "gtkFr", "gtkAuto", "gtkPercent"
   ]
   CoreForbiddenModules = [
     "backends", "app", "cli", "tools", "os", "osproc",

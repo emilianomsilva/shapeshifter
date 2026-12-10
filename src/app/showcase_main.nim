@@ -3,7 +3,7 @@
 
 import std/os
 import contracts/events
-import core/[anchor_solver, animator, draw_builder, overlay]
+import core/[animator, draw_builder, flex_solver, overlay]
 import backends/[font_stb, platform_sdl, render_gl]
 import ./showcase_state
 
@@ -56,7 +56,7 @@ proc runShowcase() =
     let sizes = plat.getSizes()
     if sizes.logicalW != prevW or sizes.logicalH != prevH:
       prevW = sizes.logicalW; prevH = sizes.logicalH
-      resolveAnchors(app.screen, float32(sizes.logicalW), float32(sizes.logicalH))
+      resolveHybridLayout(app.screen, float32(sizes.logicalW), float32(sizes.logicalH))
       needsRedraw = true
 
     if needsRedraw:

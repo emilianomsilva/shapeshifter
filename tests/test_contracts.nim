@@ -1,7 +1,7 @@
 ## Phase 0 unit tests: pure contract verification + static audit negative/positive fixtures.
 
 import std/[os, strutils, tables, times]
-import contracts/[animation_types, geometry, style, nodes, events, draw_cmd, i18n_types, target_types]
+import contracts/[animation_types, geometry, layout_types, style, nodes, events, draw_cmd, i18n_types, target_types]
 import audit/audit
 
 proc testFixedWidthNumerics() =
@@ -158,7 +158,25 @@ proc testExhaustiveEnums() =
   for v in TargetLang:
     case v
     of tlNim, tlRust, tlPy, tlGo, tlOdin, tlZig, tlC: inc seen
-  doAssert seen == 3 + 2 + 3 + 3 + 6 + 2 + 11 + 18 + 8 + 4 + 4 + 5 + 3 + 8 + 2 + 7
+  for v in LayoutMode:
+    case v
+    of lmNone, lmFlex, lmGrid: inc seen
+  for v in FlexDirection:
+    case v
+    of fdRow, fdRowReverse, fdColumn, fdColumnReverse: inc seen
+  for v in FlexWrap:
+    case v
+    of fwNowrap, fwWrap: inc seen
+  for v in JustifyContent:
+    case v
+    of jcFlexStart, jcFlexEnd, jcCenter, jcSpaceBetween, jcSpaceAround, jcSpaceEvenly: inc seen
+  for v in AlignItems:
+    case v
+    of aiStretch, aiFlexStart, aiFlexEnd, aiCenter: inc seen
+  for v in GridTrackKind:
+    case v
+    of gtkPx, gtkFr, gtkAuto, gtkPercent: inc seen
+  doAssert seen == 3 + 2 + 3 + 3 + 6 + 2 + 11 + 18 + 8 + 4 + 4 + 5 + 3 + 8 + 2 + 7 + 3 + 4 + 2 + 6 + 4 + 4
 
 proc testAuditGateWithFixtures() =
   let stamp = int64(epochTime() * 1000.0)

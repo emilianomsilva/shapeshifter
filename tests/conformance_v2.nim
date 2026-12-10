@@ -3,7 +3,7 @@
 
 import std/[json, strutils, tables]
 import contracts/[animation_types, draw_cmd, events, geometry, nodes]
-import core/[anchor_solver, animator, bidi, draw_builder, i18n, ir_loader,
+import core/[anchor_solver, animator, bidi, draw_builder, flex_solver, i18n, ir_loader,
              multiline_text, overlay, rich_text, text_utf8]
 import ./mocks/mock_backends
 
@@ -210,4 +210,65 @@ proc runPhase9TypographyBidiV2Suite*() =
   doAssert not screen.nodes[1].text.endsWith("\n")
   processTextAreaInput(screen.nodes[1], taState, TextInputEvent(keyAction: kaRedo, ctrlDown: true), clipOps, measure, evs)
   doAssert screen.nodes[1].text.endsWith("\n")
-  echo "  [8/8] phase9_typography_bidi_v2 passed"
+  echo "  [8/9] phase9_typography_bidi_v2 passed"
+
+proc findNode(screen: ScreenIR; id: string): InteractiveNode =
+  for n in screen.nodes:
+    if n.id == id: return n
+  doAssert false, "missing node " & id
+
+proc runFlexSolverV2Suite*() =
+  let suite = parseJson(readFile("spec/conformance/test_flex_solver_v2.json"))
+
+  # 1. Flex row + grow + padding + gap
+  var flexScreen = parseScreenIrJson(suite["flexRowGrowScreen"])
+  resolveHybridLayout(flexScreen, 410.0'f32, 100.0'f32)
+  let expFlex = suite["expectedFlexRow"]
+  for id in ["a", "b", "c"]:
+    let n = flexScreen.findNode(id)
+    let e = expFlex[id]
+    doAssert near(n.rect.x, jF(e["x"])), id & " x"
+    doAssert near(n.rect.y, jF(e["y"])), id & " y"
+    doAssert near(n.rect.w, jF(e["w"])), id & " w"
+    doAssert near(n.rect.h, jF(e["h"])), id & " h"
+
+  # 2. Wrapping chips + dynamic hide pushing sibling
+  var wrapScreen = parseScreenIrJson(suite["wrapAccordionScreen"])
+  resolveHybridLayout(wrapScreen, 400.0'f32, 300.0'f32)
+  let expW3 = suite["expectedWrapWith3Chips"]
+  doAssert near(wrapScreen.findNode("chipsBox").rect.h, jF(expW3["chipsHeight"])), "chips3 h"
+  doAssert near(wrapScreen.findNode("chip3").rect.x, jF(expW3["chip3X"])), "chip3 x"
+  doAssert near(wrapScreen.findNode("chip3").rect.y, jF(expW3["chip3Y"])), "chip3 y"
+  doAssert near(wrapScreen.findNode("belowCard").rect.y, jF(expW3["belowCardY"])), "belowCard y3"
+
+  for i in 0 ..< wrapScreen.nodes.len:
+    if wrapScreen.nodes[i].id == "chip2":
+      wrapScreen.nodes[i].visible = false
+  resolveHybridLayout(wrapScreen, 400.0'f32, 300.0'f32)
+  let expW2 = suite["expectedWrapCollapsed2Chips"]
+  doAssert near(wrapScreen.findNode("chipsBox").rect.h, jF(expW2["chipsHeight"])), "chips2 h"
+  doAssert near(wrapScreen.findNode("belowCard").rect.y, jF(expW2["belowCardY"])), "belowCard y2"
+
+  # 3. CSS Grid + colSpan + @media max-width breakpoint collapse
+  var gridScreen = parseScreenIrJson(suite["gridAndMediaScreen"])
+  resolveHybridLayout(gridScreen, 900.0'f32, 600.0'f32)
+  let expD = suite["expectedGridDesktop"]
+  doAssert near(gridScreen.findNode("g0").rect.x, jF(expD["g0X"])), "gridD g0.x"
+  doAssert near(gridScreen.findNode("g0").rect.w, jF(expD["g0W"])), "gridD g0.w"
+  doAssert near(gridScreen.findNode("g1").rect.x, jF(expD["g1X"])), "gridD g1.x"
+  doAssert near(gridScreen.findNode("g1").rect.w, jF(expD["g1W"])), "gridD g1.w"
+  doAssert near(gridScreen.findNode("g2").rect.x, jF(expD["g2X"])), "gridD g2.x"
+  doAssert near(gridScreen.findNode("g2").rect.y, jF(expD["g2Y"])), "gridD g2.y"
+
+  resolveHybridLayout(gridScreen, 680.0'f32, 600.0'f32)
+  let expM = suite["expectedGridMobile"]
+  doAssert gridScreen.findNode("g1").visible == expM["g1Visible"].getBool(), "gridM g1.visible"
+  doAssert near(gridScreen.findNode("g2").rect.x, jF(expM["g2X"])), "gridM g2.x"
+  doAssert near(gridScreen.findNode("g2").rect.y, jF(expM["g2Y"])), "gridM g2.y"
+  doAssert near(gridScreen.findNode("g2").rect.w, jF(expM["g2W"])), "gridM g2.w"
+
+  # Restore back to desktop width verifies breakpoint reversal
+  resolveHybridLayout(gridScreen, 900.0'f32, 600.0'f32)
+  doAssert gridScreen.findNode("g1").visible == true
+  doAssert near(gridScreen.findNode("g2").rect.y, jF(expD["g2Y"])), "gridD restore g2.y"
+  echo "  [9/9] flex_solver_v2 passed"

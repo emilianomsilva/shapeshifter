@@ -157,6 +157,14 @@ proc checkNode(node: JsonNode; idx: int; prevZ: var int; seenIds: var HashSet[st
     errs.add(fmt"{p}.spans: expected array.")
   if node.hasKey("textArea") and node["textArea"].kind != JObject:
     errs.add(fmt"{p}.textArea: expected TextAreaSpec object.")
+  if node.hasKey("layout"):
+    let lo = node["layout"]
+    if lo.kind != JObject or lo.getOrDefault("mode").getStr() notin ["none", "flex", "grid"]:
+      errs.add(fmt"{p}.layout: invalid ContainerLayout.")
+  if node.hasKey("flexItem") and node["flexItem"].kind != JObject:
+    errs.add(fmt"{p}.flexItem: expected FlexItemSpec object.")
+  if node.hasKey("breakpoints") and node["breakpoints"].kind != JArray:
+    errs.add(fmt"{p}.breakpoints: expected array.")
   if node.hasKey("overlay"):
     let ov = node["overlay"]
     if ov.kind != JObject or ov.getOrDefault("kind").getStr() notin ["none", "modal", "drawer", "popover", "tooltip"]:

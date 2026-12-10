@@ -4,8 +4,8 @@
 ## parentClipId, UTF-8 preservation, and temp profile cleanup.
 
 import std/[json, os, strutils, tables]
-import contracts/[animation_types, draw_cmd, events, nodes]
-import core/[anchor_solver, animator, draw_builder, i18n, interaction, ir_loader, overlay]
+import contracts/[animation_types, draw_cmd, events, layout_types, nodes]
+import core/[anchor_solver, animator, draw_builder, flex_solver, i18n, interaction, ir_loader, overlay]
 import extractor/[extractor_main, ir_validator]
 import ./mocks/mock_backends
 
@@ -228,6 +228,28 @@ proc testPhase9ShowcaseFixture() =
   doAssert "مرحبا" in screen.nodes[taIdx].text
   doAssert findNodeIndex(screen.nodes, "aboutModal") >= 0
 
+proc testCloudPipelineP10Fixture() =
+  let outPath = "build/cloud_pipeline_p10.ssir.json"
+  var opts = defaultExtractOptions("ui/cloud_pipeline_p10.html", outPath)
+  opts.w1 = 1120'i32; opts.h1 = 740'i32
+  opts.w2 = 1280'i32; opts.h2 = 840'i32
+  runExtract(opts)
+  let errs = validateIrFile(outPath)
+  doAssert errs.len == 0, "cloud_pipeline_p10 IR validation failed:\n" & errs.join("\n")
+
+  var screen = parseScreenIr(readFile(outPath))
+  let gIdx = findNodeIndex(screen.nodes, "clusterGrid")
+  doAssert gIdx >= 0 and screen.nodes[gIdx].layout.mode == lmGrid
+  doAssert screen.nodes[gIdx].layout.gridCols.len == 3
+  doAssert screen.nodes[gIdx].breakpoints.len >= 1
+  let asideIdx = findNodeIndex(screen.nodes, "telemetryAside")
+  doAssert asideIdx >= 0 and screen.nodes[asideIdx].breakpoints.len >= 1
+
+  resolveHybridLayout(screen, 1120.0'f32, 740.0'f32)
+  doAssert screen.nodes[asideIdx].visible
+  resolveHybridLayout(screen, 700.0'f32, 740.0'f32)
+  doAssert not screen.nodes[asideIdx].visible
+
 proc runExtractorCdpTests*() =
   let beforeProfiles = countTempProfiles()
   testStarterMainExtraction()
@@ -235,8 +257,9 @@ proc runExtractorCdpTests*() =
   testRichVisualsV2Fixture()
   testPhase8MotionAndOverlaysFixture()
   testPhase9ShowcaseFixture()
+  testCloudPipelineP10Fixture()
   doAssert countTempProfiles() <= beforeProfiles, "Temporary Chrome profile directory leaked!"
-  echo "test_extractor_cdp.nim passed (live Chrome CDP extraction v1+v2, anchors, visuals, media, clip, UTF-8)."
+  echo "test_extractor_cdp.nim passed (live Chrome CDP extraction v1+v2+p10, anchors, flex/grid/@media, UTF-8)."
 
 when isMainModule:
   runExtractorCdpTests()

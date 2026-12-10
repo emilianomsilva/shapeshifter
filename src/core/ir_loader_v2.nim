@@ -2,7 +2,7 @@
 ## Layer 2 (core): imports contracts/* and std/[json, strformat] ONLY.
 
 import std/[json, strformat]
-import contracts/[animation_types, geometry, typography_types]
+import contracts/[animation_types, geometry, layout_types, typography_types]
 
 func numF32*(n: JsonNode): float32 {.inline.} =
   if n.kind == JInt: float32(n.getBiggestInt())
@@ -168,4 +168,119 @@ proc parseRichSpans*(arr: JsonNode): seq[RichSpan] =
       color: (if item.hasKey("color"): parseColor(item["color"]) else: Color()),
       hasBgColor: item.hasKey("bgColor"),
       bgColor: (if item.hasKey("bgColor"): parseColor(item["bgColor"]) else: Color())
+    ))
+
+func parseLayoutMode(s: string): LayoutMode =
+  case s
+  of "none": lmNone
+  of "flex": lmFlex
+  of "grid": lmGrid
+  else: raise newException(ValueError, fmt"Unknown layoutMode: {s}")
+
+func parseFlexDirection(s: string): FlexDirection =
+  case s
+  of "row": fdRow
+  of "row-reverse": fdRowReverse
+  of "column": fdColumn
+  of "column-reverse": fdColumnReverse
+  else: raise newException(ValueError, fmt"Unknown flexDirection: {s}")
+
+func parseFlexWrap(s: string): FlexWrap =
+  case s
+  of "nowrap": fwNowrap
+  of "wrap": fwWrap
+  else: raise newException(ValueError, fmt"Unknown flexWrap: {s}")
+
+func parseJustifyContent(s: string): JustifyContent =
+  case s
+  of "flex-start": jcFlexStart
+  of "flex-end": jcFlexEnd
+  of "center": jcCenter
+  of "space-between": jcSpaceBetween
+  of "space-around": jcSpaceAround
+  of "space-evenly": jcSpaceEvenly
+  else: raise newException(ValueError, fmt"Unknown justifyContent: {s}")
+
+func parseAlignItems(s: string): AlignItems =
+  case s
+  of "stretch": aiStretch
+  of "flex-start": aiFlexStart
+  of "flex-end": aiFlexEnd
+  of "center": aiCenter
+  else: raise newException(ValueError, fmt"Unknown alignItems: {s}")
+
+func parseGridTrackKind(s: string): GridTrackKind =
+  case s
+  of "px": gtkPx
+  of "fr": gtkFr
+  of "auto": gtkAuto
+  of "percent": gtkPercent
+  else: raise newException(ValueError, fmt"Unknown gridTrackKind: {s}")
+
+proc parseGridTracks(arr: JsonNode): seq[GridTrack] =
+  if arr == nil or arr.kind != JArray: return @[]
+  result = newSeqOfCap[GridTrack](arr.len)
+  for item in arr:
+    result.add(GridTrack(
+      kind: parseGridTrackKind(item["kind"].getStr()),
+      value: max(0.0'f32, numF32(item["value"]))
+    ))
+
+proc parseContainerLayout*(n: JsonNode): ContainerLayout =
+  if n == nil or n.kind != JObject:
+    raise newException(ValueError, "Expected ContainerLayout JSON object.")
+  result = ContainerLayout(
+    mode: parseLayoutMode(n["mode"].getStr()),
+    flexDirection: parseFlexDirection(n["flexDirection"].getStr()),
+    flexWrap: parseFlexWrap(n["flexWrap"].getStr()),
+    justifyContent: parseJustifyContent(n["justifyContent"].getStr()),
+    alignItems: parseAlignItems(n["alignItems"].getStr()),
+    rowGap: max(0.0'f32, numF32(n["rowGap"])),
+    columnGap: max(0.0'f32, numF32(n["columnGap"])),
+    autoHeight: n.getOrDefault("autoHeight").getBool(false),
+    gridCols: parseGridTracks(n.getOrDefault("gridCols")),
+    gridRows: parseGridTracks(n.getOrDefault("gridRows"))
+  )
+
+proc parseFlexItemSpec*(n: JsonNode): FlexItemSpec =
+  if n == nil or n.kind != JObject:
+    raise newException(ValueError, "Expected FlexItemSpec JSON object.")
+  result = FlexItemSpec(
+    grow: max(0.0'f32, numF32(n["grow"])),
+    shrink: max(0.0'f32, numF32(n["shrink"])),
+    basis: numF32(n["basis"]),
+    minW: (if n.hasKey("minW"): max(0.0'f32, numF32(n["minW"])) else: 0.0'f32),
+    minH: (if n.hasKey("minH"): max(0.0'f32, numF32(n["minH"])) else: 0.0'f32),
+    maxW: (if n.hasKey("maxW"): max(0.0'f32, numF32(n["maxW"])) else: 0.0'f32),
+    maxH: (if n.hasKey("maxH"): max(0.0'f32, numF32(n["maxH"])) else: 0.0'f32),
+    order: int32(n.getOrDefault("order").getInt(0)),
+    colSpan: int32(max(1, n.getOrDefault("colSpan").getInt(1))),
+    rowSpan: int32(max(1, n.getOrDefault("rowSpan").getInt(1)))
+  )
+
+proc parseBreakpoints*(arr: JsonNode): seq[BreakpointOverride] =
+  if arr == nil or arr.kind != JArray: return @[]
+  result = newSeqOfCap[BreakpointOverride](arr.len)
+  for b in arr:
+    result.add(BreakpointOverride(
+      minWidth: (if b.hasKey("minWidth"): numF32(b["minWidth"]) else: 0.0'f32),
+      maxWidth: (if b.hasKey("maxWidth"): numF32(b["maxWidth"]) else: 0.0'f32),
+      minHeight: (if b.hasKey("minHeight"): numF32(b["minHeight"]) else: 0.0'f32),
+      maxHeight: (if b.hasKey("maxHeight"): numF32(b["maxHeight"]) else: 0.0'f32),
+      hasVisible: b.hasKey("visible"),
+      visible: b.getOrDefault("visible").getBool(true),
+      hasFlexDir: b.hasKey("flexDirection"),
+      flexDirection: (if b.hasKey("flexDirection"): parseFlexDirection(b["flexDirection"].getStr()) else: fdRow),
+      hasFlexWrap: b.hasKey("flexWrap"),
+      flexWrap: (if b.hasKey("flexWrap"): parseFlexWrap(b["flexWrap"].getStr()) else: fwNowrap),
+      hasRowGap: b.hasKey("rowGap"),
+      rowGap: (if b.hasKey("rowGap"): max(0.0'f32, numF32(b["rowGap"])) else: 0.0'f32),
+      hasColumnGap: b.hasKey("columnGap"),
+      columnGap: (if b.hasKey("columnGap"): max(0.0'f32, numF32(b["columnGap"])) else: 0.0'f32),
+      hasBasis: b.hasKey("basis"),
+      basis: (if b.hasKey("basis"): numF32(b["basis"]) else: -1.0'f32),
+      hasGrow: b.hasKey("grow"),
+      grow: (if b.hasKey("grow"): max(0.0'f32, numF32(b["grow"])) else: 0.0'f32),
+      hasGridCols: b.hasKey("gridCols"),
+      gridCols: (if b.hasKey("gridCols"): parseGridTracks(b["gridCols"]) else: @[])
     ))

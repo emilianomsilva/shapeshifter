@@ -2,7 +2,7 @@
 ## Layer 2 (core): imports contracts and pure stdlib (json, sets, strformat, unicode) only.
 
 import std/[json, sets, strformat, unicode]
-import contracts/[animation_types, geometry, nodes, style, typography_types]
+import contracts/[animation_types, geometry, layout_types, nodes, style, typography_types]
 import ./ir_loader_v2
 
 proc parseRect(n: JsonNode): Rect =
@@ -245,6 +245,15 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
       )
     let caretEnd = int32(textVal.runeLen)
 
+    let laySpec =
+      if n.hasKey("layout"): parseContainerLayout(n["layout"])
+      else: ContainerLayout(mode: lmNone, flexDirection: fdRow, flexWrap: fwNowrap,
+                            justifyContent: jcFlexStart, alignItems: aiStretch)
+    let fiSpec =
+      if n.hasKey("flexItem"): parseFlexItemSpec(n["flexItem"])
+      else: FlexItemSpec(grow: 0.0'f32, shrink: 1.0'f32, basis: -1.0'f32, colSpan: 1'i32, rowSpan: 1'i32)
+    let bpList = if n.hasKey("breakpoints"): parseBreakpoints(n["breakpoints"]) else: @[]
+    let isVis = n["visible"].getBool()
     parsedNodes.add(InteractiveNode(
       id: idStr, kind: kind, zOrder: z, parentClipId: clipId,
       baseRect: baseRect, anchor: parseAnchor(n["anchor"]),
@@ -257,7 +266,7 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
       minFontSize: numF32(n["minFontSize"]),
       textVAlign: parseTextVAlign(n["textVAlign"].getStr()),
       cursor: parseCursorKind(n["cursor"].getStr()),
-      disabled: n["disabled"].getBool(), visible: n["visible"].getBool(),
+      disabled: n["disabled"].getBool(), visible: isVis,
       viewport: vpSpec,
       imageId: (if n.hasKey("imageId"): n["imageId"].getStr() else: ""),
       svgPaths: (if n.hasKey("svgPaths"): parseSvgPaths(n["svgPaths"]) else: @[]),
@@ -268,6 +277,8 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
       overlayInitialOpen: (if n.hasKey("overlayInitialOpen"): n["overlayInitialOpen"].getBool() else: true),
       textArea: (if n.hasKey("textArea"): parseTextAreaSpec(n["textArea"]) else: TextAreaSpec()),
       spans: (if n.hasKey("spans"): parseRichSpans(n["spans"]) else: @[]),
+      baseVisible: isVis, baseLayout: laySpec, layout: laySpec,
+      baseFlexItem: fiSpec, flexItem: fiSpec, breakpoints: bpList,
       rect: baseRect, displayText: textVal, displayPlaceholder: phVal,
       caretRuneIdx: caretEnd, selectionAnchor: caretEnd, scrollOffsetX: 0.0'f32,
       list: VirtualListState(itemCount: 0'i32, scrollY: 0.0'f32,
