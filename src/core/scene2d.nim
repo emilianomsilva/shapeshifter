@@ -2,7 +2,7 @@
 ## Layer 2 (core): imports contracts/* and std/* ONLY; outputs DrawCmds usable by GPU & CPU.
 
 import std/[algorithm, math]
-import contracts/[draw_cmd, geometry, scene_types]
+import contracts/[draw_cmd, geometry, nodes, scene_types]
 
 type
   Mat2D* = object
@@ -55,12 +55,29 @@ proc hitTestSubtree(node: Sprite2DNode; parentMat: Mat2D; px, py: float32): stri
   for ci in countdown(childOrder.high, 0):
     let hit = hitTestSubtree(node.children[childOrder[ci]], worldM, px, py)
     if hit.len > 0: return hit
-  if node.kind != s2Container and node.width > 0.0'f32 and node.height > 0.0'f32:
+  if node.kind != s2Container:
     let (ok, invM) = mat2DInverse(worldM)
     if ok:
       let (lx, ly) = mat2DApply(invM, px, py)
-      if lx >= 0.0'f32 and lx <= node.width and ly >= 0.0'f32 and ly <= node.height:
-        return node.id
+      if node.kind == s2Polygon and node.points.len >= 6:
+        var inside = false
+        let nPts = node.points.len div 2
+        var j = nPts - 1
+        for k in 0 ..< nPts:
+          let xi = node.points[k * 2]; let yi = node.points[k * 2 + 1]
+          let xj = node.points[j * 2]; let yj = node.points[j * 2 + 1]
+          if ((yi > ly) != (yj > ly)) and (lx < (xj - xi) * (ly - yi) / ((yj - yi) + 1e-6'f32) + xi):
+            inside = not inside
+          j = k
+        if inside: return node.id
+      elif node.width > 0.0'f32 and node.height > 0.0'f32 and
+           lx >= 0.0'f32 and lx <= node.width and ly >= 0.0'f32 and ly <= node.height:
+        if node.kind == s2Circle:
+          let rx = node.width * 0.5'f32; let ry = node.height * 0.5'f32
+          let dx = (lx - rx) / rx; let dy = (ly - ry) / ry
+          if dx * dx + dy * dy <= 1.0'f32: return node.id
+        else:
+          return node.id
   result = ""
 
 proc hitTestScene2D*(scene: Scene2D; viewport: Rect; px, py: float32): string =
@@ -104,10 +121,13 @@ proc emitSpriteCmds(node: Sprite2DNode; worldM: Mat2D; effAlpha: float32; cmds: 
     let (p3x, p3y) = mat2DApply(worldM, 0.0'f32, node.height)
     let minX = min(min(p0x, p1x), min(p2x, p3x)); let maxX = max(max(p0x, p1x), max(p2x, p3x))
     let minY = min(min(p0y, p1y), min(p2y, p3y)); let maxY = max(max(p0y, p1y), max(p2y, p3y))
+    let imgTint =
+      if node.color.a > 0'u8: Color(r: node.color.r, g: node.color.g, b: node.color.b, a: fc.a)
+      else: sc2Alpha(Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8), effAlpha)
     cmds.add(DrawCmd(kind: cmdImage, imageRect: Rect(x: minX, y: minY, w: maxX - minX, h: maxY - minY),
                      imageRadii: CornerRadii(topLeft: node.cornerRadius, topRight: node.cornerRadius,
                                              bottomRight: node.cornerRadius, bottomLeft: node.cornerRadius),
-                     imageId: node.imageId, tint: Color(r: 255'u8, g: 255'u8, b: 255'u8, a: fc.a)))
+                     imageId: node.imageId, tint: imgTint))
   of s2Polygon, s2LineStrip:
     if node.points.len >= 4:
       var pts = newSeqOfCap[float32](node.points.len)
@@ -140,6 +160,16 @@ proc compileScene2DToDrawCmds*(scene: Scene2D; viewport: Rect; cmds: var seq[Dra
   cmds.add(DrawCmd(kind: cmdClipPush, clipRect: viewport))
   compileSubtree(scene.root, sceneCameraMatrix(scene, viewport), 1.0'f32, cmds)
   cmds.add(DrawCmd(kind: cmdClipPop))
+
+proc emitDualScene2DOverlayCmds*(nodes: openArray[InteractiveNode]; cmds: var seq[DrawCmd]) =
+  ## Emits overlay 2D HUD DrawCmds for nodes declaring BOTH scene3d and scene2d.
+  for n in nodes:
+    if n.visible and n.hasScene2d and n.hasScene3d and n.rect.w > 2.0'f32 and n.rect.h > 2.0'f32:
+      let inner = Rect(x: n.rect.x + 1.0'f32, y: n.rect.y + 1.0'f32,
+                       w: max(1.0'f32, n.rect.w - 2.0'f32), h: max(1.0'f32, n.rect.h - 2.0'f32))
+      cmds.add(DrawCmd(kind: cmdClipPush, clipRect: inner))
+      compileSubtree(n.scene2d.root, sceneCameraMatrix(n.scene2d, inner), 1.0'f32, cmds)
+      cmds.add(DrawCmd(kind: cmdClipPop))
 
 proc stepParticles2D*(particles: var seq[Sprite2DNode]; dt: float32; gravity = 140.0'f32) =
   var i = 0

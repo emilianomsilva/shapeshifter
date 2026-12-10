@@ -2,7 +2,7 @@
 
 import std/tables
 import contracts/[draw_cmd, events, geometry, nodes, style]
-import core/[draw_builder, i18n, interaction, ir_loader, text_input, virtual_list]
+import core/[draw_builder, i18n, interaction, ir_loader, scene3d, text_input, virtual_list]
 import backends/[font_stb, render_software]
 import widgets/widgets
 import app/hybrid_state
@@ -220,6 +220,7 @@ proc testHybridAppEndToEnd() =
   doAssert app.input.focusedId == "wFilterInput" # preserved across dirty rebuild!
 
   # Toggle light theme & PT-BR locale cleanly
+  let darkBg = app.screen.backgroundColor
   let tIdx = findNodeIndex(app.screen.nodes, "btnThemeToggle")
   let tr = app.screen.nodes[tIdx].rect
   app.input.mouseX = tr.x + 10.0'f32; app.input.mouseY = tr.y + 10.0'f32
@@ -229,9 +230,38 @@ proc testHybridAppEndToEnd() =
   discard stepHybridFrame(app, 1100.0'f32, 720.0'f32, TextInputEvent(), clip, 0.016'f32, meas)
   app.input.mouseJustReleased = false
   doAssert app.useLight
+  doAssert darkBg.r < 30'u8 and app.screen.backgroundColor.r > 235'u8
+
+  # Verify light theme consistency on outer HTML shell ("hybridHeader", "lblHybridStatus") & embedded BakedView + 2D & 3D sub-widgets
+  let hdrIdx = findNodeIndex(app.screen.nodes, "hybridHeader")
+  let lblIdx = findNodeIndex(app.screen.nodes, "lblHybridStatus")
+  let sideEmbIdx = findNodeIndex(app.screen.nodes, "embeddedMainCard__sideBar")
+  doAssert hdrIdx >= 0 and lblIdx >= 0 and sideEmbIdx >= 0
+  doAssert app.screen.nodes[hdrIdx].styleNormal.bgColor.r > 235'u8
+  doAssert app.screen.nodes[lblIdx].styleNormal.textColor.r < 90'u8
+  doAssert app.screen.nodes[sideEmbIdx].styleNormal.bgColor.r > 225'u8
+  doAssert app.screen.nodes[sideEmbIdx].styleNormal.textColor.r < 40'u8
+  doAssert findNodeIndex(app.screen.nodes, "hybrid2dArt") >= 0
+  doAssert findNodeIndex(app.screen.nodes, "hybrid3dShowcase") >= 0
 
   app.buildHybridDrawCmds(meas)
   doAssert app.cmds.len > 25
+  let font = initFontEngine(EmbeddedFont)
+  var surf = renderToRgba(1100'i32, 720'i32, app.activeTheme().bgApp, app.cmds, font, app.screen.images)
+  renderScene3DViewportsSoft(app.screen.nodes, surf.rgba, 1100'i32, 720'i32)
+  # Embedded BakedView region should be bright in Light mode, and 3D widget viewport should contain distinct pixels
+  let er = app.screen.nodes[embIdx].rect
+  let eOff = (clamp(int(er.y + 18.0'f32), 0, 719) * 1100 + clamp(int(er.x + er.w * 0.5'f32), 0, 1099)) * 4
+  doAssert surf.rgba[eOff] > 215'u8 and surf.rgba[eOff + 1] > 215'u8, "BakedView stayed dark in Light mode!"
+  let vp3 = app.screen.nodes[findNodeIndex(app.screen.nodes, "hybrid3dShowcase")].rect
+  let bg3 = app.screen.nodes[findNodeIndex(app.screen.nodes, "hybrid3dShowcase")].scene3d.clearColor
+  var diff3d = 0
+  for y in countup(int(vp3.y + 8.0'f32), int(vp3.y + vp3.h - 8.0'f32), 6):
+    for x in countup(int(vp3.x + 8.0'f32), int(vp3.x + vp3.w - 8.0'f32), 6):
+      let o = (y * 1100 + x) * 4
+      if abs(int(surf.rgba[o]) - int(bg3.r)) + abs(int(surf.rgba[o + 1]) - int(bg3.g)) +
+         abs(int(surf.rgba[o + 2]) - int(bg3.b)) > 20: inc diff3d
+  doAssert diff3d > 80, "Expected hybrid3dShowcase 3D widget pixels, got " & $diff3d
 
 proc runWidgetsTests*() =
   testConstraintsAndFlexLayout()

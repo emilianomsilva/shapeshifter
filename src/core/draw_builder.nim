@@ -4,7 +4,7 @@
 import std/[math, tables]
 import contracts/[animation_types, draw_cmd, events, geometry, i18n_types, nodes, style]
 import ./[animator, i18n, interaction, multiline_text, overlay, rich_text,
-          text_input, text_utf8, virtual_list, widgets_forms, widgets_table]
+          scene2d, text_input, text_utf8, virtual_list, widgets_forms, widgets_table]
 
 const
   TransparentColor = Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 0'u8)
@@ -197,6 +197,13 @@ proc emitViewport(node: InteractiveNode; style: VisualStyle;
                   effOpacity: float32; rows: openArray[string];
                   measure: TextMeasurer; cmds: var seq[DrawCmd]) =
   emitBoxRect(node.rect, style, effOpacity, cmds)
+  if node.hasScene2d and not node.hasScene3d:
+    let pad = 1.0'f32
+    let inner = Rect(x: node.rect.x + pad, y: node.rect.y + pad,
+                     w: max(1.0'f32, node.rect.w - pad * 2.0'f32),
+                     h: max(1.0'f32, node.rect.h - pad * 2.0'f32))
+    compileScene2DToDrawCmds(node.scene2d, inner, cmds)
+    return
 
   let vp = node.viewport
   let safeCount = min(node.list.itemCount, int32(rows.len))
@@ -229,12 +236,8 @@ proc emitViewport(node: InteractiveNode; style: VisualStyle;
       emitFlatRect(metrics.trackRect, scaleAlpha(vp.scrollbarTrackColor, effOpacity), barRad, cmds)
     var thumbCol = vp.scrollbarThumbColor
     if node.list.draggingScrollbar or node.list.scrollbarHovered:
-      thumbCol = Color(
-        r: uint8(min(255, int(thumbCol.r) + 45)),
-        g: uint8(min(255, int(thumbCol.g) + 55)),
-        b: uint8(min(255, int(thumbCol.b) + 70)),
-        a: 255'u8
-      )
+      let d = if int(style.bgColor.r) * 299 + int(style.bgColor.g) * 587 + int(style.bgColor.b) * 114 > 128000: -32 else: 45
+      thumbCol = Color(r: uint8(clamp(int(thumbCol.r) + d, 0, 255)), g: uint8(clamp(int(thumbCol.g) + d, 0, 255)), b: uint8(clamp(int(thumbCol.b) + d, 0, 255)), a: 255'u8)
     emitFlatRect(metrics.thumbRect, scaleAlpha(thumbCol, effOpacity), barRad, cmds)
   cmds.add(DrawCmd(kind: cmdClipPop))
 
@@ -323,11 +326,8 @@ proc buildFrameDrawCmds*(screen: var ScreenIR; state: UiInputState;
       if ovIdx < animator.tracks.len: animator.tracks[ovIdx].overlayProg.curVal
       else: 1.0'f32
     if ov.backdropColor.a > 0'u8 and prog > 0.002'f32:
-      cmds.add(DrawCmd(
-        kind: cmdRect, rect: Rect(x: 0.0'f32, y: 0.0'f32, w: bdW, h: bdH),
-        fillColor: scaleAlpha(ov.backdropColor, prog),
-        borderColor: TransparentColor, borderWidth: 0.0'f32, radius: 0.0'f32
-      ))
+      cmds.add(DrawCmd(kind: cmdRect, rect: Rect(x: 0.0'f32, y: 0.0'f32, w: bdW, h: bdH),
+        fillColor: scaleAlpha(ov.backdropColor, prog), borderColor: TransparentColor, borderWidth: 0.0'f32, radius: 0.0'f32))
     for i in 0 .. screen.nodes.high:
       if rootOverlayForNode(screen.nodes, i) == ovId:
         emitSingleNode(screen, i, state, listRows, animator, measure, cmds)

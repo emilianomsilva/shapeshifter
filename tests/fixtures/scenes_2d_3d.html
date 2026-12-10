@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>2D Pixel/Vector/Anime &amp; 3D Complex Forms Parity</title>
+  <style>
+    :root {
+      --ss-bg-app: #0f172a;
+      --ss-bg-surface: #1e293b;
+      --ss-bg-elevated: #0b1220;
+      --ss-border: #334155;
+      --ss-text-primary: #f8fafc;
+      --ss-text-muted: #94a3b8;
+      --ss-accent: #10b981;
+      --ss-accent-hover: #059669;
+      --ss-radius-md: 8px;
+      --ss-font-size-base: 14px;
+    }
+    :root[data-theme="light"] {
+      --ss-bg-app: #f8fafc;
+      --ss-bg-surface: #ffffff;
+      --ss-bg-elevated: #f1f5f9;
+      --ss-border: #cbd5e1;
+      --ss-text-primary: #0f172a;
+      --ss-text-muted: #475569;
+      --ss-accent: #059669;
+      --ss-accent-hover: #047857;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 100vw; height: 100vh; display: flex; flex-direction: column;
+      background: var(--ss-bg-app); color: var(--ss-text-primary); font-family: Inter, sans-serif;
+    }
+    #topBar {
+      height: 52px; flex-shrink: 0; display: flex; align-items: center; gap: 12px; padding: 0 16px;
+      background: var(--ss-bg-surface); border-bottom: 1px solid var(--ss-border);
+    }
+    #titleTxt { flex: 1; font-size: 16px; font-weight: 700; }
+    #selSceneMode {
+      width: 180px; height: 32px; background: var(--ss-bg-elevated); color: var(--ss-text-primary);
+      border: 1px solid var(--ss-border); border-radius: 6px; padding: 0 8px;
+    }
+    #canvasRow {
+      flex: 1; display: flex; gap: 12px; padding: 12px;
+    }
+    #stage2d, #stage3d {
+      flex: 1; height: 100%; background: var(--ss-bg-elevated); border: 1px solid var(--ss-border); border-radius: 8px;
+    }
+  </style>
+</head>
+<body data-screen="scenes_2d_3d">
+  <div id="topBar" data-panel="topBar">
+    <div id="titleTxt" data-panel="titleTxt">Shapeshifter 2D + 3D Chrome CLI Parity</div>
+    <select id="selSceneMode" data-select="selSceneMode">
+      <option value="torus" selected>Torus + Compass</option>
+      <option value="helix">Helix + Anime</option>
+      <option value="cone">Cone + Pixel</option>
+    </select>
+  </div>
+  <div id="canvasRow" data-panel="canvasRow">
+    <div id="stage2d" data-viewport="stage2d">
+      <ss-sprite id="vecRoot" kind="container">
+        <ss-sprite id="vecPlate" kind="rect" x="-60" y="0" width="90" height="90" anchor-x="0.5" anchor-y="0.5"
+                   rotation="0.35" radius="14" color="#059669" stroke="#a7f3d0" stroke-width="2" z-index="1"></ss-sprite>
+        <ss-sprite id="vecPoly" kind="polygon" x="55" y="0" color="#f59e0b" stroke="#fef3c7" stroke-width="2"
+                   points="0,-42 12,-14 42,0 12,14 0,42 -12,14 -42,0 -12,-14" z-index="2"></ss-sprite>
+        <ss-sprite id="vecOrb" kind="circle" x="55" y="-56" width="22" height="22" anchor-x="0.5" anchor-y="0.5"
+                   color="#38bdf8" z-index="3"></ss-sprite>
+        <ss-sprite id="vecCurve" kind="linestrip" x="-60" y="52" stroke="#f472b6" stroke-width="3"
+                   points="-40,0 -20,-18 0,6 20,-14 40,0" z-index="4"></ss-sprite>
+      </ss-sprite>
+    </div>
+    <div id="stage3d" data-scene3d>
+      <ss-camera px="2.8" py="1.9" pz="4.2" tx="0" ty="0" tz="0" fov="46"></ss-camera>
+      <ss-light dx="-0.45" dy="-0.82" dz="-0.38" intensity="1.05"></ss-light>
+      <ss-mesh id="groundGrid" geometry="plane" py="-1.0" sx="4.4" sy="1" sz="4.4" color="#334155" wireframe="true"></ss-mesh>
+      <ss-mesh id="mainTorus" geometry="torus" px="-0.4" py="0.2" rx="0.4" ry="0.6" sx="1.2" sy="1.2" sz="1.2" color="#10b981">
+        <ss-mesh id="isoChild" geometry="icosphere" px="0.95" sx="0.38" sy="0.38" sz="0.38" color="#f59e0b"></ss-mesh>
+      </ss-mesh>
+      <ss-mesh id="coilHelix" geometry="helix" px="1.35" py="0.2" sx="0.7" sy="0.95" sz="0.7" color="#38bdf8"></ss-mesh>
+      <ss-mesh id="spireCone" geometry="cone" px="-1.5" py="0.0" sx="0.65" sy="0.85" sz="0.65" color="#a78bfa"></ss-mesh>
+      <ss-mesh id="pillarCyl" geometry="cylinder" px="0.0" py="-0.35" pz="-1.3" sx="0.5" sy="0.7" sz="0.5" color="#ec4899"></ss-mesh>
+    </div>
+  </div>
+</body>
+</html>

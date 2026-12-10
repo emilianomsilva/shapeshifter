@@ -36,9 +36,15 @@ proc reconcileTextAndCheckProps(n: var InteractiveNode; id, propText: string; pr
       n.caretRuneIdx = clamp(st.caretRuneIdx, 0'i32, maxR)
       n.selectionAnchor = clamp(st.selectionAnchor, 0'i32, maxR)
       n.scrollOffsetX = st.scrollOffsetX
-    elif n.kind == nkCheckbox:
+    elif n.kind == nkCheckbox or n.kind == nkRadio:
       if st.hasCheckedInit and propChecked == st.lastWidgetChecked: n.form.checked = st.checked
       else: st.checked = propChecked; st.lastWidgetChecked = propChecked; st.hasCheckedInit = true
+    elif n.kind == nkSelect:
+      if st.hasFormInit: n.form.selectedIndex = st.selectedIndex
+      else: st.selectedIndex = n.form.selectedIndex; st.hasFormInit = true
+    elif n.kind == nkSlider:
+      if st.hasFormInit: n.form.sliderValue = st.sliderValue
+      else: st.sliderValue = n.form.sliderValue; st.hasFormInit = true
     elif n.kind == nkViewport:
       n.list.scrollY = st.scrollY
       n.list.selectedIndex = st.selectedRow
@@ -50,7 +56,10 @@ proc reconcileTextAndCheckProps(n: var InteractiveNode; id, propText: string; pr
     retained[id] = RetainedWidgetState(
       ownerScope: ownerScope, caretRuneIdx: initCaret, selectionAnchor: initCaret,
       selectedRow: NoRow, hoveredRow: NoRow, checked: propChecked, lastWidgetChecked: propChecked,
-      hasCheckedInit: (n.kind == nkCheckbox), textValue: n.text, lastWidgetText: propText,
+      hasCheckedInit: (n.kind in {nkCheckbox, nkRadio}),
+      selectedIndex: n.form.selectedIndex, sliderValue: n.form.sliderValue,
+      hasFormInit: (n.kind in {nkSelect, nkSlider}),
+      textValue: n.text, lastWidgetText: propText,
       hasTextInit: (n.kind in {nkTextInput, nkTextArea}), seenInFrame: true
     )
     n.caretRuneIdx = initCaret; n.selectionAnchor = initCaret
@@ -73,8 +82,9 @@ proc offsetBakedNodes(bs: var ScreenIR; hostId: string; hostRect: Rect; effW, ef
       scaleVisualForFit(n.styleNormal, fitS); scaleVisualForFit(n.styleHover, fitS)
       scaleVisualForFit(n.styleActive, fitS); scaleVisualForFit(n.styleFocus, fitS)
       n.viewport.rowHeight *= fitS
+      n.table.headerHeight *= fitS; n.table.rowHeight *= fitS; n.table.cellPaddingX *= fitS
     n.baseRect = n.rect; n.zOrder = int32(outNodes.len)
-    if n.kind in {nkButton, nkTextInput, nkTextArea, nkViewport, nkTable, nkCheckbox}:
+    if n.kind in {nkButton, nkTextInput, nkTextArea, nkViewport, nkTable, nkCheckbox, nkRadio, nkSelect, nkSlider}:
       reconcileTextAndCheckProps(n, n.id, rawPropText, n.form.checked, ownerScope, retained)
     outNodes.add(n)
 
@@ -96,6 +106,7 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
       )
       outNodes.add(host)
       var bs = bakedScreens[w.bakedScreenId]
+      applyThemeToScreen(bs, theme)
       let effW = max(bs.minWindowW, ln.rect.w); let effH = max(bs.minWindowH, ln.rect.h)
       resolveHybridLayout(bs, effW, effH)
       for bi in 0 .. bs.nodes.high:
@@ -117,7 +128,7 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
     of wkButton: nkButton
     of wkTextInput: nkTextInput
     of wkCheckbox: nkCheckbox
-    of wkVirtualList, wkCustomViewport: nkViewport
+    of wkVirtualList, wkCustomViewport, wkScene2D, wkScene3D: nkViewport
     of wkContainer, wkStack, wkScaffold, wkDivider, wkText, wkRow, wkColumn, wkExpanded,
        wkFlexible, wkPadding, wkAlign, wkSizedBox, wkBakedView: nkPanel
   if nKind == nkPanel and w.kind in {wkExpanded, wkFlexible, wkPadding, wkAlign, wkSizedBox} and
@@ -125,7 +136,8 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
 
   var nodeParent = curParent
   if emitPanel:
-    let stN = if w.hasExplicitStyle: w.styleNormal else: defaultFallbackVisualStyle()
+    let stN = if w.hasExplicitStyle: w.styleNormal
+              else: baseVisualStyle(theme, Color(), Color(), theme.textMain, 400'i32, 0.0'f32, 0.0'f32, 0.0'f32)
     let hasStateSty = w.hasExplicitStyle and (nKind in {nkButton, nkTextInput, nkCheckbox})
     var n = InteractiveNode(
       id: ln.autoId, kind: nKind, zOrder: int32(outNodes.len),
@@ -152,8 +164,10 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
         scrollbarTrackColor: theme.bgApp, scrollbarWidth: 8.0'f32, scrollbarRadius: 4.0'f32
       )
       n.list = VirtualListState(itemCount: max(0'i32, w.listItemCount), selectedIndex: NoRow, hoveredIndex: NoRow)
-    if w.kind in {wkButton, wkTextInput, wkCheckbox, wkVirtualList, wkCustomViewport}:
+    if w.kind in {wkButton, wkTextInput, wkCheckbox, wkVirtualList, wkCustomViewport, wkScene2D, wkScene3D}:
       reconcileTextAndCheckProps(n, ln.autoId, w.text, w.checked, ownerScope, retained)
+    if w.kind == wkScene2D: (n.scene2d = w.scene2d; n.hasScene2d = true)
+    elif w.kind == wkScene3D: (n.scene3d = w.scene3d; n.hasScene3d = true)
     outNodes.add(n)
     if w.clipChildren: nextClip = ln.autoId
     nodeParent = ln.autoId
@@ -194,13 +208,16 @@ proc syncRetainedState*(nodes: openArray[InteractiveNode]; retained: var Retaine
                         hoveredId = ""; dt = 0.016'f32) =
   ## Copies caret, text, checkbox, VirtualList scroll, and smooth hoverT back into retained store.
   for n in nodes:
-    if n.kind in {nkButton, nkTextInput, nkTextArea, nkViewport, nkTable, nkCheckbox} and n.id in retained:
+    if n.kind in {nkButton, nkTextInput, nkTextArea, nkViewport, nkTable, nkCheckbox, nkRadio, nkSelect, nkSlider} and
+       n.id in retained:
       var st = retained[n.id]
       st.textValue = n.text; st.hasTextInit = n.kind in {nkTextInput, nkTextArea}
       st.caretRuneIdx = n.caretRuneIdx; st.selectionAnchor = n.selectionAnchor
       st.scrollOffsetX = n.scrollOffsetX
       st.scrollY = n.list.scrollY; st.selectedRow = n.list.selectedIndex; st.hoveredRow = n.list.hoveredIndex
-      if n.kind == nkCheckbox: st.checked = n.form.checked; st.hasCheckedInit = true
+      if n.kind in {nkCheckbox, nkRadio}: st.checked = n.form.checked; st.hasCheckedInit = true
+      elif n.kind in {nkSelect, nkSlider}:
+        st.selectedIndex = n.form.selectedIndex; st.sliderValue = n.form.sliderValue; st.hasFormInit = true
       let targetHov = if hoveredId == n.id and not n.disabled: 1.0'f32 else: 0.0'f32
       let step = clamp(dt * 8.0'f32, 0.0'f32, 1.0'f32)
       st.hoverT = st.hoverT + (targetHov - st.hoverT) * step

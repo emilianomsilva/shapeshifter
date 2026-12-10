@@ -315,7 +315,7 @@ proc layoutRel*(w: Widget; path: string; c: BoxConstraints; measure: TextMeasure
       natW = bs.refW1; natH = bs.refH1
     let sz = constrain(ec, Size(w: natW, h: natH))
     return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h))
-  of wkCustomViewport:
+  of wkCustomViewport, wkScene2D, wkScene3D:
     let natW = if ec.isBoundedW(): ec.maxW else: 320.0'f32
     let natH = if ec.isBoundedH(): ec.maxH else: 220.0'f32
     let sz = constrain(ec, Size(w: natW, h: natH))

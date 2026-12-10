@@ -4,8 +4,9 @@
 ## parentClipId, UTF-8 preservation, and temp profile cleanup.
 
 import std/[json, os, strutils, tables]
-import contracts/[animation_types, draw_cmd, events, layout_types, nodes, reactive_types]
-import core/[anchor_solver, animator, draw_builder, flex_solver, i18n, interaction, ir_loader, overlay]
+import contracts/[animation_types, draw_cmd, events, geometry, layout_types, nodes, reactive_types, scene_types]
+import core/[anchor_solver, animator, draw_builder, flex_solver, i18n, interaction, ir_loader, overlay, scene3d]
+import backends/render_software
 import widgets/theme
 import extractor/[extractor_main, ir_validator]
 import ./mocks/mock_backends
@@ -324,6 +325,63 @@ proc testHybridWidgetRootThemeTokens() =
   doAssert th.accent.r == 16'u8 and th.accent.g == 185'u8 and th.accent.b == 129'u8
   doAssert abs(th.fontSizeBase - 13.0'f32) < 0.01'f32 and abs(th.radiusMd - 6.0'f32) < 0.01'f32
 
+proc testScenes2D3DAndLightThemeParity() =
+  let outPath = "build/scenes_2d_3d.ssir.json"
+  var opts = defaultExtractOptions("tests/fixtures/scenes_2d_3d.html", outPath)
+  runExtract(opts)
+  let errs = validateIrFile(outPath)
+  doAssert errs.len == 0, "scenes_2d_3d IR validation failed:\n" & errs.join("\n")
+
+  let ir = parseJson(readFile(outPath))
+  doAssert ir.hasKey("themeTokens") and ir.hasKey("lightThemeTokens")
+  doAssert not ir["lightThemeTokens"].hasKey("accentActive"), "Omitted CSS var leaked into lightThemeTokens!"
+  let darkTh = parseThemeFromJson(readFile(outPath), useLightKey = false)
+  let lightTh = parseThemeFromJson(readFile(outPath), useLightKey = true)
+  doAssert darkTh.bgApp.r < 30'u8 and lightTh.bgApp.r > 235'u8
+  doAssert lightTh.accentActive.g > lightTh.accentActive.r # DefaultLightTheme preserved instead of dark fallback!
+
+  var screen = parseScreenIr(readFile(outPath))
+  resolveAnchors(screen, 1000.0'f32, 700.0'f32)
+  let s2Idx = findNodeIndex(screen.nodes, "stage2d")
+  let s3Idx = findNodeIndex(screen.nodes, "stage3d")
+  doAssert s2Idx >= 0 and screen.nodes[s2Idx].hasScene2d
+  doAssert s3Idx >= 0 and screen.nodes[s3Idx].hasScene3d
+  doAssert screen.nodes[s2Idx].scene2d.root.children.len == 4
+  doAssert screen.nodes[s3Idx].scene3d.meshes.len == 5
+  doAssert screen.nodes[s3Idx].scene3d.meshes[1].geometry == g3Torus
+  doAssert screen.nodes[s3Idx].scene3d.meshes[1].children[0].geometry == g3Icosphere
+
+  # Switch to extracted Light theme + open <select> popup -> verify light popup surface & crisp 2D+3D pixels
+  applyThemeToScreen(screen, lightTh)
+  let selIdx = findNodeIndex(screen.nodes, "selSceneMode")
+  doAssert selIdx >= 0
+  screen.nodes[selIdx].form.open = true
+
+  let meas = makeMockTextMeasurer()
+  var cmds: seq[DrawCmd] = @[]
+  buildFrameDrawCmds(screen, UiInputState(), initTable[string, seq[string]](), meas, cmds, 1000.0'f32, 700.0'f32)
+  var surf = renderToRgba(1000'i32, 700'i32, screen.backgroundColor, cmds)
+  renderScene3DViewportsSoft(screen.nodes, surf.rgba, 1000'i32, 700'i32)
+
+  # Sample open <select> dropdown popup below selSceneMode -> light bg (> 220), NOT dark (#0f172a)
+  let sr = screen.nodes[selIdx].rect
+  let py = clamp(int(sr.y + sr.h + 12.0'f32), 0, 699)
+  let px = clamp(int(sr.x + sr.w * 0.8'f32), 0, 999)
+  let off = (py * 1000 + px) * 4
+  doAssert surf.rgba[off] > 180'u8 and surf.rgba[off + 1] > 180'u8, "Light <select> popup remained dark!"
+
+  # Sample stage3d viewport center -> should contain rendered 3D geometry pixels distinct from stage3d clearColor
+  let vp3 = screen.nodes[s3Idx].rect
+  let c3 = screen.nodes[s3Idx].scene3d.clearColor
+  var diff3d = 0
+  for y in countup(int(vp3.y + 20.0'f32), int(vp3.y + vp3.h - 20.0'f32), 6):
+    for x in countup(int(vp3.x + 20.0'f32), int(vp3.x + vp3.w - 20.0'f32), 6):
+      let o = (y * 1000 + x) * 4
+      if abs(int(surf.rgba[o]) - int(c3.r)) + abs(int(surf.rgba[o + 1]) - int(c3.g)) +
+         abs(int(surf.rgba[o + 2]) - int(c3.b)) > 20:
+        inc diff3d
+  doAssert diff3d > 200, "Expected Chrome CLI stage3d meshes in CPU framebuffer, got " & $diff3d
+
 proc runExtractorCdpTests*() =
   let beforeProfiles = countTempProfiles()
   testStarterMainExtraction()
@@ -336,8 +394,9 @@ proc runExtractorCdpTests*() =
   testQuantDeskP12Fixture()
   testTableAndFormsFixture()
   testHybridWidgetRootThemeTokens()
+  testScenes2D3DAndLightThemeParity()
   doAssert countTempProfiles() <= beforeProfiles, "Temporary Chrome profile directory leaked!"
-  echo "test_extractor_cdp.nim passed (live Chrome CDP extraction v1+v2+p10+p11+p12+tables_forms+widgets)."
+  echo "test_extractor_cdp.nim passed (live Chrome CDP extraction v1+v2+p10+p11+p12+tables_forms+widgets+scenes2d3d)."
 
 when isMainModule:
   runExtractorCdpTests()

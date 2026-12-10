@@ -200,8 +200,8 @@ proc testExhaustiveEnums() =
     of s2Container, s2Rect, s2Circle, s2Image, s2Polygon, s2LineStrip: inc seen
   for v in Geometry3DKind:
     case v
-    of g3Box, g3Sphere, g3Plane, g3CustomMesh: inc seen
-  doAssert seen == 3 + 2 + 3 + 3 + 11 + 2 + 11 + 18 + 8 + 4 + 4 + 5 + 3 + 8 + 2 + 7 + 3 + 4 + 2 + 6 + 4 + 4 + 9 + 4 + 4 + 4 + 7 + 3 + 6 + 4
+    of g3Box, g3Sphere, g3Plane, g3Cylinder, g3Cone, g3Torus, g3Icosphere, g3Helix, g3CustomMesh: inc seen
+  doAssert seen == 3 + 2 + 3 + 3 + 11 + 2 + 11 + 18 + 8 + 4 + 4 + 5 + 3 + 8 + 2 + 7 + 3 + 4 + 2 + 6 + 4 + 4 + 9 + 4 + 4 + 4 + 7 + 3 + 6 + 9
 
 proc testAuditGateWithFixtures() =
   let stamp = int64(epochTime() * 1000.0)

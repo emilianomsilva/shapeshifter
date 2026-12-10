@@ -2,7 +2,7 @@
 ## Layer 2.5 (widgets): imports contracts/*, ./[constraints, theme, widget_types] ONLY.
 
 import std/tables
-import contracts/[geometry, style]
+import contracts/[geometry, scene_types, style]
 import ./[constraints, theme, widget_types]
 
 func padAll*(v: float32): EdgeInsets {.inline.} =
@@ -137,6 +137,20 @@ proc customViewport*(id: string; fixedW = -1.0'f32; fixedH = -1.0'f32;
   let sty = baseVisualStyle(theme, bg, border, theme.textMain, 500'i32, 0.0'f32,
                             if border.a > 0'u8: 1.0'f32 else: 0.0'f32, radius)
   Widget(id: id, kind: wkCustomViewport, fixedW: fixedW, fixedH: fixedH,
+         styleNormal: sty, hasExplicitStyle: true, visible: true)
+
+proc scene2dView*(id: string; scene: Scene2D; fixedW = -1.0'f32; fixedH = -1.0'f32;
+                  border = Color(); radius = 6.0'f32; theme = defaultDarkTheme()): Widget =
+  let bCol = if border.a > 0'u8: border else: theme.border
+  let sty = baseVisualStyle(theme, scene.clearColor, bCol, theme.textMain, 500'i32, 0.0'f32, 1.0'f32, radius)
+  Widget(id: id, kind: wkScene2D, scene2d: scene, fixedW: fixedW, fixedH: fixedH,
+         styleNormal: sty, hasExplicitStyle: true, visible: true)
+
+proc scene3dView*(id: string; scene: Scene3D; fixedW = -1.0'f32; fixedH = -1.0'f32;
+                  border = Color(); radius = 6.0'f32; theme = defaultDarkTheme()): Widget =
+  let bCol = if border.a > 0'u8: border else: theme.border
+  let sty = baseVisualStyle(theme, scene.clearColor, bCol, theme.textMain, 500'i32, 0.0'f32, 1.0'f32, radius)
+  Widget(id: id, kind: wkScene3D, scene3d: scene, fixedW: fixedW, fixedH: fixedH,
          styleNormal: sty, hasExplicitStyle: true, visible: true)
 
 proc scaffold*(id = "__scaffold"; theme = defaultDarkTheme();

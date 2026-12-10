@@ -55,11 +55,11 @@ const
     "dzNone", "dzLeft", "dzRight", "dzTop", "dzBottom", "dzCenter", "dzFloating",
     "bmNormal", "bmAdditive", "bmMultiply",
     "s2Container", "s2Rect", "s2Circle", "s2Image", "s2Polygon", "s2LineStrip",
-    "g3Box", "g3Sphere", "g3Plane", "g3CustomMesh",
+    "g3Box", "g3Sphere", "g3Plane", "g3Cylinder", "g3Cone", "g3Torus", "g3Icosphere", "g3Helix", "g3CustomMesh",
     "wkRow", "wkColumn", "wkStack", "wkExpanded", "wkFlexible", "wkPadding",
     "wkAlign", "wkSizedBox", "wkContainer", "wkScaffold", "wkDivider",
     "wkText", "wkButton", "wkTextInput", "wkCheckbox", "wkVirtualList",
-    "wkBakedView", "wkCustomViewport",
+    "wkBakedView", "wkCustomViewport", "wkScene2D", "wkScene3D",
     "maaStart", "maaCenter", "maaEnd", "maaSpaceBetween", "maaSpaceAround", "maaSpaceEvenly",
     "caaStart", "caaCenter", "caaEnd", "caaStretch",
     "bvDefault", "bvPrimary", "bvNav", "bvGhost", "bvDanger"

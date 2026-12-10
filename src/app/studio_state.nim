@@ -3,8 +3,10 @@
 
 import std/[math, tables]
 import contracts/[draw_cmd, events, geometry, i18n_types, nodes, reactive_types, scene_types]
-import core/[draw_builder, flex_solver, inspector, interaction, ir_loader, reactive,
+import core/[draw_builder, flex_solver, interaction, ir_loader, reactive,
              scene2d, scene3d, widgets_forms, widgets_table]
+when not defined(release) or defined(shapeshifterInspector):
+  import core/inspector
 
 type
   StudioApp* = object
@@ -41,7 +43,11 @@ proc syncSceneConfig*(app: var StudioApp) =
       Color(r: 167'u8, g: 139'u8, b: 250'u8, a: 255'u8)
     ]
   let pi = clamp(int(app.presetIdx), 0, 2)
-  let heroGeo = if app.useSphere: g3Sphere else: g3Box
+  let heroGeo =
+    if app.useSphere:
+      if pi == 1: g3Torus elif pi == 2: g3Helix else: g3Sphere
+    else:
+      if pi == 1: g3Cylinder elif pi == 2: g3Cone else: g3Box
   setOrbitCamera(app.scene3d.camera, app.orbitYaw, app.orbitPitch, app.orbitDist)
   app.scene3d.dirLight = Light3D(
     dx: -0.45'f32, dy: -0.82'f32, dz: -0.38'f32,
@@ -68,7 +74,7 @@ proc syncSceneConfig*(app: var StudioApp) =
       ),
       children: @[
         Mesh3DNode(
-          id: "satellite3d", visible: true, geometry: g3Sphere, px: 1.55'f32, py: 0.35'f32,
+          id: "satellite3d", visible: true, geometry: g3Icosphere, px: 1.55'f32, py: 0.35'f32,
           sx: 0.55'f32, sy: 0.55'f32, sz: 0.55'f32,
           material: Material3D(
             baseColor: AccentCols[pi], specularColor: Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8),

@@ -2,7 +2,7 @@
 ## Kept separate from cdp_session.nim to respect the <=350-LOC file ceiling.
 
 import std/strformat
-import ./[cdp_scripts_p10, cdp_scripts_p12, cdp_scripts_p8, cdp_scripts_v2, cdp_scripts_widgets]
+import ./[cdp_scripts_p10, cdp_scripts_p12, cdp_scripts_p8, cdp_scripts_scene, cdp_scripts_v2, cdp_scripts_widgets]
 
 const
   WaitReadyJs* = """
@@ -140,10 +140,10 @@ function ssReadVisualStyle(el, probe) {
   }
   return styleOut;
 }
-""" & V2JsHelpers & P8JsHelpers & P10JsHelpers & P12JsHelpers & WidgetJsHelpers
+""" & V2JsHelpers & P8JsHelpers & P10JsHelpers & P12JsHelpers & WidgetJsHelpers & SceneJsHelpers
 
   ExtractMotionJs* = "(() => {\n" & SharedJsHelpers & """
-  const SEL = "[data-panel],[data-id],[data-input],[data-viewport],[data-textarea],[data-rich],[data-table],[data-checkbox],[data-radio],[data-select],[data-slider]";
+  const SEL = "[data-panel],[data-id],[data-input],[data-viewport],[data-scene2d],[data-scene3d],[data-textarea],[data-rich],[data-table],[data-checkbox],[data-radio],[data-select],[data-slider]";
   const probe = ssEnsureProbe();
   const rawEls = Array.from(document.querySelectorAll(SEL));
   const items = [];
@@ -174,7 +174,7 @@ function ssReadVisualStyle(el, probe) {
 """
 
   DiscoverR1Js* = "(() => {\n" & SharedJsHelpers & """
-  const SEL = "[data-panel],[data-id],[data-input],[data-viewport],[data-textarea],[data-rich],[data-table],[data-checkbox],[data-radio],[data-select],[data-slider]";
+  const SEL = "[data-panel],[data-id],[data-input],[data-viewport],[data-scene2d],[data-scene3d],[data-textarea],[data-rich],[data-table],[data-checkbox],[data-radio],[data-select],[data-slider]";
   const probe = ssEnsureProbe();
   const rawEls = Array.from(document.querySelectorAll(SEL));
   const items = [];
@@ -187,7 +187,9 @@ function ssReadVisualStyle(el, probe) {
       el.hasAttribute("data-input") ? [el.tagName === "TEXTAREA" ? "textArea" : "textInput", el.getAttribute("data-input")] : null,
       el.hasAttribute("data-textarea") ? ["textArea", el.getAttribute("data-textarea")] : null,
       el.hasAttribute("data-rich") ? ["richText", el.getAttribute("data-rich")] : null,
-      el.hasAttribute("data-viewport") ? ["viewport", el.getAttribute("data-viewport")] : null,
+      el.hasAttribute("data-viewport") ? ["viewport", el.getAttribute("data-viewport")] :
+        (el.hasAttribute("data-scene2d") ? ["viewport", el.id || "scene2dView"] :
+         (el.hasAttribute("data-scene3d") ? ["viewport", el.id || "scene3dView"] : null)),
       el.hasAttribute("data-table") ? ["table", el.getAttribute("data-table")] : null,
       el.hasAttribute("data-checkbox") ? ["checkbox", el.getAttribute("data-checkbox")] : null,
       el.hasAttribute("data-radio") ? ["radio", el.getAttribute("data-radio")] : null,
@@ -275,7 +277,13 @@ function ssReadVisualStyle(el, probe) {
     if (sbW > 0) vpOut.scrollbarWidth = sbW;
     const sbR = parseFloat(cs.getPropertyValue("--ss-scrollbar-radius"));
     if (sbR >= 0) vpOut.scrollbarRadius = sbR;
-    if (kind === "viewport") out.viewport = vpOut;
+    if (kind === "viewport") {
+      out.viewport = vpOut;
+      const sc2 = ssExtractScene2D(el, cs, r, probe);
+      if (sc2) out.scene2d = sc2;
+      const sc3 = ssExtractScene3D(el, cs, probe);
+      if (sc3) out.scene3d = sc3;
+    }
     else if (kind === "table") out.table = ssExtractTableSpec(el, cs, probe);
     else if (kind === "checkbox" || kind === "radio" || kind === "select" || kind === "slider") {
       out.form = ssExtractFormSpec(el, kind, cs, probe);
@@ -303,6 +311,7 @@ function ssReadVisualStyle(el, probe) {
     return out;
   });
   const themeTokens = ssExtractThemeTokens(probe);
+  const lightThemeTokens = ssExtractLightThemeTokens(probe, themeTokens);
   return JSON.stringify({
     screenId: (document.body.getAttribute("data-screen") || "").trim(),
     title: titleEl ? (titleEl.textContent || "").trim() : "",
@@ -314,18 +323,17 @@ function ssReadVisualStyle(el, probe) {
     minWindowH: Math.max(1, parseFloat(bodyCs.minHeight) || 240),
     images,
     ...(themeTokens ? { themeTokens } : {}),
+    ...(lightThemeTokens ? { lightThemeTokens } : {}),
     nodes
   });
 })()
 """
 
   SampleR2RectsJs* = "(() => {\n" & P8JsHelpers & """
-  const els = Array.from(document.querySelectorAll("[data-ss-idx]"));
-  const out = new Array(els.length);
+  const els = Array.from(document.querySelectorAll("[data-ss-idx]")), out = new Array(els.length);
   for (const el of els) {
     const idx = parseInt(el.getAttribute("data-ss-idx"), 10);
-    const r = el.getBoundingClientRect();
-    out[idx] = ssUntransformRect(r, getComputedStyle(el));
+    out[idx] = ssUntransformRect(el.getBoundingClientRect(), getComputedStyle(el));
   }
   return JSON.stringify(out);
 })()

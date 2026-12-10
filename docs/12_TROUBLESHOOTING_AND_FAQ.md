@@ -91,3 +91,7 @@ Direct answers to the most common build, compiler, extractor, rendering, and UTF
 
 ### Q: Can I reuse `ui/main.html`, `build/main.ssir.json`, and `locales/*.json` with `-rust`, `-odin`, `-go`, `-zig`, or `-py` later?
 - **100% unchanged.** Every IR file, locale catalog, and conformance suite is completely language-agnostic.
+
+### Q: How do Dark/Light themes and 2D/3D scenes stay in sync between HTML (Chrome CLI) and Flutter-style widgets?
+- Define `:root { --bg-app: ... }` and `:root[data-theme="light"] { --bg-app: ... }` (both `--bg-*` and `--ss-bg-*` prefixes are supported); the Chrome CLI extracts both `themeTokens` and `lightThemeTokens` without overwriting omitted Light tokens with Dark fallbacks, and `applyThemeToScreen` re-skins baked HTML panels, `BakedView` cards, `<select>` popups, scrollbars, gutters, and 3D viewports together.
+- For 2D and 3D canvases, declare `data-scene2d` / `<ss-sprite>` or `data-scene3d` / `<ss-mesh>` (`box`, `sphere`, `plane`, `cylinder`, `cone`, `torus`, `icosphere`, `helix`, `customMesh`) in HTML or call `scene2dView` / `scene3dView` in widgets (`src/widgets/catalog.nim`) — both compile through the same `Scene2D` / `Scene3D` pipeline. See `docs/13_FLUTTER_STYLE_WIDGET_SPEC.md` Section 10 for current format and backend limitations.

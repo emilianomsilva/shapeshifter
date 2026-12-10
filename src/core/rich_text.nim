@@ -83,7 +83,10 @@ proc layoutRichSpans*(spans: openArray[RichSpan]; box: Rect; style: VisualStyle;
       lines.add(@[])
       lineWidths.add(0.0'f32)
     let col = if tk.span.hasColor: tk.span.color else: style.textColor
-    let defCodeBg = Color(r: 36'u8, g: 46'u8, b: 64'u8, a: 255'u8)
+    let txtLum = int(style.textColor.r) * 299 + int(style.textColor.g) * 587 + int(style.textColor.b) * 114
+    let defCodeBg =
+      if txtLum < 128000: Color(r: 226'u8, g: 232'u8, b: 240'u8, a: 255'u8)
+      else: Color(r: 36'u8, g: 46'u8, b: 64'u8, a: 255'u8)
     let visText =
       if dir == ldRtl or detectParaDirection(tk.text, dir) == ldRtl:
         reorderBidiLine(tk.text, dir).visualText

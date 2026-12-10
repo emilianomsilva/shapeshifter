@@ -1,7 +1,7 @@
 ## Pure UI screen IR and node contracts mirroring spec/ir_schema_v1.json & v2.0.0.
 ## Layer 1 (contracts): imports geometry and style only.
 
-import ./[animation_types, geometry, layout_types, reactive_types, style, typography_types, widget_types]
+import ./[animation_types, geometry, layout_types, reactive_types, scene_types, style, typography_types, widget_types]
 
 const
   IrSchemaVersion* = "1.0.0"   ## spec/ir_schema_v1.json
@@ -119,6 +119,11 @@ type
     table*: TableSpec
     tableState*: TableState
     form*: FormControlSpec
+    # ---- Declarative 2D (PixiJS) & 3D (Three.js) Scenes (IR v2, optional) ----
+    scene2d*: Scene2D
+    hasScene2d*: bool
+    scene3d*: Scene3D
+    hasScene3d*: bool
     # ---- Runtime-only state (never serialized) ----
     rect*: Rect                 ## resolved by anchor_solver for the current window
     displayText*: string        ## localized label actually drawn (panel/button)

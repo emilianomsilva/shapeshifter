@@ -24,6 +24,7 @@ proc runStudioApp() =
 
   let ren2d = initGlRenderer(nativeGlGetProcAddress, font)
   defer: ren2d.destroy()
+  ren2d.registerImages(app.screen.images)
   let ren3d = initGl3DRenderer(nativeGlGetProcAddress)
   defer: ren3d.destroy()
 
@@ -55,7 +56,7 @@ proc runStudioApp() =
       if ms > 0.05'f32: app.inspector.fpsEstimate = min(240'i32, int32(1000.0'f32 / ms))
       needsRedraw = false
 
-    let timeoutMs = if app.autoOrbit or app.particles.len > 0 or app.input.mouseDown: 0'i32 else: 250'i32
+    let timeoutMs = if app.autoOrbit or app.particles.len > 0 or app.input.mouseDown: 16'i32 else: 250'i32
     if not plat.pollEvents(timeoutMs, app.input, keyEv, dt, hadInput):
       break
     if plat.popF12Pressed():

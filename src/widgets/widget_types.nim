@@ -2,7 +2,7 @@
 ## Layer 2.5 (widgets): imports contracts/*, ./constraints, std/tables ONLY.
 
 import std/tables
-import contracts/[geometry, style]
+import contracts/[geometry, scene_types, style]
 import ./constraints
 
 type
@@ -25,6 +25,8 @@ type
     wkVirtualList
     wkBakedView       ## Embeds a pre-baked ScreenIR (*.ssir.json) inside widgets
     wkCustomViewport  ## Exposes resolved Rect for custom 2D/3D/CAD painters
+    wkScene2D         ## First-class PixiJS-style 2D SceneGraph widget
+    wkScene3D         ## First-class Three.js-style 3D Scene widget
 
   ButtonVariant* = enum
     bvDefault
@@ -67,6 +69,8 @@ type
     listItemCount*: int32     ## wkVirtualList
     listRowHeight*: float32   ## wkVirtualList
     bakedScreenId*: string    ## wkBakedView
+    scene2d*: Scene2D         ## wkScene2D
+    scene3d*: Scene3D         ## wkScene3D
     clipChildren*: bool
     children*: seq[Widget]
 
@@ -81,6 +85,9 @@ type
     checked*: bool
     lastWidgetChecked*: bool
     hasCheckedInit*: bool
+    selectedIndex*: int32
+    sliderValue*: float32
+    hasFormInit*: bool
     textValue*: string
     lastWidgetText*: string
     hasTextInit*: bool

@@ -38,3 +38,14 @@ Even after completing all 12 phases, a `shapeshifter` executable stays an order 
 - **Zero Browser Runtime Forever**: `adr/ADR-001` remains permanently enforced; runtime binaries never link Chromium/WebView/QuickJS.
 - **v1 Backward Compatibility**: `ir_schema_v1.json` apps continue to compile and pass all 5 v1 conformance suites even after `ir_schema_v2.json` is introduced.
 - **Multi-Target Sync**: Every new core phase (`animator`, `multiline_text`, `flex_solver`) ships with formal `spec/conformance/*_v2.json` vectors so future `-rust`, `-odin`, `-go`, `-zig`, and `-py` ports achieve identical WebView parity cleanly.
+
+---
+
+## 4. Current Implementation Status & Known Limitations
+
+- **Implemented Parity**: Phases 7–14 are implemented in pure Nim 2.x (`nimble audit`, 16/16 unit suites, 14/14 JSON conformance suites, OpenGL 3.3 Core X11/Wayland smoke tests, and live Chrome CDP extraction): rich SDF visuals/shadows/gradients/SVG path baking, deterministic cubic-bezier transitions & modal/drawer/tooltip overlays, UAX #29/#9 BiDi + FreeType/HarfBuzz shaping, runtime Flexbox/Grid `@media` reflow, zero-SDL2 Linux X11/GLX + Wayland/EGL backends (plus Win32/Cocoa ABI adapters), reactive `ClassDeltas` + multi-window docking, formatted sortable tables + `<input>`/`<select>`/`<slider>` widgets, Flutter-style declarative widget tree + `BakedView` (`docs/13_FLUTTER_STYLE_WIDGET_SPEC.md`), dual Light/Dark `:root[data-theme="light"]` extraction & reskinning, procedural 3D forms (`box`, `sphere`, `plane`, `cylinder`, `cone`, `torus`, `icosphere`, `helix`, heightfield `customMesh`), and 2D pixel/Bezier/cel-shaded anime scenes across **both** Chrome CLI and Widget engines.
+- **Known Limitations** (full engineering breakdown in `docs/13_FLUTTER_STYLE_WIDGET_SPEC.md` Section 10):
+  1. Runtime image decode covers PNG and JPEG only (no runtime PDF, WebP, animated GIF, or arbitrary SVG XML DOM parsing); `GL_LINEAR` texture sampling without mipmaps.
+  2. 3D renderer is Blinn-Phong + hemisphere/rim without shadow maps, PBR metallic-roughness maps, skeletal glTF animation, or MSAA render targets; 2D `Sprite2DNode.blend` (`bmAdditive`/`bmMultiply`) falls back to normal alpha blending.
+  3. Live hardware GPU tests run on Linux X11/GLX and Wayland/EGL; Win32 and Cocoa backends are ABI-checked on Linux only; Wayland clipboard persistence (`wl_data_source`) and compositor cursor shapes remain unimplemented.
+

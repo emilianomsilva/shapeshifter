@@ -34,6 +34,8 @@ uniform vec3 uLightDir;
 uniform vec3 uCamPos;
 uniform vec4 uBaseCol;
 uniform vec4 uSpecCol;
+uniform vec4 uLightCol;
+uniform vec4 uAmbCol;
 uniform float uAmb;
 uniform float uDiff;
 uniform float uSpec;
@@ -45,8 +47,11 @@ void main() {
   vec3 v = normalize(uCamPos - vWorldPos);
   vec3 h = normalize(l + v);
   float diff = max(dot(n, l), 0.0) * uDiff;
+  float hemi = max(0.0, n.y * 0.5 + 0.5) * 0.14;
+  float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0) * 0.22 * clamp(1.0 - max(uAmbCol.r, 0.25), 0.15, 1.0);
   float spec = pow(max(dot(n, h), 0.0), max(uShine, 1.0)) * uSpec;
-  vec3 rgb = uBaseCol.rgb * (uAmb + diff) + uSpecCol.rgb * spec;
+  vec3 ambTint = mix(vec3(1.0), uAmbCol.rgb, 0.35);
+  vec3 rgb = uBaseCol.rgb * (uAmb * ambTint + diff * uLightCol.rgb + hemi) + uSpecCol.rgb * uLightCol.rgb * (spec + rim * 0.35);
   FragColor = vec4(clamp(rgb, 0.0, 1.0), uBaseCol.a);
 }
 """
@@ -55,7 +60,7 @@ type
   Gl3DRenderer* = ref object
     gl*: GlProcs
     prog*, vao*, vbo*, ebo*: GlUint
-    uMvp, uModel, uLightDir, uCamPos, uBaseCol, uSpecCol, uAmb, uDiff, uSpec, uShine: GlInt
+    uMvp, uModel, uLightDir, uCamPos, uBaseCol, uSpecCol, uLightCol, uAmbCol, uAmb, uDiff, uSpec, uShine: GlInt
 
 proc initGl3DRenderer*(getProc: GlGetProc): Gl3DRenderer =
   let gl = loadGlProcs(getProc)
@@ -77,6 +82,8 @@ proc initGl3DRenderer*(getProc: GlGetProc): Gl3DRenderer =
     uCamPos: gl.getUniformLocation(prog, "uCamPos".cstring),
     uBaseCol: gl.getUniformLocation(prog, "uBaseCol".cstring),
     uSpecCol: gl.getUniformLocation(prog, "uSpecCol".cstring),
+    uLightCol: gl.getUniformLocation(prog, "uLightCol".cstring),
+    uAmbCol: gl.getUniformLocation(prog, "uAmbCol".cstring),
     uAmb: gl.getUniformLocation(prog, "uAmb".cstring),
     uDiff: gl.getUniformLocation(prog, "uDiff".cstring),
     uSpec: gl.getUniformLocation(prog, "uSpec".cstring),
@@ -107,6 +114,10 @@ proc renderScene3D*(r: Gl3DRenderer; frame: Scene3DFrame; logicalW, logicalH, dr
   r.gl.useProgram(r.prog)
   r.gl.uniform3f(r.uLightDir, frame.light.dx, frame.light.dy, frame.light.dz)
   r.gl.uniform3f(r.uCamPos, frame.camPos.x, frame.camPos.y, frame.camPos.z)
+  let lc = colF4(if frame.light.color.a > 0'u8: frame.light.color else: Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8))
+  let ac = colF4(if frame.ambientColor.a > 0'u8: frame.ambientColor else: frame.clearColor)
+  r.gl.uniform4f(r.uLightCol, lc[0], lc[1], lc[2], lc[3])
+  r.gl.uniform4f(r.uAmbCol, ac[0], ac[1], ac[2], ac[3])
   r.gl.bindVertexArray(r.vao)
   for d in frame.draws:
     if d.verts.len == 0 or d.indices.len == 0: continue

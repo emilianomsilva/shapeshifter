@@ -2,8 +2,8 @@
 
 import std/math
 import contracts/[draw_cmd, events, geometry, nodes, scene_types]
-import core/[interaction, math3d, scene2d, scene3d]
-import backends/render_software
+import core/[art2d, interaction, math3d, scene2d, scene3d]
+import backends/[image_stb, render_software]
 import app/studio_state
 import ./mocks/mock_backends
 
@@ -148,11 +148,120 @@ proc testStudioShowcaseHeadless() =
   let f3d = app.compileStudio3DFrame()
   doAssert f3d.draws.len >= 3
 
+proc testComplex3DFormsAndWireframeSoft() =
+  var cam = Camera3D(fovDeg: 46.0'f32, nearClip: 0.1'f32, farClip: 100.0'f32)
+  setOrbitCamera(cam, 0.7'f32, 0.42'f32, 4.6'f32)
+  let terrain = buildWaveTerrainMesh(10'i32, 0.2'f32)
+  doAssert terrain.verts.len == 121 and terrain.indices.len == 10 * 10 * 6
+  let torusM = buildTorusMesh()
+  let helixM = buildHelixMesh()
+  for bm in [torusM, helixM]:
+    let va = bm.verts[int(bm.indices[0])]; let vb = bm.verts[int(bm.indices[1])]; let vc = bm.verts[int(bm.indices[2])]
+    let fn = cross3(sub3(vec3(vb.px, vb.py, vb.pz), vec3(va.px, va.py, va.pz)),
+                    sub3(vec3(vc.px, vc.py, vc.pz), vec3(va.px, va.py, va.pz)))
+    doAssert dot3(fn, vec3(va.nx, va.ny, va.nz)) > 0.0'f32, "Expected outward CCW winding on Torus/Helix!"
+  let scene = Scene3D(
+    clearColor: Color(r: 9'u8, g: 13'u8, b: 22'u8, a: 255'u8),
+    camera: cam,
+    dirLight: Light3D(dx: -0.45'f32, dy: -0.82'f32, dz: -0.38'f32,
+                      color: Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8), intensity: 1.05'f32),
+    meshes: @[
+      Mesh3DNode(id: "wave", visible: true, geometry: g3CustomMesh, customVerts: terrain.verts, customIndices: terrain.indices,
+                 py: -0.9'f32, sx: 4.0'f32, sy: 1.0'f32, sz: 4.0'f32,
+                 material: Material3D(baseColor: Color(r: 56'u8, g: 189'u8, b: 248'u8, a: 255'u8),
+                                      ambientStrength: 0.3'f32, diffuseStrength: 0.7'f32, wireframe: true)),
+      Mesh3DNode(id: "torus", visible: true, geometry: g3Torus, px: -0.9'f32, py: 0.2'f32,
+                 material: Material3D(baseColor: Color(r: 16'u8, g: 185'u8, b: 129'u8, a: 255'u8),
+                                      ambientStrength: 0.25'f32, diffuseStrength: 0.8'f32, specularStrength: 0.6'f32, shininess: 48.0'f32)),
+      Mesh3DNode(id: "ico", visible: true, geometry: g3Icosphere, px: 0.0'f32, py: 0.3'f32, sx: 0.7'f32, sy: 0.7'f32, sz: 0.7'f32,
+                 material: Material3D(baseColor: Color(r: 245'u8, g: 158'u8, b: 11'u8, a: 255'u8),
+                                      ambientStrength: 0.25'f32, diffuseStrength: 0.8'f32)),
+      Mesh3DNode(id: "helix", visible: true, geometry: g3Helix, px: 1.0'f32, py: 0.2'f32, sx: 0.8'f32, sy: 0.9'f32, sz: 0.8'f32,
+                 material: Material3D(baseColor: Color(r: 167'u8, g: 139'u8, b: 250'u8, a: 255'u8),
+                                      ambientStrength: 0.25'f32, diffuseStrength: 0.8'f32)),
+      Mesh3DNode(id: "cone", visible: true, geometry: g3Cone, pz: -1.1'f32, sx: 0.6'f32, sy: 0.9'f32, sz: 0.6'f32,
+                 material: Material3D(baseColor: Color(r: 244'u8, g: 114'u8, b: 182'u8, a: 255'u8),
+                                      ambientStrength: 0.25'f32, diffuseStrength: 0.8'f32)),
+      Mesh3DNode(id: "cyl", visible: true, geometry: g3Cylinder, pz: 1.1'f32, sx: 0.5'f32, sy: 0.7'f32, sz: 0.5'f32,
+                 material: Material3D(baseColor: Color(r: 52'u8, g: 211'u8, b: 153'u8, a: 255'u8),
+                                      ambientStrength: 0.25'f32, diffuseStrength: 0.8'f32))
+    ]
+  )
+  let frame = compileScene3DFrame(scene, 400.0'f32 / 260.0'f32)
+  doAssert frame.draws.len == 6
+  for d in frame.draws:
+    doAssert d.verts.len >= 12 and d.indices.len >= 12
+  var rgba = newSeq[uint8](400 * 260 * 4)
+  renderScene3DSoftware(scene, rgba, 400'i32, 260'i32, Rect(x: 0.0'f32, y: 0.0'f32, w: 400.0'f32, h: 260.0'f32))
+  var nonBg = 0
+  for i in countup(0, rgba.len - 4, 8):
+    if rgba[i] != scene.clearColor.r or rgba[i + 1] != scene.clearColor.g or rgba[i + 2] != scene.clearColor.b:
+      inc nonBg
+  doAssert nonBg > 1500, "Expected complex 3D forms rendered in CPU Z-buffer, got " & $nonBg
+
+proc testPixelVectorAndAnime2DEngine() =
+  let assets = generateBuiltInPixelAndAnimeAssets(4'i32)
+  doAssert assets.len == 2
+  doAssert assets[0].id == "pixel_knight_0" and assets[1].id == "pixel_knight_1"
+  let decodedPng = decodeBase64Image(assets[0].dataBase64)
+  doAssert decodedPng.width == 64'i32 and decodedPng.height == 64'i32 and decodedPng.rgba.len == 64 * 64 * 4
+
+  let bz = sampleCubicBezier2D(0.0'f32, 0.0'f32, 10.0'f32, 20.0'f32, 30.0'f32, 20.0'f32, 40.0'f32, 0.0'f32, 8'i32)
+  doAssert bz.len == 18
+
+  var root = Sprite2DNode(
+    id: "artStage", kind: s2Container, visible: true, scaleX: 1.0'f32, scaleY: 1.0'f32, alpha: 1.0'f32,
+    children: @[
+      Sprite2DNode(id: "pixelHeroSprite", kind: s2Image, visible: true, x: -120.0'f32, y: 0.0'f32,
+                   scaleX: 1.0'f32, scaleY: 1.0'f32, anchorX: 0.5'f32, anchorY: 0.5'f32,
+                   width: 64.0'f32, height: 64.0'f32, alpha: 1.0'f32, imageId: "pixel_knight_0", zIndex: 1'i32),
+      buildVectorCompassSprites(0.0'f32, 0.0'f32),
+      buildAnimeCharacterSprites(120.0'f32, 0.0'f32, 1.0'f32)
+    ]
+  )
+  stepAnimeScene2D(root, 0.45'f32)
+  doAssert root.children[0].imageId == "pixel_knight_1"
+  var cmdsOpen: seq[DrawCmd] = @[]
+  var sc = Scene2D(width: 440.0'f32, height: 180.0'f32, clearColor: Color(r: 12'u8, g: 18'u8, b: 30'u8, a: 255'u8),
+                   cameraZoom: 1.0'f32, root: root)
+  compileScene2DToDrawCmds(sc, Rect(x: 0.0'f32, y: 0.0'f32, w: 440.0'f32, h: 180.0'f32), cmdsOpen)
+  stepAnimeScene2D(sc.root, 2.95'f32) # Triggers anime eye blink!
+  var cmdsBlink: seq[DrawCmd] = @[]
+  compileScene2DToDrawCmds(sc, Rect(x: 0.0'f32, y: 0.0'f32, w: 440.0'f32, h: 180.0'f32), cmdsBlink)
+  let sumPathSpanY = proc(cmds: seq[DrawCmd]): float32 =
+    for c in cmds:
+      case c.kind
+      of cmdPath:
+        if c.points.len >= 4:
+          var mnY = c.points[1]; var mxY = c.points[1]
+          for k in countup(1, c.points.high, 2):
+            mnY = min(mnY, c.points[k]); mxY = max(mxY, c.points[k])
+          result += (mxY - mnY)
+      of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage:
+        discard
+  doAssert cmdsOpen.len > 15 and sumPathSpanY(cmdsBlink) < sumPathSpanY(cmdsOpen) - 10.0'f32
+
+  let surf = renderToRgba(440'i32, 180'i32, sc.clearColor, cmdsOpen, assets = assets)
+  var knightPx = 0
+  for py in 66 .. 114:
+    for px in 76 .. 124:
+      let off = (py * 440 + px) * 4
+      if surf.rgba[off] != sc.clearColor.r or surf.rgba[off + 1] != sc.clearColor.g or surf.rgba[off + 2] != sc.clearColor.b:
+        inc knightPx
+  doAssert knightPx > 80, "Expected pixel_knight_0 sprite visible inside its sprite rect even without explicit color, got " & $knightPx
+  var nonBg = 0
+  for i in countup(0, surf.rgba.len - 4, 16):
+    if surf.rgba[i] != sc.clearColor.r or surf.rgba[i + 1] != sc.clearColor.g:
+      inc nonBg
+  doAssert nonBg > 450, "Expected Pixel Knight + Vector Compass + Anime Girl CPU pixels, got " & $nonBg
+
 proc runScene2DAnd3DTests*() =
   testScene2DHierarchyAndHitTest()
   testScene3DMeshLightingAndDepthSoft()
+  testComplex3DFormsAndWireframeSoft()
+  testPixelVectorAndAnime2DEngine()
   testStudioShowcaseHeadless()
-  echo "test_scene_2d_3d.nim passed (PixiJS 2D, Three.js 3D & Studio showcase headless)."
+  echo "test_scene_2d_3d.nim passed (PixiJS 2D, Pixel/Vector/Anime, Complex 3D & Studio showcase headless)."
 
 when isMainModule:
   runScene2DAnd3DTests()

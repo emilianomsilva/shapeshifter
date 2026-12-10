@@ -2,7 +2,8 @@
 ## Layer 4 (app): runs via Wayland/X11/Win32/Cocoa OpenGL 3.3 Core.
 
 import contracts/events
-import backends/[font_stb, platform_native, render_gl]
+import core/scene3d
+import backends/[font_stb, platform_native, render_gl, render_gl_3d]
 import ./hybrid_state
 
 const
@@ -26,6 +27,9 @@ proc runHybridApp() =
   let clip = plat.makeClipboardOps()
   let ren = initGlRenderer(nativeGlGetProcAddress, font)
   defer: ren.destroy()
+  ren.registerImages(app.screen.images)
+  let ren3d = initGl3DRenderer(nativeGlGetProcAddress)
+  defer: ren3d.destroy()
 
   var keyEv = TextInputEvent()
   var dt = 0.016'f32
@@ -43,10 +47,14 @@ proc runHybridApp() =
     if needsRedraw:
       app.buildHybridDrawCmds(measure)
       ren.renderFrame(sz.logicalW, sz.logicalH, sz.drawableW, sz.drawableH, app.activeTheme().bgApp, app.cmds)
+      for vp in collectScene3DViewports(app.screen.nodes):
+        ren3d.renderScene3D(vp.frame, sz.logicalW, sz.logicalH, sz.drawableW, sz.drawableH, vp.rect)
+      if app.overlayCmds.len > 0:
+        ren.renderOverlayPass(sz.logicalW, sz.logicalH, sz.drawableW, sz.drawableH, app.overlayCmds)
       plat.swapBuffers()
       needsRedraw = false
 
-    let timeoutMs = if app.input.mouseDown or app.input.focusedId.len > 0: 16'i32 else: 250'i32
+    let timeoutMs = 16'i32
     if not plat.pollEvents(timeoutMs, app.input, keyEv, dt, hadInput):
       break
     let szNow = plat.getSizes()

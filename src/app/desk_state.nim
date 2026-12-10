@@ -5,7 +5,9 @@
 import std/[math, strutils, tables]
 import contracts/[draw_cmd, events, geometry, i18n_types, nodes, reactive_types]
 import core/[anchor_solver, breakpoint_solver, class_deltas, draw_builder, flex_solver,
-             inspector, interaction, ir_loader, reactive, split_dock, text_input, virtual_list]
+             interaction, ir_loader, reactive, split_dock, text_input, virtual_list]
+when not defined(release) or defined(shapeshifterInspector):
+  import core/inspector
 
 type
   DeskApp* = object

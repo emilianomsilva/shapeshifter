@@ -61,6 +61,11 @@ type
     g3Box
     g3Sphere
     g3Plane
+    g3Cylinder
+    g3Cone
+    g3Torus
+    g3Icosphere
+    g3Helix
     g3CustomMesh
 
   Vertex3D* = object

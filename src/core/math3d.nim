@@ -7,6 +7,7 @@ import contracts/scene_types
 func vec3*(x, y, z: float32): Vec3 {.inline.} = Vec3(x: x, y: y, z: z)
 func sub3*(a, b: Vec3): Vec3 {.inline.} = Vec3(x: a.x - b.x, y: a.y - b.y, z: a.z - b.z)
 func add3*(a, b: Vec3): Vec3 {.inline.} = Vec3(x: a.x + b.x, y: a.y + b.y, z: a.z + b.z)
+func scale3*(v: Vec3; s: float32): Vec3 {.inline.} = Vec3(x: v.x * s, y: v.y * s, z: v.z * s)
 func dot3*(a, b: Vec3): float32 {.inline.} = a.x * b.x + a.y * b.y + a.z * b.z
 
 func cross3*(a, b: Vec3): Vec3 {.inline.} =

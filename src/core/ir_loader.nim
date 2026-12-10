@@ -2,8 +2,8 @@
 ## Layer 2 (core): imports contracts and pure stdlib (json, sets, strformat, unicode) only.
 
 import std/[json, sets, strformat, unicode]
-import contracts/[animation_types, geometry, layout_types, nodes, style, typography_types, widget_types]
-import ./[class_deltas, ir_loader_v2, ir_loader_widgets]
+import contracts/[animation_types, geometry, layout_types, nodes, scene_types, style, typography_types, widget_types]
+import ./[class_deltas, ir_loader_scene, ir_loader_v2, ir_loader_widgets]
 
 proc parseRect(n: JsonNode): Rect =
   if n == nil or n.kind != JObject:
@@ -307,6 +307,10 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
       table: tblParsed.spec,
       tableState: tblParsed.initState,
       form: formSpec,
+      scene2d: (if n.hasKey("scene2d"): parseScene2DSpec(n["scene2d"]) else: Scene2D(cameraZoom: 1.0'f32)),
+      hasScene2d: n.hasKey("scene2d") and n["scene2d"].kind == JObject,
+      scene3d: (if n.hasKey("scene3d"): parseScene3DSpec(n["scene3d"]) else: Scene3D()),
+      hasScene3d: n.hasKey("scene3d") and n["scene3d"].kind == JObject,
       rect: baseRect, displayText: textVal, displayPlaceholder: phVal,
       caretRuneIdx: caretEnd, selectionAnchor: caretEnd, scrollOffsetX: 0.0'f32,
       list: VirtualListState(itemCount: 0'i32, scrollY: 0.0'f32,

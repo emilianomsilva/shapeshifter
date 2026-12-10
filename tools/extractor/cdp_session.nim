@@ -224,11 +224,13 @@ proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
 
   let imagesNode = r1Data.getOrDefault("images")
   let themeTokNode = r1Data.getOrDefault("themeTokens")
+  let lightThemeTokNode = r1Data.getOrDefault("lightThemeTokens")
   let animsNode =
     if motionData.kind == JObject: motionData.getOrDefault("animations")
     else: newJNull()
   var usesV2 = (imagesNode != nil and imagesNode.kind == JArray and imagesNode.len > 0) or
                (themeTokNode != nil and themeTokNode.kind == JObject) or
+               (lightThemeTokNode != nil and lightThemeTokNode.kind == JObject) or
                (animsNode != nil and animsNode.kind == JArray and animsNode.len > 0)
   if not usesV2:
     for node in nodes:
@@ -237,6 +239,7 @@ proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
          node.hasKey("textArea") or node.hasKey("spans") or
          node.hasKey("layout") or node.hasKey("flexItem") or node.hasKey("breakpoints") or
          node.hasKey("a11yRole") or node.hasKey("a11yLabel") or
+         node.hasKey("scene2d") or node.hasKey("scene3d") or
          node.hasKey("bindKey") or node.hasKey("classDeltas") or node.hasKey("dockZone"):
         usesV2 = true; break
       for stKey in ["styleNormal", "styleHover", "styleActive", "styleFocus"]:
@@ -273,3 +276,5 @@ proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
     result["animations"] = animsNode
   if usesV2 and themeTokNode != nil and themeTokNode.kind == JObject:
     result["themeTokens"] = themeTokNode
+  if usesV2 and lightThemeTokNode != nil and lightThemeTokNode.kind == JObject:
+    result["lightThemeTokens"] = lightThemeTokNode
