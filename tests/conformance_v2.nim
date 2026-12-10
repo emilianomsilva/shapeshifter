@@ -1,9 +1,10 @@
 ## Phase 7 & Phase 8 JSON conformance runners (v2.0.0 rich visuals, motion & overlays).
 ## Executed headlessly with zero GPU or display server by tests/test_conformance.nim.
 
-import std/[json, tables]
-import contracts/[animation_types, draw_cmd, events, geometry]
-import core/[anchor_solver, animator, draw_builder, ir_loader, overlay]
+import std/[json, strutils, tables]
+import contracts/[animation_types, draw_cmd, events, geometry, nodes]
+import core/[anchor_solver, animator, bidi, draw_builder, i18n, ir_loader,
+             multiline_text, overlay, rich_text, text_utf8]
 import ./mocks/mock_backends
 
 const
@@ -75,7 +76,7 @@ proc runPhase7VisualsV2Suite*() =
   case c11.kind
   of cmdRect: doAssert near(c11.radius, jF(a["scrollbarThumbRadius"]))
   of cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath: doAssert false
-  echo "  [6/7] phase7_visuals_v2 passed"
+  echo "  [6/8] phase7_visuals_v2 passed"
 
 proc runPhase8MotionAndOverlayV2Suite*() =
   let suite = parseJson(readFile("spec/conformance/test_phase8_animation_and_overlay_v2.json"))
@@ -153,4 +154,60 @@ proc runPhase8MotionAndOverlayV2Suite*() =
   doAssert outRes.consumedClick
   doAssert not overlays.isOverlayOpen("settingsModal")
   doAssert ovInput.focusedId == "bgBtn"
-  echo "  [7/7] phase8_animation_and_overlay_v2 passed"
+  echo "  [7/8] phase8_animation_and_overlay_v2 passed"
+
+proc runPhase9TypographyBidiV2Suite*() =
+  let suite = parseJson(readFile("spec/conformance/test_phase9_typography_bidi_v2.json"))
+  for c in suite["graphemeCases"]:
+    let s = c["text"].getStr()
+    let nm = c["name"].getStr()
+    doAssert graphemeCount(s) == int32(c["expectedClusters"].getInt()), nm & " clusters"
+    doAssert prevGraphemeBoundary(s, int32(c["caretStart"].getInt())) == int32(c["prev"].getInt()), nm & " prev"
+
+  for c in suite["bidiCases"]:
+    let dir = if c["baseDir"].getStr() == "rtl": ldRtl else: ldLtr
+    let res = reorderBidiLine(c["text"].getStr(), dir)
+    if c.hasKey("expectedFirstChar"):
+      doAssert runeSlice(res.visualText, 0'i32, 1'i32) == c["expectedFirstChar"].getStr()
+    if c.hasKey("mustContainSubstr"):
+      doAssert c["mustContainSubstr"].getStr() in res.visualText
+
+  for c in suite["cldrPluralCases"]:
+    doAssert cldrPluralCategory(c["locale"].getStr(), int32(c["count"].getInt())) == c["expectedCat"].getStr()
+
+  let mc = suite["rtlMirrorCase"]
+  let mir = mirrorRectRtl(
+    Rect(x: jF(mc["rect"]["x"]), y: jF(mc["rect"]["y"]), w: jF(mc["rect"]["w"]), h: jF(mc["rect"]["h"])),
+    jF(mc["windowW"])
+  )
+  doAssert near(mir.x, jF(mc["expectedX"]))
+
+  var screen = parseScreenIrJson(suite["richTextScreen"])
+  resolveAnchors(screen, 1000.0'f32, 700.0'f32)
+  let measure = makeMockTextMeasurer()
+  var cmds: seq[DrawCmd] = @[]
+  buildFrameDrawCmds(screen, UiInputState(), initTable[string, seq[string]](), measure, cmds)
+  var sawItalic, sawMono, sawUnderline = false
+  for c in cmds:
+    case c.kind
+    of cmdText:
+      if c.italic: sawItalic = true
+      if c.monospace: sawMono = true
+    of cmdRect:
+      if near(c.rect.h, 1.0'f32): sawUnderline = true
+    of cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath: discard
+  doAssert sawItalic and sawMono and sawUnderline
+  let linkUrl = hitTestRichLink(screen.nodes[0], screen.nodes[0].styleNormal, ldLtr, measure, 180.0'f32, 36.0'f32)
+  doAssert linkUrl == "https://shapeshifter.dev/docs"
+
+  # Multi-line TextArea undo/redo + newline + BiDi RTL direction flip
+  var evs: seq[UiEvent] = @[]
+  var taState = UiInputState(focusedId: "notesArea")
+  let (clipOps, _) = makeMockClipboard()
+  processTextAreaInput(screen.nodes[1], taState, TextInputEvent(keyAction: kaEnter), clipOps, measure, evs)
+  doAssert screen.nodes[1].text.endsWith("\n")
+  processTextAreaInput(screen.nodes[1], taState, TextInputEvent(keyAction: kaUndo, ctrlDown: true), clipOps, measure, evs)
+  doAssert not screen.nodes[1].text.endsWith("\n")
+  processTextAreaInput(screen.nodes[1], taState, TextInputEvent(keyAction: kaRedo, ctrlDown: true), clipOps, measure, evs)
+  doAssert screen.nodes[1].text.endsWith("\n")
+  echo "  [8/8] phase9_typography_bidi_v2 passed"

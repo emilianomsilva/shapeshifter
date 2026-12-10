@@ -1,0 +1,102 @@
+{
+  "schemaVersion": "2.0.0",
+  "suite": "phase9_typography_bidi_v2",
+  "graphemeCases": [
+    { "name": "combining_acute", "text": "cafe\u0301", "expectedClusters": 4, "caretStart": 4, "prev": 3 },
+    { "name": "zwj_emoji", "text": "a\uD83D\uDC68\u200D\uD83D\uDCBBb", "expectedClusters": 3, "caretStart": 4, "prev": 1 },
+    { "name": "flag_pair", "text": "\uD83C\uDDE7\uD83C\uDDF7!", "expectedClusters": 2, "caretStart": 2, "prev": 0 },
+    { "name": "utf8_acao", "text": "ação", "expectedClusters": 4, "caretStart": 4, "prev": 3 }
+  ],
+  "bidiCases": [
+    { "name": "rtl_arabic_word", "text": "مرحبا", "baseDir": "rtl", "expectedFirstChar": "ا" },
+    { "name": "mixed_rtl_digits", "text": "عدد 42 اليوم", "baseDir": "rtl", "mustContainSubstr": "42" },
+    { "name": "rtl_mirror_bracket", "text": "(مرحبا)", "baseDir": "rtl", "mustContainSubstr": ")" }
+  ],
+  "cldrPluralCases": [
+    { "locale": "ar-SA", "count": 0, "expectedCat": "zero" },
+    { "locale": "ar-SA", "count": 1, "expectedCat": "one" },
+    { "locale": "ar-SA", "count": 2, "expectedCat": "two" },
+    { "locale": "ar-SA", "count": 5, "expectedCat": "few" },
+    { "locale": "ar-SA", "count": 15, "expectedCat": "many" },
+    { "locale": "ar-SA", "count": 100, "expectedCat": "other" },
+    { "locale": "ru-RU", "count": 21, "expectedCat": "one" },
+    { "locale": "ru-RU", "count": 23, "expectedCat": "few" },
+    { "locale": "ru-RU", "count": 14, "expectedCat": "many" }
+  ],
+  "rtlMirrorCase": {
+    "windowW": 1000,
+    "rect": { "x": 40, "y": 80, "w": 200, "h": 40 },
+    "expectedX": 760
+  },
+  "richTextScreen": {
+    "schemaVersion": "2.0.0",
+    "screenId": "phase9_rich_ta",
+    "title": "Phase 9",
+    "titleI18nKey": "",
+    "direction": "ltr",
+    "backgroundColor": { "r": 15, "g": 19, "b": 26, "a": 255 },
+    "fontFamily": "Inter",
+    "refW1": 1000, "refH1": 700, "refW2": 1200, "refH2": 800,
+    "minWindowW": 640, "minWindowH": 480,
+    "nodes": [
+      {
+        "id": "docRich",
+        "kind": "richText",
+        "zOrder": 0,
+        "parentClipId": "",
+        "baseRect": { "x": 20, "y": 20, "w": 360, "h": 120 },
+        "anchor": { "ax": 0, "ay": 0, "aw": 0, "ah": 0, "minW": 200, "minH": 60 },
+        "styleNormal": {
+          "bgColor": { "r": 23, "g": 29, "b": 39, "a": 255 },
+          "borderColor": { "r": 44, "g": 54, "b": 73, "a": 255 },
+          "textColor": { "r": 230, "g": 236, "b": 245, "a": 255 },
+          "selectionColor": { "r": 51, "g": 122, "b": 255, "a": 110 },
+          "borderWidth": 1, "radius": 8, "fontSize": 14, "lineHeight": 20,
+          "fontWeight": 400, "opacity": 1.0,
+          "padding": { "top": 10, "right": 12, "bottom": 10, "left": 12 },
+          "textAlign": "left"
+        },
+        "spans": [
+          { "text": "Bold ", "bold": true },
+          { "text": "Italic ", "italic": true },
+          { "text": "code()", "code": true, "bgColor": { "r": 35, "g": 45, "b": 65, "a": 255 } },
+          { "text": " docs", "href": "https://shapeshifter.dev/docs", "underline": true, "color": { "r": 96, "g": 165, "b": 250, "a": 255 } }
+        ],
+        "text": "", "i18nKey": "", "placeholder": "", "placeholderI18nKey": "",
+        "placeholderColor": { "r": 140, "g": 153, "b": 176, "a": 255 },
+        "overflowPolicy": "ellipsis", "minFontSize": 10,
+        "textVAlign": "top", "cursor": "default", "disabled": false, "visible": true
+      },
+      {
+        "id": "notesArea",
+        "kind": "textArea",
+        "zOrder": 1,
+        "parentClipId": "",
+        "baseRect": { "x": 20, "y": 160, "w": 360, "h": 180 },
+        "anchor": { "ax": 0, "ay": 0, "aw": 0, "ah": 0, "minW": 200, "minH": 100 },
+        "styleNormal": {
+          "bgColor": { "r": 18, "g": 24, "b": 34, "a": 255 },
+          "borderColor": { "r": 59, "g": 130, "b": 246, "a": 255 },
+          "textColor": { "r": 230, "g": 236, "b": 245, "a": 255 },
+          "selectionColor": { "r": 51, "g": 122, "b": 255, "a": 110 },
+          "borderWidth": 1, "radius": 8, "fontSize": 14, "lineHeight": 20,
+          "fontWeight": 400, "opacity": 1.0,
+          "padding": { "top": 8, "right": 10, "bottom": 8, "left": 10 },
+          "textAlign": "left"
+        },
+        "textArea": {
+          "showLineNumbers": true,
+          "wordWrap": true,
+          "gutterWidth": 36,
+          "lineNumberBgColor": { "r": 14, "g": 18, "b": 26, "a": 255 },
+          "lineNumberColor": { "r": 110, "g": 125, "b": 150, "a": 255 }
+        },
+        "text": "Line one ação coração\nLine two hello world",
+        "i18nKey": "", "placeholder": "Write notes...", "placeholderI18nKey": "",
+        "placeholderColor": { "r": 140, "g": 153, "b": 176, "a": 255 },
+        "overflowPolicy": "clip", "minFontSize": 10,
+        "textVAlign": "top", "cursor": "text", "disabled": false, "visible": true
+      }
+    ]
+  }
+}

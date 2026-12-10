@@ -4,7 +4,7 @@
 ## parentClipId, UTF-8 preservation, and temp profile cleanup.
 
 import std/[json, os, strutils, tables]
-import contracts/[animation_types, draw_cmd, events]
+import contracts/[animation_types, draw_cmd, events, nodes]
 import core/[anchor_solver, animator, draw_builder, i18n, interaction, ir_loader, overlay]
 import extractor/[extractor_main, ir_validator]
 import ./mocks/mock_backends
@@ -212,12 +212,29 @@ proc testPhase8MotionAndOverlaysFixture() =
                      makeMockTextMeasurer(), cmds, 1000.0'f32, 700.0'f32)
   doAssert cmds.len > 4
 
+proc testPhase9ShowcaseFixture() =
+  let outPath = "build/showcase_phase9.ssir.json"
+  runExtract(defaultExtractOptions("ui/showcase_phase9.html", outPath))
+  let errs = validateIrFile(outPath)
+  doAssert errs.len == 0, "showcase_phase9 IR validation failed:\n" & errs.join("\n")
+
+  let screen = parseScreenIr(readFile(outPath))
+  let richIdx = findNodeIndex(screen.nodes, "richDocs")
+  doAssert richIdx >= 0 and screen.nodes[richIdx].kind == nkRichText
+  doAssert screen.nodes[richIdx].spans.len >= 4
+  let taIdx = findNodeIndex(screen.nodes, "notesEditor")
+  doAssert taIdx >= 0 and screen.nodes[taIdx].kind == nkTextArea
+  doAssert screen.nodes[taIdx].textArea.showLineNumbers
+  doAssert "مرحبا" in screen.nodes[taIdx].text
+  doAssert findNodeIndex(screen.nodes, "aboutModal") >= 0
+
 proc runExtractorCdpTests*() =
   let beforeProfiles = countTempProfiles()
   testStarterMainExtraction()
   testParentClipShrinkAndUtf8Fixture()
   testRichVisualsV2Fixture()
   testPhase8MotionAndOverlaysFixture()
+  testPhase9ShowcaseFixture()
   doAssert countTempProfiles() <= beforeProfiles, "Temporary Chrome profile directory leaked!"
   echo "test_extractor_cdp.nim passed (live Chrome CDP extraction v1+v2, anchors, visuals, media, clip, UTF-8)."
 

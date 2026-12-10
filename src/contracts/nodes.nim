@@ -4,6 +4,7 @@
 import ./geometry
 import ./style
 import ./animation_types
+import ./typography_types
 
 const
   IrSchemaVersion* = "1.0.0"   ## spec/ir_schema_v1.json
@@ -16,6 +17,8 @@ type
     nkButton
     nkTextInput
     nkViewport
+    nkTextArea
+    nkRichText
 
   LayoutDirection* = enum
     ldLtr
@@ -84,6 +87,9 @@ type
     animation*: AnimationSpec
     overlay*: OverlaySpec
     overlayInitialOpen*: bool
+    # ---- Phase 9 Rich Typography & Multi-Line Editing (IR v2, optional) ----
+    textArea*: TextAreaSpec
+    spans*: seq[RichSpan]
     # ---- Runtime-only state (never serialized) ----
     rect*: Rect                 ## resolved by anchor_solver for the current window
     displayText*: string        ## localized label actually drawn (panel/button)
@@ -92,6 +98,7 @@ type
     selectionAnchor*: int32     ## == caretRuneIdx means "no selection"
     scrollOffsetX*: float32     ## horizontal text scroll of a textInput
     list*: VirtualListState     ## nkViewport only
+    taState*: TextAreaState     ## nkTextArea only
 
   ScreenIR* = object
     schemaVersion*: string
@@ -99,6 +106,8 @@ type
     title*: string
     titleI18nKey*: string
     direction*: LayoutDirection
+    baseDirection*: LayoutDirection ## baked direction before runtime locale RTL mirroring
+    mirroredRtl*: bool
     backgroundColor*: Color
     fontFamily*: string
     refW1*: float32

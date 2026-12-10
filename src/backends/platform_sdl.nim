@@ -108,6 +108,12 @@ proc mapKeyDown(ev: SdlKeyboardEv; keyEv: var TextInputEvent) =
     of SdlkA:
       keyEv.keyAction = kaSelectAll
       return
+    of SdlkZ:
+      keyEv.keyAction = if keyEv.shiftDown: kaRedo else: kaUndo
+      return
+    of SdlkY:
+      keyEv.keyAction = kaRedo
+      return
     else:
       discard
   case ev.sym
@@ -115,6 +121,8 @@ proc mapKeyDown(ev: SdlKeyboardEv; keyEv: var TextInputEvent) =
   of SdlkDelete: keyEv.keyAction = kaDelete
   of SdlkLeft: keyEv.keyAction = kaLeft
   of SdlkRight: keyEv.keyAction = kaRight
+  of SdlkUp: keyEv.keyAction = kaUp
+  of SdlkDown: keyEv.keyAction = kaDown
   of SdlkHome: keyEv.keyAction = kaHome
   of SdlkEnd: keyEv.keyAction = kaEnd
   of SdlkReturn: keyEv.keyAction = kaEnter
@@ -209,7 +217,7 @@ proc syncIme*(p: SdlPlatform; focusedId: string; nodes: openArray[InteractiveNod
   var targetIdx = -1
   if focusedId.len > 0:
     for i in 0 .. nodes.high:
-      if nodes[i].id == focusedId and nodes[i].kind == nkTextInput and
+      if nodes[i].id == focusedId and nodes[i].kind in {nkTextInput, nkTextArea} and
          not nodes[i].disabled and nodes[i].visible:
         targetIdx = i
         break

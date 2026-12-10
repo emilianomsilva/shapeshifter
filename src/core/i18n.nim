@@ -35,13 +35,18 @@ proc parseLocaleCatalogJson*(root: JsonNode): LocaleCatalog =
     elif val.kind == JObject:
       let hasZ = val.hasKey("zero")
       let hasO = val.hasKey("one")
+      let hasT = val.hasKey("two")
+      let hasF = val.hasKey("few")
+      let hasM = val.hasKey("many")
       msgs[key] = Message(
         kind: mkPlural,
         zero: if hasZ: val["zero"].getStr() else: "",
         one: if hasO: val["one"].getStr() else: "",
+        two: if hasT: val["two"].getStr() else: "",
+        few: if hasF: val["few"].getStr() else: "",
+        many: if hasM: val["many"].getStr() else: "",
         other: val["other"].getStr(),
-        hasZero: hasZ,
-        hasOne: hasO
+        hasZero: hasZ, hasOne: hasO, hasTwo: hasT, hasFew: hasF, hasMany: hasM
       )
     else:
       raise newException(ValueError, "Invalid message entry for key: " & key)
@@ -138,10 +143,33 @@ proc resolveText*(store: I18nStore; key: string;
     tmpl = key
   result = interpolate(tmpl, params)
 
+func cldrPluralCategory*(locale: string; count: int32): string =
+  ## Returns CLDR cardinal category ("zero","one","two","few","many","other") for count.
+  let n = abs(count)
+  let dash = locale.find('-')
+  let lang = (if dash > 0: locale[0 ..< dash] else: locale).toLowerAscii()
+  if lang == "ar":
+    if n == 0'i32: return "zero"
+    elif n == 1'i32: return "one"
+    elif n == 2'i32: return "two"
+    let mod100 = n mod 100'i32
+    if mod100 >= 3'i32 and mod100 <= 10'i32: return "few"
+    elif mod100 >= 11'i32 and mod100 <= 99'i32: return "many"
+    return "other"
+  elif lang in ["ru", "uk", "sr", "hr"]:
+    let mod10 = n mod 10'i32
+    let mod100 = n mod 100'i32
+    if mod10 == 1'i32 and mod100 != 11'i32: return "one"
+    elif mod10 >= 2'i32 and mod10 <= 4'i32 and (mod100 < 12'i32 or mod100 > 14'i32): return "few"
+    return "many"
+  elif lang in ["pt", "fr"]:
+    return if n <= 1'i32: "one" else: "other"
+  result = if n == 1'i32: "one" else: "other"
+
 proc resolvePlural*(store: I18nStore; key: string; count: int32;
                     params: openArray[(string, string)] = [];
                     htmlFallback = ""): string =
-  ## Resolves a pluralized message entry (zero/one/other) and injects {count}.
+  ## Resolves a CLDR pluralized message entry and injects {count}.
   let (found, msg) = lookupMessage(store, key)
   var tmpl = ""
   if found:
@@ -149,8 +177,19 @@ proc resolvePlural*(store: I18nStore; key: string; count: int32;
     of mkText:
       tmpl = msg.text
     of mkPlural:
+      let cat = cldrPluralCategory(store.activeLocale, count)
       if count == 0'i32 and msg.hasZero:
         tmpl = msg.zero
+      elif cat == "zero" and msg.hasZero:
+        tmpl = msg.zero
+      elif cat == "one" and msg.hasOne:
+        tmpl = msg.one
+      elif cat == "two" and msg.hasTwo:
+        tmpl = msg.two
+      elif cat == "few" and msg.hasFew:
+        tmpl = msg.few
+      elif cat == "many" and msg.hasMany:
+        tmpl = msg.many
       elif abs(count) == 1'i32 and msg.hasOne:
         tmpl = msg.one
       else:

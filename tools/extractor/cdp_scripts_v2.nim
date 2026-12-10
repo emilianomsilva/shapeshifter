@@ -152,4 +152,53 @@ function ssFlattenSvgShapes(el, nodeRect, sel) {
   }
   return ops;
 }
+
+function ssCollectRichSpans(el, baseColor) {
+  const spans = [];
+  function walk(node, inh) {
+    if (node.nodeType === 3) {
+      const txt = (node.textContent || "").replace(/[ \t\r\n]+/g, " ");
+      if (txt.length > 0 && (spans.length > 0 || txt.trim().length > 0)) {
+        spans.push({
+          text: txt, bold: inh.bold, italic: inh.italic, code: inh.code,
+          underline: inh.underline, href: inh.href,
+          ...(inh.hasColor ? { color: inh.color } : {}),
+          ...(inh.hasBg ? { bgColor: inh.bgColor } : {})
+        });
+      }
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const tag = node.tagName.toLowerCase();
+    if (tag === "br") { spans.push({ text: "\n" }); return; }
+    const cs = getComputedStyle(node);
+    const col = ssParseRgba(cs.color, baseColor);
+    const bg = ssParseRgba(cs.backgroundColor, { r: 0, g: 0, b: 0, a: 0 });
+    const next = {
+      bold: inh.bold || tag === "b" || tag === "strong" || (parseInt(cs.fontWeight, 10) || 400) >= 600,
+      italic: inh.italic || tag === "i" || tag === "em" || cs.fontStyle === "italic",
+      code: inh.code || tag === "code",
+      underline: inh.underline || tag === "a" || (cs.textDecorationLine || "").includes("underline"),
+      href: tag === "a" ? (node.getAttribute("href") || inh.href || "#") : inh.href,
+      hasColor: true, color: col,
+      hasBg: bg.a > 0, bgColor: bg
+    };
+    for (const ch of node.childNodes) walk(ch, next);
+  }
+  walk(el, { bold: false, italic: false, code: false, underline: false, href: "", hasColor: false, color: baseColor, hasBg: false, bgColor: { r: 0, g: 0, b: 0, a: 0 } });
+  return spans;
+}
+
+function ssExtractTextAreaSpec(el, cs, probe) {
+  const lnAttr = el.getAttribute("data-line-numbers");
+  const wwAttr = el.getAttribute("data-word-wrap");
+  const gw = parseFloat(cs.getPropertyValue("--ss-gutter-width"));
+  return {
+    showLineNumbers: lnAttr !== null ? lnAttr !== "false" : true,
+    wordWrap: wwAttr !== null ? wwAttr !== "false" : (cs.whiteSpace !== "pre" && cs.whiteSpace !== "nowrap"),
+    gutterWidth: gw >= 0 ? gw : 36,
+    lineNumberBgColor: ssResolveCssColor(probe, cs.getPropertyValue("--ss-gutter-bg"), { r: 14, g: 18, b: 26, a: 255 }),
+    lineNumberColor: ssResolveCssColor(probe, cs.getPropertyValue("--ss-gutter-color"), { r: 110, g: 125, b: 150, a: 255 })
+  };
+}
 """

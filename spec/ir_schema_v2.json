@@ -320,6 +320,34 @@
         "closedTransform": { "$ref": "#/$defs/Transform2D" }
       }
     },
+    "RichSpan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text"],
+      "properties": {
+        "text": { "type": "string" },
+        "i18nKey": { "type": "string" },
+        "bold": { "type": "boolean" },
+        "italic": { "type": "boolean" },
+        "code": { "type": "boolean" },
+        "underline": { "type": "boolean" },
+        "href": { "type": "string" },
+        "color": { "$ref": "#/$defs/Color" },
+        "bgColor": { "$ref": "#/$defs/Color" }
+      }
+    },
+    "TextAreaSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["showLineNumbers", "wordWrap", "gutterWidth", "lineNumberBgColor", "lineNumberColor"],
+      "properties": {
+        "showLineNumbers": { "type": "boolean" },
+        "wordWrap": { "type": "boolean" },
+        "gutterWidth": { "type": "number", "minimum": 0 },
+        "lineNumberBgColor": { "$ref": "#/$defs/Color" },
+        "lineNumberColor": { "$ref": "#/$defs/Color" }
+      }
+    },
     "ViewportSpec": {
       "type": "object",
       "additionalProperties": false,
@@ -366,7 +394,7 @@
       ],
       "properties": {
         "id": { "type": "string", "minLength": 1, "pattern": "^[A-Za-z_][A-Za-z0-9_.-]*$" },
-        "kind": { "type": "string", "enum": ["panel", "button", "textInput", "viewport"] },
+        "kind": { "type": "string", "enum": ["panel", "button", "textInput", "viewport", "textArea", "richText"] },
         "zOrder": { "type": "integer", "minimum": 0 },
         "parentClipId": { "type": "string" },
         "baseRect": { "$ref": "#/$defs/Rect" },
@@ -399,7 +427,12 @@
         },
         "animation": { "$ref": "#/$defs/AnimationSpec" },
         "overlay": { "$ref": "#/$defs/OverlaySpec" },
-        "overlayInitialOpen": { "type": "boolean" }
+        "overlayInitialOpen": { "type": "boolean" },
+        "textArea": { "$ref": "#/$defs/TextAreaSpec" },
+        "spans": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/RichSpan" }
+        }
       }
     }
   }

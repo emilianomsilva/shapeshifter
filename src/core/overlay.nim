@@ -161,6 +161,14 @@ proc cycleFocusInTrap(nodes: openArray[InteractiveNode]; overlayId: string;
   setFocus(input, targets[nextPos], events)
   result = true
 
+func isHitCandidate(n: InteractiveNode): bool {.inline.} =
+  if n.disabled or n.kind == nkPanel: return false
+  if n.kind == nkRichText:
+    for sp in n.spans:
+      if sp.href.len > 0: return true
+    return false
+  result = true
+
 proc hitTestWithOverlays*(screen: ScreenIR; overlays: OverlayState;
                           animator: AnimatorState; input: UiInputState;
                           px, py: float32): string =
@@ -171,7 +179,7 @@ proc hitTestWithOverlays*(screen: ScreenIR; overlays: OverlayState;
     if ovNodeIdx < 0: continue
     for i in countdown(screen.nodes.high, 0):
       let n = screen.nodes[i]
-      if n.kind == nkPanel or n.disabled or not belongsToOverlay(screen.nodes, i, ovId):
+      if not isHitCandidate(n) or not belongsToOverlay(screen.nodes, i, ovId):
         continue
       let rm = resolveNodeMotion(animator, screen, i, input)
       if not rm.visible or not rectContains(rm.rect, px, py):
@@ -188,7 +196,7 @@ proc hitTestWithOverlays*(screen: ScreenIR; overlays: OverlayState;
 
   for i in countdown(screen.nodes.high, 0):
     let n = screen.nodes[i]
-    if n.kind == nkPanel or n.disabled or rootOverlayForNode(screen.nodes, i).len > 0:
+    if not isHitCandidate(n) or rootOverlayForNode(screen.nodes, i).len > 0:
       continue
     let rm = resolveNodeMotion(animator, screen, i, input)
     if not rm.visible or not rectContains(rm.rect, px, py):

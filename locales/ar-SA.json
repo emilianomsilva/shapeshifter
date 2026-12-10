@@ -1,0 +1,27 @@
+{
+  "schemaVersion": "1.0.0",
+  "locale": "ar-SA",
+  "displayName": "العربية",
+  "direction": "rtl",
+  "messages": {
+    "app.title": "استوديو شيبشيفتر",
+    "lang.en": "EN",
+    "lang.pt": "PT-BR",
+    "lang.ar": "AR (RTL)",
+    "toolbar.export": "تصدير",
+    "nav.allItems": "كل العناصر",
+    "nav.favorites": "المفضلة",
+    "nav.settings": "الإعدادات",
+    "search.placeholder": "ابحث في ١٠٬٠٠٠ عنصر (UTF-8 / RTL)...",
+    "search.clear": "مسح",
+    "status.ready": "جاهز - بدون محرك ويب",
+    "files.selected": {
+      "zero": "لا توجد عناصر محددة",
+      "one": "عنصر واحد محدد",
+      "two": "عنصران محددان",
+      "few": "{count} عناصر محددة",
+      "many": "{count} عنصرًا محددًا",
+      "other": "{count} عنصر محدد"
+    }
+  }
+}

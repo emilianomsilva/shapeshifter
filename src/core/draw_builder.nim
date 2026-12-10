@@ -3,7 +3,8 @@
 
 import std/[math, tables]
 import contracts/[animation_types, draw_cmd, events, geometry, i18n_types, nodes, style]
-import ./[animator, i18n, interaction, overlay, text_input, text_utf8, virtual_list]
+import ./[animator, i18n, interaction, multiline_text, overlay, rich_text,
+          text_input, text_utf8, virtual_list]
 
 const
   TransparentColor = Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 0'u8)
@@ -258,6 +259,10 @@ proc emitSingleNode(screen: var ScreenIR; i: int; state: UiInputState;
     else:
       let emptyRows: seq[string] = @[]
       emitViewport(screen.nodes[i], rm.style, rm.effOpacity, emptyRows, measure, cmds)
+  of nkTextArea:
+    emitTextAreaDrawCmds(screen.nodes[i], state, rm.style, rm.effOpacity, measure, cmds)
+  of nkRichText:
+    emitRichTextDrawCmds(screen.nodes[i], rm.style, screen.direction, rm.effOpacity, measure, cmds)
   screen.nodes[i].rect = savedRect
   if hasClip:
     cmds.add(DrawCmd(kind: cmdClipPop))

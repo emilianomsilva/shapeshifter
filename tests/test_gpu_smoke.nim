@@ -157,7 +157,21 @@ proc main() =
                1, 1, 0x1908'u32, GlUnsignedByte, addr modalPx[0])
   doAssert modalPx[2] > 30'u8, "Expected rendered Phase 8 modal surface pixel"
 
-  echo "test_gpu_smoke.nim passed (GL 3.3 Core v1+v2+p8 shaders, CPU-vs-GPU parity, stb_truetype, SDL2 HiDPI)."
+  # Verify Phase 9 richText + multi-line textArea + SVG + gradient render on GL 3.3 Core
+  let p9Ir = readFile("build/showcase_phase9.ssir.json")
+  var p9Screen = parseScreenIr(p9Ir)
+  resolveAnchors(p9Screen, float32(sizes.logicalW), float32(sizes.logicalH))
+  var p9Ov = initOverlays(p9Screen)
+  var p9Anim = initAnimator(p9Screen, p9Ov.openIds)
+  var p9Cmds: seq[DrawCmd] = @[]
+  buildFrameDrawCmds(p9Screen, UiInputState(focusedId: "notesEditor", caretVisible: true),
+                     initTable[string, seq[string]](), p9Anim, p9Ov,
+                     measure, p9Cmds, float32(sizes.logicalW), float32(sizes.logicalH))
+  renderer.renderFrame(sizes.logicalW, sizes.logicalH, sizes.drawableW, sizes.drawableH,
+                       p9Screen.backgroundColor, p9Cmds)
+  doAssert glGetError() == 0'u32, "OpenGL reported error during Phase 9 showcase renderFrame"
+
+  echo "test_gpu_smoke.nim passed (GL 3.3 Core v1+v2+p8+p9 shaders, CPU-vs-GPU parity, stb_truetype, SDL2 HiDPI)."
 
 when isMainModule:
   main()

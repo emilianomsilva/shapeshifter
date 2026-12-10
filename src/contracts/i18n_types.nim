@@ -19,9 +19,15 @@ type
     of mkPlural:
       zero*: string
       one*: string
+      two*: string
+      few*: string
+      many*: string
       other*: string
       hasZero*: bool
       hasOne*: bool
+      hasTwo*: bool
+      hasFew*: bool
+      hasMany*: bool
 
   LocaleCatalog* = object
     schemaVersion*: string

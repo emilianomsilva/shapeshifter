@@ -106,7 +106,7 @@ proc processTextInput*(nodes: var openArray[InteractiveNode];
     else:
       let step =
         if keyEv.ctrlDown: prevWordBoundary(nodes[idx].text, nodes[idx].caretRuneIdx)
-        else: nodes[idx].caretRuneIdx - 1'i32
+        else: prevGraphemeBoundary(nodes[idx].text, nodes[idx].caretRuneIdx)
       nodes[idx].moveCaretTo(step, keepSelection = keyEv.shiftDown)
     cursorMoved = true
   of kaRight:
@@ -116,7 +116,7 @@ proc processTextInput*(nodes: var openArray[InteractiveNode];
     else:
       let step =
         if keyEv.ctrlDown: nextWordBoundary(nodes[idx].text, nodes[idx].caretRuneIdx)
-        else: nodes[idx].caretRuneIdx + 1'i32
+        else: nextGraphemeBoundary(nodes[idx].text, nodes[idx].caretRuneIdx)
       nodes[idx].moveCaretTo(step, keepSelection = keyEv.shiftDown)
     cursorMoved = true
   of kaHome:
@@ -154,17 +154,19 @@ proc processTextInput*(nodes: var openArray[InteractiveNode];
     if nodes[idx].deleteSelection():
       textChanged = true
     elif nodes[idx].caretRuneIdx > 0'i32:
-      let sByte = runeByteOffset(nodes[idx].text, nodes[idx].caretRuneIdx - 1'i32)
+      let prevR = prevGraphemeBoundary(nodes[idx].text, nodes[idx].caretRuneIdx)
+      let sByte = runeByteOffset(nodes[idx].text, prevR)
       let eByte = runeByteOffset(nodes[idx].text, nodes[idx].caretRuneIdx)
       nodes[idx].text.delete(sByte ..< eByte)
-      nodes[idx].moveCaretTo(nodes[idx].caretRuneIdx - 1'i32, keepSelection = false)
+      nodes[idx].moveCaretTo(prevR, keepSelection = false)
       textChanged = true
   of kaDelete:
     if nodes[idx].deleteSelection():
       textChanged = true
     elif nodes[idx].caretRuneIdx < int32(nodes[idx].text.runeLen):
+      let nextR = nextGraphemeBoundary(nodes[idx].text, nodes[idx].caretRuneIdx)
       let sByte = runeByteOffset(nodes[idx].text, nodes[idx].caretRuneIdx)
-      let eByte = runeByteOffset(nodes[idx].text, nodes[idx].caretRuneIdx + 1'i32)
+      let eByte = runeByteOffset(nodes[idx].text, nextR)
       nodes[idx].text.delete(sByte ..< eByte)
       nodes[idx].selectionAnchor = nodes[idx].caretRuneIdx
       textChanged = true
@@ -185,7 +187,7 @@ proc processTextInput*(nodes: var openArray[InteractiveNode];
         events.add(UiEvent(kind: evFocus, targetId: newId, rowIndex: NoRow))
         cursorMoved = true
         break
-  of kaEscape, kaNone:
+  of kaUp, kaDown, kaUndo, kaRedo, kaEscape, kaNone:
     discard
 
   if keyEv.textInput.len > 0:

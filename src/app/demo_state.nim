@@ -315,5 +315,5 @@ proc stepAppFrame*(app: var DemoApp; keyEv: TextInputEvent; clipboard: Clipboard
         app.screen.nodes[vpIdx].list.selectedIndex = 0'i32
         app.statusOverride = ""
         app.refreshStatusLabel()
-    of evMouseEnter, evMouseLeave, evFocus, evBlur, evOverlayOpen, evOverlayClose:
+    of evMouseEnter, evMouseLeave, evFocus, evBlur, evOverlayOpen, evOverlayClose, evLinkClick:
       discard

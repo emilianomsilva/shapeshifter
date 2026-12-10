@@ -143,7 +143,7 @@ function ssReadVisualStyle(el, probe) {
 """ & V2JsHelpers & P8JsHelpers
 
   ExtractMotionJs* = "(() => {\n" & SharedJsHelpers & """
-  const SEL = "[data-panel],[data-id],[data-input],[data-viewport]";
+  const SEL = "[data-panel],[data-id],[data-input],[data-viewport],[data-textarea],[data-rich]";
   const probe = ssEnsureProbe();
   const rawEls = Array.from(document.querySelectorAll(SEL));
   const items = [];
@@ -174,7 +174,7 @@ function ssReadVisualStyle(el, probe) {
 """
 
   DiscoverR1Js* = "(() => {\n" & SharedJsHelpers & """
-  const SEL = "[data-panel],[data-id],[data-input],[data-viewport]";
+  const SEL = "[data-panel],[data-id],[data-input],[data-viewport],[data-textarea],[data-rich]";
   const probe = ssEnsureProbe();
   const rawEls = Array.from(document.querySelectorAll(SEL));
   const items = [];
@@ -184,11 +184,16 @@ function ssReadVisualStyle(el, probe) {
     const tags = [
       el.hasAttribute("data-panel") ? ["panel", el.getAttribute("data-panel")] : null,
       el.hasAttribute("data-id") ? ["button", el.getAttribute("data-id")] : null,
-      el.hasAttribute("data-input") ? ["textInput", el.getAttribute("data-input")] : null,
+      el.hasAttribute("data-input") ? [el.tagName === "TEXTAREA" ? "textArea" : "textInput", el.getAttribute("data-input")] : null,
+      el.hasAttribute("data-textarea") ? ["textArea", el.getAttribute("data-textarea")] : null,
+      el.hasAttribute("data-rich") ? ["richText", el.getAttribute("data-rich")] : null,
       el.hasAttribute("data-viewport") ? ["viewport", el.getAttribute("data-viewport")] : null
     ].filter(Boolean);
     if (tags.length !== 1) return JSON.stringify({ error: "Element has multiple structural data-* tags at DOM index " + i });
-    const [kind, id] = tags[0];
+    let [kind, id] = tags[0];
+    if (kind === "panel" && !el.querySelector(SEL) && el.querySelector("b,strong,i,em,code,a")) {
+      kind = "richText";
+    }
     if (!id || !/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(id)) return JSON.stringify({ error: "Invalid or empty node id: '" + id + "'" });
     if (seenIds.has(id)) return JSON.stringify({ error: "Duplicate node id: '" + id + "'" });
     seenIds.add(id);
@@ -208,7 +213,7 @@ function ssReadVisualStyle(el, probe) {
     let parentId = "";
     let p = el.parentElement;
     while (p && p !== document.body) {
-      const pid = p.getAttribute("data-panel") || p.getAttribute("data-id") || p.getAttribute("data-input") || p.getAttribute("data-viewport");
+      const pid = p.getAttribute("data-panel") || p.getAttribute("data-id") || p.getAttribute("data-input") || p.getAttribute("data-viewport") || p.getAttribute("data-textarea") || p.getAttribute("data-rich");
       if (pid) {
         if (!parentId) parentId = pid;
         const pcs = getComputedStyle(p);
@@ -223,12 +228,12 @@ function ssReadVisualStyle(el, probe) {
     let text = "";
     if (kind === "button") text = (el.textContent || "").replace(/\s+/g, " ").trim();
     else if (kind === "panel" && !el.querySelector(SEL)) text = (el.textContent || "").replace(/\s+/g, " ").trim();
-    else if (kind === "textInput") text = el.value || "";
+    else if (kind === "textInput" || kind === "textArea") text = el.value !== undefined ? el.value : (el.textContent || "");
     const ovAttr = (el.getAttribute("data-overflow") || "").trim();
-    const overflowPolicy = (ovAttr === "shrink" || ovAttr === "shrinkToFit") ? "shrinkToFit" : ((ovAttr === "clip" || ovAttr === "ellipsis") ? ovAttr : (kind === "textInput" ? "clip" : "ellipsis"));
+    const overflowPolicy = (ovAttr === "shrink" || ovAttr === "shrinkToFit") ? "shrinkToFit" : ((ovAttr === "clip" || ovAttr === "ellipsis") ? ovAttr : ((kind === "textInput" || kind === "textArea") ? "clip" : "ellipsis"));
     const vaAttr = (el.getAttribute("data-valign") || "").trim();
     const textVAlign = (vaAttr === "top" || vaAttr === "center") ? vaAttr : ((kind === "button" || kind === "textInput" || (cs.display.includes("flex") && cs.alignItems === "center")) ? "center" : "top");
-    const phColor = kind === "textInput" ? ssParseRgba(getComputedStyle(el, "::placeholder").color, { r: 140, g: 153, b: 176, a: 255 }) : { r: 140, g: 153, b: 176, a: 255 };
+    const phColor = (kind === "textInput" || kind === "textArea") ? ssParseRgba(getComputedStyle(el, "::placeholder").color, { r: 140, g: 153, b: 176, a: 255 }) : { r: 140, g: 153, b: 176, a: 255 };
     const out = {
       id, kind, zOrder: idx, parentClipId,
       baseRect: uRect,
@@ -237,8 +242,8 @@ function ssReadVisualStyle(el, probe) {
       styleNormal: ssReadVisualStyle(el, probe),
       text,
       i18nKey: el.getAttribute("data-i18n") || "",
-      placeholder: kind === "textInput" ? (el.getAttribute("placeholder") || "") : "",
-      placeholderI18nKey: kind === "textInput" ? (el.getAttribute("data-i18n-placeholder") || "") : "",
+      placeholder: (kind === "textInput" || kind === "textArea") ? (el.getAttribute("placeholder") || "") : "",
+      placeholderI18nKey: (kind === "textInput" || kind === "textArea") ? (el.getAttribute("data-i18n-placeholder") || "") : "",
       placeholderColor: phColor,
       overflowPolicy,
       minFontSize: Math.max(1, parseFloat(el.getAttribute("data-min-font-size") || "") || 10),
@@ -262,6 +267,10 @@ function ssReadVisualStyle(el, probe) {
     if (sbR >= 0) vpOut.scrollbarRadius = sbR;
     if (kind === "viewport") {
       out.viewport = vpOut;
+    } else if (kind === "textArea") {
+      out.textArea = ssExtractTextAreaSpec(el, cs, probe);
+    } else if (kind === "richText") {
+      out.spans = ssCollectRichSpans(el, out.styleNormal.textColor);
     } else {
       const b64 = ssExtractImageB64(el);
       if (b64) {

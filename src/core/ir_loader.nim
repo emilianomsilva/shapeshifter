@@ -2,7 +2,7 @@
 ## Layer 2 (core): imports contracts and pure stdlib (json, sets, strformat, unicode) only.
 
 import std/[json, sets, strformat, unicode]
-import contracts/[animation_types, geometry, nodes, style]
+import contracts/[animation_types, geometry, nodes, style, typography_types]
 import ./ir_loader_v2
 
 proc parseRect(n: JsonNode): Rect =
@@ -63,6 +63,8 @@ func parseNodeKind(s: string): NodeKind =
   of "button": nkButton
   of "textInput": nkTextInput
   of "viewport": nkViewport
+  of "textArea": nkTextArea
+  of "richText": nkRichText
   else: raise newException(ValueError, fmt"Unknown node kind: {s}")
 
 func parseLayoutDirection(s: string): LayoutDirection =
@@ -264,6 +266,8 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
       animation: (if n.hasKey("animation"): parseAnimationSpec(n["animation"]) else: AnimationSpec()),
       overlay: (if n.hasKey("overlay"): parseOverlaySpec(n["overlay"]) else: OverlaySpec()),
       overlayInitialOpen: (if n.hasKey("overlayInitialOpen"): n["overlayInitialOpen"].getBool() else: true),
+      textArea: (if n.hasKey("textArea"): parseTextAreaSpec(n["textArea"]) else: TextAreaSpec()),
+      spans: (if n.hasKey("spans"): parseRichSpans(n["spans"]) else: @[]),
       rect: baseRect, displayText: textVal, displayPlaceholder: phVal,
       caretRuneIdx: caretEnd, selectionAnchor: caretEnd, scrollOffsetX: 0.0'f32,
       list: VirtualListState(itemCount: 0'i32, scrollY: 0.0'f32,
@@ -277,6 +281,8 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
     title: root["title"].getStr(),
     titleI18nKey: root["titleI18nKey"].getStr(),
     direction: parseLayoutDirection(root["direction"].getStr()),
+    baseDirection: parseLayoutDirection(root["direction"].getStr()),
+    mirroredRtl: false,
     backgroundColor: parseColor(root["backgroundColor"]),
     fontFamily: root["fontFamily"].getStr(),
     refW1: numF32(root["refW1"]), refH1: numF32(root["refH1"]),

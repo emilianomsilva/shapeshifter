@@ -2,7 +2,7 @@
 ## Layer 2 (core): imports contracts/* and std/[json, strformat] ONLY.
 
 import std/[json, strformat]
-import contracts/[animation_types, geometry]
+import contracts/[animation_types, geometry, typography_types]
 
 func numF32*(n: JsonNode): float32 {.inline.} =
   if n.kind == JInt: float32(n.getBiggestInt())
@@ -139,3 +139,33 @@ proc parseOverlaySpec*(n: JsonNode): OverlaySpec =
     openTransform: parseTransform2D(n["openTransform"]),
     closedTransform: parseTransform2D(n["closedTransform"])
   )
+
+proc parseTextAreaSpec*(n: JsonNode): TextAreaSpec =
+  if n == nil or n.kind != JObject:
+    raise newException(ValueError, "Expected TextAreaSpec JSON object.")
+  result = TextAreaSpec(
+    showLineNumbers: n.getOrDefault("showLineNumbers").getBool(false),
+    wordWrap: n.getOrDefault("wordWrap").getBool(true),
+    gutterWidth: max(0.0'f32, numF32(n.getOrDefault("gutterWidth"))),
+    lineNumberBgColor: parseColor(n["lineNumberBgColor"]),
+    lineNumberColor: parseColor(n["lineNumberColor"])
+  )
+
+proc parseRichSpans*(arr: JsonNode): seq[RichSpan] =
+  if arr == nil or arr.kind != JArray:
+    return @[]
+  result = newSeqOfCap[RichSpan](arr.len)
+  for item in arr:
+    result.add(RichSpan(
+      text: item["text"].getStr(),
+      i18nKey: (if item.hasKey("i18nKey"): item["i18nKey"].getStr() else: ""),
+      bold: item.getOrDefault("bold").getBool(false),
+      italic: item.getOrDefault("italic").getBool(false),
+      code: item.getOrDefault("code").getBool(false),
+      underline: item.getOrDefault("underline").getBool(false),
+      href: (if item.hasKey("href"): item["href"].getStr() else: ""),
+      hasColor: item.hasKey("color"),
+      color: (if item.hasKey("color"): parseColor(item["color"]) else: Color()),
+      hasBgColor: item.hasKey("bgColor"),
+      bgColor: (if item.hasKey("bgColor"): parseColor(item["bgColor"]) else: Color())
+    ))

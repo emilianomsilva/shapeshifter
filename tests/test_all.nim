@@ -2,8 +2,8 @@
 ## Runs pure unit tests (no Chrome/GPU required); live CDP tests are in test_extractor_cdp.nim.
 
 import ./[test_contracts, test_ws_client, test_ir_and_anchor,
-          test_core_unit, test_motion_and_overlays, test_backends_unit,
-          test_software_render, test_app_and_cli]
+          test_core_unit, test_motion_and_overlays, test_phase9_typography_bidi,
+          test_phase9_showcase, test_backends_unit, test_software_render, test_app_and_cli]
 
 proc main() =
   runContractTests()
@@ -11,6 +11,8 @@ proc main() =
   runIrAndAnchorTests()
   runCoreUnitTests()
   runMotionAndOverlayTests()
+  runPhase9TypographyBidiTests()
+  runPhase9ShowcaseTests()
   runBackendsUnitTests()
   runSoftwareRenderTests()
   runAppAndCliTests()

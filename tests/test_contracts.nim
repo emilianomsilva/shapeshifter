@@ -118,19 +118,19 @@ proc testExhaustiveEnums() =
     of ckDefault, ckPointer, ckText: inc seen
   for v in NodeKind:
     case v
-    of nkPanel, nkButton, nkTextInput, nkViewport: inc seen
+    of nkPanel, nkButton, nkTextInput, nkViewport, nkTextArea, nkRichText: inc seen
   for v in LayoutDirection:
     case v
     of ldLtr, ldRtl: inc seen
   for v in UiEventKind:
     case v
     of evClick, evMouseEnter, evMouseLeave, evFocus, evBlur, evChange, evSubmit,
-       evListSelect, evOverlayOpen, evOverlayClose:
+       evListSelect, evOverlayOpen, evOverlayClose, evLinkClick:
       inc seen
   for v in KeyAction:
     case v
-    of kaNone, kaBackspace, kaDelete, kaLeft, kaRight, kaHome, kaEnd,
-       kaEnter, kaTab, kaEscape, kaCopy, kaCut, kaPaste, kaSelectAll:
+    of kaNone, kaBackspace, kaDelete, kaLeft, kaRight, kaUp, kaDown, kaHome, kaEnd,
+       kaEnter, kaTab, kaEscape, kaCopy, kaCut, kaPaste, kaSelectAll, kaUndo, kaRedo:
       inc seen
   for v in TransitionProperty:
     case v
@@ -158,7 +158,7 @@ proc testExhaustiveEnums() =
   for v in TargetLang:
     case v
     of tlNim, tlRust, tlPy, tlGo, tlOdin, tlZig, tlC: inc seen
-  doAssert seen == 3 + 2 + 3 + 3 + 4 + 2 + 10 + 14 + 8 + 4 + 4 + 5 + 3 + 8 + 2 + 7
+  doAssert seen == 3 + 2 + 3 + 3 + 6 + 2 + 11 + 18 + 8 + 4 + 4 + 5 + 3 + 8 + 2 + 7
 
 proc testAuditGateWithFixtures() =
   let stamp = int64(epochTime() * 1000.0)

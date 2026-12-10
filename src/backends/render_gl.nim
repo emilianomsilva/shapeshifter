@@ -259,18 +259,19 @@ proc emitPath(r: GlRenderer; pts: openArray[float32]; closed: bool; fillCol, str
     let sc = colorF4(strokeCol); let tris = buildStrokeQuads(pts, closed, strokeW); var i = 0
     while i + 1 < tris.len: r.pathVerts.add([tris[i], tris[i + 1], sc[0], sc[1], sc[2], sc[3]]); i += 2
 
-proc emitTextCmd(r: GlRenderer; x, y, lineHeight: float32; text: string; fontSize: float32; fontWeight: int32; color: Color) =
+proc emitTextCmd(r: GlRenderer; x, y, lineHeight: float32; text: string; fontSize: float32;
+                 fontWeight: int32; color: Color; italic, monospace: bool) =
   if text.len == 0: return
   r.flushBuf(r.shadowProg, r.shadowVao, r.shadowVbo, r.uShadowVp, r.shadowVerts, ShadowFloats)
   r.flushBuf(r.rectProg, r.rectVao, r.rectVbo, r.uRectVp, r.rectVerts, RectFloats)
   r.flushBuf(r.pathProg, r.pathVao, r.pathVbo, r.uPathVp, r.pathVerts, PathFloats)
-  let (asc, desc) = r.font.getVerticalMetrics(fontSize, fontWeight)
+  let (asc, desc) = r.font.getVerticalMetrics(fontSize, fontWeight, monospace)
   let baselineY = y + (lineHeight - (asc - desc)) * 0.5'f32 + asc; let col = colorF4(color)
   var penX = x; var prevCp = 0'i32; var hasPrev = false
   for rune in runes(text):
     let cp = int32(rune)
-    if hasPrev: penX += r.font.getKernLogical(prevCp, cp, fontSize, fontWeight)
-    let g = r.font.ensureGlyph(cp, fontSize, fontWeight, r.dpiScale)
+    if hasPrev: penX += r.font.getKernLogical(prevCp, cp, fontSize, fontWeight, monospace)
+    let g = r.font.ensureGlyph(cp, fontSize, fontWeight, r.dpiScale, italic, monospace)
     if g.bmpW > 0'i32 and g.bmpH > 0'i32:
       let gx = penX + float32(g.offX) / r.dpiScale; let gy = baselineY + float32(g.offY) / r.dpiScale
       let gw = float32(g.bmpW) / r.dpiScale; let gh = float32(g.bmpH) / r.dpiScale
@@ -293,7 +294,7 @@ proc renderFrame*(r: GlRenderer; logicalW, logicalH, drawableW, drawableH: int32
       let ew = if cmd.hasEdgeBorders: cmd.edgeWidths else: EdgeInsets(top: cmd.borderWidth, right: cmd.borderWidth, bottom: cmd.borderWidth, left: cmd.borderWidth)
       let ec = if cmd.hasEdgeBorders: cmd.edgeColors else: EdgeColors(top: cmd.borderColor, right: cmd.borderColor, bottom: cmd.borderColor, left: cmd.borderColor)
       r.pushRect(cmd.rect, rad, ew, cmd.fillColor, ec)
-    of cmdText: r.emitTextCmd(cmd.x, cmd.y, cmd.lineHeight, cmd.text, cmd.fontSize, cmd.fontWeight, cmd.color)
+    of cmdText: r.emitTextCmd(cmd.x, cmd.y, cmd.lineHeight, cmd.text, cmd.fontSize, cmd.fontWeight, cmd.color, cmd.italic, cmd.monospace)
     of cmdClipPush:
       r.flushAll()
       let eff = if r.clipStack.len == 0: cmd.clipRect else: intersectRect(r.clipStack[^1], cmd.clipRect)

@@ -51,9 +51,12 @@
             "properties": {
               "zero": { "type": "string" },
               "one": { "type": "string" },
+              "two": { "type": "string" },
+              "few": { "type": "string" },
+              "many": { "type": "string" },
               "other": { "type": "string" }
             },
-            "description": "Pluralized message table. MVP selects zero (count==0), one (abs(count)==1), else other."
+            "description": "CLDR pluralized message table supporting zero, one, two, few, many, other."
           }
         ]
       }

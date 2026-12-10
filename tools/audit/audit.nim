@@ -18,15 +18,15 @@ const
     "transitionProperty", "fillMode", "overlayKind"
   ]
   CoreEnumVariants = [
-    "nkPanel", "nkButton", "nkTextInput", "nkViewport",
+    "nkPanel", "nkButton", "nkTextInput", "nkViewport", "nkTextArea", "nkRichText",
     "cmdRect", "cmdText", "cmdClipPush", "cmdClipPop",
     "cmdShadow", "cmdGradient", "cmdImage", "cmdPath",
     "gkNone", "gkLinear", "gkRadial",
     "evClick", "evMouseEnter", "evMouseLeave", "evFocus", "evBlur",
-    "evChange", "evSubmit", "evListSelect", "evOverlayOpen", "evOverlayClose",
-    "kaNone", "kaBackspace", "kaDelete", "kaLeft", "kaRight",
+    "evChange", "evSubmit", "evListSelect", "evOverlayOpen", "evOverlayClose", "evLinkClick",
+    "kaNone", "kaBackspace", "kaDelete", "kaLeft", "kaRight", "kaUp", "kaDown",
     "kaHome", "kaEnd", "kaEnter", "kaTab", "kaEscape",
-    "kaCopy", "kaCut", "kaPaste", "kaSelectAll",
+    "kaCopy", "kaCut", "kaPaste", "kaSelectAll", "kaUndo", "kaRedo",
     "opEllipsis", "opClip", "opShrinkToFit",
     "taLeft", "taCenter", "taRight", "tvTop", "tvCenter",
     "ckDefault", "ckPointer", "ckText", "ldLtr", "ldRtl", "mkText", "mkPlural",

@@ -197,17 +197,18 @@ proc rasterTris(surf: var SoftwareSurface; clip: Rect; tris: openArray[float32];
     i += 6
 
 proc rasterText(surf: var SoftwareSurface; clip: Rect; atlas: seq[uint8]; font: FontEngine;
-                tx, ty, lineHeight: float32; text: string; fontSize: float32; fontWeight: int32; color: Color) =
+                tx, ty, lineHeight: float32; text: string; fontSize: float32; fontWeight: int32;
+                color: Color; italic = false; monospace = false) =
   if text.len == 0 or font == nil: return
-  let (asc, desc) = font.getVerticalMetrics(fontSize, fontWeight)
+  let (asc, desc) = font.getVerticalMetrics(fontSize, fontWeight, monospace)
   let baselineY = ty + (lineHeight - (asc - desc)) * 0.5'f32 + asc
   let cb = clipBounds(clip, surf.width, surf.height)
   let fa = float32(color.a) / 255.0'f32
   var penX = tx; var prevCp = 0'i32; var hasPrev = false
   for rune in runes(text):
     let cp = int32(rune)
-    if hasPrev: penX += font.getKernLogical(prevCp, cp, fontSize, fontWeight)
-    let g = font.ensureGlyph(cp, fontSize, fontWeight, 1.0'f32)
+    if hasPrev: penX += font.getKernLogical(prevCp, cp, fontSize, fontWeight, monospace)
+    let g = font.ensureGlyph(cp, fontSize, fontWeight, 1.0'f32, italic, monospace)
     if g.bmpW > 0'i32 and g.bmpH > 0'i32:
       let ax0 = int(round(g.u0 * float32(AtlasSize)))
       let ay0 = int(round(g.v0 * float32(AtlasSize)))
@@ -270,7 +271,7 @@ proc renderToRgba*(logicalW, logicalH: int32; clearColor: Color; cmds: openArray
         surf.rasterTris(curClip, triangulatePolygon(cmd.points), cmd.pathFillColor)
       if cmd.strokeWidth > 0.0'f32 and cmd.strokeColor.a > 0'u8:
         surf.rasterTris(curClip, buildStrokeQuads(cmd.points, cmd.closed, cmd.strokeWidth), cmd.strokeColor)
-    of cmdText: surf.rasterText(curClip, atlas, font, cmd.x, cmd.y, cmd.lineHeight, cmd.text, cmd.fontSize, cmd.fontWeight, cmd.color)
+    of cmdText: surf.rasterText(curClip, atlas, font, cmd.x, cmd.y, cmd.lineHeight, cmd.text, cmd.fontSize, cmd.fontWeight, cmd.color, cmd.italic, cmd.monospace)
     of cmdClipPush:
       let base = if clipStack.len == 0: fullClip else: clipStack[^1]
       let ix0 = max(base.x, cmd.clipRect.x); let iy0 = max(base.y, cmd.clipRect.y)

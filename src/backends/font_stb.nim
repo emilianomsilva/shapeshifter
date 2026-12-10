@@ -48,11 +48,16 @@ proc stbttMakeCodepointBitmap(info: ptr StbttFontInfo; output: ptr uint8;
                               scaleX, scaleY: cfloat;
                               codepoint: cint) {.importc: "stbtt_MakeCodepointBitmap", header: "stb_truetype.h".}
 
+# int stbtt_FindGlyphIndex(const stbtt_fontinfo *info, int unicode_codepoint);
+proc stbttFindGlyphIndex(info: ptr StbttFontInfo; codepoint: cint): cint {.importc: "stbtt_FindGlyphIndex", header: "stb_truetype.h".}
+
 type
   GlyphKey = object
     codepoint: int32
     pixelHeight: int32
     isBold: bool
+    isItalic: bool
+    isMono: bool
 
   GlyphEntry* = object
     u0*, v0*, u1*, v1*: float32
@@ -66,9 +71,14 @@ type
   FontEngine* = ref object
     regBytes: string
     boldBytes: string
+    monoBytes: string
     regInfo: StbttFontInfo
     boldInfo: StbttFontInfo
+    monoInfo: StbttFontInfo
+    fallbackBytes: seq[string]
+    fallbackInfos: seq[StbttFontInfo]
     hasBold*: bool
+    hasMono*: bool
     glyphs: Table[GlyphKey, GlyphEntry]
     cursorX: int32
     cursorY: int32
@@ -82,18 +92,25 @@ func hash(k: GlyphKey): Hash =
   h = h !& hash(k.codepoint)
   h = h !& hash(k.pixelHeight)
   h = h !& hash(k.isBold)
+  h = h !& hash(k.isItalic)
+  h = h !& hash(k.isMono)
   result = !$h
 
 proc initFontEngine*(regFontBytes: string; boldFontBytes = "";
                      onUpload: GlyphUploadProc = nil;
-                     onClear: AtlasClearProc = nil): FontEngine =
+                     onClear: AtlasClearProc = nil;
+                     monoFontBytes = ""): FontEngine =
   ## Initializes stb_truetype font face(s) from embedded TTF byte buffers.
   if regFontBytes.len == 0:
     raise newException(ValueError, "Regular TTF font buffer must not be empty.")
   var eng = FontEngine(
     regBytes: regFontBytes,
     boldBytes: boldFontBytes,
+    monoBytes: monoFontBytes,
     hasBold: false,
+    hasMono: false,
+    fallbackBytes: @[],
+    fallbackInfos: @[],
     glyphs: initTable[GlyphKey, GlyphEntry](),
     cursorX: 1'i32,
     cursorY: 1'i32,
@@ -111,7 +128,23 @@ proc initFontEngine*(regFontBytes: string; boldFontBytes = "";
     if stbttInitFont(addr eng.boldInfo, boldPtr, 0) == 0:
       raise newException(IOError, "Failed to parse Bold TTF font with stb_truetype.")
     eng.hasBold = true
+  if eng.monoBytes.len > 0:
+    let monoPtr = cast[ptr uint8](addr eng.monoBytes[0])
+    if stbttInitFont(addr eng.monoInfo, monoPtr, 0) == 0:
+      raise newException(IOError, "Failed to parse Mono TTF font with stb_truetype.")
+    eng.hasMono = true
   result = eng
+
+proc registerFallbackFontBytes*(eng: FontEngine; fontBytes: string) =
+  ## Registers an optional fallback TTF (Arabic, CJK, symbols) searched when base face misses a glyph.
+  if eng == nil or fontBytes.len == 0:
+    return
+  let idx = eng.fallbackBytes.len
+  eng.fallbackBytes.add(fontBytes)
+  eng.fallbackInfos.setLen(idx + 1)
+  if stbttInitFont(addr eng.fallbackInfos[idx], cast[ptr uint8](addr eng.fallbackBytes[idx][0]), 0) == 0:
+    eng.fallbackBytes.setLen(idx)
+    eng.fallbackInfos.setLen(idx)
 
 proc setAtlasCallbacks*(eng: FontEngine; onUpload: GlyphUploadProc;
                         onClear: AtlasClearProc) =
@@ -122,33 +155,48 @@ proc setAtlasCallbacks*(eng: FontEngine; onUpload: GlyphUploadProc;
   eng.cursorY = 1'i32
   eng.rowHeight = 0'i32
 
-proc facePtr(eng: FontEngine; fontWeight: int32): tuple[info: ptr StbttFontInfo, isBold: bool] {.inline.} =
-  if fontWeight >= 600'i32 and eng.hasBold:
+proc facePtr(eng: FontEngine; fontWeight: int32; mono = false): tuple[info: ptr StbttFontInfo, isBold: bool] {.inline.} =
+  if mono and eng.hasMono:
+    result = (addr eng.monoInfo, false)
+  elif fontWeight >= 600'i32 and eng.hasBold:
     result = (addr eng.boldInfo, true)
   else:
     result = (addr eng.regInfo, false)
 
+proc faceForCodepoint(eng: FontEngine; cp: int32; fontWeight: int32;
+                      mono: bool): ptr StbttFontInfo {.inline.} =
+  let primary = facePtr(eng, fontWeight, mono).info
+  if cp <= 32'i32 or stbttFindGlyphIndex(primary, cint(cp)) != 0:
+    return primary
+  for i in 0 .. eng.fallbackInfos.high:
+    if stbttFindGlyphIndex(addr eng.fallbackInfos[i], cint(cp)) != 0:
+      return addr eng.fallbackInfos[i]
+  result = primary
+
 proc getVerticalMetrics*(eng: FontEngine; fontSize: float32;
-                         fontWeight: int32): tuple[ascent, descent: float32] =
-  let (info, _) = facePtr(eng, fontWeight)
+                         fontWeight: int32; mono = false): tuple[ascent, descent: float32] =
+  let (info, _) = facePtr(eng, fontWeight, mono)
   let scale = float32(stbttScaleForPixelHeight(info, cfloat(fontSize)))
   var asc, desc, gap: cint
   stbttGetFontVMetrics(info, addr asc, addr desc, addr gap)
   result = (ascent: float32(asc) * scale, descent: float32(desc) * scale)
 
 proc getKernLogical*(eng: FontEngine; prevCp, cp: int32;
-                     fontSize: float32; fontWeight: int32): float32 =
-  let (info, _) = facePtr(eng, fontWeight)
+                     fontSize: float32; fontWeight: int32; mono = false): float32 =
+  let (info, _) = facePtr(eng, fontWeight, mono)
   let scale = float32(stbttScaleForPixelHeight(info, cfloat(fontSize)))
   result = float32(stbttGetCodepointKernAdvance(info, cint(prevCp), cint(cp))) * scale
 
 proc ensureGlyph*(eng: FontEngine; codepoint: int32; fontSize: float32;
-                  fontWeight: int32; dpiScale: float32): GlyphEntry =
+                  fontWeight: int32; dpiScale: float32;
+                  italic = false; monospace = false): GlyphEntry =
   ## Looks up or lazily rasterizes + shelf-packs a glyph into the 1024x1024 atlas.
   let safeDpi = max(0.5'f32, dpiScale)
   let pxHeight = max(1'i32, int32(round(fontSize * safeDpi)))
-  let (info, isBold) = facePtr(eng, fontWeight)
-  let key = GlyphKey(codepoint: codepoint, pixelHeight: pxHeight, isBold: isBold)
+  let (_, isBold) = facePtr(eng, fontWeight, monospace)
+  let info = faceForCodepoint(eng, codepoint, fontWeight, monospace)
+  let key = GlyphKey(codepoint: codepoint, pixelHeight: pxHeight,
+                     isBold: isBold, isItalic: italic, isMono: monospace)
   if key in eng.glyphs:
     return eng.glyphs[key]
 
@@ -160,10 +208,12 @@ proc ensureGlyph*(eng: FontEngine; codepoint: int32; fontSize: float32;
   var ix0, iy0, ix1, iy1: cint
   stbttGetCodepointBitmapBox(info, cint(codepoint), cfloat(scale), cfloat(scale),
                              addr ix0, addr iy0, addr ix1, addr iy1)
-  let bw = int32(ix1 - ix0)
+  let rawW = int32(ix1 - ix0)
   let bh = int32(iy1 - iy0)
+  let shearPad = if italic and bh > 0'i32: int32(ceil(float32(bh) * 0.22'f32)) else: 0'i32
+  let bw = rawW + shearPad
 
-  if bw <= 0'i32 or bh <= 0'i32 or bw >= AtlasSize - 2'i32 or bh >= AtlasSize - 2'i32:
+  if rawW <= 0'i32 or bh <= 0'i32 or bw >= AtlasSize - 2'i32 or bh >= AtlasSize - 2'i32:
     let emptyEntry = GlyphEntry(
       u0: 0.0'f32, v0: 0.0'f32, u1: 0.0'f32, v1: 0.0'f32,
       offX: int32(ix0), offY: int32(iy0), bmpW: 0'i32, bmpH: 0'i32,
@@ -193,8 +243,20 @@ proc ensureGlyph*(eng: FontEngine; codepoint: int32; fontSize: float32;
 
   let byteCount = int(bw * bh)
   eng.scratchBuf.setLen(byteCount)
-  stbttMakeCodepointBitmap(info, addr eng.scratchBuf[0], cint(bw), cint(bh),
-                           cint(bw), cfloat(scale), cfloat(scale), cint(codepoint))
+  if shearPad > 0'i32:
+    for i in 0 ..< byteCount: eng.scratchBuf[i] = 0'u8
+    var tmp = newSeq[uint8](int(rawW * bh))
+    stbttMakeCodepointBitmap(info, addr tmp[0], cint(rawW), cint(bh),
+                             cint(rawW), cfloat(scale), cfloat(scale), cint(codepoint))
+    for r in 0 ..< int(bh):
+      let shift = int(round(float32(int(bh) - 1 - r) * 0.22'f32))
+      for c in 0 ..< int(rawW):
+        let dstC = c + shift
+        if dstC >= 0 and dstC < int(bw):
+          eng.scratchBuf[r * int(bw) + dstC] = tmp[r * int(rawW) + c]
+  else:
+    stbttMakeCodepointBitmap(info, addr eng.scratchBuf[0], cint(bw), cint(bh),
+                             cint(bw), cfloat(scale), cfloat(scale), cint(codepoint))
   if eng.onUpload != nil:
     eng.onUpload(gx, gy, bw, bh, eng.scratchBuf)
 

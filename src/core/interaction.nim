@@ -33,6 +33,11 @@ func hitTest*(nodes: openArray[InteractiveNode]; px, py: float32): string =
   for i in countdown(nodes.high, 0):
     if nodes[i].kind == nkPanel or nodes[i].disabled or not nodes[i].visible:
       continue
+    if nodes[i].kind == nkRichText:
+      var hasHref = false
+      for sp in nodes[i].spans:
+        if sp.href.len > 0: hasHref = true; break
+      if not hasHref: continue
     if rectContains(nodes[i].rect, px, py) and isInsideClipChain(nodes, i, px, py):
       return nodes[i].id
   result = ""
@@ -74,7 +79,7 @@ func updateInteraction*(nodes: openArray[InteractiveNode];
 func resolveStyle*(node: InteractiveNode; state: UiInputState): VisualStyle =
   ## Resolves the active VisualStyle following CSS state priority.
   case node.kind
-  of nkPanel, nkViewport:
+  of nkPanel, nkViewport, nkRichText:
     result = node.styleNormal
   of nkButton:
     if node.disabled:
@@ -85,7 +90,7 @@ func resolveStyle*(node: InteractiveNode; state: UiInputState): VisualStyle =
       result = node.styleHover
     else:
       result = node.styleNormal
-  of nkTextInput:
+  of nkTextInput, nkTextArea:
     if node.disabled:
       result = node.styleNormal
     elif state.focusedId == node.id:

@@ -40,6 +40,8 @@ type
       fontSize*: float32
       fontWeight*: int32
       color*: Color
+      italic*: bool
+      monospace*: bool
     of cmdClipPush:
       clipRect*: Rect
     of cmdClipPop:

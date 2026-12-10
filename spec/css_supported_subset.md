@@ -143,11 +143,19 @@ Phase 8 extends IR v2.0.0 backward-compatibly with deterministic motion and z-la
   - Optional `--ss-backdrop-color`, `data-overlay-trigger="<id>"`, `data-close-outside="true|false"`, `data-close-esc="true|false"`, `data-trap-focus="true|false"`.
   - Clicking outside a blocking overlay/popover closes it and consumes the click; `Escape` closes the top overlay and restores focus; `Tab`/`Shift+Tab` is trapped inside active `trapFocus` overlays.
 
-### Still Deferred to Phases 9–12
+## 7. Phase 9 Rich Typography, Multi-Line Text & Full BiDi/i18n (IR v2.0.0)
+
+Phase 9 extends IR v2.0.0 backward-compatibly with:
+
+- **Multi-Line Text Editor (`<textarea>`, `kind: "textArea"`)**: Supports soft word-wrap (`data-word-wrap="true|false"`), line numbers (`data-line-numbers="true|false"`), vertical & horizontal scrolling, `--ss-gutter-width`, `--ss-gutter-bg`, `--ss-gutter-color`, Undo/Redo (`Ctrl+Z`, `Ctrl+Y`/`Ctrl+Shift+Z`), `Up`/`Down`/`Ctrl+Left`/`Right`, and double/triple-click word/line selection.
+- **Rich Inline Spans (`data-rich`, `kind: "richText"`)**: Extracts inline `<b>`/`<strong>`, `<i>`/`<em>`, `<code>`, and `<a href="...">` spans (`spans[]`) with computed colors, backgrounds, wrapping, and clickable `evLinkClick` hit regions.
+- **UAX #29 Grapheme Clusters & UAX #9 BiDi / RTL Mirroring**: Caret navigation respects combining diacritics, ZWJ emoji sequences, and regional indicators; UAX #9 reorders mixed LTR/RTL runs & mirrors directional brackets; runtime switching to an `rtl` locale catalog automatically mirrors anchors horizontally.
+- **CLDR Cardinal Plurals**: Runtime `locales/*.json` catalogs support full CLDR `zero`, `one`, `two`, `few`, `many`, `other` plural keys.
+
+### Still Deferred to Phases 10–12
 
 | Feature | Status | Target Phase |
 |---|---|---|
-| `<textarea>`, multi-line wrapping, inline `<b>`/`<i>`, RTL/BiDi | Single-line LTR | Phase 9 |
 | Runtime `@media` breakpoints, dynamic Flexbox/Grid reflow | Linear 2-res anchors | Phase 10 |
 | Native OS file dialogs / tray / accessibility / zero-DLL backends | SDL2 + OpenGL | Phase 11 |
 | Native `<select>`, `<input type="date">`, `<table>`, `data-bind` | Build via `button` + `viewport` | Phase 12 |

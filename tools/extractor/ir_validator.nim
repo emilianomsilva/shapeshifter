@@ -109,7 +109,7 @@ proc checkNode(node: JsonNode; idx: int; prevZ: var int; seenIds: var HashSet[st
 
   let kindNode = node.getOrDefault("kind")
   let kindStr = if kindNode != nil and kindNode.kind == JString: kindNode.getStr() else: ""
-  if kindStr notin ["panel", "button", "textInput", "viewport"]:
+  if kindStr notin ["panel", "button", "textInput", "viewport", "textArea", "richText"]:
     errs.add(fmt"{p}.kind: unknown node kind '{kindStr}'.")
 
   let zNode = node.getOrDefault("zOrder")
@@ -129,7 +129,7 @@ proc checkNode(node: JsonNode; idx: int; prevZ: var int; seenIds: var HashSet[st
     if cid.len > 0 and cid notin seenIds:
       errs.add(fmt"{p}.parentClipId: '{cid}' does not reference an earlier node in painter's order.")
 
-  let needsPositive = kindStr in ["button", "textInput", "viewport"]
+  let needsPositive = kindStr in ["button", "textInput", "viewport", "textArea", "richText"]
   checkRect(node.getOrDefault("baseRect"), fmt"{p}.baseRect", needsPositive, errs)
   checkAnchor(node.getOrDefault("anchor"), fmt"{p}.anchor", errs)
   checkStyle(node.getOrDefault("styleNormal"), fmt"{p}.styleNormal", errs)
@@ -153,6 +153,10 @@ proc checkNode(node: JsonNode; idx: int; prevZ: var int; seenIds: var HashSet[st
     errs.add(fmt"{p}.transitions: expected array.")
   if node.hasKey("animation") and node["animation"].kind != JObject:
     errs.add(fmt"{p}.animation: expected AnimationSpec object.")
+  if node.hasKey("spans") and node["spans"].kind != JArray:
+    errs.add(fmt"{p}.spans: expected array.")
+  if node.hasKey("textArea") and node["textArea"].kind != JObject:
+    errs.add(fmt"{p}.textArea: expected TextAreaSpec object.")
   if node.hasKey("overlay"):
     let ov = node["overlay"]
     if ov.kind != JObject or ov.getOrDefault("kind").getStr() notin ["none", "modal", "drawer", "popover", "tooltip"]:

@@ -41,11 +41,15 @@ const
   SdlkC* = int32('c')
   SdlkV* = int32('v')
   SdlkX* = int32('x')
+  SdlkY* = int32('y')
+  SdlkZ* = int32('z')
   SdlkDelete* = 127'i32
   SdlkHome* = (1'i32 shl 30) or 74'i32
   SdlkEnd* = (1'i32 shl 30) or 77'i32
   SdlkRight* = (1'i32 shl 30) or 79'i32
   SdlkLeft* = (1'i32 shl 30) or 80'i32
+  SdlkDown* = (1'i32 shl 30) or 81'i32
+  SdlkUp* = (1'i32 shl 30) or 82'i32
   KmodShift* = 0x0003'u16
   SdlSysCursorArrow* = 0.cint
   SdlSysCursorIbeam* = 1.cint

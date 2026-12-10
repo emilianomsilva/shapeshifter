@@ -19,11 +19,13 @@ type
     evListSelect
     evOverlayOpen
     evOverlayClose
+    evLinkClick
 
   UiEvent* = object
     kind*: UiEventKind
     targetId*: string
     rowIndex*: int32 ## evListSelect only; NoRow for every other kind
+    payload*: string ## evLinkClick href payload; "" otherwise
 
   KeyAction* = enum
     kaNone
@@ -31,6 +33,8 @@ type
     kaDelete
     kaLeft
     kaRight
+    kaUp
+    kaDown
     kaHome
     kaEnd
     kaEnter
@@ -40,6 +44,8 @@ type
     kaCut
     kaPaste
     kaSelectAll
+    kaUndo
+    kaRedo
 
   TextInputEvent* = object
     textInput*: string    ## committed UTF-8 text typed this frame ("" if none)

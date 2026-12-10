@@ -132,7 +132,9 @@
             "text": { "type": "string" },
             "fontSize": { "type": "number", "exclusiveMinimum": 0 },
             "fontWeight": { "type": "integer", "minimum": 100, "maximum": 900 },
-            "color": { "$ref": "#/$defs/Color" }
+            "color": { "$ref": "#/$defs/Color" },
+            "italic": { "type": "boolean" },
+            "monospace": { "type": "boolean" }
           }
         },
         {

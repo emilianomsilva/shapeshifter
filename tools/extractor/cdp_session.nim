@@ -95,7 +95,7 @@ proc extractPseudoStates(cdp: CdpClient; nodes: JsonNode) =
   for i in 0 ..< nodes.len:
     let node = nodes[i]
     let kind = node["kind"].getStr()
-    if kind != "button" and kind != "textInput":
+    if kind notin ["button", "textInput", "textArea"]:
       continue
 
     let qRes = cdp.sendCdp("DOM.querySelector", %*{
@@ -231,7 +231,8 @@ proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
   if not usesV2:
     for node in nodes:
       if node.hasKey("imageId") or node.hasKey("svgPaths") or node.hasKey("parentId") or
-         node.hasKey("transitions") or node.hasKey("animation") or node.hasKey("overlay"):
+         node.hasKey("transitions") or node.hasKey("animation") or node.hasKey("overlay") or
+         node.hasKey("textArea") or node.hasKey("spans"):
         usesV2 = true; break
       for stKey in ["styleNormal", "styleHover", "styleActive", "styleFocus"]:
         if node.hasKey(stKey):
