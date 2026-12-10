@@ -279,6 +279,8 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
       spans: (if n.hasKey("spans"): parseRichSpans(n["spans"]) else: @[]),
       baseVisible: isVis, baseLayout: laySpec, layout: laySpec,
       baseFlexItem: fiSpec, flexItem: fiSpec, breakpoints: bpList,
+      a11yRole: (if n.hasKey("a11yRole"): n["a11yRole"].getStr() else: ""),
+      a11yLabel: (if n.hasKey("a11yLabel"): n["a11yLabel"].getStr() else: ""),
       rect: baseRect, displayText: textVal, displayPlaceholder: phVal,
       caretRuneIdx: caretEnd, selectionAnchor: caretEnd, scrollOffsetX: 0.0'f32,
       list: VirtualListState(itemCount: 0'i32, scrollY: 0.0'f32,

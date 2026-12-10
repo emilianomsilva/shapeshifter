@@ -250,6 +250,24 @@ proc testCloudPipelineP10Fixture() =
   resolveHybridLayout(screen, 700.0'f32, 740.0'f32)
   doAssert not screen.nodes[asideIdx].visible
 
+proc testMediaVaultP11Fixture() =
+  let outPath = "build/media_vault_p11.ssir.json"
+  var opts = defaultExtractOptions("ui/media_vault_p11.html", outPath)
+  opts.w1 = 1140'i32; opts.h1 = 740'i32
+  opts.w2 = 1280'i32; opts.h2 = 840'i32
+  runExtract(opts)
+  let errs = validateIrFile(outPath)
+  doAssert errs.len == 0, "media_vault_p11 IR validation failed:\n" & errs.join("\n")
+
+  let screen = parseScreenIr(readFile(outPath))
+  doAssert screen.schemaVersion == "2.0.0"
+  let openIdx = findNodeIndex(screen.nodes, "btnMenuOpenFiles")
+  doAssert openIdx >= 0 and screen.nodes[openIdx].a11yLabel == "Open Media Files"
+  let hdrIdx = findNodeIndex(screen.nodes, "a11yHeading")
+  doAssert hdrIdx >= 0 and screen.nodes[hdrIdx].a11yRole == "heading"
+  let svgIdx = findNodeIndex(screen.nodes, "dropSvgIcon")
+  doAssert svgIdx >= 0 and screen.nodes[svgIdx].svgPaths.len >= 2
+
 proc runExtractorCdpTests*() =
   let beforeProfiles = countTempProfiles()
   testStarterMainExtraction()
@@ -258,8 +276,9 @@ proc runExtractorCdpTests*() =
   testPhase8MotionAndOverlaysFixture()
   testPhase9ShowcaseFixture()
   testCloudPipelineP10Fixture()
+  testMediaVaultP11Fixture()
   doAssert countTempProfiles() <= beforeProfiles, "Temporary Chrome profile directory leaked!"
-  echo "test_extractor_cdp.nim passed (live Chrome CDP extraction v1+v2+p10, anchors, flex/grid/@media, UTF-8)."
+  echo "test_extractor_cdp.nim passed (live Chrome CDP extraction v1+v2+p10+p11, anchors, flex/grid/@media, ARIA, UTF-8)."
 
 when isMainModule:
   runExtractorCdpTests()

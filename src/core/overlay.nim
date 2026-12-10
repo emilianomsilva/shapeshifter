@@ -40,7 +40,9 @@ func belongsToOverlay*(nodes: openArray[InteractiveNode]; nodeIdx: int; overlayI
 func isFocusableInOverlay(nodes: openArray[InteractiveNode]; idx: int;
                           overlayId: string): bool {.inline.} =
   let n = nodes[idx]
-  n.kind in {nkButton, nkTextInput} and not n.disabled and n.visible and
+  let canFocus = n.kind in {nkButton, nkTextInput, nkTextArea, nkViewport} or
+    n.a11yRole in ["button", "textbox", "list", "link"]
+  canFocus and not n.disabled and isAncestorTreeVisible(nodes, idx) and
     belongsToOverlay(nodes, idx, overlayId)
 
 func topBlockingOverlayIdx*(nodes: openArray[InteractiveNode]; overlays: OverlayState): int =
@@ -169,6 +171,19 @@ func isHitCandidate(n: InteractiveNode): bool {.inline.} =
     return false
   result = true
 
+func isMotionClipVisible(screen: ScreenIR; animator: AnimatorState; input: UiInputState;
+                         nodeIdx: int; px, py: float32): bool =
+  var cid = screen.nodes[nodeIdx].parentClipId
+  var steps = 0
+  while cid.len > 0 and steps <= screen.nodes.len:
+    let cIdx = findNodeIndex(screen.nodes, cid)
+    if cIdx < 0: return false
+    let cm = resolveNodeMotion(animator, screen, cIdx, input)
+    if not cm.visible or not rectContains(cm.rect, px, py): return false
+    cid = screen.nodes[cIdx].parentClipId
+    inc steps
+  result = cid.len == 0
+
 proc hitTestWithOverlays*(screen: ScreenIR; overlays: OverlayState;
                           animator: AnimatorState; input: UiInputState;
                           px, py: float32): string =
@@ -181,15 +196,11 @@ proc hitTestWithOverlays*(screen: ScreenIR; overlays: OverlayState;
       let n = screen.nodes[i]
       if not isHitCandidate(n) or not belongsToOverlay(screen.nodes, i, ovId):
         continue
+      if not isAncestorTreeVisible(screen.nodes, i): continue
       let rm = resolveNodeMotion(animator, screen, i, input)
       if not rm.visible or not rectContains(rm.rect, px, py):
         continue
-      if n.parentClipId.len > 0:
-        let cIdx = findNodeIndex(screen.nodes, n.parentClipId)
-        if cIdx >= 0:
-          let cm = resolveNodeMotion(animator, screen, cIdx, input)
-          if not cm.visible or not rectContains(cm.rect, px, py):
-            continue
+      if not isMotionClipVisible(screen, animator, input, i, px, py): continue
       return n.id
     if screen.nodes[ovNodeIdx].overlay.kind in {okModal, okDrawer, okPopover}:
       return ""
@@ -198,15 +209,11 @@ proc hitTestWithOverlays*(screen: ScreenIR; overlays: OverlayState;
     let n = screen.nodes[i]
     if not isHitCandidate(n) or rootOverlayForNode(screen.nodes, i).len > 0:
       continue
+    if not isAncestorTreeVisible(screen.nodes, i): continue
     let rm = resolveNodeMotion(animator, screen, i, input)
     if not rm.visible or not rectContains(rm.rect, px, py):
       continue
-    if n.parentClipId.len > 0:
-      let cIdx = findNodeIndex(screen.nodes, n.parentClipId)
-      if cIdx >= 0:
-        let cm = resolveNodeMotion(animator, screen, cIdx, input)
-        if not cm.visible or not rectContains(cm.rect, px, py):
-          continue
+    if not isMotionClipVisible(screen, animator, input, i, px, py): continue
     return n.id
   result = ""
 
@@ -267,6 +274,13 @@ proc updateOverlaysAndInteraction*(screen: ScreenIR; overlays: var OverlayState;
         if topOv.overlay.closeOnClickOutside:
           closeOverlay(overlays, screen.nodes, topOv.id, input, events)
           hitId = ""
+
+  if input.mouseDown and input.activeId.len > 0 and hitId != input.activeId:
+    let aIdx = findNodeIndex(screen.nodes, input.activeId)
+    hitId =
+      if aIdx >= 0 and rectContains(resolveNodeMotion(animator, screen, aIdx, input).rect, input.mouseX, input.mouseY):
+        input.activeId
+      else: ""
 
   if hitId != input.hoveredId:
     if input.hoveredId.len > 0:

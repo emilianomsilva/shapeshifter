@@ -287,8 +287,9 @@ in vec4 vColor;
 uniform sampler2D uAtlas;
 out vec4 FragColor;
 void main() {
-  float coverage = texture(uAtlas, vUv).r;
-  if (coverage <= 0.001) discard;
+  float rawCov = texture(uAtlas, vUv).r;
+  if (rawCov <= 0.002) discard;
+  float coverage = pow(rawCov, 0.72);
   FragColor = vec4(vColor.rgb, vColor.a * coverage);
 }
 """

@@ -111,12 +111,24 @@ proc layoutRichSpans*(spans: openArray[RichSpan]; box: Rect; style: VisualStyle;
       of taCenter: contentX + max(0.0'f32, (maxW - lw) * 0.5'f32)
       of taRight: contentX + max(0.0'f32, maxW - lw)
     if dir == ldRtl:
-      for i in countdown(lines[lIdx].high, 0):
-        var f = lines[lIdx][i]
-        f.rect.x = xCursor
-        f.rect.y = yCursor
-        xCursor += f.rect.w
-        result.add(f)
+      # Reverse outer span order for RTL, while preserving contiguous Latin/LTR run order
+      var ordered: seq[RichFragment] = @[]
+      var idx = lines[lIdx].high
+      while idx >= 0:
+        if detectParaDirection(lines[lIdx][idx].text, ldRtl) == ldLtr:
+          var startLtr = idx
+          while startLtr > 0 and detectParaDirection(lines[lIdx][startLtr - 1].text, ldRtl) == ldLtr:
+            dec startLtr
+          for k in startLtr .. idx: ordered.add(lines[lIdx][k])
+          idx = startLtr - 1
+        else:
+          ordered.add(lines[lIdx][idx])
+          dec idx
+      for f in ordered:
+        var nf = f
+        nf.rect.x = xCursor; nf.rect.y = yCursor
+        xCursor += nf.rect.w
+        result.add(nf)
     else:
       for i in 0 .. lines[lIdx].high:
         var f = lines[lIdx][i]
@@ -141,14 +153,55 @@ proc hitTestRichLink*(node: InteractiveNode; style: VisualStyle; dir: LayoutDire
 proc emitRichTextDrawCmds*(node: InteractiveNode; style: VisualStyle; dir: LayoutDirection;
                            effOpacity: float32; measure: TextMeasurer;
                            cmds: var seq[DrawCmd]) =
-  ## Emits DrawCmds for rich inline spans (code pill backgrounds, links, bold/italic text).
+  ## Emits DrawCmds for rich inline spans (shadows, gradients, code pills, links, bold/italic text).
   const Trans = Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 0'u8)
-  cmds.add(DrawCmd(
-    kind: cmdRect, rect: node.rect,
-    fillColor: scaleAlphaRt(style.bgColor, effOpacity),
-    borderColor: scaleAlphaRt(style.borderColor, effOpacity),
-    borderWidth: style.borderWidth, radius: style.radius
-  ))
+  let radii =
+    if style.hasRadii: style.radii
+    else: CornerRadii(topLeft: style.radius, topRight: style.radius,
+                      bottomRight: style.radius, bottomLeft: style.radius)
+  let ew =
+    if style.hasEdgeBorders: style.edgeWidths
+    else: EdgeInsets(top: style.borderWidth, right: style.borderWidth,
+                     bottom: style.borderWidth, left: style.borderWidth)
+  let ec =
+    if style.hasEdgeBorders:
+      EdgeColors(
+        top: scaleAlphaRt(style.edgeColors.top, effOpacity),
+        right: scaleAlphaRt(style.edgeColors.right, effOpacity),
+        bottom: scaleAlphaRt(style.edgeColors.bottom, effOpacity),
+        left: scaleAlphaRt(style.edgeColors.left, effOpacity)
+      )
+    else:
+      let bc = scaleAlphaRt(style.borderColor, effOpacity)
+      EdgeColors(top: bc, right: bc, bottom: bc, left: bc)
+
+  if style.shadow.color.a > 0'u8:
+    let sc = scaleAlphaRt(style.shadow.color, effOpacity)
+    if sc.a > 0'u8:
+      cmds.add(DrawCmd(
+        kind: cmdShadow, shadowRect: node.rect, shadowRadii: radii,
+        offsetX: style.shadow.offsetX, offsetY: style.shadow.offsetY,
+        blurRadius: style.shadow.blurRadius, spreadRadius: style.shadow.spreadRadius,
+        shadowColor: sc, inset: style.shadow.inset
+      ))
+
+  if style.gradient.kind != gkNone and style.gradient.stops.len >= 2:
+    var scaledStops = newSeqOfCap[GradientStop](style.gradient.stops.len)
+    for st in style.gradient.stops:
+      scaledStops.add(GradientStop(offset: st.offset, color: scaleAlphaRt(st.color, effOpacity)))
+    let sg = GradientSpec(kind: style.gradient.kind, angleDeg: style.gradient.angleDeg,
+                          cx: style.gradient.cx, cy: style.gradient.cy, stops: scaledStops)
+    cmds.add(DrawCmd(kind: cmdGradient, gradRect: node.rect, gradRadii: radii,
+                     gradient: sg, gradEdgeWidths: ew, gradEdgeColors: ec))
+  else:
+    cmds.add(DrawCmd(
+      kind: cmdRect, rect: node.rect,
+      fillColor: scaleAlphaRt(style.bgColor, effOpacity),
+      borderColor: scaleAlphaRt(style.borderColor, effOpacity),
+      borderWidth: style.borderWidth, radius: style.radius,
+      radii: radii, hasRadii: style.hasRadii,
+      edgeWidths: ew, edgeColors: ec, hasEdgeBorders: style.hasEdgeBorders
+    ))
   let frags = layoutRichSpans(node.spans, node.rect, style, dir, measure)
   cmds.add(DrawCmd(kind: cmdClipPush, clipRect: node.rect))
   for f in frags:

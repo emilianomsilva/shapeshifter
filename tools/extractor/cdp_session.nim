@@ -233,7 +233,8 @@ proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
       if node.hasKey("imageId") or node.hasKey("svgPaths") or node.hasKey("parentId") or
          node.hasKey("transitions") or node.hasKey("animation") or node.hasKey("overlay") or
          node.hasKey("textArea") or node.hasKey("spans") or
-         node.hasKey("layout") or node.hasKey("flexItem") or node.hasKey("breakpoints"):
+         node.hasKey("layout") or node.hasKey("flexItem") or node.hasKey("breakpoints") or
+         node.hasKey("a11yRole") or node.hasKey("a11yLabel"):
         usesV2 = true; break
       for stKey in ["styleNormal", "styleHover", "styleActive", "styleFocus"]:
         if node.hasKey(stKey):

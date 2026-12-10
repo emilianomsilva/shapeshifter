@@ -165,6 +165,11 @@ proc checkNode(node: JsonNode; idx: int; prevZ: var int; seenIds: var HashSet[st
     errs.add(fmt"{p}.flexItem: expected FlexItemSpec object.")
   if node.hasKey("breakpoints") and node["breakpoints"].kind != JArray:
     errs.add(fmt"{p}.breakpoints: expected array.")
+  if node.hasKey("a11yRole") and
+     node["a11yRole"].getStr() notin ["", "group", "button", "textbox", "list", "dialog", "link", "heading"]:
+    errs.add(fmt"{p}.a11yRole: invalid role.")
+  if node.hasKey("a11yLabel") and node["a11yLabel"].kind != JString:
+    errs.add(fmt"{p}.a11yLabel: expected string.")
   if node.hasKey("overlay"):
     let ov = node["overlay"]
     if ov.kind != JObject or ov.getOrDefault("kind").getStr() notin ["none", "modal", "drawer", "popover", "tooltip"]:

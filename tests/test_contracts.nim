@@ -1,7 +1,7 @@
 ## Phase 0 unit tests: pure contract verification + static audit negative/positive fixtures.
 
 import std/[os, strutils, tables, times]
-import contracts/[animation_types, geometry, layout_types, style, nodes, events, draw_cmd, i18n_types, target_types]
+import contracts/[animation_types, geometry, layout_types, os_types, style, nodes, events, draw_cmd, i18n_types, target_types]
 import audit/audit
 
 proc testFixedWidthNumerics() =
@@ -176,7 +176,16 @@ proc testExhaustiveEnums() =
   for v in GridTrackKind:
     case v
     of gtkPx, gtkFr, gtkAuto, gtkPercent: inc seen
-  doAssert seen == 3 + 2 + 3 + 3 + 6 + 2 + 11 + 18 + 8 + 4 + 4 + 5 + 3 + 8 + 2 + 7 + 3 + 4 + 2 + 6 + 4 + 4
+  for v in A11yRole:
+    case v
+    of arWindow, arGroup, arButton, arTextBox, arList, arListItem, arDialog, arLink, arHeading: inc seen
+  for v in FileDialogKind:
+    case v
+    of fdOpenFile, fdOpenMultiple, fdSaveFile, fdSelectFolder: inc seen
+  for v in MenuItemKind:
+    case v
+    of mkAction, mkSeparator, mkCheckbox, mkSubmenu: inc seen
+  doAssert seen == 3 + 2 + 3 + 3 + 6 + 2 + 11 + 18 + 8 + 4 + 4 + 5 + 3 + 8 + 2 + 7 + 3 + 4 + 2 + 6 + 4 + 4 + 9 + 4 + 4
 
 proc testAuditGateWithFixtures() =
   let stamp = int64(epochTime() * 1000.0)

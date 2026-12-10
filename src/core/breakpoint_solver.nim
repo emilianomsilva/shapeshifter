@@ -26,12 +26,15 @@ proc applyBreakpoints*(screen: var ScreenIR; winW, winH: float32) =
         continue
       if bp.hasVisible:
         if not bp.visible and screen.nodes[i].visible:
-          screen.nodes[i].baseVisible = screen.nodes[i].visible
+          screen.nodes[i].baseVisible = true
           screen.nodes[i].visible = false
           screen.nodes[i].bpHidNode = true
-        elif bp.visible:
+        elif bp.visible and not screen.nodes[i].visible:
+          screen.nodes[i].baseVisible = false
           screen.nodes[i].visible = true
-          screen.nodes[i].bpHidNode = false
+          screen.nodes[i].bpHidNode = true
+        else:
+          screen.nodes[i].visible = bp.visible
       if bp.hasFlexDir: screen.nodes[i].layout.flexDirection = bp.flexDirection
       if bp.hasFlexWrap: screen.nodes[i].layout.flexWrap = bp.flexWrap
       if bp.hasRowGap: screen.nodes[i].layout.rowGap = bp.rowGap

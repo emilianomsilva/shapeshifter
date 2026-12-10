@@ -1,0 +1,196 @@
+## Phase 11 Advanced Native OS & Accessibility Unit + Stress Tests:
+## Scrollbar thumb drag & track click, parent visibility culling, flexbox resize,
+## Xdnd URI drop list, Vulkan/Wayland/AT-SPI2 probes, A11y Tab cycle, AetherVault CPU render.
+
+import std/[json, strutils]
+import contracts/[animation_types, draw_cmd, events, geometry, layout_types, nodes, os_types]
+import core/[a11y_tree, draw_builder, flex_solver, interaction, overlay, virtual_list]
+import backends/[a11y_linux, font_stb, os_services, platform_cocoa, platform_wayland,
+                 platform_win32, render_software, render_vulkan]
+import app/vault_state
+import ./mocks/mock_backends
+
+const
+  VaultIr = staticRead("../build/media_vault_p11.ssir.json")
+  LocaleEn = staticRead("../locales/en-US.json")
+  EmbeddedFont = staticRead("../assets/fonts/Inter-Regular.ttf")
+
+proc clickVaultNode(app: var VaultApp; id: string) =
+  let idx = findNodeIndex(app.screen.nodes, id)
+  doAssert idx >= 0, "Missing vault node: " & id
+  let r = app.screen.nodes[idx].rect
+  app.input.mouseX = r.x + r.w * 0.5'f32
+  app.input.mouseY = r.y + r.h * 0.5'f32
+  app.input.mouseJustPressed = true; app.input.mouseDown = true; app.input.mouseJustReleased = false
+  discard stepVaultFrame(app, TextInputEvent(), makeMockClipboard().ops, makeMockTextMeasurer(), 0.016'f32)
+  app.input.mouseJustPressed = false; app.input.mouseDown = false; app.input.mouseJustReleased = true
+  discard stepVaultFrame(app, TextInputEvent(), makeMockClipboard().ops, makeMockTextMeasurer(), 0.016'f32)
+  app.input.mouseJustReleased = false
+
+proc testOsProbesAndDrops() =
+  let paths = parseUriDropList("# comment\nfile:///home/user/My%20Docs/a%C3%A7%C3%A3o_%E2%82%AC100.png\nfile://localhost/tmp/render_01.exr\n")
+  doAssert paths.len == 2
+  doAssert paths[0] == "/home/user/My Docs/ação_€100.png"
+  doAssert paths[1] == "/tmp/render_01.exr"
+
+  let vk = probeVulkanSupport()
+  if vk.available:
+    doAssert vk.deviceCount >= 1'i32 and vk.primaryGpuName.len > 0
+  let wl = probeWaylandSupport()
+  discard wl.available
+  doAssert describeWin32Backend().len > 0
+  doAssert describeCocoaBackend().len > 0
+
+  let tray = buildVaultTraySpec()
+  doAssert tray.menu.items.len >= 4
+
+  let bridge = initA11yBridge()
+  defer: bridge.destroy()
+  bridge.publishA11ySnapshot(A11yTree(rootTitle: "Test", focusedId: "b1", nodes: @[]), "Hello")
+  doAssert bridge.lastAnnouncement == "Hello"
+
+proc testVaultFlowScrollbarDragAndA11y() =
+  let measure = makeMockTextMeasurer()
+  var app = initVaultApp(VaultIr, LocaleEn)
+  doAssert app.allAssets.len == 1500
+
+  # 1. Tab keyboard navigation cycles accessible controls & updates live A11y inspector
+  discard stepVaultFrame(app, TextInputEvent(keyAction: kaTab), makeMockClipboard().ops, measure, 0.016'f32)
+  doAssert app.input.focusedId == "btnMenuOpenFiles"
+  doAssert "Open Media Files" in app.latestAnnouncement
+  clickVaultNode(app, "btnCycleFocusA11y")
+  doAssert app.input.focusedId != "btnMenuOpenFiles"
+
+  # 2. Scrollbar thumb drag + track jump on assetViewport
+  let vpIdx = findNodeIndex(app.screen.nodes, "assetViewport")
+  doAssert vpIdx >= 0
+  let r = app.screen.nodes[vpIdx].rect
+  app.input.mouseX = r.x + r.w - 6.0'f32
+  app.input.mouseY = r.y + 12.0'f32
+  app.input.mouseJustPressed = true; app.input.mouseDown = true
+  discard stepVaultFrame(app, TextInputEvent(), makeMockClipboard().ops, measure, 0.016'f32)
+  doAssert app.screen.nodes[vpIdx].list.draggingScrollbar
+  # Drag thumb even with slight horizontal pointer slip outside right border
+  app.input.mouseJustPressed = false; app.input.mouseX = r.x + r.w - 40.0'f32; app.input.mouseY = r.y + r.h - 20.0'f32
+  discard stepVaultFrame(app, TextInputEvent(), makeMockClipboard().ops, measure, 0.016'f32)
+  doAssert app.screen.nodes[vpIdx].list.scrollY > 30000.0'f32
+  app.input.mouseDown = false; app.input.mouseJustReleased = true
+  discard stepVaultFrame(app, TextInputEvent(), makeMockClipboard().ops, measure, 0.016'f32)
+  doAssert not app.screen.nodes[vpIdx].list.draggingScrollbar
+
+  # 3. OS Drag-and-Drop ingestion prepends files cleanly & builds manifest JSON
+  app.ingestDroppedOrPickedPaths(@["/tmp/test_a11y_shot.png", "/tmp/coração_mix.wav"], "DROP")
+  doAssert app.droppedCount == 2 and app.allAssets.len == 1502
+  let manJson = parseJson(app.buildManifestJson())
+  doAssert manJson["totalAssets"].getInt() == 1502
+
+  # 4. Mobile resize (< 820px) hides a11yInspectorPanel AND culls all its descendants from DrawCmds!
+  resolveHybridLayout(app.screen, 720.0'f32, 700.0'f32)
+  var cmdsMobile: seq[DrawCmd] = @[]
+  buildFrameDrawCmds(app.screen, app.input, app.listRows, app.animator, app.overlays,
+                     measure, cmdsMobile, 720.0'f32, 700.0'f32)
+  for c in cmdsMobile:
+    case c.kind
+    of cmdText:
+      doAssert "AT-SPI2 Accessibility Live" notin c.text, "Hidden parent leaked descendant text DrawCmd!"
+    of cmdRect, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath:
+      discard
+
+  # 5. Desktop restore + CPU framebuffer render with SVG drop icon + gradient + bold text
+  resolveHybridLayout(app.screen, 1140.0'f32, 740.0'f32)
+  var cmdsDesk: seq[DrawCmd] = @[]
+  buildFrameDrawCmds(app.screen, app.input, app.listRows, app.animator, app.overlays,
+                     measure, cmdsDesk, 1140.0'f32, 740.0'f32)
+  let cpuFont = initFontEngine(EmbeddedFont)
+  let surf = renderToRgba(1140'i32, 740'i32, app.screen.backgroundColor, cmdsDesk, cpuFont, app.screen.images)
+  var nonBg = 0
+  for i in countup(0, surf.rgba.len - 4, 16):
+    if surf.rgba[i] != app.screen.backgroundColor.r or
+       surf.rgba[i + 1] != app.screen.backgroundColor.g or
+       surf.rgba[i + 2] != app.screen.backgroundColor.b:
+      inc nonBg
+  doAssert nonBg > 1200
+
+proc testAuditHardeningRegressions() =
+  # 1. OS escaping helpers
+  doAssert escapeAppleScriptStr("""A "quoted" \path""") == """A \"quoted\" \\path"""
+  doAssert encodePowerShellUtf16B64("AB") == "QQBCAA=="
+  doAssert escapePsSingleQuoted("a'b") == "a''b"
+
+  # 2. Modal focus trap in focusNextA11yNode + Enter/Space button activation & Up/Down list nav
+  var scr = ScreenIR(refW1: 800.0'f32, refH1: 600.0'f32, refW2: 800.0'f32, refH2: 600.0'f32,
+                     minWindowW: 200.0'f32, minWindowH: 200.0'f32)
+  scr.nodes = @[
+    InteractiveNode(id: "bgBtn", kind: nkButton, visible: true, baseVisible: true,
+                    rect: Rect(x: 10.0'f32, y: 10.0'f32, w: 80.0'f32, h: 30.0'f32)),
+    InteractiveNode(id: "dlg", kind: nkPanel, visible: true, baseVisible: true,
+                    overlay: OverlaySpec(kind: okModal, trapFocus: true),
+                    rect: Rect(x: 50.0'f32, y: 50.0'f32, w: 300.0'f32, h: 200.0'f32)),
+    InteractiveNode(id: "dlgOk", kind: nkButton, parentId: "dlg", visible: true, baseVisible: true,
+                    rect: Rect(x: 70.0'f32, y: 80.0'f32, w: 90.0'f32, h: 30.0'f32))
+  ]
+  var ov = initOverlays(scr)
+  var inp = UiInputState()
+  var evs: seq[UiEvent] = @[]
+  openOverlay(ov, scr.nodes, "dlg", inp, evs)
+  doAssert focusNextA11yNode(scr, inp, ov, false, evs) == "dlgOk"
+  doAssert focusNextA11yNode(scr, inp, ov, false, evs) == "dlgOk" # trapped inside modal!
+  doAssert handleA11yKeyActivation(scr, ov, inp, TextInputEvent(keyAction: kaEnter), evs)
+  doAssert evs[^1].kind == evClick and evs[^1].targetId == "dlgOk"
+
+  # 3. Stationary scrollbar drag must NOT dirty-redraw & track<=thumb travel guards against 0-div jump
+  let measure = makeMockTextMeasurer()
+  var app = initVaultApp(VaultIr, LocaleEn)
+  let vpIdx = findNodeIndex(app.screen.nodes, "assetViewport")
+  let vr = app.screen.nodes[vpIdx].rect
+  app.input.mouseX = vr.x + vr.w - 6.0'f32; app.input.mouseY = vr.y + 12.0'f32
+  app.input.mouseJustPressed = true; app.input.mouseDown = true
+  doAssert stepVaultFrame(app, TextInputEvent(), makeMockClipboard().ops, measure, 0.016'f32)
+  app.input.mouseJustPressed = false
+  # Stationary frame with unchanged mouseY -> must not force continuous redraw!
+  doAssert not stepVaultFrame(app, TextInputEvent(), makeMockClipboard().ops, measure, 0.016'f32)
+  app.input.mouseDown = false; app.input.mouseJustReleased = true
+  discard stepVaultFrame(app, TextInputEvent(), makeMockClipboard().ops, measure, 0.016'f32)
+  app.input.mouseJustReleased = false
+  # Focused list keyboard Down selects next row
+  app.input.focusedId = "assetViewport"
+  doAssert stepVaultFrame(app, TextInputEvent(keyAction: kaDown), makeMockClipboard().ops, measure, 0.016'f32)
+
+  # Tight viewport where trackH == thumbH must keep scrollY == 0 without jump
+  var tightList = InteractiveNode(
+    id: "tight", kind: nkViewport, visible: true, baseVisible: true,
+    rect: Rect(x: 0.0'f32, y: 0.0'f32, w: 120.0'f32, h: 30.0'f32),
+    viewport: ViewportSpec(rowHeight: 20.0'f32),
+    list: VirtualListState(itemCount: 2'i32)
+  )
+  var listEvs: seq[UiEvent] = @[]
+  var dragSt = UiInputState(hoveredId: "tight", mouseX: 115.0'f32, mouseY: 10.0'f32,
+                            mouseDown: true, mouseJustPressed: true)
+  updateVirtualList(tightList, dragSt, listEvs)
+  dragSt.mouseJustPressed = false; dragSt.mouseY = 25.0'f32
+  updateVirtualList(tightList, dragSt, listEvs)
+  doAssert tightList.list.scrollY == 0.0'f32
+
+  # 4. Breakpoint visible:true revert + cyclic flex parentId safety
+  var bpScr = ScreenIR(
+    refW1: 900.0'f32, refH1: 600.0'f32, refW2: 1200.0'f32, refH2: 800.0'f32,
+    minWindowW: 200.0'f32, minWindowH: 200.0'f32,
+    nodes: @[
+      InteractiveNode(id: "c", kind: nkPanel, parentId: "c", visible: false, baseVisible: false,
+                      layout: ContainerLayout(mode: lmFlex), baseLayout: ContainerLayout(mode: lmFlex),
+                      breakpoints: @[BreakpointOverride(maxWidth: 700.0'f32, hasVisible: true, visible: true)])
+    ]
+  )
+  resolveHybridLayout(bpScr, 650.0'f32, 600.0'f32)
+  doAssert bpScr.nodes[0].visible == true
+  resolveHybridLayout(bpScr, 900.0'f32, 600.0'f32)
+  doAssert bpScr.nodes[0].visible == false
+
+proc runNativeOsP11Tests*() =
+  testOsProbesAndDrops()
+  testVaultFlowScrollbarDragAndA11y()
+  testAuditHardeningRegressions()
+  echo "test_native_os_p11.nim passed (zero-SDL2 probes, Xdnd drops, scrollbar drag, A11y modal/key, audit hardening)."
+
+when isMainModule:
+  runNativeOsP11Tests()

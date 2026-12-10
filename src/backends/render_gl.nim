@@ -31,7 +31,7 @@ type
     uGradCount, uGradOffsets, uGradColors: GlInt
     rectVerts, shadowVerts, textVerts, pathVerts: seq[float32]
     clipStack: seq[Rect]
-    logicalW, logicalH, dpiScale: float32
+    logicalW, logicalH, dpiScale, dpiScaleY: float32
 
 func intersectRect*(a, b: Rect): Rect =
   let x0 = max(a.x, b.x); let y0 = max(a.y, b.y)
@@ -103,9 +103,9 @@ proc flushAll(r: GlRenderer) =
 proc applyScissor(r: GlRenderer; rect: Rect) =
   r.gl.enable(GlScissorTest)
   r.gl.scissor(GlInt(floor(rect.x * r.dpiScale)),
-               GlInt(floor((r.logicalH - (rect.y + rect.h)) * r.dpiScale)),
+               GlInt(floor((r.logicalH - (rect.y + rect.h)) * r.dpiScaleY)),
                GlSizei(max(0.0'f32, ceil(rect.w * r.dpiScale))),
-               GlSizei(max(0.0'f32, ceil(rect.h * r.dpiScale))))
+               GlSizei(max(0.0'f32, ceil(rect.h * r.dpiScaleY))))
 
 proc registerImages*(r: GlRenderer; assets: openArray[ImageAsset]) =
   for _, info in r.images:
@@ -135,7 +135,7 @@ proc initGlRenderer*(getProc: GlGetProc; font: FontEngine): GlRenderer =
     images: initTable[string, GlImageTex](),
     rectVerts: newSeqOfCap[float32](1024), shadowVerts: newSeqOfCap[float32](256),
     textVerts: newSeqOfCap[float32](2048), pathVerts: newSeqOfCap[float32](512), clipStack: @[],
-    logicalW: 1000.0'f32, logicalH: 700.0'f32, dpiScale: 1.0'f32
+    logicalW: 1000.0'f32, logicalH: 700.0'f32, dpiScale: 1.0'f32, dpiScaleY: 1.0'f32
   )
   r.uRectVp = gl.getUniformLocation(r.rectProg, "uViewportSize".cstring)
   r.uShadowVp = gl.getUniformLocation(r.shadowProg, "uViewportSize".cstring)
@@ -266,14 +266,18 @@ proc emitTextCmd(r: GlRenderer; x, y, lineHeight: float32; text: string; fontSiz
   r.flushBuf(r.rectProg, r.rectVao, r.rectVbo, r.uRectVp, r.rectVerts, RectFloats)
   r.flushBuf(r.pathProg, r.pathVao, r.pathVbo, r.uPathVp, r.pathVerts, PathFloats)
   let (asc, desc) = r.font.getVerticalMetrics(fontSize, fontWeight, monospace)
-  let baselineY = y + (lineHeight - (asc - desc)) * 0.5'f32 + asc; let col = colorF4(color)
+  let rawBaseline = y + (lineHeight - (asc - desc)) * 0.5'f32 + asc
+  let baselineY = round(rawBaseline * r.dpiScale) / r.dpiScale
+  let col = colorF4(color)
   var penX = x; var prevCp = 0'i32; var hasPrev = false
   for rune in runes(text):
     let cp = int32(rune)
     if hasPrev: penX += r.font.getKernLogical(prevCp, cp, fontSize, fontWeight, monospace)
     let g = r.font.ensureGlyph(cp, fontSize, fontWeight, r.dpiScale, italic, monospace)
     if g.bmpW > 0'i32 and g.bmpH > 0'i32:
-      let gx = penX + float32(g.offX) / r.dpiScale; let gy = baselineY + float32(g.offY) / r.dpiScale
+      let snapPen = round(penX * r.dpiScale) / r.dpiScale
+      let gx = snapPen + float32(g.offX) / r.dpiScale
+      let gy = baselineY + float32(g.offY) / r.dpiScale
       let gw = float32(g.bmpW) / r.dpiScale; let gh = float32(g.bmpH) / r.dpiScale
       for v in [(gx, gy, g.u0, g.v0), (gx + gw, gy, g.u1, g.v0), (gx + gw, gy + gh, g.u1, g.v1),
                 (gx, gy, g.u0, g.v0), (gx + gw, gy + gh, g.u1, g.v1), (gx, gy + gh, g.u0, g.v1)]:
@@ -282,7 +286,9 @@ proc emitTextCmd(r: GlRenderer; x, y, lineHeight: float32; text: string; fontSiz
 
 proc renderFrame*(r: GlRenderer; logicalW, logicalH, drawableW, drawableH: int32; clearColor: Color; cmds: openArray[DrawCmd]) =
   r.logicalW = max(1.0'f32, float32(logicalW)); r.logicalH = max(1.0'f32, float32(logicalH))
-  r.dpiScale = max(0.5'f32, float32(drawableW) / r.logicalW); r.clipStack.setLen(0)
+  r.dpiScale = max(0.5'f32, float32(drawableW) / r.logicalW)
+  r.dpiScaleY = max(0.5'f32, float32(drawableH) / r.logicalH)
+  r.clipStack.setLen(0)
   r.gl.viewport(0, 0, drawableW, drawableH); r.gl.disable(GlScissorTest)
   let cc = colorF4(clearColor)
   r.gl.clearColor(cc[0], cc[1], cc[2], cc[3]); r.gl.clear(GlColorBufferBit)

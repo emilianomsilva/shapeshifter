@@ -84,8 +84,8 @@ type
     cursorY: int32
     rowHeight: int32
     scratchBuf: seq[uint8]
-    onUpload: GlyphUploadProc
-    onClear: AtlasClearProc
+    onUpload*: GlyphUploadProc
+    onClear*: AtlasClearProc
 
 func hash(k: GlyphKey): Hash =
   var h: Hash = 0
@@ -183,7 +183,7 @@ proc getVerticalMetrics*(eng: FontEngine; fontSize: float32;
 
 proc getKernLogical*(eng: FontEngine; prevCp, cp: int32;
                      fontSize: float32; fontWeight: int32; mono = false): float32 =
-  let (info, _) = facePtr(eng, fontWeight, mono)
+  let info = faceForCodepoint(eng, cp, fontWeight, mono)
   let scale = float32(stbttScaleForPixelHeight(info, cfloat(fontSize)))
   result = float32(stbttGetCodepointKernAdvance(info, cint(prevCp), cint(cp))) * scale
 
@@ -193,25 +193,30 @@ proc ensureGlyph*(eng: FontEngine; codepoint: int32; fontSize: float32;
   ## Looks up or lazily rasterizes + shelf-packs a glyph into the 1024x1024 atlas.
   let safeDpi = max(0.5'f32, dpiScale)
   let pxHeight = max(1'i32, int32(round(fontSize * safeDpi)))
-  let (_, isBold) = facePtr(eng, fontWeight, monospace)
+  let wantBold = fontWeight >= 600'i32
+  let (_, hasFaceBold) = facePtr(eng, fontWeight, monospace)
+  let synthBold = wantBold and not hasFaceBold and not monospace
   let info = faceForCodepoint(eng, codepoint, fontWeight, monospace)
   let key = GlyphKey(codepoint: codepoint, pixelHeight: pxHeight,
-                     isBold: isBold, isItalic: italic, isMono: monospace)
+                     isBold: wantBold, isItalic: italic, isMono: monospace)
   if key in eng.glyphs:
     return eng.glyphs[key]
 
   let scale = float32(stbttScaleForPixelHeight(info, cfloat(pxHeight)))
+  let scaleLogical = float32(stbttScaleForPixelHeight(info, cfloat(fontSize)))
   var adv, lsb: cint
   stbttGetCodepointHMetrics(info, cint(codepoint), addr adv, addr lsb)
-  let advLogical = float32(adv) * scale / safeDpi
+  let boldExtraAdv = if synthBold: max(0.5'f32, fontSize * 0.04'f32) else: 0.0'f32
+  let advLogical = float32(adv) * scaleLogical + boldExtraAdv
 
   var ix0, iy0, ix1, iy1: cint
   stbttGetCodepointBitmapBox(info, cint(codepoint), cfloat(scale), cfloat(scale),
                              addr ix0, addr iy0, addr ix1, addr iy1)
   let rawW = int32(ix1 - ix0)
   let bh = int32(iy1 - iy0)
+  let boldPad = if synthBold and rawW > 0'i32 and bh > 0'i32: max(1'i32, int32(round(safeDpi))) else: 0'i32
   let shearPad = if italic and bh > 0'i32: int32(ceil(float32(bh) * 0.22'f32)) else: 0'i32
-  let bw = rawW + shearPad
+  let bw = rawW + boldPad + shearPad
 
   if rawW <= 0'i32 or bh <= 0'i32 or bw >= AtlasSize - 2'i32 or bh >= AtlasSize - 2'i32:
     let emptyEntry = GlyphEntry(
@@ -243,17 +248,23 @@ proc ensureGlyph*(eng: FontEngine; codepoint: int32; fontSize: float32;
 
   let byteCount = int(bw * bh)
   eng.scratchBuf.setLen(byteCount)
-  if shearPad > 0'i32:
+  if shearPad > 0'i32 or boldPad > 0'i32:
     for i in 0 ..< byteCount: eng.scratchBuf[i] = 0'u8
     var tmp = newSeq[uint8](int(rawW * bh))
     stbttMakeCodepointBitmap(info, addr tmp[0], cint(rawW), cint(bh),
                              cint(rawW), cfloat(scale), cfloat(scale), cint(codepoint))
     for r in 0 ..< int(bh):
-      let shift = int(round(float32(int(bh) - 1 - r) * 0.22'f32))
+      let shift = if shearPad > 0'i32: int(round(float32(int(bh) - 1 - r) * 0.22'f32)) else: 0
       for c in 0 ..< int(rawW):
+        let v = tmp[r * int(rawW) + c]
         let dstC = c + shift
-        if dstC >= 0 and dstC < int(bw):
-          eng.scratchBuf[r * int(bw) + dstC] = tmp[r * int(rawW) + c]
+        if dstC >= 0 and dstC < int(bw) and v > eng.scratchBuf[r * int(bw) + dstC]:
+          eng.scratchBuf[r * int(bw) + dstC] = v
+        if boldPad > 0'i32:
+          let boosted = uint8(min(255, int(round(float32(v) * 0.72'f32))))
+          for step in 1 .. int(boldPad):
+            if dstC + step < int(bw) and boosted > eng.scratchBuf[r * int(bw) + dstC + step]:
+              eng.scratchBuf[r * int(bw) + dstC + step] = boosted
   else:
     stbttMakeCodepointBitmap(info, addr eng.scratchBuf[0], cint(bw), cint(bh),
                              cint(bw), cfloat(scale), cfloat(scale), cint(codepoint))
@@ -280,18 +291,20 @@ proc makeTextMeasurer*(eng: FontEngine): TextMeasurer =
   result = proc (text: string; fontSize: float32; fontWeight: int32): float32 =
     if text.len == 0:
       return 0.0'f32
-    let (info, _) = facePtr(eng, fontWeight)
-    let scale = float32(stbttScaleForPixelHeight(info, cfloat(fontSize)))
+    let (_, hasFaceBold) = facePtr(eng, fontWeight)
+    let boldExtra = if fontWeight >= 600'i32 and not hasFaceBold: max(0.5'f32, fontSize * 0.04'f32) else: 0.0'f32
     var total = 0.0'f32
     var prevCp = 0'i32
     var hasPrev = false
     for r in runes(text):
       let cp = int32(r)
+      let info = faceForCodepoint(eng, cp, fontWeight, false)
+      let scale = float32(stbttScaleForPixelHeight(info, cfloat(fontSize)))
       if hasPrev:
         total += float32(stbttGetCodepointKernAdvance(info, cint(prevCp), cint(cp))) * scale
       var adv, lsb: cint
       stbttGetCodepointHMetrics(info, cint(cp), addr adv, addr lsb)
-      total += float32(adv) * scale
+      total += float32(adv) * scale + boldExtra
       prevCp = cp
       hasPrev = true
     result = total

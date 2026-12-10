@@ -207,10 +207,20 @@ proc stepPipelineFrame*(app: var PipelineApp; keyEv: TextInputEvent; clipboard: 
   processTextInput(app.screen.nodes, app.input, effKey, clipboard, dt, app.events)
 
   let vpIdx = findNodeIndex(app.screen.nodes, "podEventList")
-  if vpIdx >= 0 and not ovRes.consumedClick:
-    let prevHover = app.screen.nodes[vpIdx].list.hoveredIndex
-    updateVirtualList(app.screen.nodes[vpIdx], app.input, app.events)
-    if app.screen.nodes[vpIdx].list.hoveredIndex != prevHover: result = true
+  if vpIdx >= 0:
+    if ovRes.consumedClick:
+      if not app.input.mouseDown: app.screen.nodes[vpIdx].list.draggingScrollbar = false
+    else:
+      let prevHover = app.screen.nodes[vpIdx].list.hoveredIndex
+      let prevBarHov = app.screen.nodes[vpIdx].list.scrollbarHovered
+      let prevDrag = app.screen.nodes[vpIdx].list.draggingScrollbar
+      let prevScroll = app.screen.nodes[vpIdx].list.scrollY
+      updateVirtualList(app.screen.nodes[vpIdx], app.input, app.events)
+      if app.screen.nodes[vpIdx].list.hoveredIndex != prevHover or
+         app.screen.nodes[vpIdx].list.scrollbarHovered != prevBarHov or
+         app.screen.nodes[vpIdx].list.draggingScrollbar != prevDrag or
+         abs(app.screen.nodes[vpIdx].list.scrollY - prevScroll) > 0.01'f32:
+        result = true
 
   stepAnimations(app.animator, app.screen, app.input, app.overlays.openIds, dt)
   if app.events.len > 0 or hadInput or app.input.caretVisible != prevCaret or hasActiveAnimations(app.animator):

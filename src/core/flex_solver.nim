@@ -95,38 +95,48 @@ proc solveFlexContainer*(nodes: var openArray[InteractiveNode]; containerIdx: in
         if items[ii].frozen:
           usedFixed += items[ii].mainSz
         else:
-          let fi = nodes[items[ii].idx].flexItem
+          let chNode = nodes[items[ii].idx]
+          let fi = chNode.flexItem
+          let autoColChild = (not rowAxis) and chNode.layout.mode != lmNone and chNode.layout.autoHeight
+          let effShrink = if autoColChild: 0.0'f32 else: fi.shrink
           sumBaseFlex += items[ii].baseMain
           sumGrow += fi.grow
-          sumShrinkW += fi.shrink * items[ii].baseMain
+          sumShrinkW += effShrink * items[ii].baseMain
       let freeSpace = if indefiniteMain: 0.0'f32 else: mainSize - usedFixed - sumBaseFlex
       var newlyFrozen = false
       for ii in ln:
         if items[ii].frozen: continue
         let ch = nodes[items[ii].idx]
         let fi = ch.flexItem
+        let autoColChild = (not rowAxis) and ch.layout.mode != lmNone and ch.layout.autoHeight
+        let effShrink = if autoColChild: 0.0'f32 else: fi.shrink
         let minM = if rowAxis: max(ch.anchor.minW, fi.minW) else: max(ch.anchor.minH, fi.minH)
         let maxM = if rowAxis: fi.maxW else: fi.maxH
         var sz = items[ii].baseMain
         if freeSpace > 0.0'f32 and sumGrow > 0.0'f32:
           sz += freeSpace * (fi.grow / sumGrow)
         elif freeSpace < 0.0'f32 and sumShrinkW > 0.0'f32:
-          sz += freeSpace * ((fi.shrink * items[ii].baseMain) / sumShrinkW)
+          sz += freeSpace * ((effShrink * items[ii].baseMain) / sumShrinkW)
         let clamped = clampDim(sz, minM, maxM)
         items[ii].mainSz = clamped
-        if indefiniteMain or abs(clamped - sz) > 0.01'f32 or
+        if indefiniteMain or autoColChild or abs(clamped - sz) > 0.01'f32 or
            (freeSpace >= 0.0'f32 and fi.grow == 0.0'f32) or
-           (freeSpace <= 0.0'f32 and fi.shrink == 0.0'f32):
+           (freeSpace <= 0.0'f32 and effShrink == 0.0'f32):
           items[ii].frozen = true
           newlyFrozen = true
       if not newlyFrozen: break
 
     var maxCross = 0.0'f32
-    for ii in ln:
-      maxCross = max(maxCross, items[ii].baseCross)
-    if lines.len == 1 and (lay.flexWrap == fwNowrap or lay.alignItems == aiStretch) and
-       not (rowAxis and lay.autoHeight):
-      maxCross = max(maxCross, crossSize)
+    let definiteCross = not (rowAxis and lay.autoHeight)
+    if lines.len == 1 and definiteCross:
+      if lay.alignItems == aiStretch:
+        maxCross = crossSize
+      else:
+        for ii in ln: maxCross = max(maxCross, items[ii].baseCross)
+        if lay.flexWrap == fwNowrap:
+          maxCross = max(maxCross, crossSize)
+    else:
+      for ii in ln: maxCross = max(maxCross, items[ii].baseCross)
     lineCrossSizes[lIdx] = maxCross
 
     var totalLineMain = gaps
@@ -175,15 +185,22 @@ proc solveFlexContainer*(nodes: var openArray[InteractiveNode]; containerIdx: in
     crossCursor += maxCross + crossGap
 
   if lay.autoHeight:
-    var totalH = pad.top + pad.bottom
-    if rowAxis:
-      for lc in lineCrossSizes: totalH += lc
-      if lines.len > 1: totalH += crossGap * float32(lines.len - 1)
-    else:
-      var mainSpan = mainGap * float32(max(0, vis.len - 1))
-      for ii in 0 .. items.high: mainSpan += items[ii].mainSz
-      totalH += mainSpan
-    nodes[containerIdx].rect.h = max(parent.anchor.minH, totalH)
+    var parentStretchedH = false
+    if parent.parentId.len > 0:
+      for pIdx in 0 .. nodes.high:
+        if nodes[pIdx].id == parent.parentId and nodes[pIdx].layout.mode == lmFlex and
+           isRowDir(nodes[pIdx].layout.flexDirection) and nodes[pIdx].layout.alignItems == aiStretch:
+          parentStretchedH = true; break
+    if not parentStretchedH:
+      var totalH = pad.top + pad.bottom
+      if rowAxis:
+        for lc in lineCrossSizes: totalH += lc
+        if lines.len > 1: totalH += crossGap * float32(lines.len - 1)
+      else:
+        var mainSpan = mainGap * float32(max(0, vis.len - 1))
+        for ii in 0 .. items.high: mainSpan += items[ii].mainSz
+        totalH += mainSpan
+      nodes[containerIdx].rect.h = clampDim(totalH, max(parent.anchor.minH, parent.flexItem.minH), parent.flexItem.maxH)
 
 proc directChildrenOf(nodes: openArray[InteractiveNode]; containerId: string): seq[int] =
   result = @[]
@@ -198,10 +215,13 @@ proc solveContainerPass(nodes: var openArray[InteractiveNode]; idx: int; childre
   of lmNone: discard
 
 proc collectPostOrder(idx: int; childrenMap: openArray[seq[int]]; nodes: openArray[InteractiveNode];
-                      postList: var seq[int]) =
+                      visited: var seq[bool]; postList: var seq[int]) =
+  if idx < 0 or idx > visited.high or visited[idx]:
+    return
+  visited[idx] = true
   for c in childrenMap[idx]:
     if nodes[c].layout.mode != lmNone:
-      collectPostOrder(c, childrenMap, nodes, postList)
+      collectPostOrder(c, childrenMap, nodes, visited, postList)
   postList.add(idx)
 
 proc resolveHybridLayout*(screen: var ScreenIR; winW, winH: float32) =
@@ -233,9 +253,13 @@ proc resolveHybridLayout*(screen: var ScreenIR; winW, winH: float32) =
       if not isNestedInLayout:
         roots.add(i)
 
+  var visited = newSeq[bool](screen.nodes.len)
   var postList: seq[int] = @[]
   for r in roots:
-    collectPostOrder(r, childrenMap, screen.nodes, postList)
+    collectPostOrder(r, childrenMap, screen.nodes, visited, postList)
+  for i in 0 .. screen.nodes.high:
+    if screen.nodes[i].layout.mode != lmNone and not visited[i]:
+      collectPostOrder(i, childrenMap, screen.nodes, visited, postList)
 
   # Pass 1 (pre-order top-down): size containers within anchors
   for i in countdown(postList.high, 0):

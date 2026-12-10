@@ -227,24 +227,40 @@ proc emitViewport(node: InteractiveNode; style: VisualStyle;
   if metrics.hasScrollbar:
     if vp.scrollbarTrackColor.a > 0'u8:
       emitFlatRect(metrics.trackRect, scaleAlpha(vp.scrollbarTrackColor, effOpacity), barRad, cmds)
-    emitFlatRect(metrics.thumbRect, scaleAlpha(vp.scrollbarThumbColor, effOpacity), barRad, cmds)
+    var thumbCol = vp.scrollbarThumbColor
+    if node.list.draggingScrollbar or node.list.scrollbarHovered:
+      thumbCol = Color(
+        r: uint8(min(255, int(thumbCol.r) + 45)),
+        g: uint8(min(255, int(thumbCol.g) + 55)),
+        b: uint8(min(255, int(thumbCol.b) + 70)),
+        a: 255'u8
+      )
+    emitFlatRect(metrics.thumbRect, scaleAlpha(thumbCol, effOpacity), barRad, cmds)
   cmds.add(DrawCmd(kind: cmdClipPop))
 
 proc emitSingleNode(screen: var ScreenIR; i: int; state: UiInputState;
                     listRows: Table[string, seq[string]]; animator: AnimatorState;
                     measure: TextMeasurer; cmds: var seq[DrawCmd]) =
+  if not isAncestorTreeVisible(screen.nodes, i):
+    return
   let rm = resolveNodeMotion(animator, screen, i, state)
   if not rm.visible:
     return
-  var hasClip = false
-  if screen.nodes[i].parentClipId.len > 0:
-    let ancIdx = findNodeIndex(screen.nodes, screen.nodes[i].parentClipId)
-    if ancIdx >= 0:
-      let ancRm = resolveNodeMotion(animator, screen, ancIdx, state)
-      if not ancRm.visible:
-        return
-      cmds.add(DrawCmd(kind: cmdClipPush, clipRect: ancRm.rect))
-      hasClip = true
+  var clipIds: seq[string] = @[]
+  var cid = screen.nodes[i].parentClipId
+  var hops = 0
+  while cid.len > 0 and hops <= screen.nodes.len:
+    let ancIdx = findNodeIndex(screen.nodes, cid)
+    if ancIdx < 0: return
+    let ancRm = resolveNodeMotion(animator, screen, ancIdx, state)
+    if not ancRm.visible: return
+    clipIds.add(cid)
+    cid = screen.nodes[ancIdx].parentClipId
+    inc hops
+  for ci in countdown(clipIds.high, 0):
+    let ancIdx = findNodeIndex(screen.nodes, clipIds[ci])
+    let ancRm = resolveNodeMotion(animator, screen, ancIdx, state)
+    cmds.add(DrawCmd(kind: cmdClipPush, clipRect: ancRm.rect))
 
   let savedRect = screen.nodes[i].rect
   screen.nodes[i].rect = rm.rect
@@ -264,7 +280,7 @@ proc emitSingleNode(screen: var ScreenIR; i: int; state: UiInputState;
   of nkRichText:
     emitRichTextDrawCmds(screen.nodes[i], rm.style, screen.direction, rm.effOpacity, measure, cmds)
   screen.nodes[i].rect = savedRect
-  if hasClip:
+  for _ in 0 ..< clipIds.len:
     cmds.add(DrawCmd(kind: cmdClipPop))
 
 proc backdropSize(screen: ScreenIR; wOverride, hOverride: float32): tuple[w, h: float32] =

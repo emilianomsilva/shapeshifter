@@ -23,10 +23,16 @@ task build_cli, "Compile the unified shapeshifter CLI (includes pure-Nim Chrome/
   mkDir("build/bin")
   exec "nim c -o:build/bin/shapeshifter src/cli/shapeshifter_cli.nim"
 
-task extract, "Bake ui/main.html into build/main.ssir.json using the pure-Nim CDP extractor and validate it":
+task extract, "Bake starter and phase showcase HTML/CSS screens into build/*.ssir.json and validate them":
   exec "nimble build_cli"
   exec "build/bin/shapeshifter extract ui/main.html -o build/main.ssir.json"
   exec "build/bin/shapeshifter validate build/main.ssir.json"
+  exec "build/bin/shapeshifter extract ui/showcase_phase9.html -o build/showcase_phase9.ssir.json"
+  exec "build/bin/shapeshifter validate build/showcase_phase9.ssir.json"
+  exec "build/bin/shapeshifter extract ui/cloud_pipeline_p10.html -o build/cloud_pipeline_p10.ssir.json --w1=1120 --h1=740 --w2=1280 --h2=840"
+  exec "build/bin/shapeshifter validate build/cloud_pipeline_p10.ssir.json"
+  exec "build/bin/shapeshifter extract ui/media_vault_p11.html -o build/media_vault_p11.ssir.json --w1=1140 --h1=740 --w2=1280 --h2=840"
+  exec "build/bin/shapeshifter validate build/media_vault_p11.ssir.json"
 
 task audit, "Run static architecture, boundary, line-count, bare-except, and exhaustive-enum audit":
   exec "nim c -r tools/audit/audit.nim"

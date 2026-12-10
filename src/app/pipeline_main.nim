@@ -62,8 +62,13 @@ proc runPipelineApp() =
     if not plat.pollEvents(timeoutMs, app.input, keyEv, dt, hadInput):
       break
 
+    let postSizes = plat.getSizes()
+    if postSizes.logicalW != prevW or postSizes.logicalH != prevH:
+      prevW = postSizes.logicalW; prevH = postSizes.logicalH
+      app.applyStateAndReflow(float32(postSizes.logicalW), float32(postSizes.logicalH))
+      needsRedraw = true
     let stepped = stepPipelineFrame(app, keyEv, clipboard, measure, dt,
-                                    float32(sizes.logicalW), float32(sizes.logicalH))
+                                    float32(postSizes.logicalW), float32(postSizes.logicalH))
     plat.syncCursor(app.input.hoveredId, app.screen.nodes)
     plat.syncIme(app.input.focusedId, app.screen.nodes)
     if hadInput or stepped:

@@ -27,11 +27,25 @@ func isInsideClipChain(nodes: openArray[InteractiveNode]; nodeIdx: int;
     inc steps
   result = cid.len == 0
 
+func isAncestorTreeVisible*(nodes: openArray[InteractiveNode]; nodeIdx: int): bool =
+  ## Returns true only if node and every parentId ancestor are visible.
+  if nodeIdx < 0 or nodeIdx > nodes.high or not nodes[nodeIdx].visible:
+    return false
+  var pid = nodes[nodeIdx].parentId
+  var steps = 0
+  while pid.len > 0 and steps <= nodes.len:
+    let pIdx = findNodeIndex(nodes, pid)
+    if pIdx < 0 or not nodes[pIdx].visible:
+      return false
+    pid = nodes[pIdx].parentId
+    inc steps
+  result = true
+
 func hitTest*(nodes: openArray[InteractiveNode]; px, py: float32): string =
   ## Reverse painter's-order hit-testing skipping panels, disabled, hidden,
   ## and ancestor-clipped nodes.
   for i in countdown(nodes.high, 0):
-    if nodes[i].kind == nkPanel or nodes[i].disabled or not nodes[i].visible:
+    if nodes[i].kind == nkPanel or nodes[i].disabled or not isAncestorTreeVisible(nodes, i):
       continue
     if nodes[i].kind == nkRichText:
       var hasHref = false
@@ -46,7 +60,9 @@ func updateInteraction*(nodes: openArray[InteractiveNode];
                         state: var UiInputState;
                         events: var seq[UiEvent]) =
   ## Advances hover/active/focus state machine and appends UiEvents to events.
-  let hitId = hitTest(nodes, state.mouseX, state.mouseY)
+  var hitId = hitTest(nodes, state.mouseX, state.mouseY)
+  if state.mouseDown and state.activeId.len > 0 and hitId != state.activeId:
+    hitId = ""
 
   if hitId != state.hoveredId:
     if state.hoveredId.len > 0:

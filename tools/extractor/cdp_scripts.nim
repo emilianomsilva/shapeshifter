@@ -297,6 +297,13 @@ function ssReadVisualStyle(el, probe) {
     if (fiOut) out.flexItem = fiOut;
     const bpsOut = ssCollectBreakpoints(el);
     if (bpsOut.length > 0) out.breakpoints = bpsOut;
+    const rawRole = (el.getAttribute("role") || "").trim().toLowerCase();
+    const roleMap = ["group", "button", "textbox", "list", "dialog", "link", "heading"];
+    const tagRole = /^H[1-6]$/.test(el.tagName) ? "heading" : "";
+    const a11yRole = roleMap.includes(rawRole) ? rawRole : tagRole;
+    if (a11yRole) out.a11yRole = a11yRole;
+    const a11yLabel = (el.getAttribute("aria-label") || el.getAttribute("alt") || "").trim();
+    if (a11yLabel) out.a11yLabel = a11yLabel;
     return out;
   });
   return JSON.stringify({

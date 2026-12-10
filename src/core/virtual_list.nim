@@ -63,11 +63,56 @@ func computeVirtualListMetrics*(rect: Rect; rowHeight: float32;
 
 func updateVirtualList*(node: var InteractiveNode; state: UiInputState;
                         events: var seq[UiEvent]) =
-  ## Applies mouse wheel scroll, row hover tracking, and click row selection.
+  ## Applies mouse wheel scroll, scrollbar thumb drag/track click, row hover, and row selection.
   if node.kind != nkViewport or node.disabled or not node.visible:
+    node.list.draggingScrollbar = false
+    node.list.scrollbarHovered = false
     return
+
+  let barW = if node.viewport.scrollbarWidth > 0.0'f32: node.viewport.scrollbarWidth else: ScrollbarWidth
   let safeRowH = max(1.0'f32, node.viewport.rowHeight)
-  let maxScroll = max(0.0'f32, float32(max(0'i32, node.list.itemCount)) * safeRowH - node.rect.h)
+  let metrics = computeVirtualListMetrics(node.rect, safeRowH, node.list.itemCount, node.list.scrollY, barW)
+  let maxScroll = metrics.maxScroll
+
+  if not metrics.hasScrollbar:
+    node.list.draggingScrollbar = false
+    node.list.scrollbarHovered = false
+
+  if node.list.draggingScrollbar:
+    if not state.mouseDown or not metrics.hasScrollbar:
+      node.list.draggingScrollbar = false
+    else:
+      let travel = metrics.trackRect.h - metrics.thumbRect.h
+      if travel <= 0.0'f32:
+        node.list.scrollY = 0.0'f32
+      else:
+        let targetThumbY = state.mouseY - node.list.dragGrabOffsetY
+        let ratio = clamp((targetThumbY - metrics.trackRect.y) / travel, 0.0'f32, 1.0'f32)
+        node.list.scrollY = ratio * maxScroll
+      node.list.scrollbarHovered = true
+      node.list.hoveredIndex = NoRow
+      return
+
+  let barHitLeft = min(metrics.trackRect.x - 6.0'f32, node.rect.x + node.rect.w - max(barW + ScrollbarMarginRight + 6.0'f32, 18.0'f32))
+  let inBarZone = metrics.hasScrollbar and
+    state.mouseX >= barHitLeft and state.mouseX <= (node.rect.x + node.rect.w) and
+    state.mouseY >= metrics.trackRect.y - 2.0'f32 and
+    state.mouseY <= (metrics.trackRect.y + metrics.trackRect.h + 2.0'f32)
+  node.list.scrollbarHovered = inBarZone and (state.hoveredId == node.id)
+
+  if state.hoveredId == node.id and state.mouseJustPressed and inBarZone:
+    let travel = metrics.trackRect.h - metrics.thumbRect.h
+    if state.mouseY >= metrics.thumbRect.y and state.mouseY <= (metrics.thumbRect.y + metrics.thumbRect.h):
+      node.list.dragGrabOffsetY = state.mouseY - metrics.thumbRect.y
+    else:
+      node.list.dragGrabOffsetY = metrics.thumbRect.h * 0.5'f32
+      if travel > 0.0'f32:
+        let targetThumbY = state.mouseY - node.list.dragGrabOffsetY
+        let ratio = clamp((targetThumbY - metrics.trackRect.y) / travel, 0.0'f32, 1.0'f32)
+        node.list.scrollY = ratio * maxScroll
+    node.list.draggingScrollbar = true
+    node.list.hoveredIndex = NoRow
+    return
 
   if state.hoveredId == node.id and state.wheelDeltaY != 0.0'f32:
     node.list.scrollY = clamp(
@@ -77,7 +122,7 @@ func updateVirtualList*(node: var InteractiveNode; state: UiInputState;
   else:
     node.list.scrollY = clamp(node.list.scrollY, 0.0'f32, maxScroll)
 
-  if state.hoveredId == node.id and node.list.itemCount > 0'i32:
+  if state.hoveredId == node.id and node.list.itemCount > 0'i32 and not inBarZone:
     let rowIdx = int32(floor((state.mouseY - node.rect.y + node.list.scrollY) / safeRowH))
     if rowIdx >= 0'i32 and rowIdx < node.list.itemCount:
       node.list.hoveredIndex = rowIdx

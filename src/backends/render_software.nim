@@ -220,8 +220,9 @@ proc rasterText(surf: var SoftwareSurface; clip: Rect; atlas: seq[uint8]; font: 
         for colIdx in 0'i32 ..< g.bmpW:
           let px = gx + colIdx
           if px < cb.x0 or px >= cb.x1: continue
-          let cov = float32(atlas[(ay0 + int(row)) * int(AtlasSize) + (ax0 + int(colIdx))]) / 255.0'f32
-          if cov > 0.001'f32:
+          let rawCov = float32(atlas[(ay0 + int(row)) * int(AtlasSize) + (ax0 + int(colIdx))]) / 255.0'f32
+          if rawCov > 0.002'f32:
+            let cov = pow(rawCov, 0.72'f32)
             surf.rgba.blendPx(surf.width, px, py, float32(color.r),
                               float32(color.g), float32(color.b), fa * cov)
     penX += g.advanceLogical; prevCp = cp; hasPrev = true
@@ -243,7 +244,11 @@ proc renderToRgba*(logicalW, logicalH: int32; clearColor: Color; cmds: openArray
       images[a.id] = decodeBase64Image(a.dataBase64)
 
   var atlas = newSeq[uint8](int(AtlasSize * AtlasSize))
+  var savedUpload: GlyphUploadProc = nil
+  var savedClear: AtlasClearProc = nil
   if font != nil:
+    savedUpload = font.onUpload
+    savedClear = font.onClear
     font.setAtlasCallbacks(
       proc (x, y, w, h: int32; pixels: openArray[uint8]) {.gcsafe, raises: [].} =
         for row in 0 ..< int(h):
@@ -252,6 +257,9 @@ proc renderToRgba*(logicalW, logicalH: int32; clearColor: Color; cmds: openArray
       proc () {.gcsafe, raises: [].} =
         for i in 0 ..< atlas.len: atlas[i] = 0'u8
     )
+  defer:
+    if font != nil:
+      font.setAtlasCallbacks(savedUpload, savedClear)
 
   let fullClip = Rect(x: 0.0'f32, y: 0.0'f32, w: float32(logicalW), h: float32(logicalH))
   var clipStack: seq[Rect] = @[]

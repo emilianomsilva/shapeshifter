@@ -30,6 +30,7 @@ const
   SdlMouseButtonUp* = 0x402'u32
   SdlMouseWheel* = 0x403'u32
   SdlWindowEvExposed* = 3'u8
+  SdlWindowEvResized* = 5'u8
   SdlWindowEvSizeChanged* = 6'u8
   SdlButtonLeft* = 1'u8
 

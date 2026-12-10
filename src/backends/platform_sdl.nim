@@ -136,7 +136,7 @@ proc handleSdlEvent(ev: SdlEventRaw; input: var UiInputState;
   of SdlQuit:
     quitRequested = true
   of SdlWindowEvent:
-    if ev.window.event in [SdlWindowEvExposed, SdlWindowEvSizeChanged]:
+    if ev.window.event in [SdlWindowEvExposed, SdlWindowEvResized, SdlWindowEvSizeChanged]:
       exposedOrResized = true
   of SdlMouseMotion:
     input.mouseX = float32(ev.motion.x)

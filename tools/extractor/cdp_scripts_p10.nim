@@ -62,7 +62,8 @@ function ssExtractContainerLayout(el, cs) {
   const attr = (el.getAttribute("data-layout") || "").trim().toLowerCase();
   if (attr !== "flex" && attr !== "grid") return null;
   const fd = (cs.flexDirection || "row").toLowerCase();
-  const fw = (cs.flexWrap || "nowrap").toLowerCase().includes("wrap") ? "wrap" : "nowrap";
+  const fwRaw = (cs.flexWrap || "nowrap").trim().toLowerCase();
+  const fw = (fwRaw === "wrap" || fwRaw === "wrap-reverse") ? "wrap" : "nowrap";
   const rg = Math.max(0, parseFloat(cs.rowGap) || 0);
   const cg = Math.max(0, parseFloat(cs.columnGap) || 0);
   const autoHAttr = el.getAttribute("data-auto-height");
@@ -128,7 +129,11 @@ function ssCollectBreakpoints(el) {
           let any = false;
           if (st.display) { ov.visible = st.display.toLowerCase() !== "none"; any = true; }
           if (st.flexDirection) { ov.flexDirection = st.flexDirection.toLowerCase(); any = true; }
-          if (st.flexWrap) { ov.flexWrap = st.flexWrap.toLowerCase().includes("wrap") ? "wrap" : "nowrap"; any = true; }
+          if (st.flexWrap) {
+            const wRaw = st.flexWrap.trim().toLowerCase();
+            ov.flexWrap = (wRaw === "wrap" || wRaw === "wrap-reverse") ? "wrap" : "nowrap";
+            any = true;
+          }
           if (st.rowGap || st.gap) { ov.rowGap = Math.max(0, parseFloat(st.rowGap || st.gap) || 0); any = true; }
           if (st.columnGap || st.gap) { ov.columnGap = Math.max(0, parseFloat(st.columnGap || st.gap) || 0); any = true; }
           if (st.flexBasis) {

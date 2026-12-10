@@ -55,6 +55,9 @@ type
     scrollY*: float32
     selectedIndex*: int32 ## NoRow when nothing is selected
     hoveredIndex*: int32  ## NoRow when the pointer is not over a row
+    draggingScrollbar*: bool
+    dragGrabOffsetY*: float32
+    scrollbarHovered*: bool
 
   InteractiveNode* = object
     # ---- Baked IR data (serialized in *.ssir.json) ----
@@ -99,6 +102,9 @@ type
     flexItem*: FlexItemSpec
     breakpoints*: seq[BreakpointOverride]
     bpHidNode*: bool
+    # ---- Phase 11 Accessibility Metadata (IR v2, optional) ----
+    a11yRole*: string           ## ARIA role override ("button", "textbox", "list", etc.)
+    a11yLabel*: string          ## aria-label / accessible name override
     # ---- Runtime-only state (never serialized) ----
     rect*: Rect                 ## resolved by anchor_solver for the current window
     displayText*: string        ## localized label actually drawn (panel/button)

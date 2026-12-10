@@ -2,9 +2,9 @@
 ## Executed headlessly with zero GPU or display server by tests/test_conformance.nim.
 
 import std/[json, strutils, tables]
-import contracts/[animation_types, draw_cmd, events, geometry, nodes]
-import core/[anchor_solver, animator, bidi, draw_builder, flex_solver, i18n, ir_loader,
-             multiline_text, overlay, rich_text, text_utf8]
+import contracts/[animation_types, draw_cmd, events, geometry, nodes, os_types]
+import core/[a11y_tree, anchor_solver, animator, bidi, draw_builder, flex_solver, i18n, ir_loader,
+             multiline_text, overlay, rich_text, text_utf8, virtual_list]
 import ./mocks/mock_backends
 
 const
@@ -76,7 +76,7 @@ proc runPhase7VisualsV2Suite*() =
   case c11.kind
   of cmdRect: doAssert near(c11.radius, jF(a["scrollbarThumbRadius"]))
   of cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath: doAssert false
-  echo "  [6/8] phase7_visuals_v2 passed"
+  echo "  [6/10] phase7_visuals_v2 passed"
 
 proc runPhase8MotionAndOverlayV2Suite*() =
   let suite = parseJson(readFile("spec/conformance/test_phase8_animation_and_overlay_v2.json"))
@@ -154,7 +154,7 @@ proc runPhase8MotionAndOverlayV2Suite*() =
   doAssert outRes.consumedClick
   doAssert not overlays.isOverlayOpen("settingsModal")
   doAssert ovInput.focusedId == "bgBtn"
-  echo "  [7/8] phase8_animation_and_overlay_v2 passed"
+  echo "  [7/10] phase8_animation_and_overlay_v2 passed"
 
 proc runPhase9TypographyBidiV2Suite*() =
   let suite = parseJson(readFile("spec/conformance/test_phase9_typography_bidi_v2.json"))
@@ -210,7 +210,7 @@ proc runPhase9TypographyBidiV2Suite*() =
   doAssert not screen.nodes[1].text.endsWith("\n")
   processTextAreaInput(screen.nodes[1], taState, TextInputEvent(keyAction: kaRedo, ctrlDown: true), clipOps, measure, evs)
   doAssert screen.nodes[1].text.endsWith("\n")
-  echo "  [8/9] phase9_typography_bidi_v2 passed"
+  echo "  [8/10] phase9_typography_bidi_v2 passed"
 
 proc findNode(screen: ScreenIR; id: string): InteractiveNode =
   for n in screen.nodes:
@@ -271,4 +271,39 @@ proc runFlexSolverV2Suite*() =
   resolveHybridLayout(gridScreen, 900.0'f32, 600.0'f32)
   doAssert gridScreen.findNode("g1").visible == true
   doAssert near(gridScreen.findNode("g2").rect.y, jF(expD["g2Y"])), "gridD restore g2.y"
-  echo "  [9/9] flex_solver_v2 passed"
+  echo "  [9/10] flex_solver_v2 passed"
+
+proc runA11yAndOsV2Suite*() =
+  let suite = parseJson(readFile("spec/conformance/test_a11y_and_os_v2.json"))
+  var scr = parseScreenIrJson(suite["screen"])
+  resolveHybridLayout(scr, 900.0'f32, 600.0'f32)
+  var ov = initOverlays(scr)
+  var inp = UiInputState()
+  var evs: seq[UiEvent] = @[]
+
+  for expId in suite["expectedFocusCycle"]:
+    discard focusNextA11yNode(scr, inp, ov, false, evs)
+    doAssert inp.focusedId == expId.getStr(), "focus cycle mismatch: " & inp.focusedId
+  # Move once to filterInput
+  discard focusNextA11yNode(scr, inp, ov, false, evs)
+  let tree = buildA11yTree(scr, inp, ov)
+  for k, v in suite["expectedRoles"]:
+    var found = false
+    for an in tree.nodes:
+      if an.id == k:
+        doAssert roleLabel(an.role) == v.getStr(), "role mismatch on " & k
+        found = true
+    doAssert found, "missing a11y node " & k
+  doAssert describeFocusedA11y(tree) == suite["expectedFocusedDesc"].getStr()
+
+  # Scrollbar thumb drag conformance check
+  let sdc = suite["scrollbarDragCheck"]
+  scr.nodes[3].list.itemCount = int32(sdc["itemCount"].getInt())
+  inp = UiInputState(mouseX: 435.0'f32, mouseY: jF(sdc["dragStartY"]), hoveredId: "assetList",
+                     mouseDown: true, mouseJustPressed: true)
+  updateVirtualList(scr.nodes[3], inp, evs)
+  doAssert scr.nodes[3].list.draggingScrollbar
+  inp.mouseJustPressed = false; inp.mouseY = jF(sdc["dragEndY"])
+  updateVirtualList(scr.nodes[3], inp, evs)
+  doAssert scr.nodes[3].list.scrollY >= jF(sdc["minExpectedScrollY"])
+  echo "  [10/10] a11y_and_os_v2 passed"

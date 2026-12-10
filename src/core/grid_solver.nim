@@ -104,10 +104,8 @@ proc solveGridContainer*(nodes: var openArray[InteractiveNode]; containerIdx: in
       let chH = nodes[pl.nodeIdx].rect.h
       rowH[pl.row] = max(rowH[pl.row], chH)
 
-  var totalFixedRowH = 0.0'f32
   for r in 0 ..< maxRow:
     if rowH[r] <= 0.0'f32: rowH[r] = 40.0'f32
-    totalFixedRowH += rowH[r]
   if lay.gridRows.len > 0:
     let frRes = resolveTrackSizes(lay.gridRows, innerH, lay.rowGap, 40.0'f32)
     for r in 0 ..< min(maxRow, frRes.len):
@@ -133,11 +131,15 @@ proc solveGridContainer*(nodes: var openArray[InteractiveNode]; containerIdx: in
     for r in pl.row ..< min(maxRow, pl.row + pl.rSpan): hSpan += rowH[r]
 
     let ch = nodes[pl.nodeIdx]
-    let finalW = max(ch.anchor.minW, wSpan)
+    let minW = max(ch.anchor.minW, ch.flexItem.minW)
+    let minH = max(ch.anchor.minH, ch.flexItem.minH)
+    var finalW = max(minW, wSpan)
+    if ch.flexItem.maxW > 0.0'f32: finalW = min(finalW, max(minW, ch.flexItem.maxW))
     var finalH =
       case lay.alignItems
-      of aiStretch: max(ch.anchor.minH, hSpan)
-      of aiFlexStart, aiFlexEnd, aiCenter: max(ch.anchor.minH, ch.rect.h)
+      of aiStretch: max(minH, hSpan)
+      of aiFlexStart, aiFlexEnd, aiCenter: max(minH, ch.rect.h)
+    if ch.flexItem.maxH > 0.0'f32: finalH = min(finalH, max(minH, ch.flexItem.maxH))
     var fy = rowOffsets[pl.row]
     case lay.alignItems
     of aiFlexEnd: fy = rowOffsets[pl.row] + max(0.0'f32, hSpan - finalH)
@@ -149,4 +151,7 @@ proc solveGridContainer*(nodes: var openArray[InteractiveNode]; containerIdx: in
     var usedH = pad.top + pad.bottom
     for r in 0 ..< maxRow: usedH += rowH[r]
     if maxRow > 1: usedH += lay.rowGap * float32(maxRow - 1)
-    nodes[containerIdx].rect.h = max(parent.anchor.minH, usedH)
+    let minCH = max(parent.anchor.minH, parent.flexItem.minH)
+    var clampedH = max(minCH, usedH)
+    if parent.flexItem.maxH > 0.0'f32: clampedH = min(clampedH, max(minCH, parent.flexItem.maxH))
+    nodes[containerIdx].rect.h = clampedH
