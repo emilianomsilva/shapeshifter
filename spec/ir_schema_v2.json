@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://shapeshifter.dev/schemas/ir/v2.0.0",
-  "title": "shapeshifter Screen IR v2.0.0 (Phases 7-11 Visuals, Motion, Typography, Layout & Accessibility)",
+  "title": "shapeshifter Screen IR v2.0.0 (Phases 7-12 Visuals, Motion, Typography, Layout, A11y & Reactive State)",
   "description": "Backward-compatible extension of ir_schema_v1 adding Phase 7 visuals, Phase 8 motion/overlays, Phase 9 rich/multiline typography, and Phase 10 runtime Flexbox/Grid containers & breakpoints.",
   "type": "object",
   "additionalProperties": false,
@@ -409,6 +409,21 @@
         "gridCols": { "type": "array", "items": { "$ref": "#/$defs/GridTrack" } }
       }
     },
+    "StyleDelta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["className"],
+      "properties": {
+        "className": { "type": "string", "minLength": 1 },
+        "bgColor": { "$ref": "#/$defs/Color" },
+        "borderColor": { "$ref": "#/$defs/Color" },
+        "textColor": { "$ref": "#/$defs/Color" },
+        "borderWidth": { "type": "number", "minimum": 0 },
+        "radius": { "type": "number", "minimum": 0 },
+        "opacity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "visible": { "type": "boolean" }
+      }
+    },
     "ViewportSpec": {
       "type": "object",
       "additionalProperties": false,
@@ -501,7 +516,14 @@
           "items": { "$ref": "#/$defs/BreakpointOverride" }
         },
         "a11yRole": { "type": "string", "enum": ["", "group", "button", "textbox", "list", "dialog", "link", "heading"] },
-        "a11yLabel": { "type": "string" }
+        "a11yLabel": { "type": "string" },
+        "bindKey": { "type": "string" },
+        "bindAttr": { "type": "string", "enum": ["text", "value", "visible", "disabled"] },
+        "activeClasses": { "type": "array", "items": { "type": "string" } },
+        "classDeltas": { "type": "array", "items": { "$ref": "#/$defs/StyleDelta" } },
+        "dockZone": { "type": "string", "enum": ["", "left", "right", "top", "bottom", "center", "floating"] },
+        "dockTitle": { "type": "string" },
+        "splitRatio": { "type": "number", "minimum": 0, "maximum": 1 }
       }
     }
   }

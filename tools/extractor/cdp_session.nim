@@ -234,7 +234,8 @@ proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
          node.hasKey("transitions") or node.hasKey("animation") or node.hasKey("overlay") or
          node.hasKey("textArea") or node.hasKey("spans") or
          node.hasKey("layout") or node.hasKey("flexItem") or node.hasKey("breakpoints") or
-         node.hasKey("a11yRole") or node.hasKey("a11yLabel"):
+         node.hasKey("a11yRole") or node.hasKey("a11yLabel") or
+         node.hasKey("bindKey") or node.hasKey("classDeltas") or node.hasKey("dockZone"):
         usesV2 = true; break
       for stKey in ["styleNormal", "styleHover", "styleActive", "styleFocus"]:
         if node.hasKey(stKey):

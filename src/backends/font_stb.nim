@@ -3,6 +3,7 @@
 
 import std/[hashes, math, os, tables, unicode]
 import contracts/i18n_types
+import ./font_ft_hinter
 
 const
   AtlasSize* = 1024'i32
@@ -69,14 +70,17 @@ type
   AtlasClearProc* = proc () {.closure, gcsafe, raises: [].}
 
   FontEngine* = ref object
+    ftHinter: FtHinter
     regBytes: string
     boldBytes: string
     monoBytes: string
     regInfo: StbttFontInfo
     boldInfo: StbttFontInfo
     monoInfo: StbttFontInfo
-    fallbackBytes: seq[string]
+    fallbackBytes: seq[ref string]
     fallbackInfos: seq[StbttFontInfo]
+    fallbackFtIdx: seq[int]
+    regFtIdx, boldFtIdx, monoFtIdx: int
     hasBold*: bool
     hasMono*: bool
     glyphs: Table[GlyphKey, GlyphEntry]
@@ -104,47 +108,42 @@ proc initFontEngine*(regFontBytes: string; boldFontBytes = "";
   if regFontBytes.len == 0:
     raise newException(ValueError, "Regular TTF font buffer must not be empty.")
   var eng = FontEngine(
-    regBytes: regFontBytes,
-    boldBytes: boldFontBytes,
-    monoBytes: monoFontBytes,
-    hasBold: false,
-    hasMono: false,
-    fallbackBytes: @[],
-    fallbackInfos: @[],
+    regBytes: regFontBytes, boldBytes: boldFontBytes, monoBytes: monoFontBytes,
+    hasBold: false, hasMono: false, fallbackBytes: @[], fallbackInfos: @[], fallbackFtIdx: @[],
+    ftHinter: initFtHinter(), regFtIdx: -1, boldFtIdx: -1, monoFtIdx: -1,
     glyphs: initTable[GlyphKey, GlyphEntry](),
-    cursorX: 1'i32,
-    cursorY: 1'i32,
-    rowHeight: 0'i32,
-    scratchBuf: @[],
-    onUpload: onUpload,
-    onClear: onClear
+    cursorX: 1'i32, cursorY: 1'i32, rowHeight: 0'i32, scratchBuf: @[],
+    onUpload: onUpload, onClear: onClear
   )
-  # Nim string buffer holds immutable TTF bytes inside FontEngine; stbtt_InitFont reads uint8*.
   let regPtr = cast[ptr uint8](addr eng.regBytes[0])
   if stbttInitFont(addr eng.regInfo, regPtr, 0) == 0:
     raise newException(IOError, "Failed to parse Regular TTF font with stb_truetype.")
+  eng.regFtIdx = addMemoryFace(eng.ftHinter, eng.regBytes)
   if eng.boldBytes.len > 0:
     let boldPtr = cast[ptr uint8](addr eng.boldBytes[0])
     if stbttInitFont(addr eng.boldInfo, boldPtr, 0) == 0:
       raise newException(IOError, "Failed to parse Bold TTF font with stb_truetype.")
     eng.hasBold = true
+    eng.boldFtIdx = addMemoryFace(eng.ftHinter, eng.boldBytes)
   if eng.monoBytes.len > 0:
     let monoPtr = cast[ptr uint8](addr eng.monoBytes[0])
     if stbttInitFont(addr eng.monoInfo, monoPtr, 0) == 0:
       raise newException(IOError, "Failed to parse Mono TTF font with stb_truetype.")
     eng.hasMono = true
+    eng.monoFtIdx = addMemoryFace(eng.ftHinter, eng.monoBytes)
   result = eng
 
 proc registerFallbackFontBytes*(eng: FontEngine; fontBytes: string) =
   ## Registers an optional fallback TTF (Arabic, CJK, symbols) searched when base face misses a glyph.
-  if eng == nil or fontBytes.len == 0:
-    return
+  if eng == nil or fontBytes.len == 0: return
   let idx = eng.fallbackBytes.len
-  eng.fallbackBytes.add(fontBytes)
+  var holder = new(string)
+  holder[] = fontBytes
+  eng.fallbackBytes.add(holder)
   eng.fallbackInfos.setLen(idx + 1)
-  if stbttInitFont(addr eng.fallbackInfos[idx], cast[ptr uint8](addr eng.fallbackBytes[idx][0]), 0) == 0:
-    eng.fallbackBytes.setLen(idx)
-    eng.fallbackInfos.setLen(idx)
+  if stbttInitFont(addr eng.fallbackInfos[idx], cast[ptr uint8](addr eng.fallbackBytes[idx][][0]), 0) == 0:
+    eng.fallbackBytes.setLen(idx); eng.fallbackInfos.setLen(idx); return
+  eng.fallbackFtIdx.add(addMemoryFace(eng.ftHinter, eng.fallbackBytes[idx][]))
 
 proc setAtlasCallbacks*(eng: FontEngine; onUpload: GlyphUploadProc;
                         onClear: AtlasClearProc) =
@@ -166,12 +165,24 @@ proc facePtr(eng: FontEngine; fontWeight: int32; mono = false): tuple[info: ptr 
 proc faceForCodepoint(eng: FontEngine; cp: int32; fontWeight: int32;
                       mono: bool): ptr StbttFontInfo {.inline.} =
   let primary = facePtr(eng, fontWeight, mono).info
-  if cp <= 32'i32 or stbttFindGlyphIndex(primary, cint(cp)) != 0:
-    return primary
+  if cp <= 32'i32 or stbttFindGlyphIndex(primary, cint(cp)) != 0: return primary
   for i in 0 .. eng.fallbackInfos.high:
     if stbttFindGlyphIndex(addr eng.fallbackInfos[i], cint(cp)) != 0:
       return addr eng.fallbackInfos[i]
   result = primary
+
+proc ftFaceIdxForCp(eng: FontEngine; cp: int32; fontWeight: int32; mono: bool): int {.inline.} =
+  let (primary, _) = facePtr(eng, fontWeight, mono)
+  if cp <= 32'i32 or stbttFindGlyphIndex(primary, cint(cp)) != 0:
+    if mono and eng.hasMono: return eng.monoFtIdx
+    if fontWeight >= 600'i32 and eng.hasBold: return eng.boldFtIdx
+    return eng.regFtIdx
+  for i in 0 .. eng.fallbackInfos.high:
+    if stbttFindGlyphIndex(addr eng.fallbackInfos[i], cint(cp)) != 0 and i < eng.fallbackFtIdx.len:
+      return eng.fallbackFtIdx[i]
+  if mono and eng.hasMono: return eng.monoFtIdx
+  if fontWeight >= 600'i32 and eng.hasBold: return eng.boldFtIdx
+  eng.regFtIdx
 
 proc getVerticalMetrics*(eng: FontEngine; fontSize: float32;
                          fontWeight: int32; mono = false): tuple[ascent, descent: float32] =
@@ -209,11 +220,16 @@ proc ensureGlyph*(eng: FontEngine; codepoint: int32; fontSize: float32;
   let boldExtraAdv = if synthBold: max(0.5'f32, fontSize * 0.04'f32) else: 0.0'f32
   let advLogical = float32(adv) * scaleLogical + boldExtraAdv
 
-  var ix0, iy0, ix1, iy1: cint
-  stbttGetCodepointBitmapBox(info, cint(codepoint), cfloat(scale), cfloat(scale),
-                             addr ix0, addr iy0, addr ix1, addr iy1)
-  let rawW = int32(ix1 - ix0)
-  let bh = int32(iy1 - iy0)
+  var ix0, iy0, rawW, bh: int32
+  var srcBmp: seq[uint8] = @[]
+  let ftIdx = ftFaceIdxForCp(eng, codepoint, fontWeight, monospace)
+  let gotFt = rasterizeHintedGlyph(eng.ftHinter, ftIdx, codepoint, pxHeight, ix0, iy0, rawW, bh, srcBmp)
+  if not gotFt:
+    var c0, c1, c2, c3: cint
+    stbttGetCodepointBitmapBox(info, cint(codepoint), cfloat(scale), cfloat(scale),
+                               addr c0, addr c1, addr c2, addr c3)
+    ix0 = int32(c0); iy0 = int32(c1); rawW = int32(c2 - c0); bh = int32(c3 - c1)
+
   let boldPad = if synthBold and rawW > 0'i32 and bh > 0'i32: max(1'i32, int32(round(safeDpi))) else: 0'i32
   let shearPad = if italic and bh > 0'i32: int32(ceil(float32(bh) * 0.22'f32)) else: 0'i32
   let bw = rawW + boldPad + shearPad
@@ -221,42 +237,37 @@ proc ensureGlyph*(eng: FontEngine; codepoint: int32; fontSize: float32;
   if rawW <= 0'i32 or bh <= 0'i32 or bw >= AtlasSize - 2'i32 or bh >= AtlasSize - 2'i32:
     let emptyEntry = GlyphEntry(
       u0: 0.0'f32, v0: 0.0'f32, u1: 0.0'f32, v1: 0.0'f32,
-      offX: int32(ix0), offY: int32(iy0), bmpW: 0'i32, bmpH: 0'i32,
-      advanceLogical: advLogical
+      offX: ix0, offY: iy0, bmpW: 0'i32, bmpH: 0'i32, advanceLogical: advLogical
     )
-    eng.glyphs[key] = emptyEntry
-    return emptyEntry
+    eng.glyphs[key] = emptyEntry; return emptyEntry
 
   if eng.cursorX + bw + 1'i32 >= AtlasSize:
-    eng.cursorX = 1'i32
-    eng.cursorY += eng.rowHeight + 1'i32
-    eng.rowHeight = 0'i32
-
+    eng.cursorX = 1'i32; eng.cursorY += eng.rowHeight + 1'i32; eng.rowHeight = 0'i32
   if eng.cursorY + bh + 1'i32 >= AtlasSize:
-    eng.glyphs.clear()
-    eng.cursorX = 1'i32
-    eng.cursorY = 1'i32
-    eng.rowHeight = 0'i32
-    if eng.onClear != nil:
-      eng.onClear()
+    eng.glyphs.clear(); eng.cursorX = 1'i32; eng.cursorY = 1'i32; eng.rowHeight = 0'i32
+    if eng.onClear != nil: eng.onClear()
 
-  let gx = eng.cursorX
-  let gy = eng.cursorY
+  let gx = eng.cursorX; let gy = eng.cursorY
   eng.cursorX += bw + 1'i32
-  if bh > eng.rowHeight:
-    eng.rowHeight = bh
+  if bh > eng.rowHeight: eng.rowHeight = bh
 
   let byteCount = int(bw * bh)
   eng.scratchBuf.setLen(byteCount)
-  if shearPad > 0'i32 or boldPad > 0'i32:
+  if not gotFt and shearPad == 0'i32 and boldPad == 0'i32:
+    stbttMakeCodepointBitmap(info, addr eng.scratchBuf[0], cint(bw), cint(bh), cint(bw),
+                             cfloat(scale), cfloat(scale), cint(codepoint))
+  elif gotFt and shearPad == 0'i32 and boldPad == 0'i32:
+    copyMem(addr eng.scratchBuf[0], addr srcBmp[0], byteCount)
+  else:
     for i in 0 ..< byteCount: eng.scratchBuf[i] = 0'u8
-    var tmp = newSeq[uint8](int(rawW * bh))
-    stbttMakeCodepointBitmap(info, addr tmp[0], cint(rawW), cint(bh),
-                             cint(rawW), cfloat(scale), cfloat(scale), cint(codepoint))
+    if not gotFt:
+      srcBmp.setLen(int(rawW * bh))
+      stbttMakeCodepointBitmap(info, addr srcBmp[0], cint(rawW), cint(bh),
+                               cint(rawW), cfloat(scale), cfloat(scale), cint(codepoint))
     for r in 0 ..< int(bh):
       let shift = if shearPad > 0'i32: int(round(float32(int(bh) - 1 - r) * 0.22'f32)) else: 0
       for c in 0 ..< int(rawW):
-        let v = tmp[r * int(rawW) + c]
+        let v = srcBmp[r * int(rawW) + c]
         let dstC = c + shift
         if dstC >= 0 and dstC < int(bw) and v > eng.scratchBuf[r * int(bw) + dstC]:
           eng.scratchBuf[r * int(bw) + dstC] = v
@@ -265,9 +276,6 @@ proc ensureGlyph*(eng: FontEngine; codepoint: int32; fontSize: float32;
           for step in 1 .. int(boldPad):
             if dstC + step < int(bw) and boosted > eng.scratchBuf[r * int(bw) + dstC + step]:
               eng.scratchBuf[r * int(bw) + dstC + step] = boosted
-  else:
-    stbttMakeCodepointBitmap(info, addr eng.scratchBuf[0], cint(bw), cint(bh),
-                             cint(bw), cfloat(scale), cfloat(scale), cint(codepoint))
   if eng.onUpload != nil:
     eng.onUpload(gx, gy, bw, bh, eng.scratchBuf)
 

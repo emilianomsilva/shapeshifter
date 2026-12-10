@@ -224,19 +224,8 @@ proc collectPostOrder(idx: int; childrenMap: openArray[seq[int]]; nodes: openArr
       collectPostOrder(c, childrenMap, nodes, visited, postList)
   postList.add(idx)
 
-proc resolveHybridLayout*(screen: var ScreenIR; winW, winH: float32) =
-  ## Runs Phase 1-9 anchor solver, then @media breakpoints + hybrid Flexbox/Grid container reflow.
-  var hasDynamic = false
-  for n in screen.nodes:
-    if n.layout.mode != lmNone or n.breakpoints.len > 0:
-      hasDynamic = true; break
-  if not hasDynamic:
-    resolveAnchors(screen, winW, winH, applyMirror = true)
-    return
-
-  resolveAnchors(screen, winW, winH, applyMirror = false)
-  applyBreakpoints(screen, winW, winH)
-
+proc resolveContainerTree*(screen: var ScreenIR; winW: float32) =
+  ## Solves Flexbox/Grid container trees over already-positioned root/dock rects.
   var childrenMap = newSeq[seq[int]](screen.nodes.len)
   for i in 0 .. screen.nodes.high:
     if screen.nodes[i].layout.mode != lmNone:
@@ -275,3 +264,17 @@ proc resolveHybridLayout*(screen: var ScreenIR; winW, winH: float32) =
     let effW = max(screen.minWindowW, winW)
     for i in 0 .. screen.nodes.high:
       screen.nodes[i].rect.x = effW - (screen.nodes[i].rect.x + screen.nodes[i].rect.w)
+
+proc resolveHybridLayout*(screen: var ScreenIR; winW, winH: float32) =
+  ## Runs Phase 1-9 anchor solver, then @media breakpoints + hybrid Flexbox/Grid container reflow.
+  var hasDynamic = false
+  for n in screen.nodes:
+    if n.layout.mode != lmNone or n.breakpoints.len > 0:
+      hasDynamic = true; break
+  if not hasDynamic:
+    resolveAnchors(screen, winW, winH, applyMirror = true)
+    return
+
+  resolveAnchors(screen, winW, winH, applyMirror = false)
+  applyBreakpoints(screen, winW, winH)
+  resolveContainerTree(screen, winW)

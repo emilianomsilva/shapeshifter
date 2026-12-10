@@ -2,7 +2,7 @@
 ## Layer 2 (core): imports contracts/* and std/[json, strformat] ONLY.
 
 import std/[json, strformat]
-import contracts/[animation_types, geometry, layout_types, typography_types]
+import contracts/[animation_types, geometry, layout_types, reactive_types, typography_types]
 
 func numF32*(n: JsonNode): float32 {.inline.} =
   if n.kind == JInt: float32(n.getBiggestInt())
@@ -146,7 +146,7 @@ proc parseTextAreaSpec*(n: JsonNode): TextAreaSpec =
   result = TextAreaSpec(
     showLineNumbers: n.getOrDefault("showLineNumbers").getBool(false),
     wordWrap: n.getOrDefault("wordWrap").getBool(true),
-    gutterWidth: max(0.0'f32, numF32(n.getOrDefault("gutterWidth"))),
+    gutterWidth: (if n.hasKey("gutterWidth"): max(0.0'f32, numF32(n["gutterWidth"])) else: 0.0'f32),
     lineNumberBgColor: parseColor(n["lineNumberBgColor"]),
     lineNumberColor: parseColor(n["lineNumberColor"])
   )
@@ -283,4 +283,50 @@ proc parseBreakpoints*(arr: JsonNode): seq[BreakpointOverride] =
       grow: (if b.hasKey("grow"): max(0.0'f32, numF32(b["grow"])) else: 0.0'f32),
       hasGridCols: b.hasKey("gridCols"),
       gridCols: (if b.hasKey("gridCols"): parseGridTracks(b["gridCols"]) else: @[])
+    ))
+
+proc parseBindTarget*(s: string): BindTarget =
+  case s
+  of "", "text": btText
+  of "value": btValue
+  of "visible": btVisible
+  of "disabled": btDisabled
+  else: raise newException(ValueError, fmt"Unknown bindAttr: {s}")
+
+proc parseDockZone*(s: string): DockZone =
+  case s
+  of "": dzNone
+  of "left": dzLeft
+  of "right": dzRight
+  of "top": dzTop
+  of "bottom": dzBottom
+  of "center": dzCenter
+  of "floating": dzFloating
+  else: raise newException(ValueError, fmt"Unknown dockZone: {s}")
+
+proc parseStyleDeltas*(arr: JsonNode): seq[StyleDelta] =
+  if arr == nil or arr.kind != JArray: return @[]
+  result = newSeqOfCap[StyleDelta](arr.len)
+  for d in arr:
+    if d == nil or d.kind != JObject or not d.hasKey("className") or d["className"].kind != JString:
+      raise newException(ValueError, "StyleDelta requires string 'className'.")
+    let cname = d["className"].getStr()
+    if cname.len == 0:
+      raise newException(ValueError, "StyleDelta.className must not be empty.")
+    result.add(StyleDelta(
+      className: cname,
+      hasBgColor: d.hasKey("bgColor"),
+      bgColor: (if d.hasKey("bgColor"): parseColor(d["bgColor"]) else: Color()),
+      hasBorderColor: d.hasKey("borderColor"),
+      borderColor: (if d.hasKey("borderColor"): parseColor(d["borderColor"]) else: Color()),
+      hasTextColor: d.hasKey("textColor"),
+      textColor: (if d.hasKey("textColor"): parseColor(d["textColor"]) else: Color()),
+      hasBorderWidth: d.hasKey("borderWidth"),
+      borderWidth: (if d.hasKey("borderWidth"): max(0.0'f32, numF32(d["borderWidth"])) else: 0.0'f32),
+      hasRadius: d.hasKey("radius"),
+      radius: (if d.hasKey("radius"): max(0.0'f32, numF32(d["radius"])) else: 0.0'f32),
+      hasOpacity: d.hasKey("opacity"),
+      opacity: (if d.hasKey("opacity"): clamp(numF32(d["opacity"]), 0.0'f32, 1.0'f32) else: 1.0'f32),
+      hasVisible: d.hasKey("visible"),
+      visible: d.getOrDefault("visible").getBool(true)
     ))

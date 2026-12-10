@@ -3,20 +3,23 @@
 
 import std/[math, posix, strutils, times]
 import contracts/[events, i18n_types, nodes, os_types, style]
-import ./[os_services, x11_gl_abi]
+import ./[os_services, x11_clipboard_dnd, x11_gl_abi]
 
 type
   X11Platform* = ref object
     dpy*: XDisplay
     win*: XWindow
     rootWin: XWindow
-    cmap: XColormap
+    cmap*: XColormap
     glxCtx*: GlxContext
+    visualPtr*: pointer
+    viDepth*: cint
+    atomWmDelete*: XAtom
     xim, xic: pointer
-    atomWmDelete, atomClipboard, atomUtf8, atomTargets, atomXSelProp: XAtom
+    atomClipboard, atomUtf8, atomTargets, atomXSelProp: XAtom
     atomXdndAware, atomXdndEnter, atomXdndPosition, atomXdndStatus: XAtom
     atomXdndDrop, atomXdndFinished, atomXdndSel, atomUriList, atomActionCopy: XAtom
-    curArrow, curHand, curIbeam: XCursor
+    curArrow*, curHand*, curIbeam*: XCursor
     currentCursor: CursorKind
     winW, winH: int32
     dpiScale*: float32
@@ -26,35 +29,13 @@ type
     keyQueue*: seq[TextInputEvent]
     lastMouseX, lastMouseY: float32
     lastNs: int64
+    auxWin*: XWindow
+    auxW*, auxH*: int32
+    auxDirty*, auxClosed*, f12Pressed*: bool
+    auxMouseX*, auxMouseY*, auxWheelDeltaY*: float32
+    auxMouseDown*, auxMouseJustPressed*, auxMouseJustReleased*: bool
 
 var gClipOwnerPlatform {.threadvar.}: X11Platform
-
-proc readWindowStringProp(p: X11Platform; prop: XAtom): string =
-  if prop == 0'u64: return ""
-  var actType: XAtom = 0'u64; var actFmt: cint = 0
-  var nItems, bytesAfter: uint64 = 0'u64; var propPtr: pointer = nil
-  if xGetWindowProperty(p.dpy, p.win, prop, 0, 1024 * 64, 1, AnyPropertyType,
-                        addr actType, addr actFmt, addr nItems, addr bytesAfter, addr propPtr) == 0 and propPtr != nil:
-    if nItems > 0'u64:
-      result = newString(int(nItems))
-      copyMem(addr result[0], propPtr, int(nItems))
-    discard xFree(propPtr)
-
-proc requestClipboardTarget(p: X11Platform; targetAtom: XAtom): tuple[ok: bool, text: string] =
-  discard xConvertSelection(p.dpy, p.atomClipboard, targetAtom, p.atomXSelProp, p.win, 0'u64)
-  discard xFlush(p.dpy)
-  let deadline = epochTime() + 0.08
-  var ev: XEventRaw
-  while epochTime() < deadline:
-    if xCheckTypedWindowEvent(p.dpy, p.win, SelectionNotifyEv, addr ev) != 0:
-      if ev.selNotify.selection == p.atomClipboard:
-        if ev.selNotify.property != 0'u64:
-          return (true, readWindowStringProp(p, ev.selNotify.property))
-        return (false, "")
-      discard xPutBackEvent(p.dpy, addr ev)
-    var pfd = TPollfd(fd: xConnectionNumber(p.dpy), events: POLLIN)
-    discard poll(addr pfd, 1, 5)
-  result = (false, "")
 
 proc x11ClipboardGet(): string {.gcsafe, raises: [].} =
   {.cast(gcsafe).}:
@@ -62,10 +43,9 @@ proc x11ClipboardGet(): string {.gcsafe, raises: [].} =
     if p == nil or p.dpy == nil: return ""
     if xGetSelectionOwner(p.dpy, p.atomClipboard) == p.win:
       return p.clipOwnedText
-    let utf8Res = requestClipboardTarget(p, p.atomUtf8)
+    let utf8Res = requestClipboardTarget(p.dpy, p.win, p.atomClipboard, p.atomUtf8, p.atomXSelProp)
     if utf8Res.ok: return utf8Res.text
-    let strRes = requestClipboardTarget(p, XaString)
-    result = strRes.text
+    result = requestClipboardTarget(p.dpy, p.win, p.atomClipboard, XaString, p.atomXSelProp).text
 
 proc x11ClipboardSet(text: string) {.gcsafe, raises: [].} =
   {.cast(gcsafe).}:
@@ -117,6 +97,7 @@ proc initX11Platform*(title: string; width, height, minW, minH: int32; hidden = 
                PointerMotionMask or StructureNotifyMask)
   let win = xCreateWindow(dpy, root, 0, 0, cuint(pixW), cuint(pixH), 0, vi.depth, InputOutput,
                           vi.visual, CwBorderPixel or CwBackPixel or CwColormap or CwEventMask, addr swa)
+  let savedVis = vi.visual; let savedDepth = vi.depth
   discard xFree(vi)
   var hints = XSizeHints(flags: 1'i64 shl 4, minWidth: cint(round(float32(minW) * dpi)),
                          minHeight: cint(round(float32(minH) * dpi)))
@@ -142,7 +123,8 @@ proc initX11Platform*(title: string; width, height, minW, minH: int32; hidden = 
   let xim = xOpenIm(dpy, nil, nil, nil)
   let xic = if xim != nil: xCreateIc(xim, "inputStyle".cstring, XimStyleNothing, "clientWindow".cstring, win, nil) else: nil
   result = X11Platform(
-    dpy: dpy, win: win, rootWin: root, cmap: cmap, glxCtx: ctx, xim: xim, xic: xic, atomWmDelete: atomDel,
+    dpy: dpy, win: win, rootWin: root, cmap: cmap, glxCtx: ctx, visualPtr: savedVis, viDepth: savedDepth,
+    xim: xim, xic: xic, atomWmDelete: atomDel,
     atomClipboard: xInternAtom(dpy, "CLIPBOARD".cstring, 0), atomUtf8: xInternAtom(dpy, "UTF8_STRING".cstring, 0),
     atomTargets: xInternAtom(dpy, "TARGETS".cstring, 0), atomXSelProp: xInternAtom(dpy, "SHAPESHIFTER_SEL".cstring, 0),
     atomXdndAware: atomXdndAware, atomXdndEnter: xInternAtom(dpy, "XdndEnter".cstring, 0),
@@ -167,33 +149,6 @@ proc getSizes*(p: X11Platform): tuple[logicalW, logicalH, drawableW, drawableH: 
             drawableW: p.winW, drawableH: p.winH)
 
 proc swapBuffers*(p: X11Platform) = glXSwapBuffers(p.dpy, p.win)
-
-proc handleSelectionRequest(p: X11Platform; req: XSelectionRequestEv) =
-  let targetProp = if req.property != 0'u64: req.property else: req.target
-  var resp: XEventRaw
-  resp.selNotify = XSelectionNotifyEv(
-    evType: SelectionNotifyEv, display: req.display, requestor: req.requestor,
-    selection: req.selection, target: req.target, property: 0'u64, time: req.time
-  )
-  if req.selection == p.atomClipboard:
-    if req.target == p.atomTargets:
-      var tgts = [p.atomTargets, p.atomUtf8, XaString]
-      let atomAtom = xInternAtom(p.dpy, "ATOM".cstring, 0)
-      discard xChangeProperty(p.dpy, req.requestor, targetProp, atomAtom, 32, PropModeReplace, addr tgts[0], 3)
-      resp.selNotify.property = targetProp
-    elif req.target == p.atomUtf8 or req.target == XaString:
-      let pData = if p.clipOwnedText.len > 0: addr p.clipOwnedText[0] else: nil
-      discard xChangeProperty(p.dpy, req.requestor, targetProp, req.target, 8, PropModeReplace, pData, cint(p.clipOwnedText.len))
-      resp.selNotify.property = targetProp
-  discard xSendEvent(p.dpy, req.requestor, 0, 0, addr resp); discard xFlush(p.dpy)
-
-proc sendXdndStatus(p: X11Platform; targetWin: XWindow; accept: bool) =
-  var msg: XEventRaw
-  msg.client = XClientMessageEv(
-    evType: ClientMessageEv, display: p.dpy, window: targetWin, messageType: p.atomXdndStatus, format: 32,
-    dataL: [int64(p.win), if accept: 1'i64 else: 0'i64, 0'i64, 0'i64, if accept: int64(p.atomActionCopy) else: 0'i64]
-  )
-  discard xSendEvent(p.dpy, targetWin, 0, 0, addr msg); discard xFlush(p.dpy)
 
 proc handleKeyPress(p: X11Platform; kev: var XKeyEv) =
   var buf = newString(64)
@@ -224,6 +179,9 @@ proc handleKeyPress(p: X11Platform; kev: var XKeyEv) =
   of XkReturn, XkKpEnter: outEv.keyAction = kaEnter
   of XkTab, XkIsoLeftTab: outEv.keyAction = kaTab
   of XkEscape: outEv.keyAction = kaEscape
+  of 0xFFC9'u64:
+    p.f12Pressed = true
+    return
   else:
     if n > 0 and not outEv.ctrlDown:
       for i in 0 ..< int(n):
@@ -232,6 +190,32 @@ proc handleKeyPress(p: X11Platform; kev: var XKeyEv) =
 
 proc dispatchX11Event(p: X11Platform; ev: var XEventRaw; input: var UiInputState; quitReq, redrawn: var bool) =
   let invS = 1.0'f32 / max(1.0'f32, p.dpiScale)
+  if p.auxWin != 0'u64 and ev.anyEv.window == p.auxWin:
+    case ev.evType
+    of ExposeEv: p.auxDirty = true
+    of ConfigureNotifyEv:
+      if ev.configure.width != p.auxW or ev.configure.height != p.auxH:
+        p.auxW = max(1'i32, int32(ev.configure.width)); p.auxH = max(1'i32, int32(ev.configure.height)); p.auxDirty = true
+    of MotionNotifyEv:
+      p.auxMouseX = float32(ev.motion.x) * invS; p.auxMouseY = float32(ev.motion.y) * invS; p.auxDirty = true
+    of ButtonPressEv:
+      p.auxMouseX = float32(ev.button.x) * invS; p.auxMouseY = float32(ev.button.y) * invS
+      if ev.button.button == 1'u32: p.auxMouseDown = true; p.auxMouseJustPressed = true
+      elif ev.button.button == 4'u32: p.auxWheelDeltaY += 1.0'f32
+      elif ev.button.button == 5'u32: p.auxWheelDeltaY -= 1.0'f32
+      p.auxDirty = true
+    of ButtonReleaseEv:
+      p.auxMouseX = float32(ev.button.x) * invS; p.auxMouseY = float32(ev.button.y) * invS
+      if ev.button.button == 1'u32: p.auxMouseDown = false; p.auxMouseJustReleased = true
+      p.auxDirty = true
+    of KeyPressEv:
+      var buf = newString(8); var ks: uint64 = 0'u64
+      discard xLookupString(addr ev.key, buf.cstring, 7, addr ks, nil)
+      if ks == 0xFFC9'u64: p.f12Pressed = true; redrawn = true
+    of ClientMessageEv:
+      if uint64(ev.client.dataL[0]) == p.atomWmDelete: p.auxClosed = true; p.auxDirty = true
+    else: discard
+    return
   case ev.evType
   of ExposeEv: redrawn = true
   of ConfigureNotifyEv:
@@ -253,10 +237,10 @@ proc dispatchX11Event(p: X11Platform; ev: var XEventRaw; input: var UiInputState
     if ev.button.button == 1'u32: input.mouseDown = false; input.mouseJustReleased = true
     redrawn = true
   of KeyPressEv: handleKeyPress(p, ev.key); redrawn = true
-  of SelectionRequestEv: handleSelectionRequest(p, ev.selReq)
+  of SelectionRequestEv: handleX11SelectionRequest(p.dpy, p.atomClipboard, p.atomTargets, p.atomUtf8, p.clipOwnedText, ev.selReq)
   of SelectionNotifyEv:
     if ev.selNotify.selection == p.atomXdndSel:
-      let paths = if ev.selNotify.property != 0'u64: parseUriDropList(readWindowStringProp(p, ev.selNotify.property)) else: @[]
+      let paths = if ev.selNotify.property != 0'u64: parseUriDropList(readWindowStringProp(p.dpy, p.win, ev.selNotify.property)) else: @[]
       if paths.len > 0: p.pendingDrops.add(DropFileEvent(paths: paths, mouseX: p.lastMouseX, mouseY: p.lastMouseY))
       if p.xdndSourceWin != 0'u64:
         var fin: XEventRaw
@@ -276,7 +260,7 @@ proc dispatchX11Event(p: X11Platform; ev: var XEventRaw; input: var UiInputState
       if xTranslateCoordinates(p.dpy, p.rootWin, p.win, rx, ry, addr lx, addr ly, addr chWin) != 0:
         p.lastMouseX = float32(lx) * invS; p.lastMouseY = float32(ly) * invS
         input.mouseX = p.lastMouseX; input.mouseY = p.lastMouseY
-      sendXdndStatus(p, p.xdndSourceWin, true)
+      sendXdndStatusMsg(p.dpy, p.win, p.xdndSourceWin, p.atomXdndStatus, p.atomActionCopy, true)
     elif ev.client.messageType == p.atomXdndDrop:
       p.xdndSourceWin = XWindow(ev.client.dataL[0])
       discard xConvertSelection(p.dpy, p.atomXdndSel, p.atomUriList, p.atomXSelProp, p.win, uint64(ev.client.dataL[2]))
@@ -305,6 +289,9 @@ proc pollEvents*(p: X11Platform; timeoutMs: int32; input: var UiInputState; keyE
 proc popDroppedFiles*(p: X11Platform): seq[DropFileEvent] =
   result = p.pendingDrops; p.pendingDrops.setLen(0)
 
+proc popF12Pressed*(p: X11Platform): bool =
+  result = p.f12Pressed; p.f12Pressed = false
+
 proc syncCursor*(p: X11Platform; hoveredId: string; nodes: openArray[InteractiveNode]) =
   var want = ckDefault
   if hoveredId.len > 0:
@@ -328,6 +315,7 @@ proc destroy*(p: X11Platform) =
   discard xFreeCursor(p.dpy, p.curArrow); discard xFreeCursor(p.dpy, p.curHand); discard xFreeCursor(p.dpy, p.curIbeam)
   discard glXMakeCurrent(p.dpy, 0'u64, nil)
   if p.glxCtx != nil: glXDestroyContext(p.dpy, p.glxCtx)
-  if p.win != 0'u64: discard xDestroyWindow(p.dpy, p.win)
+  if p.auxWin != 0'u64: discard xDestroyWindow(p.dpy, p.auxWin); p.auxWin = 0'u64
+  if p.win != 0'u64: discard xDestroyWindow(p.dpy, p.win); p.win = 0'u64
   if p.cmap != 0'u64: discard xFreeColormap(p.dpy, p.cmap)
   discard xCloseDisplay(p.dpy); p.dpy = nil

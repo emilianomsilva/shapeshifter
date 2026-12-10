@@ -163,7 +163,7 @@ proc initGlRenderer*(getProc: GlGetProc; font: FontEngine): GlRenderer =
 
   gl.genTextures(1, addr r.atlasTex); gl.bindTexture(GlTexture2D, r.atlasTex)
   gl.pixelStorei(GlUnpackAlignment, 1)
-  gl.texParameteri(GlTexture2D, GlTextureMinFilter, GlLinear); gl.texParameteri(GlTexture2D, GlTextureMagFilter, GlLinear)
+  gl.texParameteri(GlTexture2D, GlTextureMinFilter, GlNearest); gl.texParameteri(GlTexture2D, GlTextureMagFilter, GlNearest)
   gl.texParameteri(GlTexture2D, GlTextureWrapS, GlClampToEdge); gl.texParameteri(GlTexture2D, GlTextureWrapT, GlClampToEdge)
   var zeroTex = newSeq[uint8](int(AtlasSize * AtlasSize))
   gl.texImage2D(GlTexture2D, 0, GlR8, AtlasSize, AtlasSize, 0, GlRed, GlUnsignedByte, addr zeroTex[0])
@@ -185,8 +185,13 @@ proc pushRect(r: GlRenderer; rect: Rect; radii: CornerRadii; edges: EdgeInsets; 
   if rect.w <= 0.0'f32 or rect.h <= 0.0'f32: return
   r.flushBuf(r.shadowProg, r.shadowVao, r.shadowVbo, r.uShadowVp, r.shadowVerts, ShadowFloats)
   r.flushBuf(r.pathProg, r.pathVao, r.pathVbo, r.uPathVp, r.pathVerts, PathFloats); r.flushText()
-  let hw = rect.w * 0.5'f32; let hh = rect.h * 0.5'f32; const p = 1.0'f32
-  let x0 = rect.x - p; let y0 = rect.y - p; let x1 = rect.x + rect.w + p; let y1 = rect.y + rect.h + p
+  let sx = round(rect.x * r.dpiScale) / r.dpiScale
+  let sy = round(rect.y * r.dpiScaleY) / r.dpiScaleY
+  let sw = max(round(rect.w * r.dpiScale), 1.0'f32) / r.dpiScale
+  let sh = max(round(rect.h * r.dpiScaleY), 1.0'f32) / r.dpiScaleY
+  if sw <= 0.0'f32 or sh <= 0.0'f32: return
+  let hw = sw * 0.5'f32; let hh = sh * 0.5'f32; const p = 1.0'f32
+  let x0 = sx - p; let y0 = sy - p; let x1 = sx + sw + p; let y1 = sy + sh + p
   let lx0 = -hw - p; let lx1 = hw + p; let ly0 = -hh - p; let ly1 = hh + p
   let fc = colorF4(fillColor); let et = colorF4(ec.top); let er = colorF4(ec.right)
   let eb = colorF4(ec.bottom); let el = colorF4(ec.left)
@@ -213,15 +218,21 @@ proc emitShadow(r: GlRenderer; rc: Rect; rad: CornerRadii; offX, offY, blur, spr
 proc emitGradient(r: GlRenderer; rc: Rect; rad: CornerRadii; g: GradientSpec; ew: EdgeInsets; ec: EdgeColors) =
   if rc.w <= 0.0'f32 or rc.h <= 0.0'f32: return
   r.flushAll()
-  let hw = rc.w * 0.5'f32; let hh = rc.h * 0.5'f32
+  let sx = round(rc.x * r.dpiScale) / r.dpiScale
+  let sy = round(rc.y * r.dpiScaleY) / r.dpiScaleY
+  let sw = max(round(rc.w * r.dpiScale), 1.0'f32) / r.dpiScale
+  let sh = max(round(rc.h * r.dpiScaleY), 1.0'f32) / r.dpiScaleY
+  let hw = sw * 0.5'f32; let hh = sh * 0.5'f32; const p = 1.0'f32
   var offs: array[8, float32]; var cols: array[32, float32]
   let cnt = min(8, g.stops.len)
   for i in 0 ..< cnt:
     offs[i] = g.stops[i].offset
     let cf = colorF4(g.stops[i].color)
     cols[i * 4 + 0] = cf[0]; cols[i * 4 + 1] = cf[1]; cols[i * 4 + 2] = cf[2]; cols[i * 4 + 3] = cf[3]
-  var verts = [rc.x, rc.y, -hw, -hh, rc.x + rc.w, rc.y, hw, -hh, rc.x + rc.w, rc.y + rc.h, hw, hh,
-               rc.x, rc.y, -hw, -hh, rc.x + rc.w, rc.y + rc.h, hw, hh, rc.x, rc.y + rc.h, -hw, hh]
+  let x0 = sx - p; let y0 = sy - p; let x1 = sx + sw + p; let y1 = sy + sh + p
+  let lx0 = -hw - p; let lx1 = hw + p; let ly0 = -hh - p; let ly1 = hh + p
+  var verts = [x0, y0, lx0, ly0, x1, y0, lx1, ly0, x1, y1, lx1, ly1,
+               x0, y0, lx0, ly0, x1, y1, lx1, ly1, x0, y1, lx0, ly1]
   r.gl.useProgram(r.gradProg); r.gl.uniform2f(r.uGradVp, r.logicalW, r.logicalH)
   r.gl.uniform2f(r.uGradHalf, hw, hh); r.gl.uniform4f(r.uGradRadii, rad.topLeft, rad.topRight, rad.bottomRight, rad.bottomLeft)
   r.gl.uniform1i(r.uGradKind, if g.kind == gkLinear: 1 else: 2)
@@ -237,11 +248,17 @@ proc emitGradient(r: GlRenderer; rc: Rect; rad: CornerRadii; g: GradientSpec; ew
 proc emitImage(r: GlRenderer; rc: Rect; rad: CornerRadii; id: string; tint: Color) =
   if id notin r.images or rc.w <= 0.0'f32 or rc.h <= 0.0'f32: return
   r.flushAll()
-  let hw = rc.w * 0.5'f32; let hh = rc.h * 0.5'f32; let tc = colorF4(tint)
+  let sx = round(rc.x * r.dpiScale) / r.dpiScale
+  let sy = round(rc.y * r.dpiScaleY) / r.dpiScaleY
+  let sw = max(round(rc.w * r.dpiScale), 1.0'f32) / r.dpiScale
+  let sh = max(round(rc.h * r.dpiScaleY), 1.0'f32) / r.dpiScaleY
+  let hw = sw * 0.5'f32; let hh = sh * 0.5'f32; let tc = colorF4(tint); const p = 1.0'f32
+  let x0 = sx - p; let y0 = sy - p; let x1 = sx + sw + p; let y1 = sy + sh + p
+  let lx0 = -hw - p; let lx1 = hw + p; let ly0 = -hh - p; let ly1 = hh + p
   var verts: seq[float32] = @[]
-  for xy in [(rc.x, rc.y, 0.0'f32, 0.0'f32, -hw, -hh), (rc.x + rc.w, rc.y, 1.0'f32, 0.0'f32, hw, -hh),
-             (rc.x + rc.w, rc.y + rc.h, 1.0'f32, 1.0'f32, hw, hh), (rc.x, rc.y, 0.0'f32, 0.0'f32, -hw, -hh),
-             (rc.x + rc.w, rc.y + rc.h, 1.0'f32, 1.0'f32, hw, hh), (rc.x, rc.y + rc.h, 0.0'f32, 1.0'f32, -hw, hh)]:
+  for xy in [(x0, y0, -p / sw, -p / sh, lx0, ly0), (x1, y0, 1.0'f32 + p / sw, -p / sh, lx1, ly0),
+             (x1, y1, 1.0'f32 + p / sw, 1.0'f32 + p / sh, lx1, ly1), (x0, y0, -p / sw, -p / sh, lx0, ly0),
+             (x1, y1, 1.0'f32 + p / sw, 1.0'f32 + p / sh, lx1, ly1), (x0, y1, -p / sw, 1.0'f32 + p / sh, lx0, ly1)]:
     verts.add([xy[0], xy[1], xy[2], xy[3], xy[4], xy[5], hw, hh,
       rad.topLeft, rad.topRight, rad.bottomRight, rad.bottomLeft, tc[0], tc[1], tc[2], tc[3]])
   r.gl.useProgram(r.imageProg); r.gl.uniform1i(r.uImageTex, 0)
@@ -267,7 +284,7 @@ proc emitTextCmd(r: GlRenderer; x, y, lineHeight: float32; text: string; fontSiz
   r.flushBuf(r.pathProg, r.pathVao, r.pathVbo, r.uPathVp, r.pathVerts, PathFloats)
   let (asc, desc) = r.font.getVerticalMetrics(fontSize, fontWeight, monospace)
   let rawBaseline = y + (lineHeight - (asc - desc)) * 0.5'f32 + asc
-  let baselineY = round(rawBaseline * r.dpiScale) / r.dpiScale
+  let baselineY = round(rawBaseline * r.dpiScaleY) / r.dpiScaleY
   let col = colorF4(color)
   var penX = x; var prevCp = 0'i32; var hasPrev = false
   for rune in runes(text):
@@ -277,8 +294,8 @@ proc emitTextCmd(r: GlRenderer; x, y, lineHeight: float32; text: string; fontSiz
     if g.bmpW > 0'i32 and g.bmpH > 0'i32:
       let snapPen = round(penX * r.dpiScale) / r.dpiScale
       let gx = snapPen + float32(g.offX) / r.dpiScale
-      let gy = baselineY + float32(g.offY) / r.dpiScale
-      let gw = float32(g.bmpW) / r.dpiScale; let gh = float32(g.bmpH) / r.dpiScale
+      let gy = baselineY + float32(g.offY) / r.dpiScaleY
+      let gw = float32(g.bmpW) / r.dpiScale; let gh = float32(g.bmpH) / r.dpiScaleY
       for v in [(gx, gy, g.u0, g.v0), (gx + gw, gy, g.u1, g.v0), (gx + gw, gy + gh, g.u1, g.v1),
                 (gx, gy, g.u0, g.v0), (gx + gw, gy + gh, g.u1, g.v1), (gx, gy + gh, g.u0, g.v1)]:
         r.textVerts.add([v[0], v[1], v[2], v[3], col[0], col[1], col[2], col[3]])

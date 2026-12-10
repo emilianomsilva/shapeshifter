@@ -170,6 +170,46 @@ proc checkNode(node: JsonNode; idx: int; prevZ: var int; seenIds: var HashSet[st
     errs.add(fmt"{p}.a11yRole: invalid role.")
   if node.hasKey("a11yLabel") and node["a11yLabel"].kind != JString:
     errs.add(fmt"{p}.a11yLabel: expected string.")
+  if node.hasKey("bindKey") and node["bindKey"].kind != JString:
+    errs.add(fmt"{p}.bindKey: expected string.")
+  if node.hasKey("bindAttr") and
+     node["bindAttr"].getStr() notin ["text", "value", "visible", "disabled"]:
+    errs.add(fmt"{p}.bindAttr: invalid binding attribute.")
+  if node.hasKey("activeClasses"):
+    let ac = node["activeClasses"]
+    if ac.kind != JArray: errs.add(fmt"{p}.activeClasses: expected array.")
+    else:
+      for ci in 0 ..< ac.len:
+        let cv = ac[ci]
+        if cv.kind != JString: errs.add(fmt"{p}.activeClasses[{ci}]: expected string.")
+  if node.hasKey("classDeltas"):
+    let cds = node["classDeltas"]
+    if cds.kind != JArray:
+      errs.add(fmt"{p}.classDeltas: expected array.")
+    else:
+      for di in 0 ..< cds.len:
+        let d = cds[di]
+        let dp = fmt"{p}.classDeltas[{di}]"
+        if d.kind != JObject: errs.add(fmt"{dp}: expected object."); continue
+        if not d.hasKey("className") or d["className"].kind != JString or d["className"].getStr().len == 0:
+          errs.add(fmt"{dp}.className: required non-empty string.")
+        for cf in ["bgColor", "borderColor", "textColor"]:
+          if d.hasKey(cf): checkColor(d[cf], fmt"{dp}.{cf}", errs)
+        if d.hasKey("borderWidth") and (not isNum(d["borderWidth"]) or numVal(d["borderWidth"]) < 0.0):
+          errs.add(fmt"{dp}.borderWidth: expected >= 0.")
+        if d.hasKey("radius") and (not isNum(d["radius"]) or numVal(d["radius"]) < 0.0):
+          errs.add(fmt"{dp}.radius: expected >= 0.")
+        if d.hasKey("opacity") and (not isNum(d["opacity"]) or numVal(d["opacity"]) < 0.0 or numVal(d["opacity"]) > 1.0):
+          errs.add(fmt"{dp}.opacity: expected 0..1.")
+        if d.hasKey("visible") and d["visible"].kind != JBool:
+          errs.add(fmt"{dp}.visible: expected boolean.")
+  if node.hasKey("dockZone") and
+     node["dockZone"].getStr() notin ["", "left", "right", "top", "bottom", "center", "floating"]:
+    errs.add(fmt"{p}.dockZone: invalid dock zone.")
+  if node.hasKey("dockTitle") and node["dockTitle"].kind != JString:
+    errs.add(fmt"{p}.dockTitle: expected string.")
+  if node.hasKey("splitRatio") and (not isNum(node["splitRatio"]) or numVal(node["splitRatio"]) <= 0.0 or numVal(node["splitRatio"]) > 1.0):
+    errs.add(fmt"{p}.splitRatio: expected 0 < splitRatio <= 1.")
   if node.hasKey("overlay"):
     let ov = node["overlay"]
     if ov.kind != JObject or ov.getOrDefault("kind").getStr() notin ["none", "modal", "drawer", "popover", "tooltip"]:

@@ -2,6 +2,7 @@
 ## Specification: docs/05_INTERACTION_AND_TEXT_ENGINE.md Section 1.
 
 import contracts/[events, geometry, nodes, style]
+import ./class_deltas
 
 func rectContains*(r: Rect; px, py: float32): bool {.inline.} =
   ## Inclusive point-in-rectangle hit test in logical CSS pixels.
@@ -106,6 +107,15 @@ func resolveStyle*(node: InteractiveNode; state: UiInputState): VisualStyle =
       result = node.styleHover
     else:
       result = node.styleNormal
+    if node.activeClasses.len > 0 and node.classDeltas.len > 0:
+      applyActiveDeltasToStyle(result, node)
+      if state.hoveredId == node.id:
+        result.borderColor = Color(
+          r: uint8(min(255, int(result.borderColor.r) + 32)),
+          g: uint8(min(255, int(result.borderColor.g) + 32)),
+          b: uint8(min(255, int(result.borderColor.b) + 32)),
+          a: result.borderColor.a
+        )
   of nkTextInput, nkTextArea:
     if node.disabled:
       result = node.styleNormal

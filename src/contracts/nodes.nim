@@ -6,6 +6,7 @@ import ./style
 import ./animation_types
 import ./typography_types
 import ./layout_types
+import ./reactive_types
 
 const
   IrSchemaVersion* = "1.0.0"   ## spec/ir_schema_v1.json
@@ -105,6 +106,15 @@ type
     # ---- Phase 11 Accessibility Metadata (IR v2, optional) ----
     a11yRole*: string           ## ARIA role override ("button", "textbox", "list", etc.)
     a11yLabel*: string          ## aria-label / accessible name override
+    # ---- Phase 12 Reactive State, Class Deltas & Split-Docking (IR v2, optional) ----
+    bindKey*: string
+    bindAttr*: BindTarget
+    activeClasses*: seq[string]
+    classDeltas*: seq[StyleDelta]
+    dockZone*: DockZone
+    dockTitle*: string
+    splitRatio*: float32
+    baseStyleNormal*: VisualStyle
     # ---- Runtime-only state (never serialized) ----
     rect*: Rect                 ## resolved by anchor_solver for the current window
     displayText*: string        ## localized label actually drawn (panel/button)

@@ -17,7 +17,8 @@ const
     "textVAlign", "cursor", "direction", "targetLang",
     "transitionProperty", "fillMode", "overlayKind",
     "layoutMode", "flexDirection", "flexWrap", "justifyContent", "alignItems", "gridTrackKind",
-    "a11yRole", "fileDialogKind", "menuItemKind"
+    "a11yRole", "fileDialogKind", "menuItemKind",
+    "bindAttr", "dockZone"
   ]
   CoreEnumVariants = [
     "nkPanel", "nkButton", "nkTextInput", "nkViewport", "nkTextArea", "nkRichText",
@@ -46,7 +47,9 @@ const
     "gtkPx", "gtkFr", "gtkAuto", "gtkPercent",
     "arWindow", "arGroup", "arButton", "arTextBox", "arList", "arListItem", "arDialog", "arLink", "arHeading",
     "fdOpenFile", "fdOpenMultiple", "fdSaveFile", "fdSelectFolder",
-    "mkAction", "mkSeparator", "mkCheckbox", "mkSubmenu"
+    "mkAction", "mkSeparator", "mkCheckbox", "mkSubmenu",
+    "btText", "btValue", "btVisible", "btDisabled",
+    "dzNone", "dzLeft", "dzRight", "dzTop", "dzBottom", "dzCenter", "dzFloating"
   ]
   CoreForbiddenModules = [
     "backends", "app", "cli", "tools", "os", "osproc",

@@ -5,10 +5,11 @@
 import contracts/events
 import core/[draw_builder, flex_solver, interaction]
 import backends/[font_stb, gl_loader, platform_native, render_gl, render_vulkan]
-import app/vault_state
+import app/[desk_state, vault_state]
 
 const
   VaultIr = staticRead("../build/media_vault_p11.ssir.json")
+  DeskIr = staticRead("../build/quant_desk_p12.ssir.json")
   LocaleEn = staticRead("../locales/en-US.json")
   EmbeddedFont = staticRead("../assets/fonts/Inter-Regular.ttf")
 
@@ -65,7 +66,28 @@ proc main() =
                        app.screen.backgroundColor, app.cmds)
   doAssert glGetError() == 0'u32
 
-  echo "test_native_gl_smoke.nim passed (Zero-SDL2 X11+GLX 3.3 Core, Vulkan probe, scrollbar drag, mobile reflow)."
+  # Phase 12 Quant Desk + Inspector HUD + secondary GLX window smoke check
+  var desk = initDeskApp(DeskIr)
+  desk.layoutDesk(float32(sizes.logicalW), float32(sizes.logicalH))
+  desk.toggleDetachRisk()
+  desk.toggleInspector()
+  desk.buildDeskDrawCmds(measure)
+  renderer.renderFrame(sizes.logicalW, sizes.logicalH, sizes.drawableW, sizes.drawableH,
+                       desk.screen.backgroundColor, desk.cmds)
+  doAssert glGetError() == 0'u32
+  when defined(linux) or defined(bsd):
+    let detWin = openDetachedWindow(plat.x11, "Smoke Detached Risk", 340'i32, 600'i32)
+    let ds = getDetachedSizes(detWin)
+    desk.layoutDetached(float32(ds.logicalW), float32(ds.logicalH))
+    desk.buildDetachedDrawCmds(measure)
+    doAssert makeCurrentDetached(detWin)
+    renderer.renderFrame(ds.logicalW, ds.logicalH, ds.drawableW, ds.drawableH,
+                         desk.detachedScreen.backgroundColor, desk.detachedCmds)
+    doAssert glGetError() == 0'u32
+    doAssert makeCurrentPrimary(detWin)
+    closeDetachedWindow(detWin)
+
+  echo "test_native_gl_smoke.nim passed (Zero-SDL2 X11+GLX 3.3 Core, Vulkan probe, scrollbar drag, mobile reflow, P12 multi-win)."
 
 when isMainModule:
   main()

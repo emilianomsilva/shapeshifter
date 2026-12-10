@@ -25,6 +25,7 @@ const
   GlTextureMinFilter* = 0x2801'u32
   GlTextureWrapS* = 0x2802'u32
   GlTextureWrapT* = 0x2803'u32
+  GlNearest* = 0x2600'i32
   GlLinear* = 0x2601'i32
   GlClampToEdge* = 0x812F'i32
   GlUnpackAlignment* = 0x0CF5'u32

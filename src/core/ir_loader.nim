@@ -3,7 +3,7 @@
 
 import std/[json, sets, strformat, unicode]
 import contracts/[animation_types, geometry, layout_types, nodes, style, typography_types]
-import ./ir_loader_v2
+import ./[class_deltas, ir_loader_v2]
 
 proc parseRect(n: JsonNode): Rect =
   if n == nil or n.kind != JObject:
@@ -254,6 +254,14 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
       else: FlexItemSpec(grow: 0.0'f32, shrink: 1.0'f32, basis: -1.0'f32, colSpan: 1'i32, rowSpan: 1'i32)
     let bpList = if n.hasKey("breakpoints"): parseBreakpoints(n["breakpoints"]) else: @[]
     let isVis = n["visible"].getBool()
+    let actCls = if n.hasKey("activeClasses"):
+                   var cls: seq[string] = @[]
+                   for cItem in n["activeClasses"]: cls.add(cItem.getStr())
+                   cls
+                 else: @[]
+    let clsDeltas = if n.hasKey("classDeltas"): parseStyleDeltas(n["classDeltas"]) else: @[]
+    let dockStr = if n.hasKey("dockZone"): n["dockZone"].getStr() else: ""
+    let bindAttrStr = if n.hasKey("bindAttr"): n["bindAttr"].getStr() else: "text"
     parsedNodes.add(InteractiveNode(
       id: idStr, kind: kind, zOrder: z, parentClipId: clipId,
       baseRect: baseRect, anchor: parseAnchor(n["anchor"]),
@@ -281,11 +289,20 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
       baseFlexItem: fiSpec, flexItem: fiSpec, breakpoints: bpList,
       a11yRole: (if n.hasKey("a11yRole"): n["a11yRole"].getStr() else: ""),
       a11yLabel: (if n.hasKey("a11yLabel"): n["a11yLabel"].getStr() else: ""),
+      bindKey: (if n.hasKey("bindKey"): n["bindKey"].getStr() else: ""),
+      bindAttr: parseBindTarget(bindAttrStr),
+      activeClasses: actCls, classDeltas: clsDeltas,
+      dockZone: parseDockZone(dockStr),
+      dockTitle: (if n.hasKey("dockTitle"): n["dockTitle"].getStr() else: ""),
+      splitRatio: (if n.hasKey("splitRatio"): numF32(n["splitRatio"]) else: 0.25'f32),
+      baseStyleNormal: styleNorm,
       rect: baseRect, displayText: textVal, displayPlaceholder: phVal,
       caretRuneIdx: caretEnd, selectionAnchor: caretEnd, scrollOffsetX: 0.0'f32,
       list: VirtualListState(itemCount: 0'i32, scrollY: 0.0'f32,
                              selectedIndex: NoRow, hoveredIndex: NoRow)
     ))
+    if actCls.len > 0:
+      applyClassDeltas(parsedNodes[^1])
     seenIds.incl(idStr)
 
   result = ScreenIR(

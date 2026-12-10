@@ -4,7 +4,7 @@
 ## parentClipId, UTF-8 preservation, and temp profile cleanup.
 
 import std/[json, os, strutils, tables]
-import contracts/[animation_types, draw_cmd, events, layout_types, nodes]
+import contracts/[animation_types, draw_cmd, events, layout_types, nodes, reactive_types]
 import core/[anchor_solver, animator, draw_builder, flex_solver, i18n, interaction, ir_loader, overlay]
 import extractor/[extractor_main, ir_validator]
 import ./mocks/mock_backends
@@ -268,6 +268,25 @@ proc testMediaVaultP11Fixture() =
   let svgIdx = findNodeIndex(screen.nodes, "dropSvgIcon")
   doAssert svgIdx >= 0 and screen.nodes[svgIdx].svgPaths.len >= 2
 
+proc testQuantDeskP12Fixture() =
+  let outPath = "build/quant_desk_p12.ssir.json"
+  var opts = defaultExtractOptions("ui/quant_desk_p12.html", outPath)
+  opts.w1 = 1140'i32; opts.h1 = 700'i32
+  opts.w2 = 1280'i32; opts.h2 = 840'i32
+  runExtract(opts)
+  let errs = validateIrFile(outPath)
+  doAssert errs.len == 0, "quant_desk_p12 IR validation failed:\n" & errs.join("\n")
+
+  let screen = parseScreenIr(readFile(outPath))
+  doAssert screen.schemaVersion == "2.0.0"
+  let priceIdx = findNodeIndex(screen.nodes, "livePricePill")
+  doAssert priceIdx >= 0 and screen.nodes[priceIdx].bindKey == "ticker.price"
+  doAssert screen.nodes[priceIdx].classDeltas.len >= 2
+  let rightIdx = findNodeIndex(screen.nodes, "rightPane")
+  doAssert rightIdx >= 0 and screen.nodes[rightIdx].dockZone == dzRight
+  let sparkIdx = findNodeIndex(screen.nodes, "sparkCard")
+  doAssert sparkIdx >= 0 and screen.nodes[sparkIdx].svgPaths.len >= 4
+
 proc runExtractorCdpTests*() =
   let beforeProfiles = countTempProfiles()
   testStarterMainExtraction()
@@ -277,8 +296,9 @@ proc runExtractorCdpTests*() =
   testPhase9ShowcaseFixture()
   testCloudPipelineP10Fixture()
   testMediaVaultP11Fixture()
+  testQuantDeskP12Fixture()
   doAssert countTempProfiles() <= beforeProfiles, "Temporary Chrome profile directory leaked!"
-  echo "test_extractor_cdp.nim passed (live Chrome CDP extraction v1+v2+p10+p11, anchors, flex/grid/@media, ARIA, UTF-8)."
+  echo "test_extractor_cdp.nim passed (live Chrome CDP extraction v1+v2+p10+p11+p12, anchors, flex/grid/@media, reactive/dock, UTF-8)."
 
 when isMainModule:
   runExtractorCdpTests()

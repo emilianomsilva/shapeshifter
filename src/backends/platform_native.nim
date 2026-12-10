@@ -6,9 +6,13 @@ import contracts/[events, i18n_types, nodes, os_types]
 import ./[platform_cocoa, platform_wayland, platform_win32]
 
 when defined(linux) or defined(bsd):
-  import ./[platform_x11, x11_gl_abi]
+  import ./[platform_x11, platform_x11_multi, x11_gl_abi]
 
 export DropFileEvent, describeCocoaBackend, describeWin32Backend, probeWaylandSupport
+when defined(linux) or defined(bsd):
+  export DetachedX11Window, openDetachedWindow, getDetachedSizes, makeCurrentDetached,
+         makeCurrentPrimary, swapDetachedBuffers, pumpDetachedEvents, pumpDetachedInput,
+         syncDetachedCursor, closeDetachedWindow
 
 type
   NativePlatform* = ref object
@@ -77,6 +81,12 @@ proc popDroppedFiles*(p: NativePlatform): seq[DropFileEvent] =
     popDroppedFiles(p.x11)
   else:
     discard p; @[]
+
+proc popF12Pressed*(p: NativePlatform): bool =
+  when defined(linux) or defined(bsd):
+    popF12Pressed(p.x11)
+  else:
+    discard p; false
 
 proc syncCursor*(p: NativePlatform; hoveredId: string; nodes: openArray[InteractiveNode]) =
   when defined(linux) or defined(bsd):

@@ -201,7 +201,7 @@ proc rasterText(surf: var SoftwareSurface; clip: Rect; atlas: seq[uint8]; font: 
                 color: Color; italic = false; monospace = false) =
   if text.len == 0 or font == nil: return
   let (asc, desc) = font.getVerticalMetrics(fontSize, fontWeight, monospace)
-  let baselineY = ty + (lineHeight - (asc - desc)) * 0.5'f32 + asc
+  let baselineY = round(ty + (lineHeight - (asc - desc)) * 0.5'f32 + asc)
   let cb = clipBounds(clip, surf.width, surf.height)
   let fa = float32(color.a) / 255.0'f32
   var penX = tx; var prevCp = 0'i32; var hasPrev = false
@@ -212,8 +212,8 @@ proc rasterText(surf: var SoftwareSurface; clip: Rect; atlas: seq[uint8]; font: 
     if g.bmpW > 0'i32 and g.bmpH > 0'i32:
       let ax0 = int(round(g.u0 * float32(AtlasSize)))
       let ay0 = int(round(g.v0 * float32(AtlasSize)))
-      let gx = int32(round(penX + float32(g.offX)))
-      let gy = int32(round(baselineY + float32(g.offY)))
+      let gx = int32(round(penX)) + g.offX
+      let gy = int32(baselineY) + g.offY
       for row in 0'i32 ..< g.bmpH:
         let py = gy + row
         if py < cb.y0 or py >= cb.y1: continue
@@ -222,7 +222,7 @@ proc rasterText(surf: var SoftwareSurface; clip: Rect; atlas: seq[uint8]; font: 
           if px < cb.x0 or px >= cb.x1: continue
           let rawCov = float32(atlas[(ay0 + int(row)) * int(AtlasSize) + (ax0 + int(colIdx))]) / 255.0'f32
           if rawCov > 0.002'f32:
-            let cov = pow(rawCov, 0.72'f32)
+            let cov = pow(rawCov, 0.85'f32)
             surf.rgba.blendPx(surf.width, px, py, float32(color.r),
                               float32(color.g), float32(color.b), fa * cov)
     penX += g.advanceLogical; prevCp = cp; hasPrev = true

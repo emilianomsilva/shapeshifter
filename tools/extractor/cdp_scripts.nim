@@ -2,7 +2,7 @@
 ## Kept separate from cdp_session.nim to respect the <=350-LOC file ceiling.
 
 import std/strformat
-import ./[cdp_scripts_p10, cdp_scripts_p8, cdp_scripts_v2]
+import ./[cdp_scripts_p10, cdp_scripts_p12, cdp_scripts_p8, cdp_scripts_v2]
 
 const
   WaitReadyJs* = """
@@ -140,7 +140,7 @@ function ssReadVisualStyle(el, probe) {
   }
   return styleOut;
 }
-""" & V2JsHelpers & P8JsHelpers & P10JsHelpers
+""" & V2JsHelpers & P8JsHelpers & P10JsHelpers & P12JsHelpers
 
   ExtractMotionJs* = "(() => {\n" & SharedJsHelpers & """
   const SEL = "[data-panel],[data-id],[data-input],[data-viewport],[data-textarea],[data-rich]";
@@ -297,13 +297,7 @@ function ssReadVisualStyle(el, probe) {
     if (fiOut) out.flexItem = fiOut;
     const bpsOut = ssCollectBreakpoints(el);
     if (bpsOut.length > 0) out.breakpoints = bpsOut;
-    const rawRole = (el.getAttribute("role") || "").trim().toLowerCase();
-    const roleMap = ["group", "button", "textbox", "list", "dialog", "link", "heading"];
-    const tagRole = /^H[1-6]$/.test(el.tagName) ? "heading" : "";
-    const a11yRole = roleMap.includes(rawRole) ? rawRole : tagRole;
-    if (a11yRole) out.a11yRole = a11yRole;
-    const a11yLabel = (el.getAttribute("aria-label") || el.getAttribute("alt") || "").trim();
-    if (a11yLabel) out.a11yLabel = a11yLabel;
+    ssApplyP11AndP12(el, out, probe);
     return out;
   });
   return JSON.stringify({

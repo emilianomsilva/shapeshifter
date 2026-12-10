@@ -127,6 +127,13 @@ type
     minAspectX*, minAspectY*, maxAspectX*, maxAspectY*: cint
     baseWidth*, baseHeight*, winGravity*: cint
 
+  XAnyEv* = object
+    evType*: cint
+    serial*: uint64
+    sendEvent*: cint
+    display*: XDisplay
+    window*: XWindow
+
   XKeyEv* = object
     evType*: cint
     serial*: uint64
@@ -199,6 +206,7 @@ type
 
   XEventRaw* {.union.} = object
     evType*: cint
+    anyEv*: XAnyEv
     key*: XKeyEv
     button*: XButtonEv
     motion*: XMotionEv
