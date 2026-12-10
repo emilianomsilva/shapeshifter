@@ -15,15 +15,6 @@ Zero runtime Chromium, zero WebView, zero Node.js, zero Python, and zero `libSDL
 
 ---
 
-## GitHub About (Copy-Paste Metadata)
-
-- **Description** (`211 chars`):
-  > Build-time HTML/CSS to native desktop UI compiler & pure-Nim engine: pure-Nim headless Chrome CDP baking, Flutter-style retained widgets, OpenGL 3.3 SDF & 3D rendering, Wayland/X11 native backends, zero WebView.
-- **Topics / Stack Tags**:
-  `nim` · `nim-lang` · `gui` · `desktop-ui` · `html-to-native` · `zero-webview` · `opengl` · `opengl-3-3` · `chrome-devtools-protocol` · `flutter-style-widgets` · `sdf-rendering` · `2d-engine` · `3d-engine` · `wayland` · `x11` · `harfbuzz` · `freetype` · `i18n` · `cross-platform`
-
----
-
 ## Stack & Architecture
 
 | Layer | Purpose | Key Technologies / Constraints |
