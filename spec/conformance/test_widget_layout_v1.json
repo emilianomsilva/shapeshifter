@@ -1,0 +1,240 @@
+{
+  "suite": "widget_layout_v1",
+  "schemaVersion": "1.0.0",
+  "description": "Language-agnostic conformance suite for Flutter-style BoxConstraints, 3-pass Flex layout, Alignments, Stack Z-order, UTF-8 text measurement, and BakedView coordinate offsetting.",
+  "cases": [
+    {
+      "name": "row_flex_1_2_1_with_gap_and_stretch",
+      "window": { "w": 640, "h": 120 },
+      "root": {
+        "id": "rFlex",
+        "kind": "row",
+        "gap": 10,
+        "padding": { "top": 10, "right": 10, "bottom": 10, "left": 10 },
+        "mainAlign": "start",
+        "crossAlign": "stretch",
+        "children": [
+          { "id": "b1", "kind": "expanded", "flex": 1, "child": { "id": "p1", "kind": "container" } },
+          { "id": "b2", "kind": "expanded", "flex": 2, "child": { "id": "p2", "kind": "container" } },
+          { "id": "b3", "kind": "expanded", "flex": 1, "child": { "id": "p3", "kind": "container" } }
+        ]
+      },
+      "expectedRects": {
+        "p1": { "x": 10, "y": 10, "w": 150, "h": 100 },
+        "p2": { "x": 170, "y": 10, "w": 300, "h": 100 },
+        "p3": { "x": 480, "y": 10, "w": 150, "h": 100 }
+      }
+    },
+    {
+      "name": "row_space_between_and_cross_alignments",
+      "window": { "w": 400, "h": 100 },
+      "root": {
+        "id": "rMain",
+        "kind": "row",
+        "mainAlign": "spaceBetween",
+        "crossAlign": "center",
+        "children": [
+          { "id": "s1", "kind": "sizedBox", "fixedW": 60, "fixedH": 20 },
+          { "id": "s2", "kind": "sizedBox", "fixedW": 80, "fixedH": 40 },
+          { "id": "s3", "kind": "sizedBox", "fixedW": 60, "fixedH": 60 }
+        ]
+      },
+      "expectedRects": {
+        "s1": { "x": 0, "y": 40, "w": 60, "h": 20 },
+        "s2": { "x": 160, "y": 30, "w": 80, "h": 40 },
+        "s3": { "x": 340, "y": 20, "w": 60, "h": 60 }
+      }
+    },
+    {
+      "name": "column_space_evenly_cross_end_with_padding",
+      "window": { "w": 220, "h": 220 },
+      "root": {
+        "id": "cMain",
+        "kind": "column",
+        "mainAlign": "spaceEvenly",
+        "crossAlign": "end",
+        "padding": { "top": 10, "right": 10, "bottom": 10, "left": 10 },
+        "children": [
+          { "id": "i1", "kind": "sizedBox", "fixedW": 50, "fixedH": 40 },
+          { "id": "i2", "kind": "sizedBox", "fixedW": 80, "fixedH": 40 }
+        ]
+      },
+      "expectedRects": {
+        "i1": { "x": 160, "y": 50, "w": 50, "h": 40 },
+        "i2": { "x": 130, "y": 130, "w": 80, "h": 40 }
+      }
+    },
+    {
+      "name": "utf8_intrinsic_text_stack_zorder_and_baked_view_offset",
+      "window": { "w": 800, "h": 500 },
+      "bakedScreens": {
+        "subCard": {
+          "schemaVersion": "1.0.0",
+          "screenId": "subCard",
+          "title": "Sub",
+          "titleI18nKey": "",
+          "direction": "ltr",
+          "backgroundColor": { "r": 15, "g": 23, "b": 42, "a": 255 },
+          "fontFamily": "Inter",
+          "refW1": 400,
+          "refH1": 300,
+          "refW2": 600,
+          "refH2": 400,
+          "minWindowW": 100,
+          "minWindowH": 100,
+          "nodes": [
+            {
+              "id": "bakedInnerBtn",
+              "kind": "button",
+              "zOrder": 0,
+              "parentClipId": "",
+              "baseRect": { "x": 20, "y": 30, "w": 120, "h": 40 },
+              "anchor": { "ax": 0.0, "ay": 0.0, "aw": 0.5, "ah": 0.0, "minW": 40, "minH": 24 },
+              "styleNormal": {
+                "bgColor": { "r": 16, "g": 185, "b": 129, "a": 255 },
+                "borderColor": { "r": 16, "g": 185, "b": 129, "a": 255 },
+                "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 },
+                "selectionColor": { "r": 16, "g": 185, "b": 129, "a": 90 },
+                "borderWidth": 0,
+                "radius": 6,
+                "fontSize": 13,
+                "lineHeight": 16,
+                "fontWeight": 600,
+                "opacity": 1,
+                "padding": { "top": 4, "right": 8, "bottom": 4, "left": 8 },
+                "textAlign": "center"
+              },
+              "styleHover": {
+                "bgColor": { "r": 52, "g": 211, "b": 153, "a": 255 },
+                "borderColor": { "r": 52, "g": 211, "b": 153, "a": 255 },
+                "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 },
+                "selectionColor": { "r": 16, "g": 185, "b": 129, "a": 90 },
+                "borderWidth": 0,
+                "radius": 6,
+                "fontSize": 13,
+                "lineHeight": 16,
+                "fontWeight": 600,
+                "opacity": 1,
+                "padding": { "top": 4, "right": 8, "bottom": 4, "left": 8 },
+                "textAlign": "center"
+              },
+              "styleActive": {
+                "bgColor": { "r": 5, "g": 150, "b": 105, "a": 255 },
+                "borderColor": { "r": 5, "g": 150, "b": 105, "a": 255 },
+                "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 },
+                "selectionColor": { "r": 16, "g": 185, "b": 129, "a": 90 },
+                "borderWidth": 0,
+                "radius": 6,
+                "fontSize": 13,
+                "lineHeight": 16,
+                "fontWeight": 600,
+                "opacity": 1,
+                "padding": { "top": 4, "right": 8, "bottom": 4, "left": 8 },
+                "textAlign": "center"
+              },
+              "styleFocus": {
+                "bgColor": { "r": 16, "g": 185, "b": 129, "a": 255 },
+                "borderColor": { "r": 16, "g": 185, "b": 129, "a": 255 },
+                "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 },
+                "selectionColor": { "r": 16, "g": 185, "b": 129, "a": 90 },
+                "borderWidth": 0,
+                "radius": 6,
+                "fontSize": 13,
+                "lineHeight": 16,
+                "fontWeight": 600,
+                "opacity": 1,
+                "padding": { "top": 4, "right": 8, "bottom": 4, "left": 8 },
+                "textAlign": "center"
+              },
+              "text": "Bake",
+              "i18nKey": "",
+              "placeholder": "",
+              "placeholderI18nKey": "",
+              "placeholderColor": { "r": 148, "g": 163, "b": 184, "a": 255 },
+              "overflowPolicy": "ellipsis",
+              "minFontSize": 10,
+              "textVAlign": "center",
+              "cursor": "pointer",
+              "disabled": false,
+              "visible": true
+            }
+          ]
+        }
+      },
+      "root": {
+        "id": "colOuter",
+        "kind": "column",
+        "gap": 10,
+        "padding": { "top": 20, "right": 20, "bottom": 20, "left": 20 },
+        "crossAlign": "stretch",
+        "children": [
+          {
+            "id": "topStack",
+            "kind": "stack",
+            "fixedH": 40,
+            "children": [
+              { "id": "lblUtf8", "kind": "text", "text": "ação", "fontSize": 20 },
+              { "id": "lblBadge", "kind": "text", "text": "日本語", "fontSize": 20 }
+            ]
+          },
+          { "id": "bakedSlot", "kind": "expanded", "flex": 1, "child": { "id": "bv", "kind": "bakedView", "bakedScreenId": "subCard" } }
+        ]
+      },
+      "expectedRects": {
+        "lblUtf8": { "x": 20, "y": 20, "w": 40, "h": 25 },
+        "lblBadge": { "x": 20, "y": 20, "w": 30, "h": 25 },
+        "bv": { "x": 20, "y": 70, "w": 760, "h": 410 },
+        "bv__bakedInnerBtn": { "x": 40, "y": 100, "w": 300, "h": 40 }
+      },
+      "expectedZBefore": [["lblUtf8", "lblBadge"], ["bv", "bv__bakedInnerBtn"]]
+    },
+    {
+      "name": "flexible_align_stack_wrap_and_scaffold",
+      "window": { "w": 600, "h": 400 },
+      "root": {
+        "id": "scMain",
+        "kind": "scaffold",
+        "children": [
+          { "id": "tb", "kind": "sizedBox", "fixedH": 40 },
+          { "id": "sb", "kind": "sizedBox", "fixedW": 150 },
+          {
+            "id": "bd",
+            "kind": "align",
+            "alignX": 0.5,
+            "alignY": 0.5,
+            "padding": { "top": 10, "right": 10, "bottom": 10, "left": 10 },
+            "child": {
+              "id": "flxCol",
+              "kind": "column",
+              "gap": 10,
+              "fixedW": 200,
+              "fixedH": 150,
+              "crossAlign": "center",
+              "children": [
+                {
+                  "id": "stkWrap",
+                  "kind": "stack",
+                  "padding": { "top": 5, "right": 5, "bottom": 5, "left": 5 },
+                  "children": [
+                    { "id": "stkChild", "kind": "sizedBox", "fixedW": 50, "fixedH": 20 }
+                  ]
+                },
+                { "id": "flexNode", "kind": "flexible", "flex": 1, "child": { "id": "btnSmall", "kind": "button", "text": "OK", "fixedH": 30 } }
+              ]
+            }
+          },
+          { "id": "stBar", "kind": "sizedBox", "fixedH": 24 }
+        ]
+      },
+      "expectedRects": {
+        "tb": { "x": 0, "y": 0, "w": 600, "h": 40 },
+        "sb": { "x": 0, "y": 40, "w": 150, "h": 336 },
+        "bd": { "x": 150, "y": 40, "w": 450, "h": 336 },
+        "stBar": { "x": 0, "y": 376, "w": 600, "h": 24 },
+        "flxCol": { "x": 275, "y": 133, "w": 200, "h": 150 },
+        "stkWrap": { "x": 345, "y": 133, "w": 60, "h": 30 },
+        "btnSmall": { "x": 356.5, "y": 173, "w": 37, "h": 30 }
+      }
+    }
+  ]
+}

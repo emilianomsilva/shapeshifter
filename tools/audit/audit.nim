@@ -19,7 +19,8 @@ const
     "layoutMode", "flexDirection", "flexWrap", "justifyContent", "alignItems", "gridTrackKind",
     "a11yRole", "fileDialogKind", "menuItemKind",
     "bindAttr", "dockZone",
-    "blend", "geometry", "align"
+    "blend", "geometry", "align",
+    "mainAlign", "crossAlign", "variant"
   ]
   CoreEnumVariants = [
     "nkPanel", "nkButton", "nkTextInput", "nkViewport", "nkTextArea", "nkRichText",
@@ -54,13 +55,24 @@ const
     "dzNone", "dzLeft", "dzRight", "dzTop", "dzBottom", "dzCenter", "dzFloating",
     "bmNormal", "bmAdditive", "bmMultiply",
     "s2Container", "s2Rect", "s2Circle", "s2Image", "s2Polygon", "s2LineStrip",
-    "g3Box", "g3Sphere", "g3Plane", "g3CustomMesh"
+    "g3Box", "g3Sphere", "g3Plane", "g3CustomMesh",
+    "wkRow", "wkColumn", "wkStack", "wkExpanded", "wkFlexible", "wkPadding",
+    "wkAlign", "wkSizedBox", "wkContainer", "wkScaffold", "wkDivider",
+    "wkText", "wkButton", "wkTextInput", "wkCheckbox", "wkVirtualList",
+    "wkBakedView", "wkCustomViewport",
+    "maaStart", "maaCenter", "maaEnd", "maaSpaceBetween", "maaSpaceAround", "maaSpaceEvenly",
+    "caaStart", "caaCenter", "caaEnd", "caaStretch",
+    "bvDefault", "bvPrimary", "bvNav", "bvGhost", "bvDanger"
   ]
   CoreForbiddenModules = [
+    "backends", "widgets", "app", "cli", "tools", "os", "osproc",
+    "httpclient", "net", "times", "sdl", "sdl2", "opengl", "gl", "stb"
+  ]
+  WidgetsForbiddenModules = [
     "backends", "app", "cli", "tools", "os", "osproc",
     "httpclient", "net", "times", "sdl", "sdl2", "opengl", "gl", "stb"
   ]
-  BackendForbiddenPrefixes = ["core/", "app/", "cli/", "tools/"]
+  BackendForbiddenPrefixes = ["core/", "widgets/", "app/", "cli/", "tools/"]
 
 func stripCommentAndStrings(line: string; inBlockComment: var bool;
                             stripStrings: bool): string =
@@ -143,6 +155,7 @@ proc auditNimFile(relPath: string; lines: seq[string];
                   errors, notes: var seq[string]) =
   let inContracts = relPath.startsWith("src/contracts/")
   let inCore = relPath.startsWith("src/core/")
+  let inWidgets = relPath.startsWith("src/widgets/")
   let inBackends = relPath.startsWith("src/backends/")
   let inSrcOrTools = relPath.startsWith("src/") or relPath.startsWith("tools/")
   if inSrcOrTools:
@@ -155,6 +168,7 @@ proc auditNimFile(relPath: string; lines: seq[string];
   var caseActive = false
   var caseIndent = 0
   var caseCoreEnum = false
+  var pendImp = ""
   for idx, rawLine in lines:
     let loc = relPath & ":" & $(idx + 1)
     var blockImport = inBlock
@@ -193,8 +207,18 @@ proc auditNimFile(relPath: string; lines: seq[string];
         elif trimmed.startsWith("else:") and caseCoreEnum:
           errors.add(loc & ": `else:` branch forbidden on core enum `case` statement")
 
-    for imp in extractImportTargets(importLine):
-      let normImp = imp.replace("\\", "/")
+    var impCheckLine = ""
+    if pendImp.len > 0:
+      pendImp.add(" " & importLine)
+      if ']' in importLine: (impCheckLine = pendImp; pendImp.setLen(0))
+    elif (importLine.startsWith("import ") or importLine.startsWith("from ")) and '[' in importLine and ']' notin importLine:
+      pendImp = importLine
+    else:
+      impCheckLine = importLine
+
+    for imp in extractImportTargets(impCheckLine):
+      var normImp = imp.replace("\\", "/")
+      if normImp.startsWith("../"): normImp = normImp[3 .. ^1]
       if inContracts and not isContractImportAllowed(normImp):
         errors.add(loc & ": forbidden import in src/contracts/: " & imp)
       elif inCore:
@@ -202,12 +226,17 @@ proc auditNimFile(relPath: string; lines: seq[string];
           if normImp == modName or normImp == "std/" & modName or
              normImp.startsWith(modName & "/") or normImp.startsWith("src/" & modName & "/"):
             errors.add(loc & ": forbidden import in src/core/: " & imp)
+      elif inWidgets:
+        for modName in WidgetsForbiddenModules:
+          if normImp == modName or normImp == "std/" & modName or
+             normImp.startsWith(modName & "/") or normImp.startsWith("src/" & modName & "/"):
+            errors.add(loc & ": forbidden import in src/widgets/: " & imp)
       elif inBackends:
         for pfx in BackendForbiddenPrefixes:
           if normImp.startsWith(pfx) or normImp.startsWith("src/" & pfx):
             errors.add(loc & ": forbidden import in src/backends/: " & imp)
 
-    if inContracts or inCore:
+    if inContracts or inCore or inWidgets:
       let badTok = hasForbiddenLayerToken(code)
       if badTok.len > 0:
         errors.add(loc & ": forbidden OS/GPU/FFI token `" & badTok & "` in pure layer")

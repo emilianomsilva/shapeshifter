@@ -283,6 +283,7 @@ proc validateIrJson*(root: JsonNode): seq[string] =
         let kd = anims[idx]
         if kd.kind != JObject or kd.getOrDefault("name").getStr().len == 0 or kd.getOrDefault("stops").kind != JArray:
           result.add(fmt"animations[{idx}]: invalid KeyframeDef entry.")
+  checkRootThemeTokens(root, result)
   let sid = root.getOrDefault("screenId")
   if sid == nil or sid.kind != JString or not isValidIdent(sid.getStr()):
     result.add("screenId must be a non-empty valid identifier.")

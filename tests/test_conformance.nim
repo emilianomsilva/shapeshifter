@@ -6,7 +6,7 @@ import contracts/[draw_cmd, events, geometry, nodes, style]
 import core/[anchor_solver, draw_builder, i18n, interaction, ir_loader, text_input, virtual_list]
 import extractor/anchor_infer
 import ./mocks/mock_backends
-import ./[conformance_v2, conformance_v2_p12, conformance_v2_p13]
+import ./[conformance_v2, conformance_v2_p12, conformance_v2_p13, conformance_v2_widgets]
 
 const
   FloatTol = 0.01'f32
@@ -99,7 +99,7 @@ proc runAnchorSuite() =
     let got = evaluateAnchor(jRect(c["baseRect"]), anc, rw1, rh1,
                              jF32(c["windowW"]), jF32(c["windowH"]), mw, mh)
     assertRectNear(got, jRect(c["expectedRect"]), c["name"].getStr())
-  echo "  [1/10] anchor_solver_v1 passed"
+  echo "  [1/14] anchor_solver_v1 passed"
 
 proc runInteractionSuite() =
   let suite = parseJson(readFile("spec/conformance/test_interaction_v1.json"))
@@ -142,7 +142,7 @@ proc runInteractionSuite() =
                       of 400'i32: "focus"
                       else: "normal"
         doAssert gotName == step["expectedStyles"][n.id].getStr(), name & " style for " & n.id
-  echo "  [2/10] interaction_v1 passed"
+  echo "  [2/14] interaction_v1 passed"
 
 proc runUtf8TextSuite() =
   let suite = parseJson(readFile("spec/conformance/test_utf8_text_editing_v1.json"))
@@ -191,7 +191,7 @@ proc runUtf8TextSuite() =
     let idx = runeIndexAtX(probe, jF32(c["mouseX"]), jF32(c["paddingLeft"]), measure)
     doAssert idx == int32(c["expectedRuneIdx"].getInt()), c["name"].getStr()
   discard padLeft
-  echo "  [3/10] utf8_text_editing_v1 passed"
+  echo "  [3/14] utf8_text_editing_v1 passed"
 
 proc runI18nSuite() =
   let suite = parseJson(readFile("spec/conformance/test_i18n_v1.json"))
@@ -232,7 +232,7 @@ proc runI18nSuite() =
     doAssert ft == exp["fittedText"].getStr(), name & " fittedText: " & ft
     doAssert nearF32(fsz, jF32(exp["fittedFontSize"])), name & " fittedFontSize"
     doAssert clip == exp["needsClip"].getBool(), name & " needsClip"
-  echo "  [4/10] i18n_v1 passed"
+  echo "  [4/14] i18n_v1 passed"
 
 proc runVirtualListAndDrawSuite() =
   let suite = parseJson(readFile("spec/conformance/test_virtual_list_and_draw_v1.json"))
@@ -336,10 +336,10 @@ proc runVirtualListAndDrawSuite() =
       doAssert ec["kind"].getStr() == "image", ctx
     of cmdPath:
       doAssert ec["kind"].getStr() == "path", ctx
-  echo "  [5/10] virtual_list_and_draw_v1 passed"
+  echo "  [5/14] virtual_list_and_draw_v1 passed"
 
 proc main() =
-  echo "Running universal conformance suite (12/12)..."
+  echo "Running universal conformance suite (14/14)..."
   runAnchorSuite()
   runInteractionSuite()
   runUtf8TextSuite()
@@ -352,7 +352,9 @@ proc main() =
   runA11yAndOsV2Suite()
   runPhase12ReactiveV2Suite()
   runPhase13TablesFormsV2Suite()
-  echo "ALL 12 CONFORMANCE SUITES PASSED 100%."
+  runWidgetLayoutV1Suite()
+  runWidgetReconcilerV1Suite()
+  echo "ALL 14 CONFORMANCE SUITES PASSED 100%."
 
 when isMainModule:
   main()

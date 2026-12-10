@@ -23,7 +23,7 @@ Every target implements against these frozen Draft 2020-12 JSON Schemas and univ
 | `spec/i18n_catalog_schema_v1.json` | BCP-47 catalog, `{var}` interpolation, CLDR plural rules, 5-step fallback chain. |
 | `spec/ir_schema_v1.json`, `spec/draw_cmd_schema_v1.json` | Frozen v1 backward-compatible baseline contracts. |
 
-### Universal Conformance Test Matrix (12/12 Suites)
+### Universal Conformance Test Matrix (14/14 Suites)
 
 Any clean-room implementation must execute and pass **100% of vectors** in `spec/conformance/` (`abs(actual - expected) <= 0.01`):
 
@@ -39,6 +39,8 @@ Any clean-room implementation must execute and pass **100% of vectors** in `spec
 10. `test_a11y_and_os_v2.json`
 11. `test_phase12_reactive_v2.json`
 12. `test_phase13_tables_forms_v2.json`
+13. `test_widget_layout_v1.json`
+14. `test_widget_reconciler_v1.json`
 
 ---
 
@@ -60,6 +62,10 @@ Must compile and pass all tests with zero display server, GPU, C FFI, or wall-cl
 - **Tables & Form Controls**: `ir_loader_widgets`, `widgets_table`, `widgets_forms`
 - **2D (PixiJS-style) & 3D (Three.js-style) Scene Engines**: `math3d`, `scene2d`, `scene3d`
 
+### Layer 2.5: Pure Flutter-Style Declarative Widget Layer (`src/widgets/`, 7 modules)
+Runs strictly inside the pure headless boundary (`contracts/` + `core/` only; `docs/13_FLUTTER_STYLE_WIDGET_SPEC.md`):
+- `constraints`, `widget_types`, `theme`, `flex_layout`, `reconciler`, `catalog`, `widgets`
+
 ### Layer 3: Swappable Zero-SDL2 Native Backends (`src/backends/`)
 - **Display & Windowing (Zero SDL2)**: Linux Wayland (`wayland_abi`, `platform_wayland` + `EGL`), Linux X11/GLX (`platform_x11`, `platform_x11_multi`, `x11_clipboard_dnd`, `x11_gl_abi`), Windows (`win32_abi`, `platform_win32` + `WGL`), macOS (`cocoa_abi`, `platform_cocoa` + `NSOpenGL`), dispatched uniformly by `platform_native.nim`.
 - **4K HiDPI & 120Hz Rendering Contract**: Support fractional/integer DPI scales up to `4.0x` (`3840x2160+`), adaptive swap interval (`setSwapInterval`), FreeType full X+Y autohinting + outline-space bold (`font_ft_hinter.nim`, `font_harfbuzz.nim`, `2048x2048` atlas in `font_stb.nim`), pixel-snapped OpenGL 3.3 Core 2D SDF (`render_gl.nim`, `gl_shaders.nim`), hardware Blinn-Phong 3D mesh/depth pipeline (`render_gl_3d.nim`), and headless CPU software renderer (`render_software.nim`) parity.
@@ -68,6 +74,6 @@ Must compile and pass all tests with zero display server, GPU, C FFI, or wall-cl
 
 ## 4. Target Checklist for Future Clean-Room Ports (`targets/<lang>/`)
 
-1. Implement all 14 contract modules and 29 pure headless core modules inside `targets/<lang>/` with zero FFI bindings.
-2. Provide deterministic mock `TextMeasurer` (`runeLen(text) * (fontSize * 0.5)`) and in-memory `ClipboardOps` passing **all 12 suites** in `spec/conformance/*.json` (`<= 0.01` float tolerance).
+1. Implement all 14 contract modules, 29 pure headless core modules, and 7 declarative widget modules inside `targets/<lang>/` with zero FFI bindings.
+2. Provide deterministic mock `TextMeasurer` (`runeLen(text) * (fontSize * 0.5)`) and in-memory `ClipboardOps` passing **all 14 suites** in `spec/conformance/*.json` (`<= 0.01` float tolerance).
 3. Pass strict zero-warning compilation, register `-<lang>` in `src/cli/shapeshifter_cli.nim`, and document prerequisites in `targets/<lang>/README.md`.

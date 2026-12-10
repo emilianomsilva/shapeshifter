@@ -1,0 +1,63 @@
+## Native Zero-SDL2 Hybrid App: Baked HTML Shell + Live Flutter-Style Widget Viewport.
+## Layer 4 (app): runs via Wayland/X11/Win32/Cocoa OpenGL 3.3 Core.
+
+import contracts/events
+import backends/[font_stb, platform_native, render_gl]
+import ./hybrid_state
+
+const
+  HybridIr = staticRead("../../build/hybrid_widgets_p14.ssir.json")
+  MainCardIr = staticRead("../../build/main.ssir.json")
+  EnCat = staticRead("../../locales/en-US.json")
+  PtCat = staticRead("../../locales/pt-BR.json")
+  InterRegular = staticRead("../../assets/fonts/Inter-Regular.ttf")
+
+proc runHybridApp() =
+  let font = initFontEngine(InterRegular)
+  let measure = font.makeTextMeasurer()
+  var app = initHybridApp(HybridIr, MainCardIr, EnCat, PtCat, measure)
+
+  let plat = initNativePlatform(
+    title = app.screen.title,
+    width = int32(app.screen.refW1), height = int32(app.screen.refH1),
+    minW = 720'i32, minH = 480'i32, hidden = false
+  )
+  defer: plat.destroy()
+  let clip = plat.makeClipboardOps()
+  let ren = initGlRenderer(nativeGlGetProcAddress, font)
+  defer: ren.destroy()
+
+  var keyEv = TextInputEvent()
+  var dt = 0.016'f32
+  var hadInput = false
+  var prevW = 0'i32; var prevH = 0'i32
+  var needsRedraw = true
+
+  while true:
+    let sz = plat.getSizes()
+    if sz.logicalW != prevW or sz.logicalH != prevH:
+      prevW = sz.logicalW; prevH = sz.logicalH
+      app.applyHybridRebuild(float32(sz.logicalW), float32(sz.logicalH), measure)
+      needsRedraw = true
+
+    if needsRedraw:
+      app.buildHybridDrawCmds(measure)
+      ren.renderFrame(sz.logicalW, sz.logicalH, sz.drawableW, sz.drawableH, app.activeTheme().bgApp, app.cmds)
+      plat.swapBuffers()
+      needsRedraw = false
+
+    let timeoutMs = if app.input.mouseDown or app.input.focusedId.len > 0: 16'i32 else: 250'i32
+    if not plat.pollEvents(timeoutMs, app.input, keyEv, dt, hadInput):
+      break
+    let szNow = plat.getSizes()
+    if szNow.logicalW != prevW or szNow.logicalH != prevH:
+      prevW = szNow.logicalW; prevH = szNow.logicalH
+      app.applyHybridRebuild(float32(szNow.logicalW), float32(szNow.logicalH), measure)
+      needsRedraw = true
+    if stepHybridFrame(app, float32(szNow.logicalW), float32(szNow.logicalH), keyEv, clip, dt, measure) or hadInput:
+      needsRedraw = true
+    plat.syncCursor(app.input.hoveredId, app.screen.nodes)
+    plat.syncIme(app.input.focusedId, app.screen.nodes)
+
+when isMainModule:
+  runHybridApp()

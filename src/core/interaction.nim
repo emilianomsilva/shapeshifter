@@ -1,6 +1,7 @@
 ## Pure reverse Z-order hit-testing, pointer state machine, and style priority.
 ## Specification: docs/05_INTERACTION_AND_TEXT_ENGINE.md Section 1.
 
+import std/unicode
 import contracts/[events, geometry, nodes, style]
 import ./class_deltas
 
@@ -125,3 +126,38 @@ func resolveStyle*(node: InteractiveNode; state: UiInputState): VisualStyle =
       result = node.styleHover
     else:
       result = node.styleNormal
+
+func isFocusableNode*(n: InteractiveNode): bool {.inline.} =
+  n.visible and not n.disabled and
+    n.kind in {nkTextInput, nkTextArea, nkButton, nkCheckbox, nkRadio, nkSelect, nkSlider, nkViewport}
+
+proc stepFocusNavigation*(nodes: var openArray[InteractiveNode]; state: var UiInputState;
+                          keyEv: TextInputEvent; events: var seq[UiEvent]): bool =
+  ## Cycles keyboard Tab/Shift+Tab across all focusable widgets & triggers focused button/checkbox via Enter/Space.
+  if keyEv.keyAction == kaTab:
+    var fList: seq[int] = @[]
+    var curPos = -1
+    for i in 0 .. nodes.high:
+      if isFocusableNode(nodes[i]) and isAncestorTreeVisible(nodes, i):
+        if nodes[i].id == state.focusedId: curPos = fList.len
+        fList.add(i)
+    if fList.len == 0: return false
+    let nextPos =
+      if curPos < 0: (if keyEv.shiftDown: fList.high else: 0)
+      elif keyEv.shiftDown: (curPos + fList.len - 1) mod fList.len
+      else: (curPos + 1) mod fList.len
+    let nextIdx = fList[nextPos]
+    let nextId = nodes[nextIdx].id
+    if nextId != state.focusedId:
+      if state.focusedId.len > 0: events.add(UiEvent(kind: evBlur, targetId: state.focusedId, rowIndex: NoRow))
+      state.focusedId = nextId
+      let rLen = int32(nodes[nextIdx].text.runeLen)
+      nodes[nextIdx].caretRuneIdx = rLen; nodes[nextIdx].selectionAnchor = rLen
+      events.add(UiEvent(kind: evFocus, targetId: nextId, rowIndex: NoRow))
+    return true
+  if state.focusedId.len > 0 and (keyEv.keyAction == kaEnter or keyEv.textInput == " "):
+    let idx = findNodeIndex(nodes, state.focusedId)
+    if idx >= 0 and isFocusableNode(nodes[idx]) and nodes[idx].kind in {nkButton, nkCheckbox, nkRadio}:
+      events.add(UiEvent(kind: evClick, targetId: nodes[idx].id, rowIndex: NoRow))
+      return true
+  false

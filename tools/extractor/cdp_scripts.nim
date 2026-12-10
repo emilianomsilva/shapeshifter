@@ -302,6 +302,7 @@ function ssReadVisualStyle(el, probe) {
     ssApplyP11AndP12(el, out, probe);
     return out;
   });
+  const themeTokens = ssExtractThemeTokens(probe);
   return JSON.stringify({
     screenId: (document.body.getAttribute("data-screen") || "").trim(),
     title: titleEl ? (titleEl.textContent || "").trim() : "",
@@ -312,6 +313,7 @@ function ssReadVisualStyle(el, probe) {
     minWindowW: Math.max(1, parseFloat(bodyCs.minWidth) || 320),
     minWindowH: Math.max(1, parseFloat(bodyCs.minHeight) || 240),
     images,
+    ...(themeTokens ? { themeTokens } : {}),
     nodes
   });
 })()

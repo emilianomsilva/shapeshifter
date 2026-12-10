@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Shapeshifter Hybrid Studio - Baked HTML + Flutter Widgets</title>
+  <style>
+    :root {
+      --bg-app: #070b12;
+      --bg-surface: #0f172a;
+      --bg-elevated: #172033;
+      --border: #26354d;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --accent: #10b981;
+      --accent-hover: #34d399;
+      --accent-active: #059669;
+      --ss-selection-color: rgba(16, 185, 129, 0.35);
+      --font-size-base: 13;
+      --radius-md: 6;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg-app); color: var(--text-main);
+      font-family: Inter, sans-serif; font-size: 13px; overflow: hidden;
+    }
+    #hybridHeader {
+      position: fixed; top: 12px; left: 16px; right: 16px; height: 52px;
+      display: flex; align-items: center; gap: 10px; padding: 8px 14px;
+      background: var(--bg-surface); border: 1px solid var(--border); border-radius: 8px;
+    }
+    #hybridBrand {
+      width: 240px; height: 34px; padding: 7px 12px; flex: 0 0 240px;
+      background: #064e3b; border: 1px solid var(--accent); color: #ecfdf5;
+      font-size: 13px; font-weight: 700; border-radius: 6px;
+    }
+    #lblHybridStatus {
+      height: 34px; padding: 7px 12px; flex: 1 1 200px;
+      background: var(--bg-elevated); border: 1px solid var(--border); color: var(--text-muted);
+      font-size: 13px; font-weight: 500; border-radius: 6px;
+    }
+    #btnLangToggle {
+      width: 112px; height: 34px; flex: 0 0 112px; cursor: pointer;
+      background: var(--bg-elevated); border: 1px solid var(--border); color: var(--text-main);
+      font-size: 12px; font-weight: 600; border-radius: 6px;
+    }
+    #btnThemeToggle {
+      width: 124px; height: 34px; flex: 0 0 124px; cursor: pointer;
+      background: var(--accent-active); border: 1px solid var(--accent); color: #ffffff;
+      font-size: 12px; font-weight: 700; border-radius: 6px;
+    }
+    #dynamicWidgetMount {
+      position: fixed; top: 76px; left: 16px; right: 16px; bottom: 16px;
+      background: var(--bg-surface); border: 1px solid var(--border); border-radius: 8px;
+    }
+  </style>
+</head>
+<body data-screen="hybrid_widgets_p14">
+  <header id="hybridHeader" data-panel="hybridHeader" data-layout="flex" data-auto-height="false">
+    <div id="hybridBrand" data-panel="hybridBrand">SHAPESHIFTER HYBRID</div>
+    <div id="lblHybridStatus" data-panel="lblHybridStatus">Baked HTML Shell + Live Flutter-Style Widget Viewport</div>
+    <button id="btnLangToggle" data-id="btnLangToggle" role="button">Locale: EN</button>
+    <button id="btnThemeToggle" data-id="btnThemeToggle" role="button">Theme: Dark</button>
+  </header>
+  <section id="dynamicWidgetMount" data-viewport="dynamicWidgetMount"></section>
+</body>
+</html>

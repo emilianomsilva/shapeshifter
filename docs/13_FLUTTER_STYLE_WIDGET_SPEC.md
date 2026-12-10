@@ -1,7 +1,7 @@
 # `shapeshifter` Declarative Widget Library Specification (Flutter-Style Layer)
 
-> **Document ID**: `docs/13_FLUTTER_STYLE_WIDGET_SPEC.md` (paired with `ADR-007`)  
-> **Status**: Specification — Post-MVP Extension (Phase 10+ / Built on MVP Contracts)  
+> **Document ID**: `docs/13_FLUTTER_STYLE_WIDGET_SPEC.md`  
+> **Status**: Implemented (v2.0.0 — Pure Nim Layer 2.5 + 14/14 Conformance + Hybrid Dual-Authoring)  
 > **Compatibility**: 100% Additive & Non-Destructive — Preserves ALL baked HTML/CSS (`*.ssir.json`), pure-Nim CDP extractor, strict compilation (`--warningAsError:on`), i18n, UTF-8 rune editing, and zero-bindings multi-language target guarantees (`-nim`, `-rust`, `-go`, `-odin`, `-zig`, `-py`, `-c`).
 
 ---
@@ -63,7 +63,7 @@ The widget library sits as **Layer 2.5 (`src/widgets/`)** strictly inside the pu
 ```
 
 ### Strict Dependency Invariants (Enforced by `AGENTS.md` & `nim.cfg`)
-- `src/widgets/` MAY import ONLY `src/contracts/`, `src/core/`, and pure Nim stdlib (`std/[math, tables, unicode, strutils]`).
+- `src/widgets/` MAY import ONLY `src/contracts/`, `src/core/`, and pure Nim stdlib (`std/[math, tables, unicode, strutils, json]`).
 - `src/widgets/` MUST NEVER import `src/backends/`, SDL2, OpenGL, OS APIs, or `importc`.
 - Every module in `src/widgets/` MUST stay under **350 LOC** (hard max: 450 LOC) and compile with **0 warnings under `--warningAsError:on` and `--mm:orc`**.
 - All numeric fields use fixed-width primitives (`float32`, `int32`, `uint8`, `bool`) for cross-language numeric parity.
@@ -232,44 +232,44 @@ Every widget is exposed as a clean, ergonomic constructor function (with sensibl
 | :--- | :--- | :--- |
 | **Structure** | `Scaffold(topBar, sidebar, body, statusBar)`, `Row`, `Column`, `Stack`, `Expanded(flex, child)`, `Padding`, `Center`, `Align`, `SizedBox` | `BoxConstraints` single-pass layout solver |
 | **Visual Surfaces** | `Container(bg, border, radius, padding, child)`, `Divider`, `Text(text, i18nKey, overflow)` | `cmdRect` (SDF rounded borders), `i18n.nim` + `opEllipsis`/`opShrinkToFit` |
-| **Interactive** | `Button(id, text, i18nKey, variant)`, `TextInput(id, text, placeholder, i18nPlaceholder)`, `Checkbox(id, checked, label)` | `interaction.nim` (`:hover`/`:active`/`:focus`), `text_input.nim` (UTF-8 runes, selection, IME, clipboard) |
-| **Dynamic Data** | `VirtualList(id, itemCount, rowHeight, rowBuilder)` | `virtual_list.nim` O(visible) clipped rows + proportional scrollbar |
-| **Hybrid Bridges** | `BakedView(id, screenIR)` & `mountWidgetsInViewport(screenIR, viewportId, rootWidget)` | Seamless bidirectional nesting between `.ssir.json` HTML layouts and Flutter-style widgets |
+| **Interactive** | `button(id, text, i18nKey, variant)`, `textInput(id, text, placeholder, placeholderI18nKey)`, `checkbox(id, checked, label)` | `interaction.nim` (`:hover`/`:active`/`:focus` + `Tab` navigation), `text_input.nim` (UTF-8 runes, selection, IME, clipboard) |
+| **Dynamic Data** | `virtualList(id, itemCount, rowHeight)` | `virtual_list.nim` O(visible) clipped rows + proportional scrollbar (`listRows` keyed lookup) |
+| **Hybrid Bridges** | `bakedView(id, bakedScreenId)` & `mountWidgetsInViewport(screen, viewportId, root, ...)` | Seamless bidirectional nesting between `.ssir.json` HTML layouts and Flutter-style widgets |
 
-### Ergonomic Usage Example (Pure Nim — Zero HTML Required, 100% i18n & UTF-8 Ready)
+### Ergonomic Usage Example (Pure Nim — NEP-1 `camelCase` constructors under `--styleCheck:error`)
 
 ```nim
-proc buildApp(state: AppState, theme: ThemeData): Widget =
-  Scaffold(
+proc buildApp(state: AppState; theme: ThemeData): Widget =
+  scaffold(
     theme = theme,
-    topBar = Row(id = "topBar", gap = 8, padding = padXY(16, 8), children = @[
-      Text(id = "title", i18nKey = "app.title", text = "Shapeshifter Studio"),
-      Expanded(child = SizedBox()),
-      Button(id = "btnLangEn", text = "EN"),
-      Button(id = "btnLangPt", text = "PT-BR"),
-      Button(id = "btnExport", i18nKey = "toolbar.export", variant = bvPrimary)
+    topBar = row(id = "topBar", gap = 8, padding = padXY(16, 8), children = @[
+      text(id = "title", i18nKey = "app.title", text = "Shapeshifter Studio"),
+      expanded(child = sizedBox()),
+      button(id = "btnLangEn", text = "EN"),
+      button(id = "btnLangPt", text = "PT-BR"),
+      button(id = "btnExport", i18nKey = "toolbar.export", variant = bvPrimary)
     ]),
-    sidebar = Column(id = "sideBar", fixedW = 220, gap = 6, padding = padAll(12), children = @[
-      Button(id = "btnTabAll", i18nKey = "nav.allItems", variant = bvNav),
-      Button(id = "btnTabFav", i18nKey = "nav.favorites", variant = bvNav),
-      Button(id = "btnTabCfg", i18nKey = "nav.settings", variant = bvNav)
+    sidebar = column(id = "sideBar", fixedW = 220, gap = 6, padding = padAll(12), children = @[
+      button(id = "btnTabAll", i18nKey = "nav.allItems", variant = bvNav),
+      button(id = "btnTabFav", i18nKey = "nav.favorites", variant = bvNav),
+      button(id = "btnTabCfg", i18nKey = "nav.settings", variant = bvNav)
     ]),
-    body = Column(id = "mainArea", gap = 12, padding = padAll(16), children = @[
-      Row(id = "searchRow", gap = 10, children = @[
-        Expanded(child = TextInput(
+    body = column(id = "mainArea", gap = 12, padding = padAll(16), children = @[
+      row(id = "searchRow", gap = 10, children = @[
+        expanded(child = textInput(
           id = "searchBox",
           text = state.query,
           placeholderI18nKey = "search.placeholder"
         )),
-        Button(id = "btnClearSearch", i18nKey = "search.clear")
+        button(id = "btnClearSearch", i18nKey = "search.clear")
       ]),
-      Expanded(child = VirtualList(
+      expanded(child = virtualList(
         id = "itemList",
         itemCount = int32(state.filteredItems.len),
         rowHeight = 28.0'f32
       ))
     ]),
-    statusBar = Text(id = "statusLabel", text = state.statusText, overflow = opEllipsis)
+    statusBar = text(id = "statusLabel", text = state.statusText, overflow = opEllipsis)
   )
 ```
 

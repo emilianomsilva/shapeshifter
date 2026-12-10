@@ -1,0 +1,34 @@
+{
+  "suite": "widget_reconciler_v1",
+  "schemaVersion": "1.0.0",
+  "description": "Language-agnostic conformance suite for Flutter-style keyed reconciliation preserving UTF-8 TextInput caret/selection and VirtualList scroll across dirty rebuilds, and emitting evBlur when focused widget is swept.",
+  "cases": [
+    {
+      "name": "preserve_utf8_caret_selection_scroll_then_sweep_focus",
+      "window": { "w": 600, "h": 420 },
+      "initialText": "ação",
+      "initialCaretRuneIdx": 3,
+      "initialSelectionAnchor": 1,
+      "initialScrollOffsetX": 12.5,
+      "initialScrollY": 420.0,
+      "initialSelectedRow": 4,
+      "listItemCount": 100,
+      "listRowHeight": 28.0,
+      "expectedRetainedAfterRebuild": {
+        "caretRuneIdx": 3,
+        "selectionAnchor": 1,
+        "scrollOffsetX": 12.5,
+        "scrollY": 420.0,
+        "selectedRow": 4,
+        "focusedId": "inFilter"
+      },
+      "expectedAfterSweep": {
+        "focusedId": "",
+        "inRetained": false,
+        "events": [
+          { "kind": "blur", "targetId": "inFilter", "rowIndex": -1 }
+        ]
+      }
+    }
+  ]
+}

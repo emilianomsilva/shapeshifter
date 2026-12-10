@@ -87,4 +87,35 @@ function ssExtractFormSpec(el, kind, cs, probe) {
   }
   return null;
 }
+
+function ssExtractThemeTokens(probe) {
+  const rs = getComputedStyle(document.documentElement);
+  const v = (k) => (rs.getPropertyValue(k) || "").trim();
+  const keys = ["--bg-app", "--bg-surface", "--bg-elevated", "--border", "--text-main",
+                "--text-muted", "--accent", "--accent-hover", "--accent-active",
+                "--ss-selection-color", "--font-size-base", "--radius-md", "--font-family"];
+  let hasAny = false;
+  for (const k of keys) { if (v(k).length > 0) { hasAny = true; break; } }
+  if (!hasAny) return null;
+  const pick = (k, def) => v(k) ? ssResolveCssColor(probe, v(k), def) : def;
+  const fs = parseFloat(v("--font-size-base"));
+  const rad = parseFloat(v("--radius-md"));
+  const ff = v("--font-family");
+  const out = {
+    bgApp: pick("--bg-app", { r: 7, g: 11, b: 18, a: 255 }),
+    bgSurface: pick("--bg-surface", { r: 15, g: 23, b: 42, a: 255 }),
+    bgElevated: pick("--bg-elevated", { r: 23, g: 34, b: 56, a: 255 }),
+    border: pick("--border", { r: 38, g: 53, b: 77, a: 255 }),
+    textMain: pick("--text-main", { r: 241, g: 245, b: 249, a: 255 }),
+    textMuted: pick("--text-muted", { r: 148, g: 163, b: 184, a: 255 }),
+    accent: pick("--accent", { r: 16, g: 185, b: 129, a: 255 }),
+    accentHover: pick("--accent-hover", { r: 52, g: 211, b: 153, a: 255 }),
+    accentActive: pick("--accent-active", { r: 5, g: 150, b: 105, a: 255 }),
+    selectionColor: pick("--ss-selection-color", { r: 16, g: 185, b: 129, a: 90 })
+  };
+  if (fs >= 10 && fs <= 32) out.fontSizeBase = fs;
+  if (rad >= 0 && rad <= 24) out.radiusMd = rad;
+  if (ff.length > 0) out.fontFamily = ff.replace(/^["']|["']$/g, "");
+  return out;
+}
 """

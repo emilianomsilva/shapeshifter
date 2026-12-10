@@ -35,3 +35,28 @@ proc checkTableAndFormSpecs*(node: JsonNode; p, kindStr: string; errs: var seq[s
       for nk in ["sliderMin", "sliderMax", "sliderStep", "sliderValue"]:
         if f.hasKey(nk) and f[nk].kind notin {JInt, JFloat}:
           errs.add(fmt"{p}.form.{nk}: expected number.")
+
+proc checkRootThemeTokens*(root: JsonNode; errs: var seq[string]) =
+  if not root.hasKey("themeTokens"): return
+  let tt = root["themeTokens"]
+  if tt.kind != JObject:
+    errs.add("themeTokens: expected object.")
+    return
+  for ck in ["bgApp", "bgSurface", "bgElevated", "border", "textMain", "textMuted",
+             "accent", "accentHover", "accentActive", "selectionColor"]:
+    if tt.hasKey(ck):
+      let cv = tt[ck]
+      if cv.kind != JObject: errs.add(fmt"themeTokens.{ck}: expected Color object.")
+      else:
+        for ch in ["r", "g", "b", "a"]:
+          if not cv.hasKey(ch) or cv[ch].kind != JInt:
+            errs.add(fmt"themeTokens.{ck}.{ch}: expected int 0..255.")
+          else:
+            let v = cv[ch].getBiggestInt()
+            if v < 0 or v > 255: errs.add(fmt"themeTokens.{ck}.{ch}: outside 0..255.")
+  if tt.hasKey("fontSizeBase"):
+    if tt["fontSizeBase"].kind notin {JInt, JFloat} or tt["fontSizeBase"].getFloat() < 10.0 or tt["fontSizeBase"].getFloat() > 32.0:
+      errs.add("themeTokens.fontSizeBase: expected numeric value in 10..32.")
+  if tt.hasKey("radiusMd"):
+    if tt["radiusMd"].kind notin {JInt, JFloat} or tt["radiusMd"].getFloat() < 0.0 or tt["radiusMd"].getFloat() > 24.0:
+      errs.add("themeTokens.radiusMd: expected numeric value in 0..24.")

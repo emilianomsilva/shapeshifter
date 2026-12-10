@@ -1,26 +1,24 @@
 # PROGRESS.md - Session Handoff State
 
 - **Project**: `shapeshifter` (Flagship Target: `-nim` — Ship-of-Theseus Modular Architecture)
-- **Current Phase**: Frozen v2.0.0 — 4K/120Hz, Tables/Forms, Win32/Cocoa/Wayland, 2D+3D Engines & Studio Showcase Complete
+- **Current Phase**: Phase 14 Complete — Flutter-Style Declarative Widget Layer + Dual-Authoring Hybrid Showcase (`docs/13_FLUTTER_STYLE_WIDGET_SPEC.md`)
 - **Last Verified Nim Version**: Nim 2.4.2 (Linux amd64)
 - **Last Updated**: 2026-12-10
 
 ## Quality Gate Status
 
-- [x] `nimble audit` (0 violations, 0 notes; all `.nim` files <= 350 LOC, zero Node/Python, zero bare except)
-- [x] `nimble test` (0 warnings, 0 errors; 15/15 headless unit test suites passing)
-- [x] `nimble conformance` (0 warnings, 0 errors; 12/12 JSON conformance suites passing 100%)
-- [x] `nimble gate` + Live Chrome CDP + Native X11/Wayland 4K/120Hz GPU smoke tests passed
-- [x] Release binaries (`shapeshifter_studio`, `shapeshifter_desk`, `shapeshifter_app`) ~1.0 MB, zero `libSDL2`
-- [x] Agnostic `research` subagent audit completed & all CRITICAL/HIGH/MEDIUM findings resolved and verified
+- [x] `nimble audit` (0 violations, 0 notes; all `.nim` files <= 350 LOC, multi-line & cross-layer checks enforced on `core/` and `widgets/`)
+- [x] `nimble test` (0 warnings, 0 errors; 16/16 headless unit test suites passing including `test_widgets`)
+- [x] `nimble conformance` (0 warnings, 0 errors; 14/14 JSON conformance suites passing 100%)
+- [x] `nimble gate` + Live Chrome CDP (`themeTokens` + `--theme-out`) + Native X11/Wayland 4K/120Hz GPU smoke tests passed
+- [x] Release binaries (`shapeshifter_hybrid` `~1.2 MB`, `shapeshifter_studio`, `shapeshifter_desk`) with zero `libSDL2`
+- [x] Agnostic `research` subagent audit completed & all CRITICAL/HIGH/MEDIUM/LOW findings resolved
 
 ## Completed Capabilities
 
-- **4K / 120Hz Crisp Rendering**: FreeType X+Y stem autohinting + outline bold (`font_ft_hinter.nim`), `2048x2048` glyph atlas, tuned SDF/gamma shaders (`gl_shaders.nim`), `4.0x` HiDPI scaling, 120Hz pacing.
-- **Tables & Forms (v2)**: `nkTable` (sortable headers, strict weak ordering, aligned columns, virtualized scrollbars) + `nkCheckbox`, `nkRadio`, `nkSelect` (modal non-click-through popup), `nkSlider` (`spec/ir_schema_v2.json` + extractor + validator + conformance).
-- **Cross-Platform Zero-SDL2 Backends**: Native Win32 (`platform_win32.nim`), macOS Cocoa (`platform_cocoa.nim`), Linux Wayland + EGL (`platform_wayland.nim` live-tested), and X11/GLX (`platform_x11.nim`).
-- **2D (PixiJS-style) & 3D (Three.js-style) Engines**: `scene2d.nim`, `math3d.nim`, `scene3d.nim`, hardware GL3.3 `render_gl_3d.nim`, showcased in `ui/studio_3d_table_p13.html` (`src/app/studio_{state,main}.nim`).
-- **Frozen Spec**: `docs/10_MULTI_LANGUAGE_TARGET_SPEC.md` frozen for `-nim` baseline and future clean-room targets.
+- **Layer 2.5 Flutter-Style Widget Engine (`src/widgets/`)**: `constraints.nim`, `widget_types.nim`, `theme.nim`, `flex_layout.nim` (Constraints-Down/Sizes-Up 3-pass Flex + Stack + Scaffold), `reconciler.nim` (scope-isolated keyed retention, UTF-8 caret/selection, `BakedView` ID scoping + fit scaling, `mountWidgetsInViewport` multi-viewport isolation), `catalog.nim`, `widgets.nim`.
+- **Theme Tokens & Conformance**: `:root` CSS custom properties extracted into `.ssir.json` `themeTokens` and `--theme-out` `.sstheme.json`; `test_widget_layout_v1.json` & `test_widget_reconciler_v1.json` passing 100%.
+- **Hybrid Showcase**: `ui/hybrid_widgets_p14.html` + `src/app/hybrid_{state,main}.nim` (`build/bin/shapeshifter_hybrid`) combining baked HTML/CSS shell + mounted live Flutter widgets + embedded `BakedView`.
 
 ## Active Engineering Model
 

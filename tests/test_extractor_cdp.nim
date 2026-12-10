@@ -6,6 +6,7 @@
 import std/[json, os, strutils, tables]
 import contracts/[animation_types, draw_cmd, events, layout_types, nodes, reactive_types]
 import core/[anchor_solver, animator, draw_builder, flex_solver, i18n, interaction, ir_loader, overlay]
+import widgets/theme
 import extractor/[extractor_main, ir_validator]
 import ./mocks/mock_backends
 
@@ -306,6 +307,23 @@ proc testTableAndFormsFixture() =
   let rIdx = findNodeIndex(screen.nodes, "sldLev")
   doAssert rIdx >= 0 and screen.nodes[rIdx].kind == nkSlider and abs(screen.nodes[rIdx].form.sliderValue - 15.0'f32) < 0.01'f32
 
+proc testHybridWidgetRootThemeTokens() =
+  let outPath = "build/hybrid_widgets_p14.ssir.json"
+  let themeOut = "build/hybrid_theme_test.sstheme.json"
+  var opts = defaultExtractOptions("ui/hybrid_widgets_p14.html", outPath)
+  opts.w1 = 1100; opts.h1 = 720; opts.w2 = 1280; opts.h2 = 840
+  opts.themeOut = themeOut
+  runExtract(opts)
+  let errs = validateIrFile(outPath)
+  doAssert errs.len == 0, "hybrid_widgets_p14 validation failed:\n" & errs.join("\n")
+  let ir = parseJson(readFile(outPath))
+  doAssert ir.hasKey("themeTokens")
+  doAssert fileExists(themeOut)
+  let th = parseThemeFromJson(readFile(themeOut))
+  removeFile(themeOut)
+  doAssert th.accent.r == 16'u8 and th.accent.g == 185'u8 and th.accent.b == 129'u8
+  doAssert abs(th.fontSizeBase - 13.0'f32) < 0.01'f32 and abs(th.radiusMd - 6.0'f32) < 0.01'f32
+
 proc runExtractorCdpTests*() =
   let beforeProfiles = countTempProfiles()
   testStarterMainExtraction()
@@ -317,8 +335,9 @@ proc runExtractorCdpTests*() =
   testMediaVaultP11Fixture()
   testQuantDeskP12Fixture()
   testTableAndFormsFixture()
+  testHybridWidgetRootThemeTokens()
   doAssert countTempProfiles() <= beforeProfiles, "Temporary Chrome profile directory leaked!"
-  echo "test_extractor_cdp.nim passed (live Chrome CDP extraction v1+v2+p10+p11+p12+tables_forms)."
+  echo "test_extractor_cdp.nim passed (live Chrome CDP extraction v1+v2+p10+p11+p12+tables_forms+widgets)."
 
 when isMainModule:
   runExtractorCdpTests()

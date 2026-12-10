@@ -223,10 +223,12 @@ proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
     else: stem
 
   let imagesNode = r1Data.getOrDefault("images")
+  let themeTokNode = r1Data.getOrDefault("themeTokens")
   let animsNode =
     if motionData.kind == JObject: motionData.getOrDefault("animations")
     else: newJNull()
   var usesV2 = (imagesNode != nil and imagesNode.kind == JArray and imagesNode.len > 0) or
+               (themeTokNode != nil and themeTokNode.kind == JObject) or
                (animsNode != nil and animsNode.kind == JArray and animsNode.len > 0)
   if not usesV2:
     for node in nodes:
@@ -269,3 +271,5 @@ proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
     result["images"] = imagesNode
   if usesV2 and animsNode != nil and animsNode.kind == JArray and animsNode.len > 0:
     result["animations"] = animsNode
+  if usesV2 and themeTokNode != nil and themeTokNode.kind == JObject:
+    result["themeTokens"] = themeTokNode

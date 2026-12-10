@@ -7,6 +7,7 @@ type
   ExtractOptions* = object
     inputHtml*: string
     outputIr*: string
+    themeOut*: string
     browserPath*: string
     w1*: int
     h1*: int
@@ -61,6 +62,11 @@ proc runExtract*(opts: ExtractOptions) =
   if outDir.len > 0 and not dirExists(outDir):
     createDir(outDir)
   writeFile(opts.outputIr, pretty(ir, indent = 2) & "\n")
+  if opts.themeOut.len > 0 and ir.hasKey("themeTokens"):
+    let tDir = parentDir(opts.themeOut)
+    if tDir.len > 0 and not dirExists(tDir): createDir(tDir)
+    let doc = %*{"schemaVersion": "2.0.0", "themeTokens": ir["themeTokens"]}
+    writeFile(opts.themeOut, pretty(doc, indent = 2) & "\n")
 
 when isMainModule:
   import std/[parseopt, strformat]
@@ -77,6 +83,7 @@ when isMainModule:
     of cmdLongOption:
       case key
       of "out": opts.outputIr = val
+      of "theme-out": opts.themeOut = val
       of "browser": opts.browserPath = val
       of "w1": opts.w1 = parseInt(val)
       of "h1": opts.h1 = parseInt(val)

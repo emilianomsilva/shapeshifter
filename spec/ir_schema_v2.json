@@ -43,6 +43,24 @@
       "type": "array",
       "items": { "$ref": "#/$defs/KeyframeDef" }
     },
+    "themeTokens": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "bgApp": { "$ref": "#/$defs/Color" },
+        "bgSurface": { "$ref": "#/$defs/Color" },
+        "bgElevated": { "$ref": "#/$defs/Color" },
+        "border": { "$ref": "#/$defs/Color" },
+        "textMain": { "$ref": "#/$defs/Color" },
+        "textMuted": { "$ref": "#/$defs/Color" },
+        "accent": { "$ref": "#/$defs/Color" },
+        "accentHover": { "$ref": "#/$defs/Color" },
+        "accentActive": { "$ref": "#/$defs/Color" },
+        "selectionColor": { "$ref": "#/$defs/Color" },
+        "fontSizeBase": { "type": "number", "minimum": 10, "maximum": 32 },
+        "radiusMd": { "type": "number", "minimum": 0, "maximum": 24 }
+      }
+    },
     "nodes": {
       "type": "array",
       "items": { "$ref": "#/$defs/InteractiveNode" }
