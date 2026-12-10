@@ -6,6 +6,7 @@ import contracts/[draw_cmd, events, geometry, nodes, style]
 import core/[anchor_solver, draw_builder, i18n, interaction, ir_loader, text_input, virtual_list]
 import extractor/anchor_infer
 import ./mocks/mock_backends
+import ./conformance_v2
 
 const
   FloatTol = 0.01'f32
@@ -39,6 +40,8 @@ proc eventKindStr(k: UiEventKind): string =
   of evChange: "change"
   of evSubmit: "submit"
   of evListSelect: "listSelect"
+  of evOverlayOpen: "overlayOpen"
+  of evOverlayClose: "overlayClose"
 
 proc assertEventsMatch(got: openArray[UiEvent]; expArr: JsonNode; ctx: string) =
   doAssert got.len == expArr.len, ctx & " event count mismatch: got " & $got.len & " exp " & $expArr.len
@@ -59,6 +62,7 @@ proc parseAction(s: string): KeyAction =
   of "end": kaEnd
   of "enter": kaEnter
   of "tab": kaTab
+  of "escape": kaEscape
   of "copy": kaCopy
   of "cut": kaCut
   of "paste": kaPaste
@@ -90,7 +94,7 @@ proc runAnchorSuite() =
     let got = evaluateAnchor(jRect(c["baseRect"]), anc, rw1, rh1,
                              jF32(c["windowW"]), jF32(c["windowH"]), mw, mh)
     assertRectNear(got, jRect(c["expectedRect"]), c["name"].getStr())
-  echo "  [1/5] anchor_solver_v1 passed"
+  echo "  [1/7] anchor_solver_v1 passed"
 
 proc runInteractionSuite() =
   let suite = parseJson(readFile("spec/conformance/test_interaction_v1.json"))
@@ -133,7 +137,7 @@ proc runInteractionSuite() =
                       of 400'i32: "focus"
                       else: "normal"
         doAssert gotName == step["expectedStyles"][n.id].getStr(), name & " style for " & n.id
-  echo "  [2/5] interaction_v1 passed"
+  echo "  [2/7] interaction_v1 passed"
 
 proc runUtf8TextSuite() =
   let suite = parseJson(readFile("spec/conformance/test_utf8_text_editing_v1.json"))
@@ -182,7 +186,7 @@ proc runUtf8TextSuite() =
     let idx = runeIndexAtX(probe, jF32(c["mouseX"]), jF32(c["paddingLeft"]), measure)
     doAssert idx == int32(c["expectedRuneIdx"].getInt()), c["name"].getStr()
   discard padLeft
-  echo "  [3/5] utf8_text_editing_v1 passed"
+  echo "  [3/7] utf8_text_editing_v1 passed"
 
 proc runI18nSuite() =
   let suite = parseJson(readFile("spec/conformance/test_i18n_v1.json"))
@@ -223,7 +227,7 @@ proc runI18nSuite() =
     doAssert ft == exp["fittedText"].getStr(), name & " fittedText: " & ft
     doAssert nearF32(fsz, jF32(exp["fittedFontSize"])), name & " fittedFontSize"
     doAssert clip == exp["needsClip"].getBool(), name & " needsClip"
-  echo "  [4/5] i18n_v1 passed"
+  echo "  [4/7] i18n_v1 passed"
 
 proc runVirtualListAndDrawSuite() =
   let suite = parseJson(readFile("spec/conformance/test_virtual_list_and_draw_v1.json"))
@@ -327,79 +331,18 @@ proc runVirtualListAndDrawSuite() =
       doAssert ec["kind"].getStr() == "image", ctx
     of cmdPath:
       doAssert ec["kind"].getStr() == "path", ctx
-  echo "  [5/6] virtual_list_and_draw_v1 passed"
-
-proc drawCmdKindTag(k: DrawCmdKind): string =
-  case k
-  of cmdRect: "rect"
-  of cmdText: "text"
-  of cmdClipPush: "clipPush"
-  of cmdClipPop: "clipPop"
-  of cmdShadow: "shadow"
-  of cmdGradient: "gradient"
-  of cmdImage: "image"
-  of cmdPath: "path"
-
-proc runPhase7VisualsV2Suite() =
-  let suite = parseJson(readFile("spec/conformance/test_phase7_visuals_v2.json"))
-  let measure = makeMockTextMeasurer()
-  var screen = parseScreenIrJson(suite["screen"])
-  resolveAnchors(screen, 1000.0'f32, 700.0'f32)
-
-  var rowsSeq: seq[string] = @[]
-  for r in suite["listRows"]:
-    rowsSeq.add(r.getStr())
-  var listRows = initTable[string, seq[string]]()
-  listRows["customList"] = rowsSeq
-  for i in 0 .. screen.nodes.high:
-    if screen.nodes[i].id == "customList":
-      screen.nodes[i].list.itemCount = int32(rowsSeq.len)
-
-  var cmds: seq[DrawCmd] = @[]
-  buildFrameDrawCmds(screen, UiInputState(), listRows, measure, cmds)
-  let expSeq = suite["expectedCommandSequence"]
-  doAssert cmds.len == expSeq.len, "v2 DrawCmd count mismatch: " & $cmds.len
-  for i in 0 ..< cmds.len:
-    doAssert drawCmdKindTag(cmds[i].kind) == expSeq[i].getStr(), "v2 DrawCmd[" & $i & "]"
-
-  let a = suite["assertions"]
-  let c0 = cmds[0]
-  case c0.kind
-  of cmdShadow: doAssert nearF32(c0.blurRadius, jF32(a["shadowBlurRadius"]))
-  of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdGradient, cmdImage, cmdPath: doAssert false
-  let c1 = cmds[1]
-  case c1.kind
-  of cmdGradient:
-    doAssert c1.gradient.stops.len == a["gradientStops"].getInt()
-    doAssert nearF32(c1.gradient.angleDeg, jF32(a["gradientAngleDeg"]))
-  of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdImage, cmdPath: doAssert false
-  let c4 = cmds[4]
-  case c4.kind
-  of cmdPath:
-    doAssert nearF32(c4.points[0], jF32(a["svgPoint0X"]))
-    doAssert nearF32(c4.points[1], jF32(a["svgPoint0Y"]))
-  of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage: doAssert false
-  let c10 = cmds[10]
-  case c10.kind
-  of cmdRect:
-    doAssert nearF32(c10.rect.x, jF32(a["scrollbarTrackX"]))
-    doAssert nearF32(c10.rect.w, jF32(a["scrollbarTrackW"]))
-  of cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath: doAssert false
-  let c11 = cmds[11]
-  case c11.kind
-  of cmdRect: doAssert nearF32(c11.radius, jF32(a["scrollbarThumbRadius"]))
-  of cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath: doAssert false
-  echo "  [6/6] phase7_visuals_v2 passed"
+  echo "  [5/7] virtual_list_and_draw_v1 passed"
 
 proc main() =
-  echo "Running universal conformance suite (6/6)..."
+  echo "Running universal conformance suite (7/7)..."
   runAnchorSuite()
   runInteractionSuite()
   runUtf8TextSuite()
   runI18nSuite()
   runVirtualListAndDrawSuite()
   runPhase7VisualsV2Suite()
-  echo "ALL 6 CONFORMANCE SUITES PASSED 100%."
+  runPhase8MotionAndOverlayV2Suite()
+  echo "ALL 7 CONFORMANCE SUITES PASSED 100%."
 
 when isMainModule:
   main()

@@ -6,7 +6,7 @@
 
 import std/[json, os, tables]
 import contracts/[draw_cmd, events]
-import core/[anchor_solver, draw_builder, i18n, ir_loader]
+import core/[anchor_solver, animator, draw_builder, i18n, ir_loader, overlay]
 import backends/[font_stb, gl_loader, platform_sdl, render_gl, render_software]
 import ./mocks/mock_backends
 
@@ -136,7 +136,28 @@ proc main() =
       doAssert abs(int(gpuPx[ch]) - int(cpuSurf.rgba[off + ch])) <= 12,
         "GPU vs CPU pixel mismatch at (" & $pt[0] & "," & $pt[1] & ")"
 
-  echo "test_gpu_smoke.nim passed (GL 3.3 Core v1+v2 shaders, CPU-vs-GPU parity, stb_truetype, SDL2 HiDPI)."
+  # Verify Phase 8 transitions, keyframes & open modal overlay render cleanly on GPU
+  let p8Suite = parseJson(readFile("spec/conformance/test_phase8_animation_and_overlay_v2.json"))
+  var p8Screen = parseScreenIrJson(p8Suite["screen"])
+  resolveAnchors(p8Screen, float32(sizes.logicalW), float32(sizes.logicalH))
+  var p8Ov = initOverlays(p8Screen)
+  var p8Anim = initAnimator(p8Screen, p8Ov.openIds)
+  var p8Input = UiInputState()
+  var p8Evs: seq[UiEvent] = @[]
+  openOverlay(p8Ov, p8Screen.nodes, "settingsModal", p8Input, p8Evs)
+  stepAnimations(p8Anim, p8Screen, p8Input, p8Ov.openIds, 0.25'f32)
+  var p8Cmds: seq[DrawCmd] = @[]
+  buildFrameDrawCmds(p8Screen, p8Input, initTable[string, seq[string]](), p8Anim, p8Ov,
+                     makeMockTextMeasurer(), p8Cmds, float32(sizes.logicalW), float32(sizes.logicalH))
+  renderer.renderFrame(sizes.logicalW, sizes.logicalH, sizes.drawableW, sizes.drawableH,
+                       p8Screen.backgroundColor, p8Cmds)
+  doAssert glGetError() == 0'u32, "OpenGL reported error during Phase 8 renderFrame"
+  var modalPx: array[4, uint8] = [0'u8, 0'u8, 0'u8, 0'u8]
+  glReadPixels(GlInt(450.0'f32 * dpi), GlInt(float32(sizes.logicalH - 280) * dpi),
+               1, 1, 0x1908'u32, GlUnsignedByte, addr modalPx[0])
+  doAssert modalPx[2] > 30'u8, "Expected rendered Phase 8 modal surface pixel"
+
+  echo "test_gpu_smoke.nim passed (GL 3.3 Core v1+v2+p8 shaders, CPU-vs-GPU parity, stb_truetype, SDL2 HiDPI)."
 
 when isMainModule:
   main()

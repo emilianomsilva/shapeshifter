@@ -129,11 +129,24 @@ Phase 7 extends the extractor (`2.0.0`, while staying 100% backward-compatible w
 - **Baked vector `<svg>`**: Inline `<svg>` shapes (`<path>`, `<circle>`, `<rect>`, `<line>`, `<polygon>`, `<polyline>`, `<ellipse>`) inside a tagged element are flattened at build time into `InteractiveNode.svgPaths[]` (emitted as `cmdPath`, scaled smoothly with node bounds).
 - **Custom scrollbars**: `--ss-scrollbar-track`, `--ss-scrollbar-width`, `--ss-scrollbar-radius` customize `VirtualList` tracks and thumbs.
 
-### Still Deferred to Phases 8–12
+## 6. Phase 8 CSS Transitions, Keyframes, 2D Transforms & Overlays (IR v2.0.0)
+
+Phase 8 extends IR v2.0.0 backward-compatibly with deterministic motion and z-layer overlay management:
+
+- **CSS Transitions (`transitions[]`)**: `transition-property` (`all`, `background-color`, `border-color`, `color`, `opacity`, `transform`, `border-radius`, `box-shadow`), `transition-duration`, `transition-delay`, and `transition-timing-function` (`ease`, `linear`, `ease-in`, `ease-out`, `ease-in-out`, `cubic-bezier(x1,y1,x2,y2)`) interpolate smoothly per `dt` tick with mid-flight retargeting.
+- **Keyframe Animations (`animations[]`, `node.animation`)**: `@keyframes` rules (`from`/`to`/percentage stops for `background-color`, `border-color`, `color`, `opacity`, `transform`, `border-radius`) alongside `animation-duration`, `animation-delay`, `animation-iteration-count` (`infinite` baked as `-1.0`), `animation-direction`, `animation-fill-mode`, `animation-timing-function`, and `animation-play-state`.
+- **2D Transforms (`VisualStyle.transform`)**: `transform: translate(...)`, `translateX(...)`, `translateY(...)`, `scale(...)`, `scaleX(...)`, `scaleY(...)` bake into `Transform2D` (`translateX`, `translateY`, `scaleX`, `scaleY`) and cascade cleanly to `parentId` descendants.
+- **Overlays (`data-overlay` & `node.overlay`)**:
+  - `data-overlay="modal" | "drawer" | "popover" | "tooltip"` creates z-layered overlay groups encompassing all `parentId` descendants.
+  - `data-overlay-open="false"` starts the overlay closed at runtime while letting Chrome lay out its open reference geometry.
+  - `[data-overlay-state="closed"]` CSS rule (or automatic edge/scale defaults) defines the closed transition target (`closedTransform`, opacity `0`).
+  - Optional `--ss-backdrop-color`, `data-overlay-trigger="<id>"`, `data-close-outside="true|false"`, `data-close-esc="true|false"`, `data-trap-focus="true|false"`.
+  - Clicking outside a blocking overlay/popover closes it and consumes the click; `Escape` closes the top overlay and restores focus; `Tab`/`Shift+Tab` is trapped inside active `trapFocus` overlays.
+
+### Still Deferred to Phases 9–12
 
 | Feature | Status | Target Phase |
 |---|---|---|
-| `transition`, `@keyframes`, `transform`, modals/popovers | Deferred | Phase 8 |
 | `<textarea>`, multi-line wrapping, inline `<b>`/`<i>`, RTL/BiDi | Single-line LTR | Phase 9 |
 | Runtime `@media` breakpoints, dynamic Flexbox/Grid reflow | Linear 2-res anchors | Phase 10 |
 | Native OS file dialogs / tray / accessibility / zero-DLL backends | SDL2 + OpenGL | Phase 11 |

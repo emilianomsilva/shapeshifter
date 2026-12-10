@@ -17,6 +17,8 @@ type
     evChange
     evSubmit
     evListSelect
+    evOverlayOpen
+    evOverlayClose
 
   UiEvent* = object
     kind*: UiEventKind
@@ -33,6 +35,7 @@ type
     kaEnd
     kaEnter
     kaTab
+    kaEscape
     kaCopy
     kaCut
     kaPaste

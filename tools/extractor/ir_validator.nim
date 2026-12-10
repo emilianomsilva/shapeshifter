@@ -145,8 +145,18 @@ proc checkNode(node: JsonNode; idx: int; prevZ: var int; seenIds: var HashSet[st
         let gObj = stObj["gradient"]
         if gObj.kind != JObject or gObj.getOrDefault("kind").getStr() notin ["none", "linear", "radial"]:
           errs.add(fmt"{p}.{stName}.gradient: invalid gradient.")
+      if stObj.hasKey("transform") and stObj["transform"].kind != JObject:
+        errs.add(fmt"{p}.{stName}.transform: expected Transform2D object.")
   if node.hasKey("svgPaths") and node["svgPaths"].kind != JArray:
     errs.add(fmt"{p}.svgPaths: expected array.")
+  if node.hasKey("transitions") and node["transitions"].kind != JArray:
+    errs.add(fmt"{p}.transitions: expected array.")
+  if node.hasKey("animation") and node["animation"].kind != JObject:
+    errs.add(fmt"{p}.animation: expected AnimationSpec object.")
+  if node.hasKey("overlay"):
+    let ov = node["overlay"]
+    if ov.kind != JObject or ov.getOrDefault("kind").getStr() notin ["none", "modal", "drawer", "popover", "tooltip"]:
+      errs.add(fmt"{p}.overlay: invalid OverlaySpec.")
 
   for strField in ["text", "i18nKey", "placeholder", "placeholderI18nKey"]:
     let fn = node.getOrDefault(strField)
@@ -203,6 +213,15 @@ proc validateIrJson*(root: JsonNode): seq[string] =
         let im = imgs[idx]
         if im.kind != JObject or im.getOrDefault("id").getStr().len == 0:
           result.add(fmt"images[{idx}]: invalid image asset entry.")
+  if root.hasKey("animations"):
+    let anims = root["animations"]
+    if anims.kind != JArray:
+      result.add("animations must be a JSON array.")
+    else:
+      for idx in 0 ..< anims.len:
+        let kd = anims[idx]
+        if kd.kind != JObject or kd.getOrDefault("name").getStr().len == 0 or kd.getOrDefault("stops").kind != JArray:
+          result.add(fmt"animations[{idx}]: invalid KeyframeDef entry.")
   let sid = root.getOrDefault("screenId")
   if sid == nil or sid.kind != JString or not isValidIdent(sid.getStr()):
     result.add("screenId must be a non-empty valid identifier.")

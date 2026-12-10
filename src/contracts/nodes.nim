@@ -3,6 +3,7 @@
 
 import ./geometry
 import ./style
+import ./animation_types
 
 const
   IrSchemaVersion* = "1.0.0"   ## spec/ir_schema_v1.json
@@ -77,6 +78,12 @@ type
     viewport*: ViewportSpec
     imageId*: string            ## optional baked image asset ID (IR v2)
     svgPaths*: seq[VectorPathOp] ## optional baked SVG paths (IR v2)
+    # ---- Phase 8 Motion, Transforms & Overlays (IR v2, optional) ----
+    parentId*: string           ## nearest tagged ancestor ID for transform/overlay cascading
+    transitions*: seq[TransitionSpec]
+    animation*: AnimationSpec
+    overlay*: OverlaySpec
+    overlayInitialOpen*: bool
     # ---- Runtime-only state (never serialized) ----
     rect*: Rect                 ## resolved by anchor_solver for the current window
     displayText*: string        ## localized label actually drawn (panel/button)
@@ -101,4 +108,5 @@ type
     minWindowW*: float32
     minWindowH*: float32
     images*: seq[ImageAsset]
+    animations*: seq[KeyframeDef]
     nodes*: seq[InteractiveNode]

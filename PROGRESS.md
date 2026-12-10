@@ -1,29 +1,24 @@
 # PROGRESS.md - Session Handoff State
 
 - **Project**: `shapeshifter` (Flagship Target: `-nim`)
-- **Current Phase**: Phase 8 - CSS Transitions, Keyframes & Overlays (Ready to Start)
+- **Current Phase**: Phase 9 - Rich Typography, Multi-Line Text & Full BiDi/i18n (Ready to Start)
 - **Last Verified Nim Version**: Nim 2.4.2 (Linux amd64)
 - **Last Updated**: 2026-12-09
 
 ## Quality Gate Status
 
-- [x] `nimble audit` (0 violations; all modules <= 338 LOC, zero Node/Python, zero bare except, zero pragma escapes)
-- [x] `nimble test` (0 warnings, 0 errors; contracts + ws_client + ir_and_anchor + core_unit + backends_unit + software_render + app_and_cli passed)
-- [x] `nimble conformance` (0 warnings, 0 errors; 6/6 JSON conformance suites v1+v2 passing 100%)
-- [x] `nimble gate` (runs audit + test + conformance; live GPU v1+v2 CPU-vs-GPU parity smoke test passed)
-- [x] `nimble release` (`build/bin/shapeshifter_app` = 813,696 bytes / 0.78 MB stripped, < 2.5 MB Phase 7 budget)
+- [x] `nimble audit` (0 violations, 0 notes; all modules <= 340 LOC, zero Node/Python, zero bare except, zero pragma escapes)
+- [x] `nimble test` (0 warnings, 0 errors; 8 suites: contracts + ws_client + ir_and_anchor + core_unit + motion_and_overlays + backends_unit + software_render + app_and_cli passed)
+- [x] `nimble conformance` (0 warnings, 0 errors; 7/7 JSON conformance suites v1+v2 passing 100%)
+- [x] `nimble gate` (runs audit + test + conformance; live Chrome CDP v1+v2+Phase8 + GPU smoke passed)
+- [x] `nimble release` (`build/bin/shapeshifter_app` = 880,392 bytes / 0.84 MB stripped, < 2.7 MB Phase 8 budget)
 - [x] Clean-checkout walkthrough (`docs/00_NON_CODER_GUIDE.md`) verified from fresh `git clone`
 
 ## Completed Milestones
 
-- [x] Phase 0: Git initialized, folder layout, `nim.cfg`, `shapeshifter.nimble`, `src/contracts/`, `tools/audit/audit.nim`, `tests/test_contracts.nim`.
-- [x] Phase 1: Pure-Nim Chrome/Chromium CDP extractor (`tools/extractor/`) + `tests/{test_ws_client,test_ir_and_anchor,test_extractor_cdp}.nim`.
-- [x] Phase 2: Pure headless core (`src/core/{ir_loader,anchor_solver,i18n,interaction,text_utf8,text_input,virtual_list,draw_builder}.nim`), `tests/mocks/mock_backends.nim`, `tests/test_conformance.nim`, `tests/test_core_unit.nim`.
-- [x] Phase 3: Swappable backends (`src/backends/{font_stb,gl_loader,render_gl,sdl_abi,platform_sdl}.nim`), vendored `stb_truetype.h` v1.28 + `Inter-Regular.ttf`, `tests/{test_backends_unit,test_gpu_smoke}.nim`.
-- [x] Phase 4: Unified `shapeshifter` CLI (`src/cli/shapeshifter_cli.nim`) + Flagship Studio MVP App (`src/app/{demo_state,main}.nim`) + `tests/test_app_and_cli.nim`.
-- [x] Phase 5: Hardening verified (`build/bin/shapeshifter_app` < 2.0 MB MVP budget, UTF-8 + CRLF paste, 10k row scroll, EN<->PT-BR toggle, 0.00% idle CPU).
-- [x] Phase 6: MVP Sign-Off & Tag `v0.1.0`
+- [x] Phase 0–6: MVP verified & tagged `v0.1.0` (`build/bin/shapeshifter_app` < 2.0 MB, 0.00% idle CPU).
 - [x] Phase 7: Rich Visuals & Media (`ir_schema_v2.json`, `draw_cmd_schema_v2.json`, per-side borders, per-corner radii, SDF `box-shadow`, linear/radial gradients, `vendor/stb_image.h`, flattened `<svg>` paths, custom scrollbars, `render_software.nim` CPU renderer + GPU parity).
+- [x] Phase 8: CSS Transitions, Keyframes & Overlays (`src/contracts/animation_types.nim`, `src/core/{easing,animator,overlay,ir_loader_v2}.nim`, Chrome CDP motion/keyframes/overlay extractor `tools/extractor/cdp_scripts_p8.nim`, modal focus trapping, Esc/outside-click dismissal, hover tooltips, `spec/conformance/test_phase8_animation_and_overlay_v2.json`).
 
 ## Active Blockers / Notes
 
@@ -32,4 +27,4 @@
 
 ## Exact Next Atomic Task
 
-Implement Phase 8 (`docs/09_WEBVIEW_PARITY_VISION.md`): `src/core/animator.nim` (deterministic CSS transition cubic-bezier & `@keyframes` solver + 2D transforms) and `src/core/overlay.nim` (modals, drawers, popovers, tooltips, focus trapping), keeping binary `< 2.7 MB`.
+Implement Phase 9 (`docs/09_WEBVIEW_PARITY_VISION.md`): `src/core/multiline_text.nim` (`<textarea>` soft word-wrap, line numbers, Undo/Redo, word-jump, double/triple-click selection), `src/core/rich_text.nim`, UAX #29/#9 BiDi & RTL mirroring, and optional `src/backends/font_harfbuzz.nim`, keeping binary `< 3.5 MB`.

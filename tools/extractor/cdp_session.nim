@@ -155,10 +155,16 @@ proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
   discard cdp.sendCdp("Runtime.enable", %*{})
 
   discard cdp.evalJs(WaitReadyJs, awaitPromise = true)
-  discard cdp.evalJs(FreezeTransitionsJs)
-
-  # 1. Reference Viewport R1
   cdp.setViewport(cfg.w1, cfg.h1)
+  let motionVal = cdp.evalJs(ExtractMotionJs)
+  var motionData = newJNull()
+  if motionVal != nil and motionVal.kind == JString:
+    motionData = parseJson(motionVal.getStr())
+
+  discard cdp.evalJs(FreezeTransitionsJs)
+  discard cdp.evalJs(WaitTwoFramesJs, awaitPromise = true)
+
+  # 1. Reference Viewport R1 (with animations frozen for deterministic layout + pseudo states)
   let r1Val = cdp.evalJs(DiscoverR1Js)
   if r1Val == nil or r1Val.kind != JString:
     raise newException(IOError, "Failed to evaluate DOM discovery script in browser.")
@@ -167,6 +173,15 @@ proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
     raise newException(ValueError, r1Data["error"].getStr())
 
   let nodes = r1Data["nodes"]
+  if motionData.kind == JObject and motionData.hasKey("byIdx"):
+    let byIdx = motionData["byIdx"]
+    if byIdx.kind == JArray and byIdx.len == nodes.len:
+      for i in 0 ..< nodes.len:
+        let m = byIdx[i]
+        if m.kind == JObject:
+          for k in ["transitions", "animation", "overlay", "overlayInitialOpen"]:
+            if m.hasKey(k):
+              nodes[i][k] = m[k]
   cdp.extractPseudoStates(nodes)
 
   # 2. Reference Viewport R2
@@ -208,15 +223,21 @@ proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
     else: stem
 
   let imagesNode = r1Data.getOrDefault("images")
-  var usesV2 = imagesNode != nil and imagesNode.kind == JArray and imagesNode.len > 0
+  let animsNode =
+    if motionData.kind == JObject: motionData.getOrDefault("animations")
+    else: newJNull()
+  var usesV2 = (imagesNode != nil and imagesNode.kind == JArray and imagesNode.len > 0) or
+               (animsNode != nil and animsNode.kind == JArray and animsNode.len > 0)
   if not usesV2:
     for node in nodes:
-      if node.hasKey("imageId") or node.hasKey("svgPaths"):
+      if node.hasKey("imageId") or node.hasKey("svgPaths") or node.hasKey("parentId") or
+         node.hasKey("transitions") or node.hasKey("animation") or node.hasKey("overlay"):
         usesV2 = true; break
       for stKey in ["styleNormal", "styleHover", "styleActive", "styleFocus"]:
         if node.hasKey(stKey):
           let st = node[stKey]
-          if st.hasKey("radii") or st.hasKey("edgeWidths") or st.hasKey("shadow") or st.hasKey("gradient"):
+          if st.hasKey("radii") or st.hasKey("edgeWidths") or st.hasKey("shadow") or
+             st.hasKey("gradient") or st.hasKey("transform"):
             usesV2 = true; break
       if node.hasKey("viewport"):
         let vp = node["viewport"]
@@ -242,3 +263,5 @@ proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
   }
   if usesV2 and imagesNode != nil and imagesNode.kind == JArray and imagesNode.len > 0:
     result["images"] = imagesNode
+  if usesV2 and animsNode != nil and animsNode.kind == JArray and animsNode.len > 0:
+    result["animations"] = animsNode

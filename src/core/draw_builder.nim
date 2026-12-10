@@ -2,8 +2,8 @@
 ## Specification: docs/05_INTERACTION_AND_TEXT_ENGINE.md Section 4 & spec/draw_cmd_schema_v1.json.
 
 import std/[math, tables]
-import contracts/[draw_cmd, events, geometry, i18n_types, nodes, style]
-import ./[i18n, interaction, text_input, text_utf8, virtual_list]
+import contracts/[animation_types, draw_cmd, events, geometry, i18n_types, nodes, style]
+import ./[animator, i18n, interaction, overlay, text_input, text_utf8, virtual_list]
 
 const
   TransparentColor = Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 0'u8)
@@ -51,6 +51,24 @@ proc scaleGradient(g: GradientSpec; effOpacity: float32): GradientSpec =
     kind: g.kind, angleDeg: g.angleDeg, cx: g.cx, cy: g.cy, stops: scaled
   )
 
+proc emitFlatRect(rect: Rect; fill: Color; radius = 0.0'f32; cmds: var seq[DrawCmd]) {.inline.} =
+  cmds.add(DrawCmd(kind: cmdRect, rect: rect, fillColor: fill,
+                   borderColor: TransparentColor, borderWidth: 0.0'f32, radius: radius))
+
+proc emitTextLine(x, y: float32; style: VisualStyle; text: string; fontSize: float32;
+                  color: Color; cmds: var seq[DrawCmd]) {.inline.} =
+  cmds.add(DrawCmd(kind: cmdText, x: x, y: y, lineHeight: style.lineHeight,
+                   text: text, fontSize: fontSize, fontWeight: style.fontWeight, color: color))
+
+proc emitBoxRect(rect: Rect; style: VisualStyle; effOpacity: float32; cmds: var seq[DrawCmd]) =
+  cmds.add(DrawCmd(
+    kind: cmdRect, rect: rect, fillColor: scaleAlpha(style.bgColor, effOpacity),
+    borderColor: scaleAlpha(style.borderColor, effOpacity), borderWidth: style.borderWidth,
+    radius: style.radius, radii: effRadii(style), hasRadii: style.hasRadii,
+    edgeWidths: effEdgeWidths(style), edgeColors: effEdgeColors(style, effOpacity),
+    hasEdgeBorders: style.hasEdgeBorders
+  ))
+
 proc emitPanelOrButton(node: InteractiveNode; style: VisualStyle;
                        effOpacity: float32; measure: TextMeasurer;
                        cmds: var seq[DrawCmd]) =
@@ -70,13 +88,8 @@ proc emitPanelOrButton(node: InteractiveNode; style: VisualStyle;
     cmds.add(DrawCmd(kind: cmdGradient, gradRect: node.rect, gradRadii: radii,
       gradient: scaleGradient(style.gradient, effOpacity),
       gradEdgeWidths: ew, gradEdgeColors: ec))
-  else:
-    let effBg = scaleAlpha(style.bgColor, effOpacity)
-    let effBorder = scaleAlpha(style.borderColor, effOpacity)
-    if effBg.a > 0'u8 or hasAnyBorder(ew, ec):
-      cmds.add(DrawCmd(kind: cmdRect, rect: node.rect, fillColor: effBg, borderColor: effBorder,
-        borderWidth: style.borderWidth, radius: style.radius, radii: radii,
-        hasRadii: style.hasRadii, edgeWidths: ew, edgeColors: ec, hasEdgeBorders: style.hasEdgeBorders))
+  elif scaleAlpha(style.bgColor, effOpacity).a > 0'u8 or hasAnyBorder(ew, ec):
+    emitBoxRect(node.rect, style, effOpacity, cmds)
 
   if node.imageId.len > 0:
     let tintAlpha = uint8(clamp(int(round(255.0'f32 * clamp(effOpacity, 0.0'f32, 1.0'f32))), 0, 255))
@@ -127,24 +140,15 @@ proc emitPanelOrButton(node: InteractiveNode; style: VisualStyle;
       x: contentX, y: node.rect.y, w: contentW, h: node.rect.h
     )))
   if fitted.len > 0:
-    cmds.add(DrawCmd(
-      kind: cmdText, x: textX, y: textY, lineHeight: style.lineHeight,
-      text: fitted, fontSize: fittedSize, fontWeight: style.fontWeight,
-      color: scaleAlpha(style.textColor, effOpacity)
-    ))
+    emitTextLine(textX, textY, style, fitted, fittedSize, scaleAlpha(style.textColor, effOpacity), cmds)
   if needsClip:
     cmds.add(DrawCmd(kind: cmdClipPop))
 
 proc emitTextInput(node: var InteractiveNode; state: UiInputState;
                    style: VisualStyle; effOpacity: float32;
                    measure: TextMeasurer; cmds: var seq[DrawCmd]) =
-  let effBg = scaleAlpha(style.bgColor, effOpacity)
-  let effBorder = scaleAlpha(style.borderColor, effOpacity)
+  emitBoxRect(node.rect, style, effOpacity, cmds)
   let effText = scaleAlpha(style.textColor, effOpacity)
-  cmds.add(DrawCmd(
-    kind: cmdRect, rect: node.rect, fillColor: effBg, borderColor: effBorder,
-    borderWidth: style.borderWidth, radius: style.radius
-  ))
 
   let contentX = node.rect.x + style.padding.left
   let contentW = max(0.0'f32, node.rect.w - style.padding.left - style.padding.right)
@@ -165,19 +169,9 @@ proc emitTextInput(node: var InteractiveNode; state: UiInputState;
     let (sRune, eRune) = node.selectionRange()
     let startPx = measure(runeSlice(node.text, 0'i32, sRune), style.fontSize, style.fontWeight)
     let endPx = measure(runeSlice(node.text, 0'i32, eRune), style.fontSize, style.fontWeight)
-    cmds.add(DrawCmd(
-      kind: cmdRect,
-      rect: Rect(
-        x: contentX + startPx - node.scrollOffsetX,
-        y: node.rect.y + 5.0'f32,
-        w: max(2.0'f32, endPx - startPx),
-        h: max(2.0'f32, node.rect.h - 10.0'f32)
-      ),
-      fillColor: scaleAlpha(style.selectionColor, effOpacity),
-      borderColor: TransparentColor,
-      borderWidth: 0.0'f32,
-      radius: 2.0'f32
-    ))
+    emitFlatRect(Rect(x: contentX + startPx - node.scrollOffsetX, y: node.rect.y + 5.0'f32,
+                      w: max(2.0'f32, endPx - startPx), h: max(2.0'f32, node.rect.h - 10.0'f32)),
+                 scaleAlpha(style.selectionColor, effOpacity), 2.0'f32, cmds)
 
   let textY =
     case node.textVAlign
@@ -185,56 +179,23 @@ proc emitTextInput(node: var InteractiveNode; state: UiInputState;
     of tvTop: node.rect.y + style.padding.top
 
   if node.text.len > 0:
-    cmds.add(DrawCmd(
-      kind: cmdText,
-      x: contentX - node.scrollOffsetX,
-      y: textY,
-      lineHeight: style.lineHeight,
-      text: node.text,
-      fontSize: style.fontSize,
-      fontWeight: style.fontWeight,
-      color: effText
-    ))
+    emitTextLine(contentX - node.scrollOffsetX, textY, style, node.text, style.fontSize, effText, cmds)
   else:
     let ph = if node.displayPlaceholder.len > 0: node.displayPlaceholder else: node.placeholder
     if ph.len > 0:
-      cmds.add(DrawCmd(
-        kind: cmdText,
-        x: contentX,
-        y: textY,
-        lineHeight: style.lineHeight,
-        text: ph,
-        fontSize: style.fontSize,
-        fontWeight: style.fontWeight,
-        color: scaleAlpha(node.placeholderColor, effOpacity)
-      ))
+      emitTextLine(contentX, textY, style, ph, style.fontSize, scaleAlpha(node.placeholderColor, effOpacity), cmds)
 
   if isFocused and state.caretVisible:
-    cmds.add(DrawCmd(
-      kind: cmdRect,
-      rect: Rect(
-        x: contentX + caretPx - node.scrollOffsetX,
-        y: node.rect.y + 6.0'f32,
-        w: 1.5'f32,
-        h: max(2.0'f32, node.rect.h - 12.0'f32)
-      ),
-      fillColor: effText,
-      borderColor: TransparentColor,
-      borderWidth: 0.0'f32,
-      radius: 0.0'f32
-    ))
+    emitFlatRect(Rect(x: contentX + caretPx - node.scrollOffsetX, y: node.rect.y + 6.0'f32,
+                      w: 1.5'f32, h: max(2.0'f32, node.rect.h - 12.0'f32)),
+                 effText, 0.0'f32, cmds)
 
   cmds.add(DrawCmd(kind: cmdClipPop))
 
 proc emitViewport(node: InteractiveNode; style: VisualStyle;
                   effOpacity: float32; rows: openArray[string];
                   measure: TextMeasurer; cmds: var seq[DrawCmd]) =
-  let effBg = scaleAlpha(style.bgColor, effOpacity)
-  let effBorder = scaleAlpha(style.borderColor, effOpacity)
-  cmds.add(DrawCmd(
-    kind: cmdRect, rect: node.rect, fillColor: effBg, borderColor: effBorder,
-    borderWidth: style.borderWidth, radius: style.radius
-  ))
+  emitBoxRect(node.rect, style, effOpacity, cmds)
 
   let vp = node.viewport
   let safeCount = min(node.list.itemCount, int32(rows.len))
@@ -251,78 +212,105 @@ proc emitViewport(node: InteractiveNode; style: VisualStyle;
       let rowY = node.rect.y + float32(idx) * vp.rowHeight - node.list.scrollY
       let rowRect = Rect(x: node.rect.x, y: rowY, w: node.rect.w, h: vp.rowHeight)
       if idx == node.list.selectedIndex:
-        cmds.add(DrawCmd(
-          kind: cmdRect, rect: rowRect,
-          fillColor: scaleAlpha(vp.rowSelectedColor, effOpacity),
-          borderColor: TransparentColor, borderWidth: 0.0'f32, radius: 0.0'f32
-        ))
+        emitFlatRect(rowRect, scaleAlpha(vp.rowSelectedColor, effOpacity), 0.0'f32, cmds)
       elif idx == node.list.hoveredIndex:
-        cmds.add(DrawCmd(
-          kind: cmdRect, rect: rowRect,
-          fillColor: scaleAlpha(vp.rowHoverColor, effOpacity),
-          borderColor: TransparentColor, borderWidth: 0.0'f32, radius: 0.0'f32
-        ))
+        emitFlatRect(rowRect, scaleAlpha(vp.rowHoverColor, effOpacity), 0.0'f32, cmds)
       let (fitted, fittedSize, _) = fitTextToWidth(
         rows[idx], maxTextW, style.fontSize, style.fontWeight,
         opEllipsis, node.minFontSize, measure
       )
       if fitted.len > 0:
-        cmds.add(DrawCmd(
-          kind: cmdText,
-          x: node.rect.x + vp.rowPaddingX,
-          y: rowY + (vp.rowHeight - style.lineHeight) * 0.5'f32,
-          lineHeight: style.lineHeight,
-          text: fitted,
-          fontSize: fittedSize,
-          fontWeight: style.fontWeight,
-          color: effText
-        ))
+        emitTextLine(node.rect.x + vp.rowPaddingX, rowY + (vp.rowHeight - style.lineHeight) * 0.5'f32,
+                     style, fitted, fittedSize, effText, cmds)
 
   if metrics.hasScrollbar:
     if vp.scrollbarTrackColor.a > 0'u8:
-      cmds.add(DrawCmd(
-        kind: cmdRect, rect: metrics.trackRect,
-        fillColor: scaleAlpha(vp.scrollbarTrackColor, effOpacity),
-        borderColor: TransparentColor, borderWidth: 0.0'f32, radius: barRad
-      ))
-    cmds.add(DrawCmd(
-      kind: cmdRect, rect: metrics.thumbRect,
-      fillColor: scaleAlpha(vp.scrollbarThumbColor, effOpacity),
-      borderColor: TransparentColor, borderWidth: 0.0'f32, radius: barRad
-    ))
+      emitFlatRect(metrics.trackRect, scaleAlpha(vp.scrollbarTrackColor, effOpacity), barRad, cmds)
+    emitFlatRect(metrics.thumbRect, scaleAlpha(vp.scrollbarThumbColor, effOpacity), barRad, cmds)
   cmds.add(DrawCmd(kind: cmdClipPop))
+
+proc emitSingleNode(screen: var ScreenIR; i: int; state: UiInputState;
+                    listRows: Table[string, seq[string]]; animator: AnimatorState;
+                    measure: TextMeasurer; cmds: var seq[DrawCmd]) =
+  let rm = resolveNodeMotion(animator, screen, i, state)
+  if not rm.visible:
+    return
+  var hasClip = false
+  if screen.nodes[i].parentClipId.len > 0:
+    let ancIdx = findNodeIndex(screen.nodes, screen.nodes[i].parentClipId)
+    if ancIdx >= 0:
+      let ancRm = resolveNodeMotion(animator, screen, ancIdx, state)
+      if not ancRm.visible:
+        return
+      cmds.add(DrawCmd(kind: cmdClipPush, clipRect: ancRm.rect))
+      hasClip = true
+
+  let savedRect = screen.nodes[i].rect
+  screen.nodes[i].rect = rm.rect
+  case screen.nodes[i].kind
+  of nkPanel, nkButton:
+    emitPanelOrButton(screen.nodes[i], rm.style, rm.effOpacity, measure, cmds)
+  of nkTextInput:
+    emitTextInput(screen.nodes[i], state, rm.style, rm.effOpacity, measure, cmds)
+  of nkViewport:
+    if screen.nodes[i].id in listRows:
+      emitViewport(screen.nodes[i], rm.style, rm.effOpacity, listRows[screen.nodes[i].id], measure, cmds)
+    else:
+      let emptyRows: seq[string] = @[]
+      emitViewport(screen.nodes[i], rm.style, rm.effOpacity, emptyRows, measure, cmds)
+  screen.nodes[i].rect = savedRect
+  if hasClip:
+    cmds.add(DrawCmd(kind: cmdClipPop))
+
+proc backdropSize(screen: ScreenIR; wOverride, hOverride: float32): tuple[w, h: float32] =
+  var bw = if wOverride > 0.0'f32: wOverride else: screen.refW1
+  var bh = if hOverride > 0.0'f32: hOverride else: screen.refH1
+  if wOverride <= 0.0'f32 or hOverride <= 0.0'f32:
+    for n in screen.nodes:
+      bw = max(bw, n.rect.x + n.rect.w)
+      bh = max(bh, n.rect.y + n.rect.h)
+  result = (bw, bh)
+
+proc buildFrameDrawCmds*(screen: var ScreenIR; state: UiInputState;
+                         listRows: Table[string, seq[string]];
+                         animator: AnimatorState; overlays: OverlayState;
+                         measure: TextMeasurer; cmds: var seq[DrawCmd];
+                         viewportW = 0.0'f32; viewportH = 0.0'f32) =
+  ## Rebuilds painter's-order DrawCmds with transitions, @keyframes, transforms, and overlays.
+  cmds.setLen(0)
+  for i in 0 .. screen.nodes.high:
+    if rootOverlayForNode(screen.nodes, i).len == 0:
+      emitSingleNode(screen, i, state, listRows, animator, measure, cmds)
+
+  var drawOverlays = overlays.openIds
+  for i in 0 .. screen.nodes.high:
+    let n = screen.nodes[i]
+    if n.overlay.kind != okNone and n.id notin drawOverlays:
+      if i < animator.tracks.len and animator.tracks[i].overlayProg.curVal > 0.002'f32:
+        drawOverlays.add(n.id)
+
+  let (bdW, bdH) = backdropSize(screen, viewportW, viewportH)
+  for ovId in drawOverlays:
+    let ovIdx = findNodeIndex(screen.nodes, ovId)
+    if ovIdx < 0: continue
+    let ov = screen.nodes[ovIdx].overlay
+    let prog =
+      if ovIdx < animator.tracks.len: animator.tracks[ovIdx].overlayProg.curVal
+      else: 1.0'f32
+    if ov.backdropColor.a > 0'u8 and prog > 0.002'f32:
+      cmds.add(DrawCmd(
+        kind: cmdRect, rect: Rect(x: 0.0'f32, y: 0.0'f32, w: bdW, h: bdH),
+        fillColor: scaleAlpha(ov.backdropColor, prog),
+        borderColor: TransparentColor, borderWidth: 0.0'f32, radius: 0.0'f32
+      ))
+    for i in 0 .. screen.nodes.high:
+      if rootOverlayForNode(screen.nodes, i) == ovId:
+        emitSingleNode(screen, i, state, listRows, animator, measure, cmds)
 
 proc buildFrameDrawCmds*(screen: var ScreenIR; state: UiInputState;
                          listRows: Table[string, seq[string]];
                          measure: TextMeasurer; cmds: var seq[DrawCmd]) =
-  ## Rebuilds painter's-order DrawCmds into reusable buffer cmds.
-  cmds.setLen(0)
-  for i in 0 .. screen.nodes.high:
-    if not screen.nodes[i].visible:
-      continue
-    var hasClip = false
-    if screen.nodes[i].parentClipId.len > 0:
-      let ancIdx = findNodeIndex(screen.nodes, screen.nodes[i].parentClipId)
-      if ancIdx >= 0:
-        if not screen.nodes[ancIdx].visible:
-          continue
-        cmds.add(DrawCmd(kind: cmdClipPush, clipRect: screen.nodes[ancIdx].rect))
-        hasClip = true
-
-    let style = resolveStyle(screen.nodes[i], state)
-    let effOpacity = if screen.nodes[i].disabled: style.opacity * 0.5'f32 else: style.opacity
-
-    case screen.nodes[i].kind
-    of nkPanel, nkButton:
-      emitPanelOrButton(screen.nodes[i], style, effOpacity, measure, cmds)
-    of nkTextInput:
-      emitTextInput(screen.nodes[i], state, style, effOpacity, measure, cmds)
-    of nkViewport:
-      if screen.nodes[i].id in listRows:
-        emitViewport(screen.nodes[i], style, effOpacity, listRows[screen.nodes[i].id], measure, cmds)
-      else:
-        let emptyRows: seq[string] = @[]
-        emitViewport(screen.nodes[i], style, effOpacity, emptyRows, measure, cmds)
-
-    if hasClip:
-      cmds.add(DrawCmd(kind: cmdClipPop))
+  ## Rebuilds painter's-order DrawCmds into reusable buffer cmds (backward-compatible entrypoint).
+  let emptyAnim = AnimatorState()
+  let ov = initOverlays(screen)
+  buildFrameDrawCmds(screen, state, listRows, emptyAnim, ov, measure, cmds)

@@ -4,8 +4,8 @@
 ## parentClipId, UTF-8 preservation, and temp profile cleanup.
 
 import std/[json, os, strutils, tables]
-import contracts/[draw_cmd, events]
-import core/[anchor_solver, draw_builder, i18n, ir_loader]
+import contracts/[animation_types, draw_cmd, events]
+import core/[anchor_solver, animator, draw_builder, i18n, interaction, ir_loader, overlay]
 import extractor/[extractor_main, ir_validator]
 import ./mocks/mock_backends
 
@@ -172,11 +172,52 @@ proc testRichVisualsV2Fixture() =
     of cmdRect, cmdText, cmdClipPush, cmdClipPop: discard
   doAssert sawShadow and sawGrad and sawImg and sawPath
 
+proc testPhase8MotionAndOverlaysFixture() =
+  let outPath = "build/phase8_motion_overlays.ssir.json"
+  runExtract(defaultExtractOptions("tests/fixtures/phase8_motion_overlays.html", outPath))
+  let errs = validateIrFile(outPath)
+  doAssert errs.len == 0, "phase8_motion_overlays IR validation failed:\n" & errs.join("\n")
+
+  var screen = parseScreenIr(readFile(outPath))
+  doAssert screen.animations.len >= 1
+  resolveAnchors(screen, 1000.0'f32, 700.0'f32)
+
+  let btnIdx = findNodeIndex(screen.nodes, "btnModal")
+  doAssert btnIdx >= 0 and screen.nodes[btnIdx].transitions.len >= 1
+  let drawerIdx = findNodeIndex(screen.nodes, "sideDrawer")
+  doAssert drawerIdx >= 0 and screen.nodes[drawerIdx].overlay.kind == okDrawer
+  doAssert not screen.nodes[drawerIdx].overlayInitialOpen
+  doAssert screen.nodes[drawerIdx].overlay.closedTransform.translateX < -100.0'f32
+  let modalIdx = findNodeIndex(screen.nodes, "confirmModal")
+  doAssert modalIdx >= 0 and screen.nodes[modalIdx].overlay.kind == okModal
+  doAssert screen.nodes[modalIdx].overlay.trapFocus
+  let modalOkIdx = findNodeIndex(screen.nodes, "btnModalOk")
+  doAssert modalOkIdx >= 0 and screen.nodes[modalOkIdx].parentId == "confirmModal"
+  let tipIdx = findNodeIndex(screen.nodes, "helpTip")
+  doAssert tipIdx >= 0 and screen.nodes[tipIdx].overlay.kind == okTooltip
+  let badgeIdx = findNodeIndex(screen.nodes, "pulseBadge")
+  doAssert badgeIdx >= 0 and screen.nodes[badgeIdx].animation.name == "pulseDot"
+
+  # Exercise extracted IR live with animator + overlay focus trap + draw_builder
+  var ov = initOverlays(screen)
+  doAssert not ov.isOverlayOpen("confirmModal")
+  var anim = initAnimator(screen, ov.openIds)
+  var evs: seq[UiEvent] = @[]
+  var input = UiInputState()
+  openOverlay(ov, screen.nodes, "confirmModal", input, evs)
+  doAssert input.focusedId == "modalInput"
+  stepAnimations(anim, screen, input, ov.openIds, 0.25'f32)
+  var cmds: seq[DrawCmd] = @[]
+  buildFrameDrawCmds(screen, input, initTable[string, seq[string]](), anim, ov,
+                     makeMockTextMeasurer(), cmds, 1000.0'f32, 700.0'f32)
+  doAssert cmds.len > 4
+
 proc runExtractorCdpTests*() =
   let beforeProfiles = countTempProfiles()
   testStarterMainExtraction()
   testParentClipShrinkAndUtf8Fixture()
   testRichVisualsV2Fixture()
+  testPhase8MotionAndOverlaysFixture()
   doAssert countTempProfiles() <= beforeProfiles, "Temporary Chrome profile directory leaked!"
   echo "test_extractor_cdp.nim passed (live Chrome CDP extraction v1+v2, anchors, visuals, media, clip, UTF-8)."
 

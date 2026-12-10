@@ -3,8 +3,8 @@
 
 import std/[strformat, strutils, tables, unicode]
 import contracts/[draw_cmd, events, geometry, i18n_types, nodes, style]
-import core/[anchor_solver, i18n, interaction, ir_loader,
-             text_input, text_utf8, virtual_list]
+import core/[anchor_solver, animator, i18n, interaction, ir_loader,
+             overlay, text_input, text_utf8, virtual_list]
 
 type
   DemoTab* = enum
@@ -27,6 +27,8 @@ type
     exportCounter*: int32
     statusOverride*: string
     baseBtnStyles*: Table[string, VisualStyle]
+    animator*: AnimatorState
+    overlays*: OverlayState
     events*: seq[UiEvent]
     cmds*: seq[DrawCmd]
 
@@ -174,6 +176,7 @@ proc initDemoApp*(irJson, enJson, ptJson: string): DemoApp =
       baseStyles[id] = screen.nodes[idx].styleNormal
 
   let cat = buildDemoCatalog()
+  let ov = initOverlays(screen)
   result = DemoApp(
     screen: screen,
     i18n: store,
@@ -190,11 +193,13 @@ proc initDemoApp*(irJson, enJson, ptJson: string): DemoApp =
     exportCounter: 0'i32,
     statusOverride: "",
     baseBtnStyles: baseStyles,
+    overlays: ov,
     events: newSeqOfCap[UiEvent](16),
     cmds: newSeqOfCap[DrawCmd](256)
   )
   result.applyFilter(resetScroll = true)
   result.refreshButtonHighlights()
+  result.animator = initAnimator(result.screen, result.overlays.openIds)
   result.refreshStatusLabel()
 
 proc stepAppFrame*(app: var DemoApp; keyEv: TextInputEvent; clipboard: ClipboardOps;
@@ -206,10 +211,10 @@ proc stepAppFrame*(app: var DemoApp; keyEv: TextInputEvent; clipboard: Clipboard
     app.input.wheelDeltaY != 0.0'f32 or keyEv.keyAction != kaNone or
     keyEv.textInput.len > 0
 
-  updateInteraction(app.screen.nodes, app.input, app.events)
-
+  let ovRes = updateOverlaysAndInteraction(app.screen, app.overlays, app.animator,
+                                           app.input, keyEv, dt, app.events)
   let searchIdx = findNodeIndex(app.screen.nodes, "searchBox")
-  if searchIdx >= 0:
+  if searchIdx >= 0 and not ovRes.consumedClick:
     let padLeft = app.screen.nodes[searchIdx].styleNormal.padding.left
     let prevAnchor = app.screen.nodes[searchIdx].selectionAnchor
     let prevCaretIdx = app.screen.nodes[searchIdx].caretRuneIdx
@@ -218,18 +223,21 @@ proc stepAppFrame*(app: var DemoApp; keyEv: TextInputEvent; clipboard: Clipboard
        app.screen.nodes[searchIdx].caretRuneIdx != prevCaretIdx:
       result.needsRedraw = true
 
-  processTextInput(app.screen.nodes, app.input, keyEv, clipboard, dt, app.events)
+  let effectiveKey = if ovRes.consumedKey: TextInputEvent() else: keyEv
+  processTextInput(app.screen.nodes, app.input, effectiveKey, clipboard, dt, app.events)
   if searchIdx >= 0:
     keepSearchCaretVisible(app.screen.nodes[searchIdx], measure)
 
   let vpIdx = findNodeIndex(app.screen.nodes, "itemList")
   let prevHoverRow = if vpIdx >= 0: app.screen.nodes[vpIdx].list.hoveredIndex else: NoRow
-  if vpIdx >= 0:
+  if vpIdx >= 0 and not ovRes.consumedClick:
     updateVirtualList(app.screen.nodes[vpIdx], app.input, app.events)
     if app.screen.nodes[vpIdx].list.hoveredIndex != prevHoverRow:
       result.needsRedraw = true
 
-  if app.events.len > 0 or hadPointerOrKey or app.input.caretVisible != prevCaret:
+  stepAnimations(app.animator, app.screen, app.input, app.overlays.openIds, dt)
+  if app.events.len > 0 or hadPointerOrKey or app.input.caretVisible != prevCaret or
+     hasActiveAnimations(app.animator):
     result.needsRedraw = true
 
   for ev in app.events:
@@ -307,5 +315,5 @@ proc stepAppFrame*(app: var DemoApp; keyEv: TextInputEvent; clipboard: Clipboard
         app.screen.nodes[vpIdx].list.selectedIndex = 0'i32
         app.statusOverride = ""
         app.refreshStatusLabel()
-    of evMouseEnter, evMouseLeave, evFocus, evBlur:
+    of evMouseEnter, evMouseLeave, evFocus, evBlur, evOverlayOpen, evOverlayClose:
       discard

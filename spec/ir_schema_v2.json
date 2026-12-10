@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://shapeshifter.dev/schemas/ir/v2.0.0",
-  "title": "shapeshifter Screen IR v2.0.0 (Phase 7 Rich Visuals & Media)",
-  "description": "Backward-compatible extension of ir_schema_v1 adding shadows, CSS gradients, per-side borders, per-corner radii, custom scrollbars, raster images, and flattened SVG vector paths.",
+  "title": "shapeshifter Screen IR v2.0.0 (Phases 7-8 Visuals, Motion & Overlays)",
+  "description": "Backward-compatible extension of ir_schema_v1 adding Phase 7 rich visuals/media and Phase 8 CSS transitions, @keyframes, 2D transforms, and overlay layers.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -38,6 +38,10 @@
     "images": {
       "type": "array",
       "items": { "$ref": "#/$defs/ImageAsset" }
+    },
+    "animations": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/KeyframeDef" }
     },
     "nodes": {
       "type": "array",
@@ -220,7 +224,100 @@
         "edgeWidths": { "$ref": "#/$defs/EdgeInsets" },
         "edgeColors": { "$ref": "#/$defs/EdgeColors" },
         "shadow": { "$ref": "#/$defs/BoxShadow" },
-        "gradient": { "$ref": "#/$defs/GradientSpec" }
+        "gradient": { "$ref": "#/$defs/GradientSpec" },
+        "transform": { "$ref": "#/$defs/Transform2D" }
+      }
+    },
+    "Transform2D": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["translateX", "translateY", "scaleX", "scaleY"],
+      "properties": {
+        "translateX": { "type": "number" },
+        "translateY": { "type": "number" },
+        "scaleX": { "type": "number" },
+        "scaleY": { "type": "number" }
+      }
+    },
+    "CubicBezier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x1", "y1", "x2", "y2"],
+      "properties": {
+        "x1": { "type": "number", "minimum": 0, "maximum": 1 },
+        "y1": { "type": "number" },
+        "x2": { "type": "number", "minimum": 0, "maximum": 1 },
+        "y2": { "type": "number" }
+      }
+    },
+    "TransitionSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["property", "durationSec", "delaySec", "timing"],
+      "properties": {
+        "property": {
+          "type": "string",
+          "enum": ["all", "background-color", "border-color", "color", "opacity", "transform", "border-radius", "box-shadow"]
+        },
+        "durationSec": { "type": "number", "minimum": 0 },
+        "delaySec": { "type": "number", "minimum": 0 },
+        "timing": { "$ref": "#/$defs/CubicBezier" }
+      }
+    },
+    "KeyframeStop": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["offset"],
+      "properties": {
+        "offset": { "type": "number", "minimum": 0, "maximum": 1 },
+        "bgColor": { "$ref": "#/$defs/Color" },
+        "borderColor": { "$ref": "#/$defs/Color" },
+        "textColor": { "$ref": "#/$defs/Color" },
+        "opacity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "transform": { "$ref": "#/$defs/Transform2D" },
+        "radius": { "type": "number", "minimum": 0 }
+      }
+    },
+    "KeyframeDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "stops"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "stops": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/KeyframeStop" }
+        }
+      }
+    },
+    "AnimationSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "durationSec", "delaySec", "iterationCount", "direction", "fillMode", "timing", "paused"],
+      "properties": {
+        "name": { "type": "string" },
+        "durationSec": { "type": "number", "minimum": 0 },
+        "delaySec": { "type": "number", "minimum": 0 },
+        "iterationCount": { "type": "number" },
+        "direction": { "type": "string", "enum": ["normal", "reverse", "alternate", "alternate-reverse"] },
+        "fillMode": { "type": "string", "enum": ["none", "forwards", "backwards", "both"] },
+        "timing": { "$ref": "#/$defs/CubicBezier" },
+        "paused": { "type": "boolean" }
+      }
+    },
+    "OverlaySpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "triggerId", "closeOnClickOutside", "closeOnEsc", "trapFocus", "backdropColor", "openTransform", "closedTransform"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["none", "modal", "drawer", "popover", "tooltip"] },
+        "triggerId": { "type": "string" },
+        "closeOnClickOutside": { "type": "boolean" },
+        "closeOnEsc": { "type": "boolean" },
+        "trapFocus": { "type": "boolean" },
+        "backdropColor": { "$ref": "#/$defs/Color" },
+        "openTransform": { "$ref": "#/$defs/Transform2D" },
+        "closedTransform": { "$ref": "#/$defs/Transform2D" }
       }
     },
     "ViewportSpec": {
@@ -294,7 +391,15 @@
         "svgPaths": {
           "type": "array",
           "items": { "$ref": "#/$defs/VectorPathOp" }
-        }
+        },
+        "parentId": { "type": "string" },
+        "transitions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/TransitionSpec" }
+        },
+        "animation": { "$ref": "#/$defs/AnimationSpec" },
+        "overlay": { "$ref": "#/$defs/OverlaySpec" },
+        "overlayInitialOpen": { "type": "boolean" }
       }
     }
   }

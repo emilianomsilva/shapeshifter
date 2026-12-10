@@ -119,6 +119,7 @@ proc mapKeyDown(ev: SdlKeyboardEv; keyEv: var TextInputEvent) =
   of SdlkEnd: keyEv.keyAction = kaEnd
   of SdlkReturn: keyEv.keyAction = kaEnter
   of SdlkTab: keyEv.keyAction = kaTab
+  of SdlkEscape: keyEv.keyAction = kaEscape
   else: discard
 
 proc handleSdlEvent(ev: SdlEventRaw; input: var UiInputState;

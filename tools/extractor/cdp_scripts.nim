@@ -2,7 +2,7 @@
 ## Kept separate from cdp_session.nim to respect the <=350-LOC file ceiling.
 
 import std/strformat
-import ./cdp_scripts_v2
+import ./[cdp_scripts_p8, cdp_scripts_v2]
 
 const
   WaitReadyJs* = """
@@ -131,9 +131,47 @@ function ssReadVisualStyle(el, probe) {
   }
   if (shadow) styleOut.shadow = shadow;
   if (gradient) styleOut.gradient = gradient;
+  const tr = ssParseMatrixTransform(cs.transform);
+  if (tr.hasTransform) {
+    styleOut.transform = {
+      translateX: tr.translateX, translateY: tr.translateY,
+      scaleX: tr.scaleX, scaleY: tr.scaleY
+    };
+  }
   return styleOut;
 }
-""" & V2JsHelpers
+""" & V2JsHelpers & P8JsHelpers
+
+  ExtractMotionJs* = "(() => {\n" & SharedJsHelpers & """
+  const SEL = "[data-panel],[data-id],[data-input],[data-viewport]";
+  const probe = ssEnsureProbe();
+  const rawEls = Array.from(document.querySelectorAll(SEL));
+  const items = [];
+  for (let i = 0; i < rawEls.length; i++) {
+    const zRaw = parseInt(getComputedStyle(rawEls[i]).zIndex, 10);
+    items.push({ el: rawEls[i], domIdx: i, z: Number.isNaN(zRaw) ? 0 : zRaw });
+  }
+  items.sort((a, b) => (a.z !== b.z) ? (a.z - b.z) : (a.domIdx - b.domIdx));
+  const animations = ssCollectKeyframes(probe);
+  const byIdx = items.map((it) => {
+    const el = it.el;
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    const m = {};
+    const trs = ssReadTransitions(cs);
+    if (trs.length > 0) m.transitions = trs;
+    const anim = ssReadAnimationSpec(cs);
+    if (anim) m.animation = anim;
+    const ov = ssExtractOverlay(el, cs, r, probe);
+    if (ov) {
+      m.overlay = ov;
+      m.overlayInitialOpen = el.getAttribute("data-overlay-open") !== "false";
+    }
+    return m;
+  });
+  return JSON.stringify({ animations, byIdx });
+})()
+"""
 
   DiscoverR1Js* = "(() => {\n" & SharedJsHelpers & """
   const SEL = "[data-panel],[data-id],[data-input],[data-viewport]";
@@ -167,19 +205,21 @@ function ssReadVisualStyle(el, probe) {
     el.setAttribute("data-ss-idx", String(idx));
     const cs = getComputedStyle(el);
     let parentClipId = "";
+    let parentId = "";
     let p = el.parentElement;
     while (p && p !== document.body) {
       const pid = p.getAttribute("data-panel") || p.getAttribute("data-id") || p.getAttribute("data-input") || p.getAttribute("data-viewport");
       if (pid) {
+        if (!parentId) parentId = pid;
         const pcs = getComputedStyle(p);
-        if (["hidden", "clip", "scroll", "auto"].includes(pcs.overflowX) || ["hidden", "clip", "scroll", "auto"].includes(pcs.overflowY)) {
+        if (!parentClipId && (["hidden", "clip", "scroll", "auto"].includes(pcs.overflowX) || ["hidden", "clip", "scroll", "auto"].includes(pcs.overflowY))) {
           parentClipId = pid;
-          break;
         }
       }
       p = p.parentElement;
     }
     const r = el.getBoundingClientRect();
+    const uRect = ssUntransformRect(r, cs);
     let text = "";
     if (kind === "button") text = (el.textContent || "").replace(/\s+/g, " ").trim();
     else if (kind === "panel" && !el.querySelector(SEL)) text = (el.textContent || "").replace(/\s+/g, " ").trim();
@@ -191,7 +231,7 @@ function ssReadVisualStyle(el, probe) {
     const phColor = kind === "textInput" ? ssParseRgba(getComputedStyle(el, "::placeholder").color, { r: 140, g: 153, b: 176, a: 255 }) : { r: 140, g: 153, b: 176, a: 255 };
     const out = {
       id, kind, zOrder: idx, parentClipId,
-      baseRect: { x: r.left, y: r.top, w: r.width, h: r.height },
+      baseRect: uRect,
       minW: (parseFloat(cs.minWidth) > 0) ? parseFloat(cs.minWidth) : 0,
       minH: (parseFloat(cs.minHeight) > 0) ? parseFloat(cs.minHeight) : 0,
       styleNormal: ssReadVisualStyle(el, probe),
@@ -237,6 +277,7 @@ function ssReadVisualStyle(el, probe) {
         out.svgPaths = svgOps;
       }
     }
+    if (parentId) out.parentId = parentId;
     return out;
   });
   return JSON.stringify({
@@ -254,14 +295,13 @@ function ssReadVisualStyle(el, probe) {
 })()
 """
 
-  SampleR2RectsJs* = """
-(() => {
+  SampleR2RectsJs* = "(() => {\n" & P8JsHelpers & """
   const els = Array.from(document.querySelectorAll("[data-ss-idx]"));
   const out = new Array(els.length);
   for (const el of els) {
     const idx = parseInt(el.getAttribute("data-ss-idx"), 10);
     const r = el.getBoundingClientRect();
-    out[idx] = { x: r.left, y: r.top, w: r.width, h: r.height };
+    out[idx] = ssUntransformRect(r, getComputedStyle(el));
   }
   return JSON.stringify(out);
 })()

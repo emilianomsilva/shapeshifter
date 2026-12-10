@@ -2,6 +2,7 @@
 ## Layer 1 (contracts): imports geometry only.
 
 import ./geometry
+import ./animation_types
 
 type
   TextAlign* = enum
@@ -68,3 +69,6 @@ type
     hasEdgeBorders*: bool
     shadow*: BoxShadow
     gradient*: GradientSpec
+    # ---- Phase 8 Motion & 2D Transforms (IR v2.0.0, optional defaults) ----
+    hasTransform*: bool
+    transform*: Transform2D

@@ -1,7 +1,7 @@
 ## Phase 0 unit tests: pure contract verification + static audit negative/positive fixtures.
 
 import std/[os, strutils, tables, times]
-import contracts/[geometry, style, nodes, events, draw_cmd, i18n_types, target_types]
+import contracts/[animation_types, geometry, style, nodes, events, draw_cmd, i18n_types, target_types]
 import audit/audit
 
 proc testFixedWidthNumerics() =
@@ -124,13 +124,27 @@ proc testExhaustiveEnums() =
     of ldLtr, ldRtl: inc seen
   for v in UiEventKind:
     case v
-    of evClick, evMouseEnter, evMouseLeave, evFocus, evBlur, evChange, evSubmit, evListSelect:
+    of evClick, evMouseEnter, evMouseLeave, evFocus, evBlur, evChange, evSubmit,
+       evListSelect, evOverlayOpen, evOverlayClose:
       inc seen
   for v in KeyAction:
     case v
     of kaNone, kaBackspace, kaDelete, kaLeft, kaRight, kaHome, kaEnd,
-       kaEnter, kaTab, kaCopy, kaCut, kaPaste, kaSelectAll:
+       kaEnter, kaTab, kaEscape, kaCopy, kaCut, kaPaste, kaSelectAll:
       inc seen
+  for v in TransitionProperty:
+    case v
+    of tpAll, tpBackgroundColor, tpBorderColor, tpColor,
+       tpOpacity, tpTransform, tpBorderRadius, tpBoxShadow: inc seen
+  for v in AnimationDirection:
+    case v
+    of adNormal, adReverse, adAlternate, adAlternateReverse: inc seen
+  for v in AnimationFillMode:
+    case v
+    of afNone, afForwards, afBackwards, afBoth: inc seen
+  for v in OverlayKind:
+    case v
+    of okNone, okModal, okDrawer, okPopover, okTooltip: inc seen
   for v in GradientKind:
     case v
     of gkNone, gkLinear, gkRadial: inc seen
@@ -144,7 +158,7 @@ proc testExhaustiveEnums() =
   for v in TargetLang:
     case v
     of tlNim, tlRust, tlPy, tlGo, tlOdin, tlZig, tlC: inc seen
-  doAssert seen == 3 + 2 + 3 + 3 + 4 + 2 + 8 + 13 + 3 + 8 + 2 + 7
+  doAssert seen == 3 + 2 + 3 + 3 + 4 + 2 + 10 + 14 + 8 + 4 + 4 + 5 + 3 + 8 + 2 + 7
 
 proc testAuditGateWithFixtures() =
   let stamp = int64(epochTime() * 1000.0)

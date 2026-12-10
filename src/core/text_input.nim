@@ -185,7 +185,7 @@ proc processTextInput*(nodes: var openArray[InteractiveNode];
         events.add(UiEvent(kind: evFocus, targetId: newId, rowIndex: NoRow))
         cursorMoved = true
         break
-  of kaNone:
+  of kaEscape, kaNone:
     discard
 
   if keyEv.textInput.len > 0:

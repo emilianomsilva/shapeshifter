@@ -14,7 +14,8 @@ const
   ForbiddenRepoExts = [".mjs", ".cjs", ".py"]
   CoreEnumHints = [
     "kind", "keyAction", "overflowPolicy", "textAlign",
-    "textVAlign", "cursor", "direction", "targetLang"
+    "textVAlign", "cursor", "direction", "targetLang",
+    "transitionProperty", "fillMode", "overlayKind"
   ]
   CoreEnumVariants = [
     "nkPanel", "nkButton", "nkTextInput", "nkViewport",
@@ -22,13 +23,19 @@ const
     "cmdShadow", "cmdGradient", "cmdImage", "cmdPath",
     "gkNone", "gkLinear", "gkRadial",
     "evClick", "evMouseEnter", "evMouseLeave", "evFocus", "evBlur",
-    "evChange", "evSubmit", "evListSelect",
+    "evChange", "evSubmit", "evListSelect", "evOverlayOpen", "evOverlayClose",
     "kaNone", "kaBackspace", "kaDelete", "kaLeft", "kaRight",
-    "kaHome", "kaEnd", "kaEnter", "kaTab", "kaCopy", "kaCut", "kaPaste", "kaSelectAll",
+    "kaHome", "kaEnd", "kaEnter", "kaTab", "kaEscape",
+    "kaCopy", "kaCut", "kaPaste", "kaSelectAll",
     "opEllipsis", "opClip", "opShrinkToFit",
     "taLeft", "taCenter", "taRight", "tvTop", "tvCenter",
     "ckDefault", "ckPointer", "ckText", "ldLtr", "ldRtl", "mkText", "mkPlural",
-    "tlNim", "tlRust", "tlPy", "tlGo", "tlOdin", "tlZig", "tlC"
+    "tlNim", "tlRust", "tlPy", "tlGo", "tlOdin", "tlZig", "tlC",
+    "tpAll", "tpBackgroundColor", "tpBorderColor", "tpColor",
+    "tpOpacity", "tpTransform", "tpBorderRadius", "tpBoxShadow",
+    "adNormal", "adReverse", "adAlternate", "adAlternateReverse",
+    "afNone", "afForwards", "afBackwards", "afBoth",
+    "okNone", "okModal", "okDrawer", "okPopover", "okTooltip"
   ]
   CoreForbiddenModules = [
     "backends", "app", "cli", "tools", "os", "osproc",

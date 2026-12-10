@@ -2,7 +2,7 @@
 ## Layer 4 (app): wires contracts, core, backends, and embedded assets.
 
 import contracts/events
-import core/[anchor_solver, draw_builder]
+import core/[anchor_solver, animator, draw_builder, overlay]
 import backends/[font_stb, platform_sdl, render_gl]
 import ./demo_state
 
@@ -48,7 +48,8 @@ proc runApp() =
       needsRedraw = true
 
     if needsRedraw:
-      buildFrameDrawCmds(app.screen, app.input, app.listRows, measure, app.cmds)
+      buildFrameDrawCmds(app.screen, app.input, app.listRows, app.animator, app.overlays,
+                         measure, app.cmds, float32(sizes.logicalW), float32(sizes.logicalH))
       renderer.renderFrame(
         sizes.logicalW, sizes.logicalH, sizes.drawableW, sizes.drawableH,
         app.screen.backgroundColor, app.cmds
@@ -56,7 +57,11 @@ proc runApp() =
       plat.swapBuffers()
       needsRedraw = false
 
-    let timeoutMs = if app.input.focusedId.len > 0: 100'i32 else: 500'i32
+    let timeoutMs =
+      if hasActiveAnimations(app.animator): 16'i32
+      elif hasPendingTooltip(app.screen, app.overlays): 50'i32
+      elif app.input.focusedId.len > 0: 100'i32
+      else: 500'i32
     if not plat.pollEvents(timeoutMs, app.input, keyEv, dt, hadInput):
       break
 

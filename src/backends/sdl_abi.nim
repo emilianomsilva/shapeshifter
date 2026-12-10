@@ -36,6 +36,7 @@ const
   SdlkBackspace* = 8'i32
   SdlkTab* = 9'i32
   SdlkReturn* = 13'i32
+  SdlkEscape* = 27'i32
   SdlkA* = int32('a')
   SdlkC* = int32('c')
   SdlkV* = int32('v')

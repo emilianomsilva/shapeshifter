@@ -2,23 +2,8 @@
 ## Layer 2 (core): imports contracts and pure stdlib (json, sets, strformat, unicode) only.
 
 import std/[json, sets, strformat, unicode]
-import contracts/[geometry, nodes, style]
-
-func numF32(n: JsonNode): float32 {.inline.} =
-  if n.kind == JInt: float32(n.getBiggestInt())
-  elif n.kind == JFloat: float32(n.getFloat())
-  else: raise newException(ValueError, "Expected numeric JSON field.")
-
-proc parseColor(n: JsonNode): Color =
-  if n == nil or n.kind != JObject:
-    raise newException(ValueError, "Expected Color JSON object.")
-  let r = n["r"].getBiggestInt()
-  let g = n["g"].getBiggestInt()
-  let b = n["b"].getBiggestInt()
-  let a = n["a"].getBiggestInt()
-  if r < 0 or r > 255 or g < 0 or g > 255 or b < 0 or b > 255 or a < 0 or a > 255:
-    raise newException(ValueError, "Color channel out of 0..255 range.")
-  result = Color(r: uint8(r), g: uint8(g), b: uint8(b), a: uint8(a))
+import contracts/[animation_types, geometry, nodes, style]
+import ./ir_loader_v2
 
 proc parseRect(n: JsonNode): Rect =
   if n == nil or n.kind != JObject:
@@ -178,7 +163,9 @@ proc parseVisualStyle(n: JsonNode): VisualStyle =
     edgeWidths: (if n.hasKey("edgeWidths"): parseEdgeInsets(n["edgeWidths"]) else: EdgeInsets()),
     edgeColors: (if n.hasKey("edgeColors"): parseEdgeColors(n["edgeColors"]) else: EdgeColors()),
     shadow: (if n.hasKey("shadow"): parseBoxShadow(n["shadow"]) else: BoxShadow()),
-    gradient: (if n.hasKey("gradient"): parseGradient(n["gradient"]) else: GradientSpec(kind: gkNone, stops: @[]))
+    gradient: (if n.hasKey("gradient"): parseGradient(n["gradient"]) else: GradientSpec(kind: gkNone, stops: @[])),
+    hasTransform: n.hasKey("transform"),
+    transform: (if n.hasKey("transform"): parseTransform2D(n["transform"]) else: IdentityTransform)
   )
 
 proc parseViewportSpec(n: JsonNode): ViewportSpec =
@@ -211,6 +198,10 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
         mimeType: im["mimeType"].getStr(),
         dataBase64: im["dataBase64"].getStr()
       ))
+
+  var parsedAnims: seq[KeyframeDef] = @[]
+  if root.hasKey("animations") and root["animations"].kind == JArray:
+    parsedAnims = parseKeyframeDefs(root["animations"])
 
   let nodesArr = root["nodes"]
   if nodesArr.kind != JArray:
@@ -268,6 +259,11 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
       viewport: vpSpec,
       imageId: (if n.hasKey("imageId"): n["imageId"].getStr() else: ""),
       svgPaths: (if n.hasKey("svgPaths"): parseSvgPaths(n["svgPaths"]) else: @[]),
+      parentId: (if n.hasKey("parentId"): n["parentId"].getStr() else: ""),
+      transitions: (if n.hasKey("transitions"): parseTransitions(n["transitions"]) else: @[]),
+      animation: (if n.hasKey("animation"): parseAnimationSpec(n["animation"]) else: AnimationSpec()),
+      overlay: (if n.hasKey("overlay"): parseOverlaySpec(n["overlay"]) else: OverlaySpec()),
+      overlayInitialOpen: (if n.hasKey("overlayInitialOpen"): n["overlayInitialOpen"].getBool() else: true),
       rect: baseRect, displayText: textVal, displayPlaceholder: phVal,
       caretRuneIdx: caretEnd, selectionAnchor: caretEnd, scrollOffsetX: 0.0'f32,
       list: VirtualListState(itemCount: 0'i32, scrollY: 0.0'f32,
@@ -287,6 +283,7 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
     refW2: numF32(root["refW2"]), refH2: numF32(root["refH2"]),
     minWindowW: numF32(root["minWindowW"]), minWindowH: numF32(root["minWindowH"]),
     images: parsedImages,
+    animations: parsedAnims,
     nodes: parsedNodes
   )
 
