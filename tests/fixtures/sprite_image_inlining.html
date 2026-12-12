@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>ss-sprite Image Inlining (Phase 18.4)</title>
+  <style>
+    :root { --ss-bg-app: #0f172a; --ss-bg-surface: #1e293b; --ss-border: #334155; --ss-text-primary: #f8fafc; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 100vw; height: 100vh; display: flex; flex-direction: column; background: var(--ss-bg-app); color: var(--ss-text-primary); font-family: Inter, sans-serif; }
+    #stage { flex: 1; background: var(--ss-bg-surface); border: 1px solid var(--ss-border); }
+  </style>
+</head>
+<body data-screen="sprite_inlining">
+  <div id="stage" data-viewport="stage">
+    <ss-sprite id="spriteRoot" kind="container">
+      <ss-sprite id="localImg" kind="image" x="10" y="10" width="2" height="2" src="tiny.png"></ss-sprite>
+      <ss-sprite id="remoteImg" kind="image" x="30" y="10" width="2" height="2" src="https://example.invalid/remote.png"></ss-sprite>
+    </ss-sprite>
+  </div>
+</body>
+</html>

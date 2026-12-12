@@ -3,14 +3,14 @@
 ## desktop (1140x740) and mobile (720x700), drags scrollbar, checks glGetError == 0 & glReadPixels.
 
 import std/os
-import contracts/[draw_cmd, events, geometry, scene_types]
+import contracts/[draw_cmd, events, geometry, nodes, scene_types]
 import core/[art2d, draw_builder, flex_solver, interaction, mesh3d_forms, scene2d, scene3d]
-import backends/[font_stb, gl_loader, platform_native, platform_wayland, render_gl, render_gl_3d, render_vulkan]
+import backends/[font_stb, gl_loader, platform_native, wayland_probe, render_gl, render_gl_3d, render_vulkan]
 import app/[desk_state, vault_state]
 
 const
-  VaultIr = staticRead("../build/media_vault_p11.ssir.json")
-  DeskIr = staticRead("../build/quant_desk_p12.ssir.json")
+  VaultIr = staticRead("./fixtures/media_vault_p11.ssir.json")
+  DeskIr = staticRead("./fixtures/quant_desk_p12.ssir.json")
   LocaleEn = staticRead("../locales/en-US.json")
   EmbeddedFont = staticRead("../assets/fonts/Inter-Regular.ttf")
 
@@ -90,14 +90,14 @@ proc main() =
   var cam = Camera3D(fovDeg: 48.0'f32, nearClip: 0.1'f32, farClip: 100.0'f32)
   setOrbitCamera(cam, 0.6'f32, 0.42'f32, 4.2'f32)
   let wave = buildWaveTerrainMesh(10'i32, 0.18'f32)
-  let s3d = Scene3D(
+  var s3d = Scene3D(
     clearColor: Color(r: 9'u8, g: 13'u8, b: 22'u8, a: 255'u8),
-    camera: cam, dirLight: Light3D(dx: -0.5'f32, dy: -0.8'f32, dz: -0.4'f32, intensity: 1.0'f32),
+    camera: cam, dirLight: Light3D(dx: -0.85'f32, dy: -0.8'f32, dz: 0.45'f32, intensity: 1.0'f32), # shadow falls beside torus (audit assert)
     meshes: @[
-      Mesh3DNode(id: "wave", visible: true, geometry: g3CustomMesh, customVerts: wave.verts, customIndices: wave.indices,
+      Mesh3DNode(id: "wave", visible: true, geometry: g3CustomMesh, receiveShadow: true, customVerts: wave.verts, customIndices: wave.indices,
                  py: -0.9'f32, sx: 4.0'f32, sy: 1.0'f32, sz: 4.0'f32,
-                 material: Material3D(baseColor: Color(r: 56'u8, g: 189'u8, b: 248'u8, a: 255'u8), wireframe: true)),
-      Mesh3DNode(id: "torus", visible: true, geometry: g3Torus, sx: 1.2'f32, sy: 1.2'f32, sz: 1.2'f32,
+                 material: Material3D(baseColor: Color(r: 56'u8, g: 189'u8, b: 248'u8, a: 255'u8), ambientStrength: 0.25'f32, diffuseStrength: 0.8'f32, specularStrength: 0.2'f32, shininess: 16.0'f32, wireframe: false)), # solid terrain receives torus shadow (audit assert),
+      Mesh3DNode(id: "torus", visible: true, geometry: g3Torus, castShadow: false, receiveShadow: true, sx: 1.2'f32, sy: 1.2'f32, sz: 1.2'f32,
                  material: Material3D(baseColor: Color(r: 16'u8, g: 185'u8, b: 129'u8, a: 255'u8),
                                       specularColor: Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8),
                                       ambientStrength: 0.25'f32, diffuseStrength: 0.8'f32, specularStrength: 0.6'f32, shininess: 48.0'f32),
@@ -111,6 +111,63 @@ proc main() =
   gl3d.renderScene3D(f3d, sizes.logicalW, sizes.logicalH, sizes.drawableW, sizes.drawableH,
                      Rect(x: 100.0'f32, y: 100.0'f32, w: 320.0'f32, h: 320.0'f32))
   doAssert glGetError() == 0'u32, "OpenGL reported error in 3D hardware mesh renderer"
+
+  # Phase 21 audit fixes: GPU readback asserts for blend/shadow/mipmap paths.
+  proc readRegion(x, y, w, h: int32): seq[uint8] =
+    result = newSeq[uint8](int(w * h * 4))
+    glReadPixels(GlInt(x), GlInt(y), GlSizei(w), GlSizei(h), 0x1908'u32, GlUnsignedByte, addr result[0])
+  let sxF = float32(sizes.drawableW) / float32(sizes.logicalW)
+  let syF = float32(sizes.drawableH) / float32(sizes.logicalH)
+  let regX = int32(100.0'f32 * sxF)
+  let regY = sizes.drawableH - int32(420.0'f32 * syF)
+  let regW = int32(320.0'f32 * sxF)
+  let regH = int32(320.0'f32 * syF)
+  let litPx = readRegion(regX, regY, regW, regH)
+  # Shadow differential: enabling cast/receive must darken ground pixels.
+  s3d.meshes[1].castShadow = true
+  s3d.meshes[1].receiveShadow = true
+  let f3dSh = compileScene3DFrame(s3d, 1.0'f32)
+  gl3d.renderScene3D(f3dSh, sizes.logicalW, sizes.logicalH, sizes.drawableW, sizes.drawableH,
+                     Rect(x: 100.0'f32, y: 100.0'f32, w: 320.0'f32, h: 320.0'f32))
+  doAssert glGetError() == 0'u32, "OpenGL reported error in shadow-mapped 3D render"
+  let shPx = readRegion(regX, regY, regW, regH)
+  var diffN = 0
+  for i in countup(0, min(litPx.len, shPx.len) - 4, 4):
+    if abs(int(shPx[i]) - int(litPx[i])) + abs(int(shPx[i + 1]) - int(litPx[i + 1])) +
+       abs(int(shPx[i + 2]) - int(litPx[i + 2])) > 30: inc diffN
+
+  doAssert diffN > 50, "expected GPU shadow darkening, got diff pixels=" & $diffN
+  # Multiply blend readback: clear (200,200,200) * rect (128,0,255) -> (100,0,200).
+  renderer.renderFrame(sizes.logicalW, sizes.logicalH, sizes.drawableW, sizes.drawableH,
+    Color(r: 200'u8, g: 200'u8, b: 200'u8, a: 255'u8),
+    @[DrawCmd(kind: cmdRect, blend: 2'i32,
+              rect: Rect(x: 0.0'f32, y: 0.0'f32, w: float32(sizes.logicalW), h: float32(sizes.logicalH)),
+              fillColor: Color(r: 128'u8, g: 0'u8, b: 255'u8, a: 255'u8),
+              borderColor: Color(a: 0'u8), borderWidth: 0.0'f32, radius: 0.0'f32)])
+  doAssert glGetError() == 0'u32, "OpenGL reported error in multiply blend render"
+  var onePx: array[4, uint8] = [0'u8, 0'u8, 0'u8, 0'u8]
+  glReadPixels(GlInt(float32(sizes.drawableW) * 0.5'f32), GlInt(float32(sizes.drawableH) * 0.5'f32),
+               1, 1, 0x1908'u32, GlUnsignedByte, addr onePx[0])
+  doAssert abs(int(onePx[0]) - 100) <= 4 and onePx[1] <= 4 and abs(int(onePx[2]) - 200) <= 4,
+    "GPU multiply blend pixel wrong: " & $onePx[0] & "," & $onePx[1] & "," & $onePx[2]
+  # Mipmap sampling: 64x64 gradient minified to 8x8 samples its midpoint color.
+  var gradRgba = newSeq[uint8](64 * 64 * 4)
+  for yy in 0 ..< 64:
+    for xx in 0 ..< 64:
+      let o = (yy * 64 + xx) * 4
+      gradRgba[o] = uint8(xx * 4); gradRgba[o + 1] = uint8(yy * 4); gradRgba[o + 2] = 128'u8; gradRgba[o + 3] = 255'u8
+  renderer.registerImages(@[ImageAsset(id: "gradTest", mimeType: "image/png",
+                                       dataBase64: encodeRgbaToPngBase64(gradRgba, 64'i32, 64'i32))])
+  renderer.renderFrame(sizes.logicalW, sizes.logicalH, sizes.drawableW, sizes.drawableH,
+    Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 255'u8),
+    @[DrawCmd(kind: cmdImage, imageRect: Rect(x: 500.0'f32, y: 300.0'f32, w: 8.0'f32, h: 8.0'f32),
+              imageRadii: CornerRadii(topLeft: 0.0'f32, topRight: 0.0'f32, bottomRight: 0.0'f32, bottomLeft: 0.0'f32),
+              imageId: "gradTest", tint: Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8))])
+  doAssert glGetError() == 0'u32, "OpenGL reported error in mipmap image render"
+  glReadPixels(GlInt(504.0'f32 * sxF), GlInt(float32(sizes.drawableH) - 304.0'f32 * syF),
+               1, 1, 0x1908'u32, GlUnsignedByte, addr onePx[0])
+  doAssert abs(int(onePx[0]) - 128) <= 24 and abs(int(onePx[1]) - 128) <= 24 and abs(int(onePx[2]) - 128) <= 24,
+    "GPU mipmap midpoint pixel wrong: " & $onePx[0] & "," & $onePx[1] & "," & $onePx[2]
 
   renderer.registerImages(generateBuiltInPixelAndAnimeAssets(4'i32))
   let s2d = Scene2D(

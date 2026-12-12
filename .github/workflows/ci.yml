@@ -1,0 +1,65 @@
+# Shapeshifter CI (Phase 19.2, ADR-007 D2).
+# Linux is the blocking gate. Windows/macOS run non-blocking until the
+# Win32/Cocoa backends are verified on physical hardware (D2: kept
+# unverified for now) — flip continue-on-error to false after sign-off.
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  gate:
+    name: nimble gate (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          - os: ubuntu-latest
+            experimental: false
+          - os: windows-latest
+            experimental: true
+          - os: macos-latest
+            experimental: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Nim 2.4.2 (choosenim)
+        shell: bash
+        run: |
+          curl https://nim-lang.org/choosenim/init.sh -sSf | sh -s -- -y 2.4.2
+          echo "$HOME/.nimble/bin" >> "$GITHUB_PATH"
+      - name: Nim version
+        shell: bash
+        run: nim --version
+      - name: Quality gate (audit + unit tests + conformance, headless)
+        shell: bash
+        run: nimble gate
+
+  # Live suites (Chrome CDP extraction incl. sprite inlining, GPU smoke):
+  # manual dispatch only — needs Chrome + a display/Xvfb, not part of the gate.
+  live:
+    name: live tests (manual)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Nim 2.4.2 (choosenim)
+        shell: bash
+        run: |
+          curl https://nim-lang.org/choosenim/init.sh -sSf | sh -s -- -y 2.4.2
+          echo "$HOME/.nimble/bin" >> "$GITHUB_PATH"
+      - name: Install Chrome + Xvfb
+        shell: bash
+        run: |
+          which google-chrome chromium chromium-browser xvfb-run || sudo apt-get update && sudo apt-get install -y xvfb
+      - name: Extract + live CDP tests
+        shell: bash
+        run: nimble test_live
+      - name: Live GL smoke (Xvfb)
+        shell: bash
+        run: nim c -r tests/test_native_gl_smoke.nim

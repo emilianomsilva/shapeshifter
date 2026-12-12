@@ -1,4 +1,6 @@
-## Universal cross-language conformance runner executing ALL 5 suites in spec/conformance/.
+## Universal conformance runner executing every suite in spec/conformance/.
+## The suite count is derived in main() and guarded by tools/audit/audit.nim
+## (anti-drift: main() call count MUST equal the *.json files in that directory).
 ## Must pass 100% headlessly with zero GPU or display server.
 
 import std/[json, tables]
@@ -6,7 +8,7 @@ import contracts/[draw_cmd, events, geometry, nodes, style]
 import core/[anchor_solver, draw_builder, i18n, interaction, ir_loader, text_input, virtual_list]
 import extractor/anchor_infer
 import ./mocks/mock_backends
-import ./[conformance_v2, conformance_v2_p12, conformance_v2_p13, conformance_v2_widgets]
+import ./[conformance_v2, conformance_v2_p12, conformance_v2_p13, conformance_v2_widgets, conformance_golden]
 
 const
   FloatTol = 0.01'f32
@@ -99,7 +101,7 @@ proc runAnchorSuite() =
     let got = evaluateAnchor(jRect(c["baseRect"]), anc, rw1, rh1,
                              jF32(c["windowW"]), jF32(c["windowH"]), mw, mh)
     assertRectNear(got, jRect(c["expectedRect"]), c["name"].getStr())
-  echo "  [1/14] anchor_solver_v1 passed"
+  echo "  anchor_solver_v1 passed"
 
 proc runInteractionSuite() =
   let suite = parseJson(readFile("spec/conformance/test_interaction_v1.json"))
@@ -142,7 +144,7 @@ proc runInteractionSuite() =
                       of 400'i32: "focus"
                       else: "normal"
         doAssert gotName == step["expectedStyles"][n.id].getStr(), name & " style for " & n.id
-  echo "  [2/14] interaction_v1 passed"
+  echo "  interaction_v1 passed"
 
 proc runUtf8TextSuite() =
   let suite = parseJson(readFile("spec/conformance/test_utf8_text_editing_v1.json"))
@@ -191,7 +193,7 @@ proc runUtf8TextSuite() =
     let idx = runeIndexAtX(probe, jF32(c["mouseX"]), jF32(c["paddingLeft"]), measure)
     doAssert idx == int32(c["expectedRuneIdx"].getInt()), c["name"].getStr()
   discard padLeft
-  echo "  [3/14] utf8_text_editing_v1 passed"
+  echo "  utf8_text_editing_v1 passed"
 
 proc runI18nSuite() =
   let suite = parseJson(readFile("spec/conformance/test_i18n_v1.json"))
@@ -232,7 +234,7 @@ proc runI18nSuite() =
     doAssert ft == exp["fittedText"].getStr(), name & " fittedText: " & ft
     doAssert nearF32(fsz, jF32(exp["fittedFontSize"])), name & " fittedFontSize"
     doAssert clip == exp["needsClip"].getBool(), name & " needsClip"
-  echo "  [4/14] i18n_v1 passed"
+  echo "  i18n_v1 passed"
 
 proc runVirtualListAndDrawSuite() =
   let suite = parseJson(readFile("spec/conformance/test_virtual_list_and_draw_v1.json"))
@@ -329,6 +331,9 @@ proc runVirtualListAndDrawSuite() =
     of cmdClipPop:
       doAssert ec["kind"].getStr() == "clipPop", ctx
     of cmdShadow:
+      # Payloads for these kinds are pinned by the v2 visuals suite
+      # (test_phase7_visuals_v2) and golden_pixels_v1; the v1 scenario
+      # contains none of them, so only the kind tag is checked here.
       doAssert ec["kind"].getStr() == "shadow", ctx
     of cmdGradient:
       doAssert ec["kind"].getStr() == "gradient", ctx
@@ -336,25 +341,30 @@ proc runVirtualListAndDrawSuite() =
       doAssert ec["kind"].getStr() == "image", ctx
     of cmdPath:
       doAssert ec["kind"].getStr() == "path", ctx
-  echo "  [5/14] virtual_list_and_draw_v1 passed"
+  echo "  virtual_list_and_draw_v1 passed"
 
 proc main() =
-  echo "Running universal conformance suite (14/14)..."
-  runAnchorSuite()
-  runInteractionSuite()
-  runUtf8TextSuite()
-  runI18nSuite()
-  runVirtualListAndDrawSuite()
-  runPhase7VisualsV2Suite()
-  runPhase8MotionAndOverlayV2Suite()
-  runPhase9TypographyBidiV2Suite()
-  runFlexSolverV2Suite()
-  runA11yAndOsV2Suite()
-  runPhase12ReactiveV2Suite()
-  runPhase13TablesFormsV2Suite()
-  runWidgetLayoutV1Suite()
-  runWidgetReconcilerV1Suite()
-  echo "ALL 14 CONFORMANCE SUITES PASSED 100%."
+  echo "Running universal conformance suites..."
+  var suiteCount = 0
+  inc suiteCount; runAnchorSuite()
+  inc suiteCount; runInteractionSuite()
+  inc suiteCount; runUtf8TextSuite()
+  inc suiteCount; runI18nSuite()
+  inc suiteCount; runVirtualListAndDrawSuite()
+  inc suiteCount; runPhase7VisualsV2Suite()
+  inc suiteCount; runPhase8MotionAndOverlayV2Suite()
+  inc suiteCount; runPhase9TypographyBidiV2Suite()
+  inc suiteCount; runFlexSolverV2Suite()
+  inc suiteCount; runA11yAndOsV2Suite()
+  inc suiteCount; runPhase12ReactiveV2Suite()
+  inc suiteCount; runPhase13TablesFormsV2Suite()
+  inc suiteCount; runWidgetLayoutV1Suite()
+  inc suiteCount; runWidgetReconcilerV1Suite()
+  inc suiteCount; runWidgetFormsV1Suite()
+  inc suiteCount; runWidgetEventsV1Suite()
+  inc suiteCount; runWidgetWrapV1Suite()
+  inc suiteCount; runGoldenPixelsV1Suite()
+  echo "ALL " & $suiteCount & " CONFORMANCE SUITES PASSED 100%."
 
 when isMainModule:
   main()

@@ -10,7 +10,7 @@ import app/pipeline_state
 import ./mocks/mock_backends
 
 const
-  PipelineIr = staticRead("../build/cloud_pipeline_p10.ssir.json")
+  PipelineIr = staticRead("./fixtures/cloud_pipeline_p10.ssir.json")
   LocaleEn = staticRead("../locales/en-US.json")
   EmbeddedFont = staticRead("../assets/fonts/Inter-Regular.ttf")
 

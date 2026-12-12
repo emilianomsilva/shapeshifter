@@ -1,0 +1,59 @@
+{
+  "suite": "widget_forms_v1",
+  "schemaVersion": "1.0.0",
+  "description": "Phase 16 widget forms/table catalog: intrinsic layout rects (mock measurer runeLen*fontSize*0.5, base fontSize 13, lineHeight 16.25) and emitted InteractiveNode kinds/payloads for wkTable, wkTextArea, wkRichText, wkRadio, wkSelect, wkSlider. Normative leaf formulas are in docs/13 Section 5.1.",
+  "cases": [
+    {
+      "name": "table_intrinsic_size_in_row",
+      "window": { "w": 600, "h": 400 },
+      "root": {
+        "kind": "row", "id": "r", "crossAlign": "start",
+        "children": [
+          {
+            "kind": "table", "id": "tbl",
+            "columns": [
+              { "title": "Name", "width": 80, "align": "left", "sortable": true },
+              { "title": "Score", "width": 120, "align": "right", "sortable": true }
+            ],
+            "headerHeight": 30, "rowHeight": 24,
+            "rows": [ ["Ação", "€100"], ["über", "42"], ["日本語", "7"] ]
+          }
+        ]
+      },
+      "expectedRects": {
+        "tbl": { "x": 0, "y": 0, "w": 200, "h": 102 }
+      },
+      "expectedNodes": {
+        "tbl": { "kind": "nkTable", "rowCount": 3, "columnCount": 2, "headerHeight": 30, "rowHeight": 24 }
+      }
+    },
+    {
+      "name": "forms_column_intrinsic_sizes",
+      "window": { "w": 400, "h": 600 },
+      "root": {
+        "kind": "column", "id": "col", "crossAlign": "start",
+        "children": [
+          { "kind": "radio", "id": "radA", "text": "Ação", "checked": true, "group": "grp" },
+          { "kind": "select", "id": "selPick", "options": ["Beta", "Ação", "€100"], "selectedIndex": 1 },
+          { "kind": "slider", "id": "sldVal", "sliderMin": 0, "sliderMax": 100, "sliderStep": 25, "sliderValue": 130 },
+          { "kind": "textArea", "id": "taNotes", "text": "über €100", "placeholder": "Type..." },
+          { "kind": "richText", "id": "richLbl", "spans": [ { "text": "Ação", "bold": true }, { "text": " €100", "code": true } ] }
+        ]
+      },
+      "expectedRects": {
+        "radA": { "x": 0, "y": 0, "w": 66, "h": 24.25 },
+        "selPick": { "x": 0, "y": 24.25, "w": 120, "h": 34 },
+        "sldVal": { "x": 0, "y": 58.25, "w": 180, "h": 28 },
+        "taNotes": { "x": 0, "y": 86.25, "w": 400, "h": 120 },
+        "richLbl": { "x": 0, "y": 206.25, "w": 58.5, "h": 16.25 }
+      },
+      "expectedNodes": {
+        "radA": { "kind": "nkRadio", "checked": true, "radioGroup": "grp" },
+        "selPick": { "kind": "nkSelect", "selectedIndex": 1, "optionCount": 3, "text": "Ação" },
+        "sldVal": { "kind": "nkSlider", "sliderValue": 100, "sliderMin": 0, "sliderMax": 100, "sliderStep": 25 },
+        "taNotes": { "kind": "nkTextArea", "text": "über €100" },
+        "richLbl": { "kind": "nkRichText", "spanCount": 2 }
+      }
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 
 **Status**: **FROZEN v2.0.0 SPECIFICATION** (Updated for 4K/120Hz, Tables/Forms, Cross-Platform Zero-SDL2 Backends & 2D/3D Engines)  
 **Active Implementation Language**: **Nim 2.x (`-nim`)** following incremental **Ship-of-Theseus** modular refinement.  
-**Multi-Language Policy**: No other language target (`-rust`, `-go`, `-odin`, `-zig`, `-c`, `-py`) is active yet; when future clean-room targets are started under `targets/<lang>/`, they must conform 1:1 to this frozen contract with zero cross-language FFI bindings.
+**Multi-Language Policy**: **Superseded by ADR-007 (2026-12-11): Nim is the only target.** No other language target (`-rust`, `-go`, `-odin`, `-zig`, `-c`, `-py`) is planned; the CLI rejects them explicitly. This document is retained as the frozen, language-agnostic contract reference (schemas + conformance suites) that any future external port would implement 1:1 with zero cross-language FFI bindings. The remainder of this spec describes that frozen contract, not an active roadmap.
 
 ---
 

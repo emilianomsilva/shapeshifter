@@ -1,7 +1,7 @@
 ## Pure-Nim Chrome DevTools Protocol (CDP) session & 2-resolution IR extraction.
 ## Zero Node.js, zero Python, zero Playwright. Uses ws_client + anchor_infer.
 
-import std/[httpclient, json, os, strformat, times]
+import std/[base64, httpclient, json, os, strformat, strutils, times]
 import contracts/geometry
 import ./[anchor_infer, browser_detect, cdp_scripts, ws_client]
 
@@ -131,6 +131,56 @@ proc parseRect(r: JsonNode): Rect =
     h: float32(r["h"].getFloat())
   )
 
+proc inlineSpriteImageSrcs(node: JsonNode; htmlDir: string; images: var seq[JsonNode]): JsonNode =
+  ## Phase 18.4: inline `<ss-sprite kind="image" src="...">` sources as baked
+  ## ImageAssets. Local paths (relative to the HTML file) and data: URIs are
+  ## supported; http(s) URLs are intentionally NOT fetched (offline build,
+  ## no network in the extractor) — their imageSrc is dropped with no asset.
+  result = node
+  case node.kind
+  of JObject:
+    if node.hasKey("imageSrc"):
+      let src = node["imageSrc"].getStr()
+      node.delete("imageSrc")
+      if src.len > 0 and node.getOrDefault("imageId").getStr().len == 0:
+        var mime = ""
+        var b64 = ""
+        if src.startsWith("data:"):
+          let comma = src.find(',')
+          if comma > 0 and ";base64" in src[5 ..< comma]:
+            mime = src[5 ..< comma].split(';')[0]
+            b64 = src[comma + 1 ..< src.len]
+        elif not src.startsWith("http://") and not src.startsWith("https://"):
+          # Audit hardening: contain under the HTML directory, regular file,
+          # size cap, and magic-byte sniffing (extension alone is not trusted).
+          let absDir = absolutePath(htmlDir)
+          let absPath = absolutePath(if src.isAbsolute(): src else: htmlDir / src)
+          if absPath.startsWith(absDir & "/") and fileExists(absPath):
+            let info = getFileInfo(absPath)
+            if info.kind == pcFile and info.size <= 16_000_000'i64:
+              let bytes = readFile(absPath)
+              if bytes.startsWith("\x89PNG\r\n\x1a\n"):
+                mime = "image/png"; b64 = encode(bytes)
+              elif bytes.startsWith("\xFF\xD8\xFF"):
+                mime = "image/jpeg"; b64 = encode(bytes)
+              elif bytes.startsWith("GIF8"):
+                mime = "image/gif"; b64 = encode(bytes)
+        if b64.len > 0:
+          if mime.len == 0: mime = "image/png"
+          let imgId = "img_sprite_" & $images.len
+          images.add(%*{"id": imgId, "mimeType": mime, "dataBase64": b64})
+          node["imageId"] = %imgId
+    var ks: seq[string] = @[]
+    for k in node.keys:
+      ks.add(k)
+    for k in ks:
+      node[k] = inlineSpriteImageSrcs(node[k], htmlDir, images)
+  of JArray:
+    for idx in 0 ..< node.len:
+      node.elems[idx] = inlineSpriteImageSrcs(node.elems[idx], htmlDir, images)
+  of JNull, JBool, JInt, JFloat, JString:
+    discard
+
 proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
   ## Launches headless browser, extracts R1 + pseudo-states + R2, infers anchors,
   ## and returns the complete ScreenIR JSON object matching spec/ir_schema_v1.json.
@@ -216,6 +266,20 @@ proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
       "minW": float64(anc.minW),
       "minH": float64(anc.minH)
     }
+
+  # Phase 18.4: inline ss-sprite image sources into baked image assets.
+  var spriteImages: seq[JsonNode] = @[]
+  let htmlDir = parentDir(htmlPath)
+  for node in nodes:
+    if node.hasKey("scene2d"):
+      node["scene2d"] = inlineSpriteImageSrcs(node["scene2d"], htmlDir, spriteImages)
+  if spriteImages.len > 0:
+    let existingImgs = r1Data.getOrDefault("images")
+    if existingImgs != nil and existingImgs.kind == JArray:
+      for img in spriteImages:
+        existingImgs.add(img)
+    else:
+      r1Data["images"] = %spriteImages
 
   let (_, stem, _) = splitFile(htmlPath)
   let screenId =

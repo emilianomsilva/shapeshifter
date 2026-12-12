@@ -16,7 +16,9 @@ proc parseTableSpec*(n: JsonNode): tuple[spec: TableSpec; initState: TableState]
   if n == nil or n.kind != JObject:
     raise newException(ValueError, "Expected TableSpec JSON object.")
   var cols: seq[TableColSpec] = @[]
-  for c in n["columns"]:
+  let colsArr = if n.hasKey("columns") and n["columns"].kind == JArray: n["columns"] else: newJArray()
+  for c in colsArr:
+    if c.kind != JObject: continue
     cols.add(TableColSpec(
       title: c["title"].getStr(),
       width: max(1.0'f32, numF32(c["width"])),
@@ -65,6 +67,6 @@ proc parseFormControlSpec*(n: JsonNode): FormControlSpec =
     sliderStep: (if n.hasKey("sliderStep"): max(0.0'f32, numF32(n["sliderStep"])) else: 1.0'f32),
     sliderValue: sVal,
     options: opts,
-    selectedIndex: (if n.hasKey("selectedIndex"): int32(n["selectedIndex"].getInt()) else: (if opts.len > 0: 0'i32 else: -1'i32)),
+    selectedIndex: (if n.hasKey("selectedIndex"): i32Clamped(n, "selectedIndex") else: (if opts.len > 0: 0'i32 else: -1'i32)),
     accentColor: (if n.hasKey("accentColor"): parseColor(n["accentColor"]) else: Color(r: 16'u8, g: 185'u8, b: 129'u8, a: 255'u8))
   )

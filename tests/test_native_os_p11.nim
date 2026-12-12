@@ -2,16 +2,17 @@
 ## Scrollbar thumb drag & track click, parent visibility culling, flexbox resize,
 ## Xdnd URI drop list, Vulkan/Wayland/AT-SPI2 probes, A11y Tab cycle, AetherVault CPU render.
 
-import std/[json, strutils]
+import std/[json, os, strutils]
 import contracts/[animation_types, draw_cmd, events, geometry, layout_types, nodes, os_types]
 import core/[a11y_tree, draw_builder, flex_solver, interaction, overlay, virtual_list]
 import backends/[a11y_linux, cocoa_abi, font_stb, os_services, platform_cocoa,
-                 platform_wayland, platform_win32, render_software, render_vulkan, win32_abi]
+                 platform_wayland, wayland_probe, platform_win32, render_software, render_vulkan, wayland_abi,
+                 wayland_clipboard, wayland_descriptors, win32_abi]
 import app/vault_state
 import ./mocks/mock_backends
 
 const
-  VaultIr = staticRead("../build/media_vault_p11.ssir.json")
+  VaultIr = staticRead("./fixtures/media_vault_p11.ssir.json")
   LocaleEn = staticRead("../locales/en-US.json")
   EmbeddedFont = staticRead("../assets/fonts/Inter-Regular.ttf")
 
@@ -38,6 +39,28 @@ proc testOsProbesAndDrops() =
     doAssert vk.deviceCount >= 1'i32 and vk.primaryGpuName.len > 0
   let wl = probeWaylandSupport()
   discard wl.available
+  # Phase 19.1: clipboard mime preference + cursor-shape enum pins (header-verified).
+  doAssert pickWlClipboardMime(@["STRING", "text/plain", "text/plain;charset=utf-8"]) == "text/plain;charset=utf-8"
+  doAssert pickWlClipboardMime(@["STRING", "text/plain"]) == "text/plain"
+  doAssert pickWlClipboardMime(@["image/png"]) == ""
+  doAssert WpCursorShapeDefault == 1'u32 and WpCursorShapePointer == 4'u32 and WpCursorShapeText == 9'u32
+  doAssert sizeof(WlDataSourceListener) == 48 # C header: target,send,cancelled,dnd_drop,dnd_finished,action
+  if wl.available:
+    try:
+      let wp = initWaylandPlatform("shapeshifter-clip-test", 320, 240, 100, 100, hidden = true)
+      let ops = makeWaylandClipboardOps(wp)
+      ops.setText("ação €100")
+      var inp = UiInputState()
+      var kev = TextInputEvent()
+      var dtv = 0.0'f32
+      var had = false
+      for i in 0 ..< 10:
+        discard wp.pollEvents(50, inp, kev, dtv, had)
+        sleep(10)
+      doAssert ops.getText() == "ação €100"
+      wp.destroy()
+    except CatchableError:
+      discard # headless CI without a compositor: pins above still cover the logic
   doAssert describeWin32Backend().len > 0
   doAssert describeCocoaBackend().len > 0
 

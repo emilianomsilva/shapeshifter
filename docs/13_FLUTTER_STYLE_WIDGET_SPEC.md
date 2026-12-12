@@ -1,8 +1,8 @@
 # `shapeshifter` Declarative Widget Library Specification (Flutter-Style Layer)
 
 > **Document ID**: `docs/13_FLUTTER_STYLE_WIDGET_SPEC.md`  
-> **Status**: Implemented (v2.0.0 — Pure Nim Layer 2.5 + 14/14 Conformance + Hybrid Dual-Authoring)  
-> **Compatibility**: 100% Additive & Non-Destructive — Preserves ALL baked HTML/CSS (`*.ssir.json`), pure-Nim CDP extractor, strict compilation (`--warningAsError:on`), i18n, UTF-8 rune editing, and zero-bindings multi-language target guarantees (`-nim`, `-rust`, `-go`, `-odin`, `-zig`, `-py`, `-c`).
+> **Status**: Implemented (v2.0.0 — Pure Nim Layer 2.5 + 18/18 Conformance + Hybrid Dual-Authoring)  
+> **Compatibility**: 100% Additive & Non-Destructive — Preserves ALL baked HTML/CSS (`*.ssir.json`), pure-Nim CDP extractor, strict compilation (per-warning `--warningAsError:<Name>:on` promotions in `nim.cfg`; the umbrella `--warningAsError:on` flag is invalid in Nim), i18n, UTF-8 rune editing, and Nim-only target per ADR-007 (superseding ADR-003; non-Nim targets exit 2).
 
 ---
 
@@ -65,7 +65,7 @@ The widget library sits as **Layer 2.5 (`src/widgets/`)** strictly inside the pu
 ### Strict Dependency Invariants (Enforced by `AGENTS.md` & `nim.cfg`)
 - `src/widgets/` MAY import ONLY `src/contracts/`, `src/core/`, and pure Nim stdlib (`std/[math, tables, unicode, strutils, json]`).
 - `src/widgets/` MUST NEVER import `src/backends/`, SDL2, OpenGL, OS APIs, or `importc`.
-- Every module in `src/widgets/` MUST stay under **350 LOC** (hard max: 450 LOC) and compile with **0 warnings under `--warningAsError:on` and `--mm:orc`**.
+- Every module in `src/widgets/` MUST stay under **350 LOC** (hard max: 450 LOC) and compile with **0 warnings under the `nim.cfg` `--warningAsError:<Name>:on` promotions and `--mm:orc`**.
 - All numeric fields use fixed-width primitives (`float32`, `int32`, `uint8`, `bool`) for cross-language numeric parity.
 
 ---
@@ -153,11 +153,13 @@ type
     wkColumn
     wkStack
     wkExpanded
+    wkFlexible
     wkPadding
     wkAlign
     wkSizedBox
     wkContainer
     wkScaffold
+    wkDivider
     wkText
     wkButton
     wkTextInput
@@ -165,6 +167,15 @@ type
     wkVirtualList
     wkBakedView       # Embeds a pre-baked ScreenIR (*.ssir.json)
     wkCustomViewport  # Exposes resolved Rect for custom 2D/CAD painters
+    wkScene2D         # First-class 2D SceneGraph widget
+    wkScene3D         # First-class 3D Scene widget
+    wkTable           # Formatted sortable multi-column table (Phase 16)
+    wkTextArea        # Multi-line text editing with line numbers/undo (Phase 16)
+    wkRichText        # Inline rich spans: bold/italic/code/links (Phase 16)
+    wkRadio           # Radio button, group-exclusive via radioGroup (Phase 16)
+    wkSelect          # Dropdown select with popup options (Phase 16)
+    wkSlider          # Value slider with step quantization (Phase 16)
+    wkWrap            # Flow/wrap container: greedy lines along main axis (Phase 17)
 
   Widget* = object
     id*: string               # Stable key (REQUIRED for interactive widgets; auto-path for layout containers)
@@ -188,13 +199,23 @@ type
     minFontSize*: float32
     disabled*: bool
     visible*: bool
+    hasExplicitStyle*: bool
+    cursor*: CursorKind
+    i18nArgs*: Table[string, string]
+    placeholderColor*: Color
+    variant*: ButtonVariant   # wkButton
     # Widget-specific payloads
     checked*: bool            # wkCheckbox
+    accentColor*: Color       # wkCheckbox / wkVirtualList scrollbar
     listItemCount*: int32     # wkVirtualList
     listRowHeight*: float32   # wkVirtualList
     bakedScreenId*: string    # wkBakedView (references loaded ScreenIR)
+    scene2d*: Scene2D         # wkScene2D
+    scene3d*: Scene3D         # wkScene3D
+    clipChildren*: bool
     children*: seq[Widget]
 ```
+(Field list abbreviated; `src/widgets/widget_types.nim` is canonical. `tools/audit/audit.nim` fails the gate if any `wk*` kind above is missing from this document.)
 
 ### 4.2 Ephemeral State Preservation Table (`RetainedStateStore`)
 The reconciler maintains a persistent map `retained: Table[string, RetainedWidgetState]` indexed by stable `widget.id`:
@@ -211,6 +232,7 @@ type
     hoverT*: float32          # Smooth 0.0..1.0 transition progress
     seenInFrame*: bool        # Garbage-collection mark bit
 ```
+(Additional retained fields for checkbox/select/slider/text-init tracking exist in `src/widgets/widget_types.nim`; snippet abbreviated.)
 
 ### 4.3 Exact Reconciliation Steps (Per Dirty Rebuild)
 1. **Mark Phase**: Set `entry.seenInFrame = false` for all entries in `retained`.
@@ -230,11 +252,32 @@ Every widget is exposed as a clean, ergonomic constructor function (with sensibl
 
 | Category | Widgets | Core Capabilities Used |
 | :--- | :--- | :--- |
-| **Structure** | `Scaffold(topBar, sidebar, body, statusBar)`, `Row`, `Column`, `Stack`, `Expanded(flex, child)`, `Padding`, `Center`, `Align`, `SizedBox` | `BoxConstraints` single-pass layout solver |
+| **Structure** | `Scaffold(topBar, sidebar, body, statusBar)`, `Row`, `Column`, `Stack`, `Expanded(flex, child)`, `Flexible(flex, child)`, `Spacer`, `Wrap(gap, children)` (Phase 17), `Padding`, `Center`, `Align`, `SizedBox` | `BoxConstraints` single-pass layout solver; `wkWrap` greedy flow (§5.2) |
 | **Visual Surfaces** | `Container(bg, border, radius, padding, child)`, `Divider`, `Text(text, i18nKey, overflow)` | `cmdRect` (SDF rounded borders), `i18n.nim` + `opEllipsis`/`opShrinkToFit` |
 | **Interactive** | `button(id, text, i18nKey, variant)`, `textInput(id, text, placeholder, placeholderI18nKey)`, `checkbox(id, checked, label)` | `interaction.nim` (`:hover`/`:active`/`:focus` + `Tab` navigation), `text_input.nim` (UTF-8 runes, selection, IME, clipboard) |
 | **Dynamic Data** | `virtualList(id, itemCount, rowHeight)` | `virtual_list.nim` O(visible) clipped rows + proportional scrollbar (`listRows` keyed lookup) |
 | **Hybrid Bridges** | `bakedView(id, bakedScreenId)` & `mountWidgetsInViewport(screen, viewportId, root, ...)` | Seamless bidirectional nesting between `.ssir.json` HTML layouts and Flutter-style widgets |
+| **Scenes & Custom Paint** | `scene2dView(id, scene)`, `scene3dView(id, scene)`, `customViewport(id, ...)` | `wkScene2D`/`wkScene3D`/`wkCustomViewport` emit `nkViewport` nodes carrying `Scene2D`/`Scene3D`; rendered by `draw_builder.nim` dual overlay pass + `render_gl_3d.nim` / software rasterizer |
+| **Tables & Rich Forms (Phase 16)** | `table(id, columns, rows, ...)`, `textArea(id, text, ...)`, `richText(id, spans)`, `radio(id, checked, label, group)`, `select(id, options, selectedIndex)`, `slider(id, min, max, step, value)` | Emit `nkTable`/`nkTextArea`/`nkRichText`/`nkRadio`/`nkSelect`/`nkSlider`; core behavior unchanged (`widgets_table.nim`, `widgets_forms.nim`, `multiline_text.nim`, `rich_text.nim`). Retained state across rebuilds: table rows/sort/scroll/selection, textarea text/caret/undo+redo stacks, radio checked, select index, slider value |
+
+### 5.1 Phase 16 Leaf Intrinsic-Size Formulas (Normative)
+
+All sizes are then clamped by the incoming `BoxConstraints` via `constrain(...)`; `pad = styleNormal.padding`, `fs = styleNormal.fontSize or 13`, `lh = styleNormal.lineHeight or fs * 1.25`, text widths via the injected `TextMeasurer`:
+
+- `wkRadio`: identical to `wkCheckbox` — `w = 28 + measure(label) + pad.left + pad.right`, `h = max(24, lh + pad.top + pad.bottom)`.
+- `wkSelect`: `w = max(120, maxOptionMeasure + pad.left + pad.right + 28)`, `h = fixedH if explicit else 34`. Emitted `node.text`/`displayText` = `options[selectedIndex]` when in range, else the widget `text`.
+- `wkSlider`: `w = fixedW if explicit else 180`, `h = fixedH if explicit else 28`. Emitted value is clamped to `[sliderMin, sliderMax]` (with `sliderMax` lifted to at least `sliderMin + 0.0001`).
+- `wkTextArea`: `w = bounded ? maxW : 280`, `h = fixedH if explicit else 120`.
+- `wkRichText`: `w = sum(measure(resolvedSpanText)) + pad.left + pad.right`, `h = lh + pad.top + pad.bottom`. Span `i18nKey`s resolve through the same 5-step i18n fallback as labels.
+- `wkTable`: `w = bounded ? maxW : sum(max(1, column.width))`, `h = headerHeight + rowCount * rowHeight` (then constraint-clamped). Rows come from `TableSpec.initialRows`; a changed rows prop replaces retained rows and resets sort, an unchanged prop preserves retained rows/sort/scroll/selection.
+
+Golden vectors: `spec/conformance/test_widget_forms_v1.json` (layout rects + emitted node kinds/payloads).
+
+### 5.2 `wkWrap` Flow Layout (Phase 17, Normative)
+
+Golden vectors: `spec/conformance/test_widget_wrap_v1.json`. Children are laid out loose against the deflated inner constraints, then packed greedily into lines along the horizontal main axis: a child joins the current line when `lineMain + gap + childW <= innerMaxW` (bounded widths only; unbounded width never wraps). Line cross size is the max child height on the line; lines stack with `gap` between them. Container width is `min(innerMaxW, maxLineMain)` when bounded (constraint-clamped, so tight parents still stretch), else `maxLineMain`; height is the sum of line crosses plus inter-line gaps. `mainAlign` distributes per-line leftover exactly like flex (start/center/end/spaceBetween/spaceAround/spaceEvenly); `crossAlign` offsets children within their line (`caaStretch` behaves as start — children are not re-laid-out). `spacer()` is sugar for `expanded(flex = 1, child = sizedBox())`.
+
+`wkText` with `wrapText = true` (Phase 17) word-wraps via `core/multiline_text.wrapTextLines` when its width is bounded: height becomes `lineCount * lineHeight + vertical padding` at full constrained width, and `draw_builder` emits one `cmdText` per wrapped line (gated by the runtime-only `InteractiveNode.wrappedText` flag). Unbounded or `wrapText = false` keeps the single-line intrinsic size and overflow-policy fitting. Baseline alignment remains deferred: `TextMeasurer` returns width only, so a baseline metric would first need a contracts extension.
 
 ### Ergonomic Usage Example (Pure Nim — NEP-1 `camelCase` constructors under `--styleCheck:error`)
 
@@ -303,6 +346,7 @@ To ensure **baked HTML screens** and **Flutter-style widgets** share an identica
   draw_builder.nim  ──▶  seq[DrawCmd]  ──▶  render_gl.nim (SDF + Glyph Atlas)
 ```
 
+- **Widget Event Handling (ADR-008, implemented Phase 17)**: Two layers in `src/widgets/event_router.nim`. (1) Portable spec'd layer: `WidgetEventRouter` dispatching `UiEvent`s by `(widgetId, UiEventKind)` with kind wildcards — priority exact > per-id generic > kind wildcard, re-register replaces, unregister removes; semantics pinned by `spec/conformance/test_widget_events_v1.json` (runner `runWidgetEventsV1Suite`); apps registering nothing keep the switch-on-`UiEvent` behavior. (2) Nim sugar: `onEvent` (any kind for that id) and `onPress` (`wkButton` click) closure fields on `Widget`, set via `catalog.nim` constructors (`button(onPress = ..., onEvent = ...)`, `onEvent` on text/radio/select/slider/textarea constructors), collected into the same router by `collectWidgetClosures`/`rebuildWidgetClosures`; explicitly excluded from cross-language conformance parity. Closure fields live only in Layer 2.5 (`src/widgets/widget_types.nim`), never in `src/contracts/`. Interactive constructors enforce non-empty `id` via `requireWidgetId` (retained state is keyed by id).
 - **Zero Rebuild When Idle**: Pointer hover and caret blinking do **not** require re-running `buildApp(state)`! They mutate `UiInputState` directly against the already-reconciled `nodes` array and only re-emit `DrawCmds`.
 - `buildApp(state)` runs **only** when application state changes (`uiDirty == true`) or the window resizes.
 
@@ -323,7 +367,7 @@ To guarantee identical Flutter-style widget behavior across `-nim`, `-rust`, `-g
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | Widget Tree | Value `object` + `seq[Widget]` | `enum Widget` + `Vec<Widget>` | `struct` + `[dynamic]Widget` | `Widget` struct + `[]Widget` | `@dataclass` + `list[Widget]` |
 | Retained State | `Table[string, RetainedWidgetState]` | `HashMap<String, RetainedState>` | `map[string]RetainedState` | `map[string]*RetainedState` | `dict[str, RetainedState]` |
-| Strict Check | `--warningAsError:on` | `#![deny(warnings)]` | `-vet -strict-style` | `go vet` + `staticcheck` | `mypy --strict` |
+| Strict Check | per-warning `--warningAsError:<Name>:on` in `nim.cfg` | `#![deny(warnings)]` | `-vet -strict-style` | `go vet` + `staticcheck` | `mypy --strict` |
 
 ---
 
@@ -350,9 +394,11 @@ To guarantee identical Flutter-style widget behavior across `-nim`, `-rust`, `-g
    - **Complex 3D Forms (`src/core/mesh3d_forms.nim`) & GPU/CPU Shading**: Supports `g3Box`, `g3Sphere`, `g3Plane`, `g3Cylinder`, `g3Cone`, `g3Torus`, `g3Icosphere`, `g3Helix`, and wave heightfields (`buildWaveTerrainMesh` via `g3CustomMesh`) with CCW outward winding, wireframe + Blinn-Phong specular + hemisphere bounce + rim lighting (`render_gl_3d.nim`).
    - **2D Pixel, Vector & Anime Graphics (`src/core/art2d.nim`)**: Pure-Nim zlib-stored RGBA8 PNG encoder (`encodeRgbaToPngBase64`), integer-scaled pixel art animation frames (`pixel_knight_0`/`pixel_knight_1`), Cubic Bezier vector compass (`sampleCubicBezier2D`, `buildVectorCompassSprites`), and cel-shaded anime character hierarchy with timed blink, scarf flutter, and aura pulse (`buildAnimeCharacterSprites`, `stepAnimeScene2D`).
 
+3. **Phase 16 Widget Forms/Table Catalog**: `table`, `textArea`, `richText`, `radio`, `select`, and `slider` constructors now exist in `src/widgets/catalog.nim`, emitting `nkTable`/`nkTextArea`/`nkRichText`/`nkRadio`/`nkSelect`/`nkSlider` with intrinsic layout (`flex_leaf.nim`, §5.1 formulas) and retained state (table rows/sort/scroll/selection, textarea undo/redo stacks, radio checked, select index, slider value). Golden vectors: `spec/conformance/test_widget_forms_v1.json`; retention scenario: `testWidgetFormsCatalogRetention` in `tests/test_widgets.nim`. The Hybrid demo mounts a live forms panel (`wRadioNormal`/`wRadioUrgent`/`wPriority`/`wSlider`/`wNotes`).
+
 ### Current Limitations (Verified)
-- **Image & Vector Formats**: Runtime image decoding (`vendor/stb_image.h`) supports **PNG and JPEG only** — no PDF, WebP, animated GIF decoding, or full CSS/SVG-XML DOM rendering at runtime. Baked assets are embedded in IR via Base64; GPU textures use `GL_LINEAR` without mipmap generation (non-integer scaling on pixel art slightly softens edges). Chrome CLI `<ss-sprite kind="image">` references registered runtime `ImageAsset` IDs and does not auto-inline external URLs inside `<ss-sprite>` tags yet.
-- **3D Engine Scope**: Supports directional lighting, Blinn-Phong specular, hemisphere fill, rim highlight, single-level/hierarchical node transforms, wireframe, and depth testing. Shadow maps, full PBR metallic/roughness workflows, glTF skeletal/morph animation, anti-aliased 3D MSAA framebuffers, and spatial audio are not implemented yet.
-- **2D Polygon & Blend Limits**: Ear-clipping polygon triangulation expects simple non-self-intersecting contours; `Sprite2DNode.blend` (`bmAdditive`, `bmMultiply`) is preserved in contracts/IR/validator but renders with standard alpha blending in `render_gl.nim` and `render_software.nim`.
-- **Platform Backend Coverage**: Native Linux X11/GLX and Wayland/EGL backends are live-tested against real compositors; `platform_win32.nim` and `platform_cocoa.nim` are verified via ABI/compilation checks on Linux and have not yet been executed on Windows or macOS hardware. On Wayland, `wayland_abi.nim` does not yet implement the background `wl_data_source` clipboard persistence daemon or `wp_cursor_shape_manager_v1` protocol.
+- **Image & Vector Formats**: Runtime image decoding (`vendor/stb_image.h`) supports **PNG, JPEG, and GIF (first frame)** — no PDF, WebP, animated GIF playback, or full CSS/SVG-XML DOM rendering at runtime. Baked assets are embedded in IR via Base64; GPU image textures use trilinear mipmaps (Phase 18.2; glyph atlases stay un-mipmapped). Chrome CLI `<ss-sprite kind="image" src="...">` inlines local-file and `data:` sources at bake time (Phase 18.4, `img_sprite_N` assets); remote http(s) sources are not fetched.
+- **3D Engine Scope**: Supports directional lighting, Blinn-Phong specular with PBR metallic/roughness terms (Phase 20.4), hemisphere fill, rim highlight, hierarchical node transforms, wireframe, and depth testing. Directional shadow mapping with 3x3 PCF (Phase 20.3; opt-in `castShadow`/`receiveShadow` per mesh, wireframe casters skipped) and a 4x MSAA resolve in the GL renderer (Phase 20.1) are implemented. Still absent: glTF skeletal/morph animation and spatial audio (documented non-goals).
+- **2D Polygon & Blend Limits**: Ear-clipping polygon triangulation expects simple non-self-intersecting contours. `Sprite2DNode.blend` is implemented (Phase 18.1): additive = `SRC_ALPHA/ONE`, multiply = `DST_COLOR/ZERO` (alpha-composited in the software rasterizer), carried by `DrawCmd.blend` and batch-switched in `render_gl.nim`.
+- **Platform Backend Coverage**: Native Linux X11/GLX and Wayland/EGL backends are live-tested against real compositors; `platform_win32.nim` and `platform_cocoa.nim` are verified via ABI/compilation checks on Linux and have not yet been executed on Windows or macOS hardware (Phase 19.2 CI runs them non-blocking). Wayland clipboard (`wl_data_device` selection source/offer) and cursor shapes (`wp_cursor_shape_manager_v1`) are implemented since Phase 19.1 (`src/backends/wayland_clipboard.nim`, live-verified on the reference compositor; clipboard serving happens during the poll/dispatch loop). Per ADR-007 decision D2 (2026-12-11) Win32/Cocoa remain **unverified for now**; WebP decoding is deferred pending a vendoring/license review.
 - **Visual Verification**: Automated gates verify CPU pixel framebuffers, `glGetError() == 0`, `glReadPixels`, and DOM/Widget geometry metrics, rather than an automated perceptual diff against live GPU composited desktop screenshots.

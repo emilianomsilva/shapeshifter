@@ -2,12 +2,12 @@
 
 import std/math
 import contracts/[draw_cmd, events, geometry, nodes, scene_types]
-import core/[art2d, interaction, math3d, scene2d, scene3d]
+import core/[art2d, interaction, math3d, mesh3d_forms, scene2d, scene3d]
 import backends/[image_stb, render_software]
 import app/studio_state
 import ./mocks/mock_backends
 
-const StudioTestIr = staticRead("../build/studio_3d_table_p13.ssir.json")
+const StudioTestIr = staticRead("./fixtures/studio_3d_table_p13.ssir.json")
 
 proc testScene2DHierarchyAndHitTest() =
   var s = Scene2D(
@@ -255,8 +255,112 @@ proc testPixelVectorAndAnime2DEngine() =
       inc nonBg
   doAssert nonBg > 450, "Expected Pixel Knight + Vector Compass + Anime Girl CPU pixels, got " & $nonBg
 
+## Phase 18.1: Sprite2DNode.blend reaches DrawCmds and the CPU renderer.
+proc pxAt(surf: SoftwareSurface; x, y: int32): tuple[r, g, b, a: int] =
+  let off = (int(y) * int(surf.width) + int(x)) * 4
+  (int(surf.rgba[off]), int(surf.rgba[off + 1]), int(surf.rgba[off + 2]), int(surf.rgba[off + 3]))
+
+proc testScene2DBlendModes() =
+  let vp = Rect(x: 0.0'f32, y: 0.0'f32, w: 100.0'f32, h: 60.0'f32)
+  proc rect(id: string; x, w: float32; col: Color; blend: Blend2DMode): Sprite2DNode =
+    Sprite2DNode(id: id, kind: s2Rect, visible: true, x: x, scaleX: 1.0'f32, scaleY: 1.0'f32,
+                 width: w, height: 60.0'f32, alpha: 1.0'f32, color: col, blend: blend)
+  # Additive: src.rgb*src.a + dst.rgb (blue channel survives, unlike normal alpha-over).
+  var addScene = Scene2D(
+    width: 100.0'f32, height: 60.0'f32, cameraX: 50.0'f32, cameraY: 30.0'f32, cameraZoom: 1.0'f32,
+    clearColor: Color(r: 0'u8, g: 0'u8, b: 100'u8, a: 255'u8),
+    root: Sprite2DNode(id: "stage", kind: s2Container, visible: true, scaleX: 1.0'f32, scaleY: 1.0'f32, alpha: 1.0'f32,
+      children: @[
+        rect("base", 0.0'f32, 100.0'f32, Color(r: 0'u8, g: 0'u8, b: 100'u8, a: 255'u8), bmNormal),
+        rect("glow", 50.0'f32, 50.0'f32, Color(r: 255'u8, g: 0'u8, b: 0'u8, a: 128'u8), bmAdditive)]))
+  var addCmds: seq[DrawCmd] = @[]
+  compileScene2DToDrawCmds(addScene, vp, addCmds)
+  var sawAddBlend = false
+  for c in addCmds:
+    case c.kind
+    of cmdRect:
+      if c.blend == 1'i32: sawAddBlend = true
+    of cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath:
+      discard
+  doAssert sawAddBlend
+  let addSurf = renderToRgba(100'i32, 60'i32, addScene.clearColor, addCmds)
+  let ap = pxAt(addSurf, 75'i32, 30'i32)
+  doAssert ap.r >= 120 and ap.r <= 136, "additive r: " & $ap.r
+  doAssert ap.b >= 95, "additive b must keep dst (normal blending would halve it): " & $ap.b
+  # Multiply: dst * src / 255 (alpha-composited).
+  var mulScene = Scene2D(
+    width: 100.0'f32, height: 60.0'f32, cameraX: 50.0'f32, cameraY: 30.0'f32, cameraZoom: 1.0'f32,
+    clearColor: Color(r: 200'u8, g: 200'u8, b: 200'u8, a: 255'u8),
+    root: Sprite2DNode(id: "stage", kind: s2Container, visible: true, scaleX: 1.0'f32, scaleY: 1.0'f32, alpha: 1.0'f32,
+      children: @[
+        rect("base", 0.0'f32, 100.0'f32, Color(r: 200'u8, g: 200'u8, b: 200'u8, a: 255'u8), bmNormal),
+        rect("tint", 0.0'f32, 100.0'f32, Color(r: 128'u8, g: 0'u8, b: 255'u8, a: 255'u8), bmMultiply)]))
+  var mulCmds: seq[DrawCmd] = @[]
+  compileScene2DToDrawCmds(mulScene, vp, mulCmds)
+  let mulSurf = renderToRgba(100'i32, 60'i32, mulScene.clearColor, mulCmds)
+  let mp = pxAt(mulSurf, 50'i32, 30'i32)
+  doAssert abs(mp.r - 100) <= 3 and mp.g <= 3 and abs(mp.b - 200) <= 3,
+    "multiply pixel: " & $mp.r & "," & $mp.g & "," & $mp.b
+
+## Phase 20.4/20.3: PBR metallic terms + software shadow mapping.
+proc testPbrAndShadowSoftware() =
+  proc makeScene(metallic, roughness: float32; castShadow: bool): Scene3D =
+    var cam = Camera3D(fovDeg: 46.0'f32, nearClip: 0.1'f32, farClip: 100.0'f32,
+                       px: 0.0'f32, py: 3.0'f32, pz: 6.0'f32,
+                       targetX: 0.0'f32, targetY: 0.0'f32, targetZ: 0.0'f32,
+                       upX: 0.0'f32, upY: 1.0'f32, upZ: 0.0'f32)
+    discard cam
+    Scene3D(
+      clearColor: Color(r: 9'u8, g: 13'u8, b: 22'u8, a: 255'u8),
+      camera: cam,
+      dirLight: Light3D(dx: -0.3'f32, dy: -1.0'f32, dz: -0.2'f32,
+                        color: Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8), intensity: 1.0'f32),
+      ambientColor: Color(r: 90'u8, g: 100'u8, b: 120'u8, a: 255'u8),
+      meshes: @[
+        Mesh3DNode(id: "ground", visible: true, geometry: g3Plane, py: -1.0'f32,
+                   sx: 7.0'f32, sy: 1.0'f32, sz: 7.0'f32, receiveShadow: true,
+                   material: Material3D(baseColor: Color(r: 210'u8, g: 210'u8, b: 200'u8, a: 255'u8),
+                                        specularColor: Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8),
+                                        ambientStrength: 0.25'f32, diffuseStrength: 0.78'f32,
+                                        specularStrength: 0.1'f32, shininess: 16.0'f32)),
+        Mesh3DNode(id: "blocker", visible: true, geometry: g3Box, py: 1.2'f32,
+                   sx: 2.0'f32, sy: 2.0'f32, sz: 2.0'f32, castShadow: castShadow,
+                   material: Material3D(baseColor: Color(r: 16'u8, g: 185'u8, b: 129'u8, a: 255'u8),
+                                        specularColor: Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8),
+                                        ambientStrength: 0.25'f32, diffuseStrength: 0.78'f32,
+                                        specularStrength: 0.45'f32, shininess: 32.0'f32,
+                                        metallic: metallic, roughness: roughness))
+      ])
+  proc render(scene: Scene3D): seq[uint8] =
+    result = newSeq[uint8](320 * 240 * 4)
+    renderScene3DSoftware(scene, result, 320'i32, 240'i32, Rect(x: 0.0'f32, y: 0.0'f32, w: 320.0'f32, h: 240.0'f32))
+  proc centerLum(rgba: seq[uint8]): float32 =
+    var sum = 0.0'f32; var n = 0
+    for y in 100 .. 140:
+      for x in 140 .. 180:
+        let off = (y * 320 + x) * 4
+        sum += float32(rgba[off]) + float32(rgba[off + 1]) + float32(rgba[off + 2])
+        inc n
+    result = sum / float32(n)
+  # Metallic block reflects far less diffuse than the dielectric one.
+  let diel = render(makeScene(0.0'f32, 0.0'f32, false))
+  let metal = render(makeScene(1.0'f32, 0.0'f32, false))
+  doAssert centerLum(metal) < centerLum(diel) * 0.9'f32,
+    "metallic center lum " & $centerLum(metal) & " vs dielectric " & $centerLum(diel)
+  # Shadow-casting blocker darkens a ground region vs the no-cast reference.
+  let lit = render(makeScene(0.0'f32, 0.0'f32, false))
+  let shadowed = render(makeScene(0.0'f32, 0.0'f32, true))
+  var darkened = 0
+  for i in countup(0, lit.len - 4, 4):
+    let d = abs(int(shadowed[i]) - int(lit[i])) + abs(int(shadowed[i + 1]) - int(lit[i + 1])) +
+            abs(int(shadowed[i + 2]) - int(lit[i + 2]))
+    if d > 60: inc darkened
+  doAssert darkened > 150, "expected shadowed ground pixels, got " & $darkened
+
 proc runScene2DAnd3DTests*() =
   testScene2DHierarchyAndHitTest()
+  testScene2DBlendModes()
+  testPbrAndShadowSoftware()
   testScene3DMeshLightingAndDepthSoft()
   testComplex3DFormsAndWireframeSoft()
   testPixelVectorAndAnime2DEngine()

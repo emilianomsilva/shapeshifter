@@ -382,6 +382,25 @@ proc testScenes2D3DAndLightThemeParity() =
         inc diff3d
   doAssert diff3d > 200, "Expected Chrome CLI stage3d meshes in CPU framebuffer, got " & $diff3d
 
+## Phase 18.4: ss-sprite src inlining (local file baked; remote URL dropped).
+proc testSpriteImageInlining() =
+  let outPath = "build/sprite_inlining.ssir.json"
+  runExtract(defaultExtractOptions("tests/fixtures/sprite_image_inlining.html", outPath))
+  let errs = validateIrFile(outPath)
+  doAssert errs.len == 0, "sprite_inlining IR validation failed:\n" & errs.join("\n")
+  var screen = parseScreenIr(readFile(outPath))
+  let sIdx = findNodeIndex(screen.nodes, "stage")
+  doAssert sIdx >= 0 and screen.nodes[sIdx].hasScene2d
+  let kids = screen.nodes[sIdx].scene2d.root.children
+  doAssert kids.len == 2
+  doAssert kids[0].id == "localImg" and kids[0].imageId.startsWith("img_sprite_"), kids[0].imageId
+  doAssert kids[1].id == "remoteImg" and kids[1].imageId.len == 0
+  var foundAsset = false
+  for img in screen.images:
+    if img.id == kids[0].imageId and img.dataBase64.len > 0 and img.mimeType == "image/png":
+      foundAsset = true
+  doAssert foundAsset
+
 proc runExtractorCdpTests*() =
   let beforeProfiles = countTempProfiles()
   testStarterMainExtraction()
@@ -395,6 +414,7 @@ proc runExtractorCdpTests*() =
   testTableAndFormsFixture()
   testHybridWidgetRootThemeTokens()
   testScenes2D3DAndLightThemeParity()
+  testSpriteImageInlining()
   doAssert countTempProfiles() <= beforeProfiles, "Temporary Chrome profile directory leaked!"
   echo "test_extractor_cdp.nim passed (live Chrome CDP extraction v1+v2+p10+p11+p12+tables_forms+widgets+scenes2d3d)."
 

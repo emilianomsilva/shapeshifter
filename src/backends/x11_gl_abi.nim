@@ -225,8 +225,6 @@ proc xCloseDisplay*(dpy: XDisplay): cint {.importc: "XCloseDisplay", dynlib: X11
 proc xDefaultScreen*(dpy: XDisplay): cint {.importc: "XDefaultScreen", dynlib: X11Lib.}
 proc xRootWindow*(dpy: XDisplay; scr: cint): XWindow {.importc: "XRootWindow", dynlib: X11Lib.}
 proc xConnectionNumber*(dpy: XDisplay): cint {.importc: "XConnectionNumber", dynlib: X11Lib.}
-proc xDisplayWidth*(dpy: XDisplay; scr: cint): cint {.importc: "XDisplayWidth", dynlib: X11Lib.}
-proc xDisplayWidthMM*(dpy: XDisplay; scr: cint): cint {.importc: "XDisplayWidthMM", dynlib: X11Lib.}
 proc xResourceManagerString*(dpy: XDisplay): cstring {.importc: "XResourceManagerString", dynlib: X11Lib.}
 proc xCreateColormap*(dpy: XDisplay; w: XWindow; vis: pointer; alloc: cint): XColormap {.importc: "XCreateColormap", dynlib: X11Lib.}
 proc xFreeColormap*(dpy: XDisplay; cm: XColormap): cint {.importc: "XFreeColormap", dynlib: X11Lib.}

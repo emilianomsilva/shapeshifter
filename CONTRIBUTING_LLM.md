@@ -1,6 +1,6 @@
 # CONTRIBUTING_LLM.md - Long-Term LLM-Driven Maintenance Protocol
 
-`shapeshifter` is engineered so that any AI coding agent - today or years from now - can enter the repository cold, verify every invariant mechanically, evolve the engine toward full WebView parity (Phases 7-12), or port the engine to a new language target (`-rust`, `-py`, `-go`, `-odin`, `-zig`, `-c`) with zero architectural drift.
+`shapeshifter` is engineered so that any AI coding agent - today or years from now - can enter the repository cold, verify every invariant mechanically, and evolve the Nim engine toward full WebView parity with zero architectural drift. The project is **Nim-only** (ADR-007, 2026-12-11, superseding ADR-003): non-Nim targets (`-rust`, `-py`, `-go`, `-odin`, `-zig`, `-c`) are rejected by the CLI and are not to be described as roadmap items. `spec/*.json` + `spec/conformance/*.json` remain the frozen language-agnostic contract reference.
 
 ---
 
@@ -73,7 +73,19 @@ When adding a new IR property, `DrawCmd` variant, or i18n feature:
 
 ---
 
-## 5. Regression & Bug-Fix Discipline
+## 5. Tooling Caveat: CodeGraph Does Not Index Nim (Phase 15.4, verified 2026-12-11)
+
+`codegraph index` on this repo reports: *"No supported source files found — 219 file(s) present, none in a language CodeGraph indexes: .nim (138), .md (36), .json (24), .html (13)"*. CodeGraph has no Nim parser, so its index here is empty and `codegraph_explore` returns nothing for Nim symbols. Do **not** rely on CodeGraph for this codebase (the `.codegraph/` directory is local-only and gitignored; re-running `codegraph init` will not help).
+
+Fallback for code comprehension/navigation, in order:
+
+1. `grep -rn` / file reads on the actual `.nim` sources (layer directories in `AGENTS.md` §3).
+2. `tools/audit/audit.nim` output for layer-import, LOC, enum-exhaustiveness, and anti-drift violations.
+3. `spec/*.json` + `spec/conformance/*.json` + `docs/*.md` as the behavioral source of truth (Hierarchy of Truth, §1.2).
+
+Revisit only if a CodeGraph release announces Nim support; re-verify with `codegraph index` + `codegraph status` showing `.nim` files before trusting it.
+
+## 6. Regression & Bug-Fix Discipline
 
 1. Write a minimal failing headless test in `tests/` (or a new vector in `spec/conformance/` if it clarifies spec behavior) that reproduces the exact bug.
 2. Run `nimble check` and confirm the new test fails for the expected reason.

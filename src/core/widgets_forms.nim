@@ -3,15 +3,10 @@
 
 import std/math
 import contracts/[draw_cmd, events, geometry, i18n_types, nodes, style]
-import ./[i18n, interaction]
+import ./[draw_primitives, i18n, interaction]
 
 const
-  TransColor = Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 0'u8)
   OptionRowHeight* = 32.0'f32
-
-proc scAlpha(c: Color; opacity: float32): Color {.inline.} =
-  Color(r: c.r, g: c.g, b: c.b,
-        a: uint8(clamp(int(round(float32(c.a) * clamp(opacity, 0.0'f32, 1.0'f32))), 0, 255)))
 
 proc selectPopupRect*(node: InteractiveNode; maxWinH = 900.0'f32): Rect =
   let rawH = float32(max(1, node.form.options.len)) * OptionRowHeight
@@ -143,9 +138,9 @@ proc updateFormWidgets*(nodes: var openArray[InteractiveNode]; state: UiInputSta
 proc emitFormWidgetDrawCmds*(node: InteractiveNode; style: VisualStyle; state: UiInputState;
                               effOpacity: float32; measure: TextMeasurer; cmds: var seq[DrawCmd]) =
   let accent = if node.form.accentColor.a > 0'u8: node.form.accentColor else: Color(r: 16'u8, g: 185'u8, b: 129'u8, a: 255'u8)
-  let accCol = scAlpha(accent, effOpacity)
-  let txtCol = scAlpha(style.textColor, effOpacity)
-  let brdCol = scAlpha(style.borderColor, effOpacity)
+  let accCol = scaleAlpha(accent, effOpacity)
+  let txtCol = scaleAlpha(style.textColor, effOpacity)
+  let brdCol = scaleAlpha(style.borderColor, effOpacity)
   case node.kind
   of nkCheckbox, nkRadio:
     let boxS = 18.0'f32
@@ -153,19 +148,19 @@ proc emitFormWidgetDrawCmds*(node: InteractiveNode; style: VisualStyle; state: U
     let by = node.rect.y + max(0.0'f32, (node.rect.h - boxS) * 0.5'f32)
     let isRadio = node.kind == nkRadio
     let fallbackBrd = Color(r: txtCol.r, g: txtCol.g, b: txtCol.b, a: 150'u8)
-    let boxBrd = if node.form.checked: accCol elif brdCol.a >= 20'u8: brdCol else: scAlpha(fallbackBrd, effOpacity)
-    let boxFill = if node.form.checked and not isRadio: accCol else: scAlpha(style.bgColor, effOpacity)
+    let boxBrd = if node.form.checked: accCol elif brdCol.a >= 20'u8: brdCol else: scaleAlpha(fallbackBrd, effOpacity)
+    let boxFill = if node.form.checked and not isRadio: accCol else: scaleAlpha(style.bgColor, effOpacity)
     cmds.add(DrawCmd(kind: cmdRect, rect: Rect(x: bx, y: by, w: boxS, h: boxS),
                      fillColor: boxFill, borderColor: boxBrd,
                      borderWidth: 1.5'f32, radius: if isRadio: boxS * 0.5'f32 else: 4.0'f32))
     if node.form.checked:
       if isRadio:
         cmds.add(DrawCmd(kind: cmdRect, rect: Rect(x: bx + 5.0'f32, y: by + 5.0'f32, w: 8.0'f32, h: 8.0'f32),
-                         fillColor: accCol, borderColor: TransColor, borderWidth: 0.0'f32, radius: 4.0'f32))
+                         fillColor: accCol, borderColor: TransparentColor, borderWidth: 0.0'f32, radius: 4.0'f32))
       else:
         cmds.add(DrawCmd(kind: cmdPath, points: @[bx + 4.0'f32, by + 9.0'f32, bx + 7.5'f32, by + 13.0'f32, bx + 14.0'f32, by + 5.0'f32],
-                         closed: false, pathFillColor: TransColor,
-                         strokeColor: scAlpha(Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8), effOpacity),
+                         closed: false, pathFillColor: TransparentColor,
+                         strokeColor: scaleAlpha(Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8), effOpacity),
                          strokeWidth: 2.2'f32))
     let lx = bx + boxS + 8.0'f32
     let avail = max(1.0'f32, node.rect.x + node.rect.w - lx - style.padding.right)
@@ -180,20 +175,20 @@ proc emitFormWidgetDrawCmds*(node: InteractiveNode; style: VisualStyle; state: U
     let ty = node.rect.y + node.rect.h * 0.5'f32 - 3.0'f32
     let r = sliderRatio(node)
     cmds.add(DrawCmd(kind: cmdRect, rect: Rect(x: tx, y: ty, w: trackW, h: 6.0'f32),
-                     fillColor: scAlpha(style.bgColor, effOpacity), borderColor: brdCol, borderWidth: 1.0'f32, radius: 3.0'f32))
+                     fillColor: scaleAlpha(style.bgColor, effOpacity), borderColor: brdCol, borderWidth: 1.0'f32, radius: 3.0'f32))
     let fillW = max(4.0'f32, trackW * r)
     cmds.add(DrawCmd(kind: cmdRect, rect: Rect(x: tx, y: ty, w: fillW, h: 6.0'f32),
-                     fillColor: accCol, borderColor: TransColor, borderWidth: 0.0'f32, radius: 3.0'f32))
+                     fillColor: accCol, borderColor: TransparentColor, borderWidth: 0.0'f32, radius: 3.0'f32))
     let kx = tx + trackW * r - 8.0'f32
     let ky = node.rect.y + node.rect.h * 0.5'f32 - 8.0'f32
     let knobBrd = if state.hoveredId == node.id or node.form.draggingSlider or brdCol.a < 20'u8: accCol
                   elif int(txtCol.r) * 299 + int(txtCol.g) * 587 + int(txtCol.b) * 114 < 128000: txtCol
                   else: brdCol
     cmds.add(DrawCmd(kind: cmdRect, rect: Rect(x: kx, y: ky, w: 16.0'f32, h: 16.0'f32),
-                     fillColor: scAlpha(Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8), effOpacity),
+                     fillColor: scaleAlpha(Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8), effOpacity),
                      borderColor: knobBrd, borderWidth: 2.0'f32, radius: 8.0'f32))
   of nkSelect:
-    cmds.add(DrawCmd(kind: cmdRect, rect: node.rect, fillColor: scAlpha(style.bgColor, effOpacity),
+    cmds.add(DrawCmd(kind: cmdRect, rect: node.rect, fillColor: scaleAlpha(style.bgColor, effOpacity),
                      borderColor: if node.form.open: accCol else: brdCol,
                      borderWidth: max(1.0'f32, style.borderWidth), radius: style.radius))
     let label =
@@ -209,7 +204,7 @@ proc emitFormWidgetDrawCmds*(node: InteractiveNode; style: VisualStyle; state: U
     let cx = node.rect.x + node.rect.w - 18.0'f32
     let cy = node.rect.y + node.rect.h * 0.5'f32 - 2.0'f32
     cmds.add(DrawCmd(kind: cmdPath, points: @[cx, cy, cx + 4.5'f32, cy + 5.0'f32, cx + 9.0'f32, cy],
-                     closed: false, pathFillColor: TransColor, strokeColor: txtCol, strokeWidth: 1.8'f32))
+                     closed: false, pathFillColor: TransparentColor, strokeColor: txtCol, strokeWidth: 1.8'f32))
   of nkPanel, nkButton, nkTextInput, nkViewport, nkTextArea, nkRichText, nkTable:
     discard
 
@@ -218,14 +213,14 @@ proc emitSelectPopupDrawCmds*(node: InteractiveNode; style: VisualStyle; state: 
                                 maxWinH: float32; cmds: var seq[DrawCmd]) =
   if node.kind != nkSelect or not node.form.open or not node.visible or node.form.options.len == 0: return
   let popR = selectPopupRect(node, maxWinH)
-  let accCol = scAlpha(if node.form.accentColor.a > 0'u8: node.form.accentColor else: Color(r: 16'u8, g: 185'u8, b: 129'u8, a: 255'u8), effOpacity)
+  let accCol = scaleAlpha(if node.form.accentColor.a > 0'u8: node.form.accentColor else: Color(r: 16'u8, g: 185'u8, b: 129'u8, a: 255'u8), effOpacity)
   let bgLum = int(style.bgColor.r) * 299 + int(style.bgColor.g) * 587 + int(style.bgColor.b) * 114
   let txtLum = int(style.textColor.r) * 299 + int(style.textColor.g) * 587 + int(style.textColor.b) * 114
   let isLightBg = if style.bgColor.a > 128'u8: bgLum > 128000 else: txtLum < 128000
   let popBg = if isLightBg: Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 252'u8) else: Color(r: 15'u8, g: 23'u8, b: 42'u8, a: 252'u8)
   let selBg = if isLightBg: Color(r: 209'u8, g: 250'u8, b: 229'u8, a: 245'u8) else: Color(r: 6'u8, g: 78'u8, b: 59'u8, a: 235'u8)
   let hovBg = if isLightBg: Color(r: 241'u8, g: 245'u8, b: 249'u8, a: 245'u8) else: Color(r: 30'u8, g: 41'u8, b: 59'u8, a: 235'u8)
-  cmds.add(DrawCmd(kind: cmdRect, rect: popR, fillColor: scAlpha(popBg, effOpacity),
+  cmds.add(DrawCmd(kind: cmdRect, rect: popR, fillColor: scaleAlpha(popBg, effOpacity),
                    borderColor: accCol, borderWidth: 1.0'f32, radius: max(4.0'f32, style.radius)))
   cmds.add(DrawCmd(kind: cmdClipPush, clipRect: popR))
   for oi, opt in node.form.options:
@@ -233,11 +228,11 @@ proc emitSelectPopupDrawCmds*(node: InteractiveNode; style: VisualStyle; state: 
     let orRect = Rect(x: popR.x, y: oy, w: popR.w, h: OptionRowHeight)
     let hov = rectContains(orRect, state.mouseX, state.mouseY)
     if int32(oi) == node.form.selectedIndex or hov:
-      let fill = if int32(oi) == node.form.selectedIndex: scAlpha(selBg, effOpacity) else: scAlpha(hovBg, effOpacity)
-      cmds.add(DrawCmd(kind: cmdRect, rect: orRect, fillColor: fill, borderColor: TransColor, borderWidth: 0.0'f32, radius: 0.0'f32))
+      let fill = if int32(oi) == node.form.selectedIndex: scaleAlpha(selBg, effOpacity) else: scaleAlpha(hovBg, effOpacity)
+      cmds.add(DrawCmd(kind: cmdRect, rect: orRect, fillColor: fill, borderColor: TransparentColor, borderWidth: 0.0'f32, radius: 0.0'f32))
     let fit = fitTextToWidth(opt, max(1.0'f32, popR.w - 20.0'f32), style.fontSize, style.fontWeight, opEllipsis, 10.0'f32, measure)
     if fit.fittedText.len > 0:
       cmds.add(DrawCmd(kind: cmdText, x: popR.x + 10.0'f32, y: oy + max(0.0'f32, (OptionRowHeight - style.lineHeight) * 0.5'f32),
                        lineHeight: style.lineHeight, text: fit.fittedText, fontSize: fit.fittedFontSize, fontWeight: style.fontWeight,
-                       color: scAlpha(style.textColor, effOpacity)))
+                       color: scaleAlpha(style.textColor, effOpacity)))
   cmds.add(DrawCmd(kind: cmdClipPop))

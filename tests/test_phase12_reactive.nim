@@ -9,7 +9,7 @@ import backends/[font_stb, render_software]
 import app/desk_state
 
 const
-  QuantIr = staticRead("../build/quant_desk_p12.ssir.json")
+  QuantIr = staticRead("./fixtures/quant_desk_p12.ssir.json")
   EmbeddedFont = staticRead("../assets/fonts/Inter-Regular.ttf")
 
 proc testReactiveStoreUtf8AndKinds() =
@@ -35,6 +35,10 @@ proc testReactiveStoreUtf8AndKinds() =
   store.setReactiveBool("hedge.locked", true)
   store.setReactiveBool("alert.shown", false)
   doAssert store.generation > gen0
+  doAssert store.getReactiveText("ticker.price") == "€100"
+  doAssert store.getReactiveText("missing.key", "fallback") == "fallback"
+  doAssert store.getReactiveBool("hedge.locked") and not store.getReactiveBool("alert.shown")
+  doAssert store.getReactiveBool("missing.key", true)
 
   let r1 = syncBindings(scr, store)
   doAssert r1.changed and r1.layoutDirty

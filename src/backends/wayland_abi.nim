@@ -3,6 +3,7 @@
 ## Layer 3 (backends): imports std/dynlib ONLY.
 
 import std/dynlib
+import contracts/events
 
 const
   WlRegistryBind* = 0'u32
@@ -23,6 +24,21 @@ const
   XdgToplevelSetMinSize* = 8'u32
   WlSeatCapPointer* = 1'u32
   WlSeatCapKeyboard* = 2'u32
+  WlDataDeviceManagerCreateDataSource* = 0'u32
+  WlDataDeviceManagerGetDataDevice* = 1'u32
+  WlDataDeviceStartDrag* = 0'u32
+  WlDataDeviceSetSelection* = 1'u32
+  WlDataSourceOffer* = 0'u32
+  WlDataSourceDestroy* = 1'u32
+  WlDataOfferReceive* = 1'u32
+  WlDataOfferDestroy* = 2'u32
+  WpCursorShapeManagerDestroy* = 0'u32
+  WpCursorShapeManagerGetPointer* = 1'u32
+  WpCursorShapeDeviceDestroy* = 0'u32
+  WpCursorShapeDeviceSetShape* = 1'u32
+  WpCursorShapeDefault* = 1'u32
+  WpCursorShapeText* = 9'u32
+  WpCursorShapePointer* = 4'u32
   EglOpenglApi* = 0x30A2'u32
   EglOpenglBit* = 0x0008'i32
   EglRedSize* = 0x3024'i32
@@ -91,58 +107,74 @@ type
     modifiers*: proc (data, k: pointer; serial, dep, lat, lock, grp: uint32) {.cdecl.}
     repeatInfo*: proc (data, k: pointer; rate, delay: int32) {.cdecl.}
 
-  WlDisplayConnectProc* = proc (name: cstring): pointer {.cdecl.}
-  WlDisplayDisconnectProc* = proc (dpy: pointer) {.cdecl, raises: [].}
-  WlDisplayGetFdProc* = proc (dpy: pointer): cint {.cdecl, raises: [].}
-  WlDisplayFlushProc* = proc (dpy: pointer): cint {.cdecl, raises: [].}
-  WlDisplayRoundtripProc* = proc (dpy: pointer): cint {.cdecl.}
-  WlDisplayDispatchPendingProc* = proc (dpy: pointer): cint {.cdecl, raises: [].}
-  WlDisplayPrepareReadProc* = proc (dpy: pointer): cint {.cdecl, raises: [].}
-  WlDisplayCancelReadProc* = proc (dpy: pointer) {.cdecl, raises: [].}
-  WlDisplayReadEventsProc* = proc (dpy: pointer): cint {.cdecl, raises: [].}
-  WlProxyDestroyProc* = proc (proxy: pointer) {.cdecl, raises: [].}
-  WlProxyAddListenerProc* = proc (proxy, listener, data: pointer): cint {.cdecl.}
+  WlDataDeviceListener* {.bycopy.} = object
+    dataOffer*: proc (data, dev, offer: pointer) {.cdecl.}
+    enter*: proc (data, dev: pointer; ser: uint32; surf: pointer; x, y: int32; offer: pointer) {.cdecl.}
+    leave*: proc (data, dev: pointer) {.cdecl.}
+    motion*: proc (data, dev: pointer; tm: uint32; x, y: int32) {.cdecl.}
+    drop*: proc (data, dev: pointer) {.cdecl.}
+    selection*: proc (data, dev, offer: pointer) {.cdecl.}
+
+  WlDataOfferListener* {.bycopy.} = object
+    offer*: proc (data, offer: pointer; mime: cstring) {.cdecl.}
+    sourceActions*: proc (data, offer: pointer; actions: uint32) {.cdecl.}
+    action*: proc (data, offer: pointer; action: uint32) {.cdecl.}
+
+  WlDataSourceListener* {.bycopy.} = object
+    target*: proc (data, source: pointer; mime: cstring) {.cdecl.}
+    send*: proc (data, source: pointer; mime: cstring; fd: cint) {.cdecl.}
+    cancelled*: proc (data, source: pointer) {.cdecl.}
+    dndDropPerformed*: proc (data, source: pointer) {.cdecl.}
+    dndFinished*: proc (data, source: pointer) {.cdecl.}
+    action*: proc (data, source: pointer; action: uint32) {.cdecl.}
+
+  WlDisplayConnectProc* = proc (name: cstring): pointer {.cdecl, gcsafe, raises: [].}
+  WlDisplayDisconnectProc* = proc (dpy: pointer) {.cdecl, gcsafe, raises: [].}
+  WlDisplayGetFdProc* = proc (dpy: pointer): cint {.cdecl, gcsafe, raises: [].}
+  WlDisplayFlushProc* = proc (dpy: pointer): cint {.cdecl, gcsafe, raises: [].}
+  WlDisplayRoundtripProc* = proc (dpy: pointer): cint {.cdecl, gcsafe, raises: [].}
+  WlDisplayDispatchPendingProc* = proc (dpy: pointer): cint {.cdecl, gcsafe, raises: [].}
+  WlDisplayPrepareReadProc* = proc (dpy: pointer): cint {.cdecl, gcsafe, raises: [].}
+  WlDisplayCancelReadProc* = proc (dpy: pointer) {.cdecl, gcsafe, raises: [].}
+  WlDisplayReadEventsProc* = proc (dpy: pointer): cint {.cdecl, gcsafe, raises: [].}
+  WlProxyDestroyProc* = proc (proxy: pointer) {.cdecl, gcsafe, raises: [].}
+  WlProxyAddListenerProc* = proc (proxy, listener, data: pointer): cint {.cdecl, gcsafe, raises: [].}
   WlProxyMarshalArrayFlagsProc* = proc (proxy: pointer; opcode: uint32;
                                         iface: WlInterfacePtr; version, flags: uint32;
-                                        args: ptr WlArgument): pointer {.cdecl, raises: [].}
-  WlProxyGetVersionProc* = proc (proxy: pointer): uint32 {.cdecl, raises: [].}
-  WlEglWinCreateProc* = proc (surface: pointer; w, h: cint): pointer {.cdecl.}
-  WlEglWinDestroyProc* = proc (eglWin: pointer) {.cdecl, raises: [].}
-  WlEglWinResizeProc* = proc (eglWin: pointer; w, h, dx, dy: cint) {.cdecl, raises: [].}
+                                        args: ptr WlArgument): pointer {.cdecl, gcsafe, raises: [].}
+  WlProxyGetVersionProc* = proc (proxy: pointer): uint32 {.cdecl, gcsafe, raises: [].}
+  WlEglWinCreateProc* = proc (surface: pointer; w, h: cint): pointer {.cdecl, gcsafe, raises: [].}
+  WlEglWinDestroyProc* = proc (eglWin: pointer) {.cdecl, gcsafe, raises: [].}
+  WlEglWinResizeProc* = proc (eglWin: pointer; w, h, dx, dy: cint) {.cdecl, gcsafe, raises: [].}
 
-  EglGetDisplayProc* = proc (nativeDpy: pointer): pointer {.cdecl.}
-  EglInitProc* = proc (dpy: pointer; maj, min: ptr cint): cint {.cdecl.}
-  EglBindApiProc* = proc (api: uint32): cint {.cdecl.}
-  EglChooseCfgProc* = proc (dpy: pointer; attrs: ptr cint; cfgs: ptr pointer; maxCfg: cint; numCfg: ptr cint): cint {.cdecl.}
-  EglCreateCtxProc* = proc (dpy, cfg, share: pointer; attrs: ptr cint): pointer {.cdecl.}
-  EglCreateWinSurfProc* = proc (dpy, cfg, win: pointer; attrs: ptr cint): pointer {.cdecl.}
-  EglMakeCurrentProc* = proc (dpy, draw, read, ctx: pointer): cint {.cdecl, raises: [].}
-  EglSwapBuffersProc* = proc (dpy, surf: pointer): cint {.cdecl, raises: [].}
-  EglSwapIntervalProc* = proc (dpy: pointer; interval: cint): cint {.cdecl, raises: [].}
-  EglDestroySurfProc* = proc (dpy, surf: pointer): cint {.cdecl, raises: [].}
-  EglDestroyCtxProc* = proc (dpy, ctx: pointer): cint {.cdecl, raises: [].}
-  EglTerminateProc* = proc (dpy: pointer): cint {.cdecl, raises: [].}
-  EglGetProcProc* = proc (name: cstring): pointer {.cdecl.}
+  EglGetDisplayProc* = proc (nativeDpy: pointer): pointer {.cdecl, gcsafe, raises: [].}
+  EglInitProc* = proc (dpy: pointer; maj, min: ptr cint): cint {.cdecl, gcsafe, raises: [].}
+  EglBindApiProc* = proc (api: uint32): cint {.cdecl, gcsafe, raises: [].}
+  EglChooseCfgProc* = proc (dpy: pointer; attrs: ptr cint; cfgs: ptr pointer; maxCfg: cint; numCfg: ptr cint): cint {.cdecl, gcsafe, raises: [].}
+  EglCreateCtxProc* = proc (dpy, cfg, share: pointer; attrs: ptr cint): pointer {.cdecl, gcsafe, raises: [].}
+  EglCreateWinSurfProc* = proc (dpy, cfg, win: pointer; attrs: ptr cint): pointer {.cdecl, gcsafe, raises: [].}
+  EglMakeCurrentProc* = proc (dpy, draw, read, ctx: pointer): cint {.cdecl, gcsafe, raises: [].}
+  EglSwapBuffersProc* = proc (dpy, surf: pointer): cint {.cdecl, gcsafe, raises: [].}
+  EglSwapIntervalProc* = proc (dpy: pointer; interval: cint): cint {.cdecl, gcsafe, raises: [].}
+  EglDestroySurfProc* = proc (dpy, surf: pointer): cint {.cdecl, gcsafe, raises: [].}
+  EglDestroyCtxProc* = proc (dpy, ctx: pointer): cint {.cdecl, gcsafe, raises: [].}
+  EglTerminateProc* = proc (dpy: pointer): cint {.cdecl, gcsafe, raises: [].}
+  EglGetProcProc* = proc (name: cstring): pointer {.cdecl, gcsafe, raises: [].}
 
-  XkbCtxNewProc* = proc (flags: cint): pointer {.cdecl.}
-  XkbCtxUnrefProc* = proc (ctx: pointer) {.cdecl, raises: [].}
-  XkbKeymapFromStrProc* = proc (ctx: pointer; s: cstring; format, flags: cint): pointer {.cdecl.}
-  XkbKeymapUnrefProc* = proc (km: pointer) {.cdecl, raises: [].}
-  XkbStateNewProc* = proc (km: pointer): pointer {.cdecl.}
-  XkbStateUnrefProc* = proc (st: pointer) {.cdecl, raises: [].}
-  XkbStateUpdateMaskProc* = proc (st: pointer; dM, latM, locM, dG, latG, locG: uint32): cint {.cdecl.}
-  XkbStateKeySymProc* = proc (st: pointer; key: uint32): uint32 {.cdecl.}
-  XkbStateKeyUtf8Proc* = proc (st: pointer; key: uint32; buf: cstring; sz: csize_t): cint {.cdecl.}
+  XkbCtxNewProc* = proc (flags: cint): pointer {.cdecl, gcsafe, raises: [].}
+  XkbCtxUnrefProc* = proc (ctx: pointer) {.cdecl, gcsafe, raises: [].}
+  XkbKeymapFromStrProc* = proc (ctx: pointer; s: cstring; format, flags: cint): pointer {.cdecl, gcsafe, raises: [].}
+  XkbKeymapUnrefProc* = proc (km: pointer) {.cdecl, gcsafe, raises: [].}
+  XkbStateNewProc* = proc (km: pointer): pointer {.cdecl, gcsafe, raises: [].}
+  XkbStateUnrefProc* = proc (st: pointer) {.cdecl, gcsafe, raises: [].}
+  XkbStateUpdateMaskProc* = proc (st: pointer; dM, latM, locM, dG, latG, locG: uint32): cint {.cdecl, gcsafe, raises: [].}
+  XkbStateKeySymProc* = proc (st: pointer; key: uint32): uint32 {.cdecl, gcsafe, raises: [].}
+  XkbStateKeyUtf8Proc* = proc (st: pointer; key: uint32; buf: cstring; sz: csize_t): cint {.cdecl, gcsafe, raises: [].}
 
-  WaylandLibs* = ref object
-    hWl, hWlEgl, hEgl, hXkb: LibHandle
+  WlCoreLibs* = ref object
+    hWl*: LibHandle
     ifaceRegistry*, ifaceCompositor*, ifaceSurface*, ifaceSeat*, ifacePointer*, ifaceKeyboard*: WlInterfacePtr
-    ifaceXdgBase*, ifaceXdgPos*, ifaceXdgSurface*, ifaceXdgToplevel*: WlInterfacePtr
-    xdgNullTypes*: array[6, WlInterfacePtr]
-    xdgBaseGetTypes*: array[2, WlInterfacePtr]
-    xdgSurfTopTypes*: array[1, WlInterfacePtr]
-    xdgWmReq*, xdgWmEv*, xdgSurfReq*, xdgSurfEv*, xdgTopReq*, xdgTopEv*: seq[WlMessageObj]
-    xdgWmIfaceObj*, xdgPosIfaceObj*, xdgSurfIfaceObj*, xdgTopIfaceObj*: WlInterfaceObj
+    ifaceDataDeviceManager*, ifaceDataDevice*, ifaceDataOffer*, ifaceDataSource*: WlInterfacePtr
     wlConnect*: WlDisplayConnectProc
     wlDisconnect*: WlDisplayDisconnectProc
     wlGetFd*: WlDisplayGetFdProc
@@ -156,6 +188,24 @@ type
     wlAddListener*: WlProxyAddListenerProc
     wlMarshalArray*: WlProxyMarshalArrayFlagsProc
     wlProxyVersion*: WlProxyGetVersionProc
+
+  XdgLibs* = ref object
+    ifaceXdgBase*, ifaceXdgPos*, ifaceXdgSurface*, ifaceXdgToplevel*: WlInterfacePtr
+    xdgNullTypes*: array[6, WlInterfacePtr]
+    xdgBaseGetTypes*: array[2, WlInterfacePtr]
+    xdgSurfTopTypes*: array[1, WlInterfacePtr]
+    xdgWmReq*, xdgWmEv*, xdgSurfReq*, xdgSurfEv*, xdgTopReq*, xdgTopEv*: seq[WlMessageObj]
+    xdgWmIfaceObj*, xdgPosIfaceObj*, xdgSurfIfaceObj*, xdgTopIfaceObj*: WlInterfaceObj
+
+  CursorLibs* = ref object
+    ifaceCursorManagerObj*, ifaceCursorDeviceObj*, ifaceCursorTabletObj*: WlInterfaceObj
+    ifaceCursorManager*, ifaceCursorDevice*, ifaceCursorTablet*: WlInterfacePtr
+    cursorGetTypes*: array[2, WlInterfacePtr]
+    cursorTabletTypes*: array[2, WlInterfacePtr]
+    cursorMgrReq*, cursorDevReq*: seq[WlMessageObj]
+
+  EglLibs* = ref object
+    hWlEgl*, hEgl*: LibHandle
     eglWinCreate*: WlEglWinCreateProc
     eglWinDestroy*: WlEglWinDestroyProc
     eglWinResize*: WlEglWinResizeProc
@@ -172,6 +222,9 @@ type
     eglDestroyCtx*: EglDestroyCtxProc
     eglTerminate*: EglTerminateProc
     eglGetProc*: EglGetProcProc
+
+  XkbLibs* = ref object
+    hXkb*: LibHandle
     xkbCtxNew*: XkbCtxNewProc
     xkbCtxUnref*: XkbCtxUnrefProc
     xkbKeymapStr*: XkbKeymapFromStrProc
@@ -182,44 +235,86 @@ type
     xkbKeySym*: XkbStateKeySymProc
     xkbKeyUtf8*: XkbStateKeyUtf8Proc
 
-var gWaylandEglGetProc {.threadvar.}: EglGetProcProc
+  WaylandLibs* = ref object
+    wl*: WlCoreLibs
+    xdg*: XdgLibs
+    cursor*: CursorLibs
+    egl*: EglLibs
+    xkb*: XkbLibs
+
+type
+  WaylandPlatform* = ref object
+    libs*: WaylandLibs
+    dpy*, reg*, compositor*, wmBase*, seat*, pointerObj*, kbdObj*: pointer
+    wlSurf*, xdgSurf*, xdgTop*, eglWin*: pointer
+    eglDpy*, eglSurf*, eglCtx*: pointer
+    xkbCtx*, xkbKeymap*, xkbState*: pointer
+    regL*: WlRegistryListener
+    wmL*: XdgWmBaseListener
+    surfL*: XdgSurfaceListener
+    topL*: XdgToplevelListener
+    seatL*: WlSeatListener
+    ptrL*: WlPointerListener
+    kbdL*: WlKeyboardListener
+    winW*, winH*: int32
+    dpiScale*: float32
+    configured*, closed*, f12Pressed*: bool
+    lastX*, lastY*, pendWheelY*: float32
+    mouseDown*, pendPress*, pendRelease*, redrawn*, ctrlHeld*, shiftHeld*: bool
+    keyQueue*: seq[TextInputEvent]
+    clipText*: string
+    dataManager*, dataDevice*, clipSource*, selectionOffer*, pendingOffer*: pointer
+    cursorManager*, cursorDevice*: pointer
+    offeredMimes*: seq[string]
+    lastSerial*, lastCursorShape*, enterSerial*: uint32
+    dataDevL*: WlDataDeviceListener
+    dataOfferL*: WlDataOfferListener
+    dataSrcL*: WlDataSourceListener
+    lastNs*: int64
+
+
+proc wlMarshal*(p: WaylandPlatform; proxy: pointer; op: uint32; iface: WlInterfacePtr; ver, flags: uint32; args: ptr WlArgument): pointer {.gcsafe, raises: [].} =
+  p.libs.wl.wlMarshalArray(proxy, op, iface, ver, flags, args)
+
+
+var gWaylandEglGetProc* {.threadvar.}: EglGetProcProc
 
 proc wlArgU*(v: uint32): WlArgument {.inline.} = WlArgument(raw: uint64(v))
 proc wlArgI*(v: int32): WlArgument {.inline.} = WlArgument(raw: cast[uint64](int64(v)))
 proc wlArgP*(v: pointer): WlArgument {.inline.} = WlArgument(raw: cast[uint64](v))
 proc wlArgS*(v: cstring): WlArgument {.inline.} = WlArgument(raw: cast[uint64](v))
 
-proc initXdgProtocolDescriptors(L: WaylandLibs) =
-  L.ifaceXdgPos = addr L.xdgPosIfaceObj
-  L.ifaceXdgSurface = addr L.xdgSurfIfaceObj
-  L.ifaceXdgToplevel = addr L.xdgTopIfaceObj
-  L.ifaceXdgBase = addr L.xdgWmIfaceObj
-  L.xdgBaseGetTypes = [L.ifaceXdgSurface, L.ifaceSurface]
-  L.xdgSurfTopTypes = [L.ifaceXdgToplevel]
-  let n0 = addr L.xdgNullTypes[0]
-  L.xdgWmReq = @[
+proc initXdgProtocolDescriptors*(libs: WaylandLibs) =
+  libs.xdg.ifaceXdgPos = addr libs.xdg.xdgPosIfaceObj
+  libs.xdg.ifaceXdgSurface = addr libs.xdg.xdgSurfIfaceObj
+  libs.xdg.ifaceXdgToplevel = addr libs.xdg.xdgTopIfaceObj
+  libs.xdg.ifaceXdgBase = addr libs.xdg.xdgWmIfaceObj
+  libs.xdg.xdgBaseGetTypes = [libs.xdg.ifaceXdgSurface, libs.wl.ifaceSurface]
+  libs.xdg.xdgSurfTopTypes = [libs.xdg.ifaceXdgToplevel]
+  let n0 = addr libs.xdg.xdgNullTypes[0]
+  libs.xdg.xdgWmReq = @[
     WlMessageObj(name: "destroy", signature: "", types: n0),
-    WlMessageObj(name: "create_positioner", signature: "n", types: addr L.ifaceXdgPos),
-    WlMessageObj(name: "get_xdg_surface", signature: "no", types: addr L.xdgBaseGetTypes[0]),
+    WlMessageObj(name: "create_positioner", signature: "n", types: addr libs.xdg.ifaceXdgPos),
+    WlMessageObj(name: "get_xdg_surface", signature: "no", types: addr libs.xdg.xdgBaseGetTypes[0]),
     WlMessageObj(name: "pong", signature: "u", types: n0)
   ]
-  L.xdgWmEv = @[WlMessageObj(name: "ping", signature: "u", types: n0)]
-  L.xdgPosIfaceObj = WlInterfaceObj(name: "xdg_positioner", version: 1, methodCount: 0, methods: nil, eventCount: 0, events: nil)
-  L.xdgWmIfaceObj = WlInterfaceObj(name: "xdg_wm_base", version: 3,
-    methodCount: cint(L.xdgWmReq.len), methods: addr L.xdgWmReq[0],
-    eventCount: cint(L.xdgWmEv.len), events: addr L.xdgWmEv[0])
-  L.xdgSurfReq = @[
+  libs.xdg.xdgWmEv = @[WlMessageObj(name: "ping", signature: "u", types: n0)]
+  libs.xdg.xdgPosIfaceObj = WlInterfaceObj(name: "xdg_positioner", version: 1, methodCount: 0, methods: nil, eventCount: 0, events: nil)
+  libs.xdg.xdgWmIfaceObj = WlInterfaceObj(name: "xdg_wm_base", version: 3,
+    methodCount: cint(libs.xdg.xdgWmReq.len), methods: addr libs.xdg.xdgWmReq[0],
+    eventCount: cint(libs.xdg.xdgWmEv.len), events: addr libs.xdg.xdgWmEv[0])
+  libs.xdg.xdgSurfReq = @[
     WlMessageObj(name: "destroy", signature: "", types: n0),
-    WlMessageObj(name: "get_toplevel", signature: "n", types: addr L.xdgSurfTopTypes[0]),
+    WlMessageObj(name: "get_toplevel", signature: "n", types: addr libs.xdg.xdgSurfTopTypes[0]),
     WlMessageObj(name: "get_popup", signature: "n?oo", types: n0),
     WlMessageObj(name: "set_window_geometry", signature: "iiii", types: n0),
     WlMessageObj(name: "ack_configure", signature: "u", types: n0)
   ]
-  L.xdgSurfEv = @[WlMessageObj(name: "configure", signature: "u", types: n0)]
-  L.xdgSurfIfaceObj = WlInterfaceObj(name: "xdg_surface", version: 3,
-    methodCount: cint(L.xdgSurfReq.len), methods: addr L.xdgSurfReq[0],
-    eventCount: cint(L.xdgSurfEv.len), events: addr L.xdgSurfEv[0])
-  L.xdgTopReq = @[
+  libs.xdg.xdgSurfEv = @[WlMessageObj(name: "configure", signature: "u", types: n0)]
+  libs.xdg.xdgSurfIfaceObj = WlInterfaceObj(name: "xdg_surface", version: 3,
+    methodCount: cint(libs.xdg.xdgSurfReq.len), methods: addr libs.xdg.xdgSurfReq[0],
+    eventCount: cint(libs.xdg.xdgSurfEv.len), events: addr libs.xdg.xdgSurfEv[0])
+  libs.xdg.xdgTopReq = @[
     WlMessageObj(name: "destroy", signature: "", types: n0),
     WlMessageObj(name: "set_parent", signature: "?o", types: n0),
     WlMessageObj(name: "set_title", signature: "s", types: n0),
@@ -230,72 +325,14 @@ proc initXdgProtocolDescriptors(L: WaylandLibs) =
     WlMessageObj(name: "set_max_size", signature: "ii", types: n0),
     WlMessageObj(name: "set_min_size", signature: "ii", types: n0)
   ]
-  L.xdgTopEv = @[
+  libs.xdg.xdgTopEv = @[
     WlMessageObj(name: "configure", signature: "iia", types: n0),
     WlMessageObj(name: "close", signature: "", types: n0)
   ]
-  L.xdgTopIfaceObj = WlInterfaceObj(name: "xdg_toplevel", version: 3,
-    methodCount: cint(L.xdgTopReq.len), methods: addr L.xdgTopReq[0],
-    eventCount: cint(L.xdgTopEv.len), events: addr L.xdgTopEv[0])
+  libs.xdg.xdgTopIfaceObj = WlInterfaceObj(name: "xdg_toplevel", version: 3,
+    methodCount: cint(libs.xdg.xdgTopReq.len), methods: addr libs.xdg.xdgTopReq[0],
+    eventCount: cint(libs.xdg.xdgTopEv.len), events: addr libs.xdg.xdgTopEv[0])
 
-proc loadWaylandLibs*(): WaylandLibs =
-  let hw = loadLib("libwayland-client.so.0")
-  let hwe = loadLib("libwayland-egl.so.1")
-  let he = loadLib("libEGL.so.1")
-  if hw == nil or hwe == nil or he == nil:
-    if hw != nil: unloadLib(hw)
-    if hwe != nil: unloadLib(hwe)
-    if he != nil: unloadLib(he)
-    return nil
-  let L = WaylandLibs(hWl: hw, hWlEgl: hwe, hEgl: he, hXkb: loadLib("libxkbcommon.so.0"))
-  L.ifaceRegistry = cast[WlInterfacePtr](hw.symAddr("wl_registry_interface"))
-  L.ifaceCompositor = cast[WlInterfacePtr](hw.symAddr("wl_compositor_interface"))
-  L.ifaceSurface = cast[WlInterfacePtr](hw.symAddr("wl_surface_interface"))
-  L.ifaceSeat = cast[WlInterfacePtr](hw.symAddr("wl_seat_interface"))
-  L.ifacePointer = cast[WlInterfacePtr](hw.symAddr("wl_pointer_interface"))
-  L.ifaceKeyboard = cast[WlInterfacePtr](hw.symAddr("wl_keyboard_interface"))
-  L.wlConnect = cast[WlDisplayConnectProc](hw.symAddr("wl_display_connect"))
-  L.wlDisconnect = cast[WlDisplayDisconnectProc](hw.symAddr("wl_display_disconnect"))
-  L.wlGetFd = cast[WlDisplayGetFdProc](hw.symAddr("wl_display_get_fd"))
-  L.wlFlush = cast[WlDisplayFlushProc](hw.symAddr("wl_display_flush"))
-  L.wlRoundtrip = cast[WlDisplayRoundtripProc](hw.symAddr("wl_display_roundtrip"))
-  L.wlDispatchPending = cast[WlDisplayDispatchPendingProc](hw.symAddr("wl_display_dispatch_pending"))
-  L.wlPrepareRead = cast[WlDisplayPrepareReadProc](hw.symAddr("wl_display_prepare_read"))
-  L.wlCancelRead = cast[WlDisplayCancelReadProc](hw.symAddr("wl_display_cancel_read"))
-  L.wlReadEvents = cast[WlDisplayReadEventsProc](hw.symAddr("wl_display_read_events"))
-  L.wlProxyDestroy = cast[WlProxyDestroyProc](hw.symAddr("wl_proxy_destroy"))
-  L.wlAddListener = cast[WlProxyAddListenerProc](hw.symAddr("wl_proxy_add_listener"))
-  L.wlMarshalArray = cast[WlProxyMarshalArrayFlagsProc](hw.symAddr("wl_proxy_marshal_array_flags"))
-  L.wlProxyVersion = cast[WlProxyGetVersionProc](hw.symAddr("wl_proxy_get_version"))
-  L.eglWinCreate = cast[WlEglWinCreateProc](hwe.symAddr("wl_egl_window_create"))
-  L.eglWinDestroy = cast[WlEglWinDestroyProc](hwe.symAddr("wl_egl_window_destroy"))
-  L.eglWinResize = cast[WlEglWinResizeProc](hwe.symAddr("wl_egl_window_resize"))
-  L.eglGetDisplay = cast[EglGetDisplayProc](he.symAddr("eglGetDisplay"))
-  L.eglInit = cast[EglInitProc](he.symAddr("eglInitialize"))
-  L.eglBindApi = cast[EglBindApiProc](he.symAddr("eglBindAPI"))
-  L.eglChooseCfg = cast[EglChooseCfgProc](he.symAddr("eglChooseConfig"))
-  L.eglCreateCtx = cast[EglCreateCtxProc](he.symAddr("eglCreateContext"))
-  L.eglCreateWinSurf = cast[EglCreateWinSurfProc](he.symAddr("eglCreateWindowSurface"))
-  L.eglMakeCurrent = cast[EglMakeCurrentProc](he.symAddr("eglMakeCurrent"))
-  L.eglSwapBuffers = cast[EglSwapBuffersProc](he.symAddr("eglSwapBuffers"))
-  L.eglSwapInterval = cast[EglSwapIntervalProc](he.symAddr("eglSwapInterval"))
-  L.eglDestroySurf = cast[EglDestroySurfProc](he.symAddr("eglDestroySurface"))
-  L.eglDestroyCtx = cast[EglDestroyCtxProc](he.symAddr("eglDestroyContext"))
-  L.eglTerminate = cast[EglTerminateProc](he.symAddr("eglTerminate"))
-  L.eglGetProc = cast[EglGetProcProc](he.symAddr("eglGetProcAddress"))
-  if L.hXkb != nil:
-    L.xkbCtxNew = cast[XkbCtxNewProc](L.hXkb.symAddr("xkb_context_new"))
-    L.xkbCtxUnref = cast[XkbCtxUnrefProc](L.hXkb.symAddr("xkb_context_unref"))
-    L.xkbKeymapStr = cast[XkbKeymapFromStrProc](L.hXkb.symAddr("xkb_keymap_new_from_string"))
-    L.xkbKeymapUnref = cast[XkbKeymapUnrefProc](L.hXkb.symAddr("xkb_keymap_unref"))
-    L.xkbStateNew = cast[XkbStateNewProc](L.hXkb.symAddr("xkb_state_new"))
-    L.xkbStateUnref = cast[XkbStateUnrefProc](L.hXkb.symAddr("xkb_state_unref"))
-    L.xkbUpdateMask = cast[XkbStateUpdateMaskProc](L.hXkb.symAddr("xkb_state_update_mask"))
-    L.xkbKeySym = cast[XkbStateKeySymProc](L.hXkb.symAddr("xkb_state_key_get_one_sym"))
-    L.xkbKeyUtf8 = cast[XkbStateKeyUtf8Proc](L.hXkb.symAddr("xkb_state_key_get_utf8"))
-  gWaylandEglGetProc = L.eglGetProc
-  initXdgProtocolDescriptors(L)
-  result = L
 
 proc waylandGlGetProc*(name: cstring): pointer {.cdecl.} =
   if gWaylandEglGetProc != nil: gWaylandEglGetProc(name) else: nil

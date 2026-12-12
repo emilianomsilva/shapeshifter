@@ -247,6 +247,56 @@ proc testAuditGateWithFixtures() =
   doAssert "Node.js/Python files are forbidden" in joined
   doAssert "`--hints:off` is forbidden" in joined
 
+  # 3. Anti-drift rules (Phase 15.3): docs/13 widget kinds, README conformance
+  #    fraction, and test_conformance main() call count vs spec/conformance/*.json.
+  let driftRoot = tmpRoot & "_drift"
+  createDir(driftRoot / "docs")
+  createDir(driftRoot / "spec" / "conformance")
+  createDir(driftRoot / "tests")
+  defer:
+    if dirExists(driftRoot):
+      removeDir(driftRoot)
+  writeFile(driftRoot / "spec" / "conformance" / "one.json", "{}\n")
+  writeFile(driftRoot / "docs" / "13_FLUTTER_STYLE_WIDGET_SPEC.md", "wkRow only\n")
+  writeFile(driftRoot / "README.md", "| `nimble conformance` | **9/9** suites |\n")
+  writeFile(driftRoot / "tests" / "test_conformance.nim",
+    "proc main() =\n  runFooSuite()\n  runBarSuite()\n")
+  let driftRep = auditRepo(driftRoot)
+  let driftJoined = driftRep.errors.join("\n")
+  doAssert "anti-drift: missing widget kind `wkFlexible`" in driftJoined, driftJoined
+  doAssert "anti-drift: conformance fraction 9/9 != 1" in driftJoined, driftJoined
+  doAssert "anti-drift: 2 suite calls in main() != 1" in driftJoined, driftJoined
+  # Corrected fixture passes drift checks cleanly.
+  writeFile(driftRoot / "docs" / "13_FLUTTER_STYLE_WIDGET_SPEC.md",
+    "wkRow wkColumn wkStack wkExpanded wkFlexible wkPadding wkAlign wkSizedBox " &
+    "wkContainer wkScaffold wkDivider wkText wkButton wkTextInput wkCheckbox " &
+    "wkVirtualList wkBakedView wkCustomViewport wkScene2D wkScene3D " &
+    "wkTable wkTextArea wkRichText wkRadio wkSelect wkSlider wkWrap\n")
+  writeFile(driftRoot / "README.md", "| `nimble conformance` | **1/1** suites |\n")
+  writeFile(driftRoot / "tests" / "test_conformance.nim",
+    "proc main() =\n  runFooSuite()\n")
+  let driftClean = auditRepo(driftRoot)
+  doAssert driftClean.errors.len == 0, "Expected drift-clean fixture to pass: " & driftClean.errors.join("; ")
+
+  # 4. Audit-bypass regressions (Phase 20 hardening): relative imports,
+  #    no-space pragma, wk token boundary, comment suite-count, cli imports.
+  createDir(driftRoot / "src" / "core")
+  createDir(driftRoot / "src" / "backends")
+  createDir(driftRoot / "src" / "cli")
+  writeFile(driftRoot / "src" / "core" / "evil.nim", "import ./../backends/render_gl\n")
+  writeFile(driftRoot / "src" / "backends" / "badpragma2.nim", "{.push warning[User]:off.}\n")
+  writeFile(driftRoot / "src" / "cli" / "badcli.nim", "import backends/render_gl\n")
+  writeFile(driftRoot / "docs" / "13_FLUTTER_STYLE_WIDGET_SPEC.md", "wkTextArea wkRow\n")
+  writeFile(driftRoot / "tests" / "test_conformance.nim",
+    "proc main() =\n  # runBogusSuite() in a comment must not count\n  runFooSuite()\n")
+  let bypassRep = auditRepo(driftRoot)
+  let bypassJoined = bypassRep.errors.join("\n")
+  doAssert "forbidden import in src/core/" in bypassJoined, bypassJoined
+  doAssert "requires a preceding # justification comment" in bypassJoined, bypassJoined
+  doAssert "forbidden import in src/cli/" in bypassJoined, bypassJoined
+  doAssert "anti-drift: missing widget kind `wkText`" in bypassJoined, bypassJoined
+  doAssert "suite calls in main()" notin bypassJoined, bypassJoined
+
 proc runContractTests*() =
   testFixedWidthNumerics()
   testNamedConstructionAndVariants()

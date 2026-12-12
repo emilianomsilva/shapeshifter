@@ -1,4 +1,5 @@
-## PNG/JPEG image decoder wrapping vendored vendor/stb_image.h.
+## PNG/JPEG/GIF image decoder wrapping vendored vendor/stb_image.h.
+## GIF support is first-frame only (stbi_load_from_memory semantics).
 ## Layer 3 (backends): imports std/[base64, os] ONLY.
 
 import std/[base64, os]
@@ -11,6 +12,7 @@ const
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
 #define STBI_ONLY_JPEG
+#define STBI_ONLY_GIF
 #define STBI_NO_STDIO
 #include "stb_image.h"
 """.}
@@ -23,6 +25,12 @@ proc stbiLoadFromMemory(buffer: ptr uint8; length: cint;
 # void stbi_image_free(void *retval_from_stbi_load);
 proc stbiImageFree(retval: pointer) {.importc: "stbi_image_free", header: "stb_image.h".}
 
+# int stbi_info_from_memory(stbi_uc const *buffer, int len, int *x, int *y, int *comp);
+proc stbiInfoFromMemory(buffer: ptr uint8; length: cint;
+                        x, y, comp: ptr cint): cint {.importc: "stbi_info_from_memory", header: "stb_image.h".}
+
+const MaxImagePixels* = 64_000_000'i64 ## hard decode cap (audit hardening)
+
 type
   DecodedImage* = object
     width*: int32
@@ -30,14 +38,17 @@ type
     rgba*: seq[uint8]
 
 proc decodeImageBytes*(rawBytes: string): DecodedImage =
-  ## Decodes PNG or JPEG bytes in memory into tightly packed RGBA8 pixels.
+  ## Decodes PNG, JPEG, or GIF (first frame) bytes into tightly packed RGBA8 pixels.
   if rawBytes.len == 0:
     raise newException(ValueError, "Empty image buffer.")
   var w, h, comp: cint
   let ptrBuf = cast[ptr uint8](unsafeAddr rawBytes[0])
+  if stbiInfoFromMemory(ptrBuf, cint(rawBytes.len), addr w, addr h, addr comp) == 0 or
+     w <= 0 or h <= 0 or int64(w) * int64(h) > MaxImagePixels:
+    raise newException(IOError, "stb_image failed to decode PNG/JPEG/GIF image (bad header or oversized).")
   let pixels = stbiLoadFromMemory(ptrBuf, cint(rawBytes.len), addr w, addr h, addr comp, 4.cint)
   if pixels == nil or w <= 0 or h <= 0:
-    raise newException(IOError, "stb_image failed to decode PNG/JPEG image.")
+    raise newException(IOError, "stb_image failed to decode PNG/JPEG/GIF image.")
   defer:
     stbiImageFree(pixels)
   let totalBytes = int(w) * int(h) * 4
@@ -46,7 +57,7 @@ proc decodeImageBytes*(rawBytes: string): DecodedImage =
   result = DecodedImage(width: int32(w), height: int32(h), rgba: outBuf)
 
 proc decodeBase64Image*(b64: string): DecodedImage =
-  ## Decodes base64-encoded PNG/JPEG asset into RGBA8 pixels.
+  ## Decodes base64-encoded PNG/JPEG/GIF asset into RGBA8 pixels.
   if b64.len == 0:
     raise newException(ValueError, "Empty base64 image payload.")
   result = decodeImageBytes(decode(b64))

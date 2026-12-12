@@ -36,10 +36,10 @@ func parseGeom3D(s: string): Geometry3DKind =
   else: g3Box
 
 proc optF(n: JsonNode; k: string; def = 0.0'f32): float32 {.inline.} =
-  if n != nil and n.hasKey(k) and n[k].kind in {JInt, JFloat}: numF32(n[k]) else: def
+  if n != nil and n.kind == JObject and n.hasKey(k) and n[k].kind in {JInt, JFloat}: numF32(n[k]) else: def
 
 proc optC(n: JsonNode; k: string; def = Color()): Color {.inline.} =
-  if n != nil and n.hasKey(k) and n[k].kind == JObject: parseColor(n[k]) else: def
+  if n != nil and n.kind == JObject and n.hasKey(k) and n[k].kind == JObject: parseColor(n[k]) else: def
 
 proc parseSpriteNode(n: JsonNode): Sprite2DNode =
   if n == nil or n.kind != JObject:
@@ -68,7 +68,7 @@ proc parseSpriteNode(n: JsonNode): Sprite2DNode =
     imageId: (if n.hasKey("imageId"): n["imageId"].getStr() else: ""),
     points: pts,
     blend: parseBlend2D(if n.hasKey("blend"): n["blend"].getStr("normal") else: "normal"),
-    zIndex: int32(n.getOrDefault("zIndex").getInt(0)),
+    zIndex: i32Clamped(n, "zIndex"),
     children: ch
   )
 
@@ -94,6 +94,8 @@ proc parseMeshNode(n: JsonNode): Mesh3DNode =
     diffuseStrength: optF(matN, "diffuseStrength", 0.78'f32),
     specularStrength: optF(matN, "specularStrength", 0.48'f32),
     shininess: optF(matN, "shininess", 32.0'f32),
+    metallic: optF(matN, "metallic"),
+    roughness: optF(matN, "roughness"),
     wireframe: matN != nil and matN.getOrDefault("wireframe").getBool(false)
   )
   var verts: seq[Vertex3D] = @[]
@@ -122,6 +124,8 @@ proc parseMeshNode(n: JsonNode): Mesh3DNode =
     rx: optF(n, "rx"), ry: optF(n, "ry"), rz: optF(n, "rz"),
     sx: optF(n, "sx", 1.0'f32), sy: optF(n, "sy", 1.0'f32), sz: optF(n, "sz", 1.0'f32),
     material: mat,
+    castShadow: n.getOrDefault("castShadow").getBool(false),
+    receiveShadow: n.getOrDefault("receiveShadow").getBool(false),
     customVerts: verts,
     customIndices: indices,
     children: ch

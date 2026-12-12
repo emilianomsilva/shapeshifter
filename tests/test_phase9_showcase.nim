@@ -10,7 +10,7 @@ import app/showcase_state
 import ./mocks/mock_backends
 
 const
-  ShowcaseIr = staticRead("../build/showcase_phase9.ssir.json")
+  ShowcaseIr = staticRead("./fixtures/showcase_phase9.ssir.json")
   LocaleEn = staticRead("../locales/en-US.json")
   LocalePt = staticRead("../locales/pt-BR.json")
   LocaleAr = staticRead("../locales/ar-SA.json")

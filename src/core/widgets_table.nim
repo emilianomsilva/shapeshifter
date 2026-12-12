@@ -3,14 +3,7 @@
 
 import std/[algorithm, math, strutils, unicode]
 import contracts/[draw_cmd, events, geometry, i18n_types, nodes, style, widget_types]
-import ./[i18n, interaction, virtual_list]
-
-const
-  TransColor = Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 0'u8)
-
-proc scaleWidgetAlpha(c: Color; opacity: float32): Color {.inline.} =
-  Color(r: c.r, g: c.g, b: c.b,
-        a: uint8(clamp(int(round(float32(c.a) * clamp(opacity, 0.0'f32, 1.0'f32))), 0, 255)))
+import ./[draw_primitives, i18n, interaction, virtual_list]
 
 proc tryParseNumericCell(s: string; val: var float64): bool =
   var t = s.strip()
@@ -196,8 +189,8 @@ proc emitTableDrawCmds*(node: InteractiveNode; style: VisualStyle; effOpacity: f
   let hdrH = max(20.0'f32, ts.headerHeight)
   let rowH = max(16.0'f32, ts.rowHeight)
   cmds.add(DrawCmd(kind: cmdRect, rect: node.rect,
-                   fillColor: scaleWidgetAlpha(style.bgColor, effOpacity),
-                   borderColor: scaleWidgetAlpha(style.borderColor, effOpacity),
+                   fillColor: scaleAlpha(style.bgColor, effOpacity),
+                   borderColor: scaleAlpha(style.borderColor, effOpacity),
                    borderWidth: style.borderWidth, radius: style.radius))
   cmds.add(DrawCmd(kind: cmdClipPush, clipRect: node.rect))
   let bodyRect = Rect(x: node.rect.x, y: node.rect.y + hdrH,
@@ -206,13 +199,13 @@ proc emitTableDrawCmds*(node: InteractiveNode; style: VisualStyle; effOpacity: f
   let m = computeVirtualListMetrics(bodyRect, rowH, count, node.tableState.scrollY, ts.scrollbarWidth)
   let barReserve = if m.hasScrollbar: m.trackRect.w + ScrollbarMarginRight + 2.0'f32 else: 0.0'f32
   let colBounds = computeTableColBounds(node, barReserve)
-  let gridCol = scaleWidgetAlpha(ts.gridLineColor, effOpacity)
+  let gridCol = scaleAlpha(ts.gridLineColor, effOpacity)
 
   # 1. Header bar + column titles + sort caret
   cmds.add(DrawCmd(kind: cmdRect, rect: Rect(x: node.rect.x, y: node.rect.y, w: node.rect.w, h: hdrH),
-                   fillColor: scaleWidgetAlpha(ts.headerBgColor, effOpacity), borderColor: TransColor,
+                   fillColor: scaleAlpha(ts.headerBgColor, effOpacity), borderColor: TransparentColor,
                    borderWidth: 0.0'f32, radius: 0.0'f32))
-  let hdrTextCol = scaleWidgetAlpha(ts.headerTextColor, effOpacity)
+  let hdrTextCol = scaleAlpha(ts.headerTextColor, effOpacity)
   let hdrFontSz = max(11.0'f32, style.fontSize)
   let hdrLineH = max(14.0'f32, style.lineHeight)
   for ci, col in ts.columns:
@@ -228,32 +221,32 @@ proc emitTableDrawCmds*(node: InteractiveNode; style: VisualStyle; effOpacity: f
                     hdrFontSz, hdrLineH, 700'i32, col.align, hdrTextCol, measure, cmds)
     if ci > 0 and gridCol.a > 0'u8:
       cmds.add(DrawCmd(kind: cmdRect, rect: Rect(x: cb.x0, y: node.rect.y, w: 1.0'f32, h: hdrH),
-                       fillColor: gridCol, borderColor: TransColor, borderWidth: 0.0'f32, radius: 0.0'f32))
+                       fillColor: gridCol, borderColor: TransparentColor, borderWidth: 0.0'f32, radius: 0.0'f32))
 
   if gridCol.a > 0'u8:
     cmds.add(DrawCmd(kind: cmdRect, rect: Rect(x: node.rect.x, y: node.rect.y + hdrH - 1.0'f32, w: node.rect.w, h: 1.0'f32),
-                     fillColor: gridCol, borderColor: TransColor, borderWidth: 0.0'f32, radius: 0.0'f32))
+                     fillColor: gridCol, borderColor: TransparentColor, borderWidth: 0.0'f32, radius: 0.0'f32))
 
   # 2. Clipped virtualized multi-column rows
   if bodyRect.w > 0.0'f32 and bodyRect.h > 0.0'f32:
     cmds.add(DrawCmd(kind: cmdClipPush, clipRect: bodyRect))
     let clampedScroll = clamp(node.tableState.scrollY, 0.0'f32, m.maxScroll)
-    let textCol = scaleWidgetAlpha(style.textColor, effOpacity)
+    let textCol = scaleAlpha(style.textColor, effOpacity)
     let availRowW = if m.hasScrollbar: max(1.0'f32, bodyRect.w - m.trackRect.w - ScrollbarMarginRight) else: bodyRect.w
     if m.lastIdx >= m.firstIdx:
       for rIdx in m.firstIdx .. m.lastIdx:
         let ry = bodyRect.y + (float32(rIdx) * rowH - clampedScroll)
         let rowBg =
-          if rIdx == node.tableState.selectedRow: scaleWidgetAlpha(ts.rowSelectedColor, effOpacity)
-          elif rIdx == node.tableState.hoveredRow: scaleWidgetAlpha(ts.rowHoverColor, effOpacity)
-          elif (rIdx mod 2) == 0: scaleWidgetAlpha(ts.rowEvenBgColor, effOpacity)
-          else: scaleWidgetAlpha(ts.rowOddBgColor, effOpacity)
+          if rIdx == node.tableState.selectedRow: scaleAlpha(ts.rowSelectedColor, effOpacity)
+          elif rIdx == node.tableState.hoveredRow: scaleAlpha(ts.rowHoverColor, effOpacity)
+          elif (rIdx mod 2) == 0: scaleAlpha(ts.rowEvenBgColor, effOpacity)
+          else: scaleAlpha(ts.rowOddBgColor, effOpacity)
         if rowBg.a > 0'u8:
           cmds.add(DrawCmd(kind: cmdRect, rect: Rect(x: bodyRect.x, y: ry, w: availRowW, h: rowH),
-                           fillColor: rowBg, borderColor: TransColor, borderWidth: 0.0'f32, radius: 0.0'f32))
+                           fillColor: rowBg, borderColor: TransparentColor, borderWidth: 0.0'f32, radius: 0.0'f32))
         if gridCol.a > 0'u8:
           cmds.add(DrawCmd(kind: cmdRect, rect: Rect(x: bodyRect.x, y: ry + rowH - 1.0'f32, w: availRowW, h: 1.0'f32),
-                           fillColor: gridCol, borderColor: TransColor, borderWidth: 0.0'f32, radius: 0.0'f32))
+                           fillColor: gridCol, borderColor: TransparentColor, borderWidth: 0.0'f32, radius: 0.0'f32))
         let rowCells = node.tableState.rows[int(rIdx)]
         for ci, col in ts.columns:
           if ci >= colBounds.len or ci >= rowCells.len: break
@@ -262,15 +255,15 @@ proc emitTableDrawCmds*(node: InteractiveNode; style: VisualStyle; effOpacity: f
     if gridCol.a > 0'u8:
       for ci in 1 ..< colBounds.len:
         cmds.add(DrawCmd(kind: cmdRect, rect: Rect(x: colBounds[ci].x0, y: bodyRect.y, w: 1.0'f32, h: bodyRect.h),
-                         fillColor: gridCol, borderColor: TransColor, borderWidth: 0.0'f32, radius: 0.0'f32))
+                         fillColor: gridCol, borderColor: TransparentColor, borderWidth: 0.0'f32, radius: 0.0'f32))
     if m.hasScrollbar:
       if ts.scrollbarTrackColor.a > 0'u8:
         cmds.add(DrawCmd(kind: cmdRect, rect: m.trackRect,
-                         fillColor: scaleWidgetAlpha(ts.scrollbarTrackColor, effOpacity),
-                         borderColor: TransColor, borderWidth: 0.0'f32, radius: ts.scrollbarRadius))
+                         fillColor: scaleAlpha(ts.scrollbarTrackColor, effOpacity),
+                         borderColor: TransparentColor, borderWidth: 0.0'f32, radius: ts.scrollbarRadius))
       let barAlpha = if node.tableState.draggingScrollbar or node.tableState.scrollbarHovered: 1.0'f32 else: 0.78'f32
       cmds.add(DrawCmd(kind: cmdRect, rect: m.thumbRect,
-                       fillColor: scaleWidgetAlpha(ts.scrollbarThumbColor, effOpacity * barAlpha),
-                       borderColor: TransColor, borderWidth: 0.0'f32, radius: ts.scrollbarRadius))
+                       fillColor: scaleAlpha(ts.scrollbarThumbColor, effOpacity * barAlpha),
+                       borderColor: TransparentColor, borderWidth: 0.0'f32, radius: ts.scrollbarRadius))
     cmds.add(DrawCmd(kind: cmdClipPop))
   cmds.add(DrawCmd(kind: cmdClipPop))

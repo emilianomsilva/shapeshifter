@@ -1,0 +1,57 @@
+# Hardware Verification Checklist (ADR-007 D2 sign-off companion)
+
+**Status acceptance (2026-12-12): accepted as unverified by the project
+owner (Emiliano).** The owner explicitly approved this outcome on
+2026-12-12 ("Sign acceptance of unverified status") together with the
+ADR-007 D2 scope. The checklists below remain the per-OS sign-off path:
+Windows/macOS CI legs stay non-blocking until the corresponding section is
+completed and signed on physical hardware. Nothing below is marked complete
+without that evidence.
+
+Recorded 2026-12-11. Owner decision D2: Win32/Cocoa backends are
+**ABI-checked on Linux only** and remain unverified until every box below is
+signed off on physical hardware. CI (`.github/workflows/ci.yml`) runs the
+Windows/macOS legs **non-blocking** until then — flip `experimental: false`
+for an OS only after its section passes here.
+
+## Windows (physical machine)
+
+- [ ] `nimble gate` green (0 warnings/errors)
+- [ ] `nimble extract` with installed Chrome → 7 screens valid
+- [ ] `nimble release` app opens window, renders, `glGetError == 0`
+- [ ] `tests/test_native_gl_smoke.nim` passes (via `nim c -r`)
+- [ ] Clipboard copy/paste round-trip (UTF-8 `ação €100`) via `makeNativeClipboardOps`
+- [ ] IME composition + window resize/HiDPI spot-check
+- Sign-off: name/date ______________
+
+## macOS (physical machine)
+
+- [ ] `nimble gate` green (0 warnings/errors)
+- [ ] `nimble extract` with installed Chrome → 7 screens valid
+- [ ] `nimble release` app opens window, renders, `glGetError == 0`
+- [ ] `tests/test_native_gl_smoke.nim` passes (via `nim c -r`)
+- [ ] Clipboard copy/paste round-trip (UTF-8 `ação €100`) via `makeNativeClipboardOps`
+- [ ] IME composition + window resize/Retina spot-check
+- Sign-off: name/date ______________
+
+## Wayland inter-client clipboard (any compositor)
+
+Reference-compositor verification so far covers object creation, own
+set/get round-trip, and protocol-error-free dispatch. Still to verify with a
+second client (e.g. a terminal copying text, then paste into shapeshifter,
+and vice-versa):
+
+- [ ] External copy → paste into shapeshifter text field (UTF-8)
+- [ ] Shapeshifter copy (Ctrl+C in focused field) → paste into external app
+- [ ] Large paste (>200 KB) transfers untruncated
+- [ ] Cursor shape changes on hover (text field = I-beam shape, button = pointer)
+- Sign-off: compositor name/version, date ______________
+
+## Deferred features (revisit triggers)
+
+| Feature | Deferred by | Revisit trigger |
+|---|---|---|
+| WebP decode | ADR-007 D2 (vendoring/license review) | Specific asset need + license-reviewed decoder vendored |
+| Animated GIF playback | ADR-007 D2 | Specific need; acceptance = frame timing + loop policy spec'd in `docs/13` §10 first |
+| glTF skeletal animation | documented non-goal | Major feature request with importer design (new ADR) |
+| Spatial audio | documented non-goal | Major feature request with new ADR |

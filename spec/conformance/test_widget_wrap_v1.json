@@ -1,0 +1,64 @@
+{
+  "suite": "widget_wrap_v1",
+  "schemaVersion": "1.0.0",
+  "description": "Phase 17 wkWrap greedy flow layout (docs/13 Section 5.2): children fill lines along the horizontal main axis and wrap when exceeding the bounded inner width; mainAlign distributes per-line leftover; unbounded width never wraps.",
+  "cases": [
+    {
+      "name": "greedy_two_lines_gap10",
+      "window": { "w": 300, "h": 200 },
+      "root": {
+        "kind": "wrap", "id": "wr", "gap": 10,
+        "children": [
+          { "kind": "sizedBox", "id": "c0", "fixedW": 100, "fixedH": 20 },
+          { "kind": "sizedBox", "id": "c1", "fixedW": 100, "fixedH": 20 },
+          { "kind": "sizedBox", "id": "c2", "fixedW": 100, "fixedH": 20 },
+          { "kind": "sizedBox", "id": "c3", "fixedW": 60, "fixedH": 30 }
+        ]
+      },
+      "expectedRects": {
+        "wr": { "x": 0, "y": 0, "w": 300, "h": 200 },
+        "c0": { "x": 0, "y": 0, "w": 100, "h": 20 },
+        "c1": { "x": 110, "y": 0, "w": 100, "h": 20 },
+        "c2": { "x": 0, "y": 30, "w": 100, "h": 20 },
+        "c3": { "x": 110, "y": 30, "w": 60, "h": 30 }
+      }
+    },
+    {
+      "name": "center_aligned_lines",
+      "window": { "w": 220, "h": 100 },
+      "root": {
+        "kind": "wrap", "id": "wr", "gap": 0, "mainAlign": "center",
+        "children": [
+          { "kind": "sizedBox", "id": "c0", "fixedW": 100, "fixedH": 20 },
+          { "kind": "sizedBox", "id": "c1", "fixedW": 100, "fixedH": 20 },
+          { "kind": "sizedBox", "id": "c2", "fixedW": 100, "fixedH": 20 }
+        ]
+      },
+      "expectedRects": {
+        "c0": { "x": 10, "y": 0, "w": 100, "h": 20 },
+        "c1": { "x": 110, "y": 0, "w": 100, "h": 20 },
+        "c2": { "x": 60, "y": 20, "w": 100, "h": 20 }
+      }
+    },
+    {
+      "name": "unbounded_width_intrinsic",
+      "window": { "w": 600, "h": 200 },
+      "root": {
+        "kind": "row", "id": "r", "crossAlign": "start",
+        "children": [
+          {
+            "kind": "wrap", "id": "wr", "gap": 5,
+            "children": [
+              { "kind": "sizedBox", "id": "c0", "fixedW": 50, "fixedH": 10 },
+              { "kind": "sizedBox", "id": "c1", "fixedW": 50, "fixedH": 10 }
+            ]
+          }
+        ]
+      },
+      "expectedRects": {
+        "wr": { "x": 0, "y": 0, "w": 105, "h": 10 },
+        "c1": { "x": 55, "y": 0, "w": 50, "h": 10 }
+      }
+    }
+  ]
+}

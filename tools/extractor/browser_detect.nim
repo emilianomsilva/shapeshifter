@@ -151,7 +151,13 @@ proc launchHeadlessBrowser*(cfg: BrowserConfig; htmlPath: string): LaunchedBrows
     args.add("--no-sandbox")
   args.add(fileUrl)
 
-  let process = startProcess(cfg.browserBin, args = args, options = {poUsePath})
+  var process: Process
+  try:
+    process = startProcess(cfg.browserBin, args = args, options = {poUsePath})
+  except CatchableError as e:
+    try: removeDir(profileDir)
+    except CatchableError: discard
+    raise e
   var launched = LaunchedBrowser(process: process, profileDir: profileDir, port: cfg.port)
   try:
     if cfg.port == 0:

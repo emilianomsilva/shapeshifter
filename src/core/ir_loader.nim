@@ -134,8 +134,10 @@ proc parseSvgPaths(arr: JsonNode): seq[VectorPathOp] =
     return @[]
   result = newSeqOfCap[VectorPathOp](arr.len)
   for p in arr:
+    if p.kind != JObject: continue
     var pts: seq[float32] = @[]
-    for v in p["points"]:
+    let ptsArr = if p.hasKey("points") and p["points"].kind == JArray: p["points"] else: newJArray()
+    for v in ptsArr:
       pts.add(numF32(v))
     result.add(VectorPathOp(
       points: pts,
@@ -158,7 +160,7 @@ proc parseVisualStyle(n: JsonNode): VisualStyle =
     selectionColor: parseColor(n["selectionColor"]),
     borderWidth: numF32(n["borderWidth"]),
     radius: numF32(n["radius"]),
-    fontSize: numF32(n["fontSize"]),
+    fontSize: clamp(numF32(n["fontSize"]), 0.0'f32, 512.0'f32), # audit hardening: bound rasterizer input
     lineHeight: numF32(n["lineHeight"]),
     fontWeight: int32(fw),
     opacity: numF32(n["opacity"]),
@@ -224,7 +226,7 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
     if idStr.len == 0 or idStr in seenIds:
       raise newException(ValueError, fmt"Empty or duplicate node id: '{idStr}'")
     let kind = parseNodeKind(n["kind"].getStr())
-    let z = int32(n["zOrder"].getInt())
+    let z = i32Clamped(n, "zOrder")
     if z < 0'i32 or z < prevZ:
       raise newException(ValueError, fmt"Non-monotonic zOrder at node '{idStr}'")
     prevZ = z

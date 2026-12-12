@@ -15,15 +15,12 @@ when defined(macosx):
       curKind: CursorKind
       keyQueue*: seq[TextInputEvent]
 
-  var gCocoaGetProc {.threadvar.}: pointer
-
   proc cocoaGlGetProc*(name: cstring): pointer {.cdecl.} =
     let hGl = loadLib(NsGlFw)
     if hGl != nil:
       let sym = hGl.symAddr(name)
       unloadLib(hGl)
       return sym
-    discard gCocoaGetProc
     nil
 
   proc nsString(s: string): ObcId =

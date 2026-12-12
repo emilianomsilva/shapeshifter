@@ -22,6 +22,24 @@ proc testImageDecoderAndMath() =
   doAssert img.width == 2'i32 and img.height == 2'i32
   doAssert img.rgba.len == 16
   doAssert img.rgba[0] > 200'u8 and img.rgba[3] == 255'u8
+  # Phase 18.3: GIF (first frame only) — standard 1x1 transparent GIF.
+  let gif = decodeBase64Image("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
+  doAssert gif.width == 1'i32 and gif.height == 1'i32 and gif.rgba.len == 4
+  doAssert gif.rgba[3] == 0'u8
+  # JPEG: 2x2 red/green/blue/yellow at quality 95 (lossy: assert dominant channels).
+  let jpg = decodeBase64Image("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAIBAQEBAQIBAQECAgICAgQDAgICAgUEBAMEBgUGBgYFBgYGBwkIBgcJBwYGCAsICQoKCgoKBggLDAsKDAkKCgr/2wBDAQICAgICAgUDAwUKBwYHCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgr/wAARCAAgACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD4vooor+Uz/fw/Siiiiv5bP+Fc/Buiiiv+0w/1YP7FKKKK/wCAM/qg/9k=")
+  doAssert jpg.width == 32'i32 and jpg.height == 32'i32 and jpg.rgba.len == 4096
+  let tlOff = (8 * 32 + 8) * 4
+  doAssert jpg.rgba[tlOff] > 180'u8 and jpg.rgba[tlOff + 1] < 90'u8 # top-left quadrant ≈ red
+  let brOff = (24 * 32 + 24) * 4
+  doAssert jpg.rgba[brOff] > 180'u8 and jpg.rgba[brOff + 1] > 180'u8 # bottom-right ≈ yellow
+  # Corrupt buffer raises catchable IOError, never crashes.
+  var corruptRaised = false
+  try:
+    discard decodeImageBytes("not an image")
+  except IOError:
+    corruptRaised = true
+  doAssert corruptRaised
 
   # Triangulate a concave L-shape polygon -> must yield >= 4 triangles (24 floats)
   let concaveL = [0.0'f32, 0.0'f32, 100.0'f32, 0.0'f32, 100.0'f32, 30.0'f32,
@@ -74,7 +92,7 @@ proc testGoldenPixelsCpuRenderer() =
 proc runSoftwareRenderTests*() =
   testImageDecoderAndMath()
   testGoldenPixelsCpuRenderer()
-  echo "test_software_render.nim passed (stb_image PNG, SDF 4-corner/edge, shadow, gradient, SVG, CPU pixels)."
+  echo "test_software_render.nim passed (stb_image PNG/JPEG/GIF, SDF 4-corner/edge, shadow, gradient, SVG, CPU pixels)."
 
 when isMainModule:
   runSoftwareRenderTests()

@@ -5,7 +5,8 @@ import std/[json, strformat]
 import contracts/[animation_types, geometry, layout_types, reactive_types, typography_types]
 
 func numF32*(n: JsonNode): float32 {.inline.} =
-  if n.kind == JInt: float32(n.getBiggestInt())
+  if n == nil: 0.0'f32 # getOrDefault missing-key sentinel (audit hardening)
+  elif n.kind == JInt: float32(n.getBiggestInt())
   elif n.kind == JFloat: float32(n.getFloat())
   else: raise newException(ValueError, "Expected numeric JSON field.")
 
@@ -51,11 +52,20 @@ func parseTransitionProperty(s: string): TransitionProperty =
   of "box-shadow": tpBoxShadow
   else: raise newException(ValueError, fmt"Unknown transitionProperty: {s}")
 
+proc i32Clamped*(n: JsonNode; k: string; def = 0'i32): int32 {.inline.} =
+  ## Range-checked int32 field read (audit hardening): malformed huge ints
+  ## clamp instead of wrapping (release) or raising RangeDefect (debug).
+  if n != nil and n.kind == JObject and n.hasKey(k) and n[k].kind == JInt:
+    result = int32(clamp(n[k].getBiggestInt(), int64(low(int32)), int64(high(int32))))
+  else:
+    result = def
+
 proc parseTransitions*(arr: JsonNode): seq[TransitionSpec] =
   if arr == nil or arr.kind != JArray:
     return @[]
   result = newSeqOfCap[TransitionSpec](arr.len)
   for item in arr:
+    if item.kind != JObject: continue
     result.add(TransitionSpec(
       property: parseTransitionProperty(item["property"].getStr()),
       durationSec: max(0.0'f32, numF32(item["durationSec"])),
@@ -84,8 +94,11 @@ proc parseKeyframeDefs*(arr: JsonNode): seq[KeyframeDef] =
     return @[]
   result = newSeqOfCap[KeyframeDef](arr.len)
   for kd in arr:
+    if kd.kind != JObject: continue
     var stops: seq[KeyframeStop] = @[]
-    for st in kd["stops"]:
+    let stopsArr = if kd.hasKey("stops") and kd["stops"].kind == JArray: kd["stops"] else: newJArray()
+    for st in stopsArr:
+      if st.kind != JObject: continue
       stops.add(KeyframeStop(
         offset: clamp(numF32(st["offset"]), 0.0'f32, 1.0'f32),
         hasBgColor: st.hasKey("bgColor"),
@@ -156,6 +169,7 @@ proc parseRichSpans*(arr: JsonNode): seq[RichSpan] =
     return @[]
   result = newSeqOfCap[RichSpan](arr.len)
   for item in arr:
+    if item.kind != JObject: continue
     result.add(RichSpan(
       text: item["text"].getStr(),
       i18nKey: (if item.hasKey("i18nKey"): item["i18nKey"].getStr() else: ""),
@@ -246,16 +260,16 @@ proc parseFlexItemSpec*(n: JsonNode): FlexItemSpec =
   if n == nil or n.kind != JObject:
     raise newException(ValueError, "Expected FlexItemSpec JSON object.")
   result = FlexItemSpec(
-    grow: max(0.0'f32, numF32(n["grow"])),
-    shrink: max(0.0'f32, numF32(n["shrink"])),
-    basis: numF32(n["basis"]),
+    grow: max(0.0'f32, numF32(n.getOrDefault("grow"))),
+    shrink: max(0.0'f32, numF32(n.getOrDefault("shrink"))),
+    basis: numF32(n.getOrDefault("basis")),
     minW: (if n.hasKey("minW"): max(0.0'f32, numF32(n["minW"])) else: 0.0'f32),
     minH: (if n.hasKey("minH"): max(0.0'f32, numF32(n["minH"])) else: 0.0'f32),
     maxW: (if n.hasKey("maxW"): max(0.0'f32, numF32(n["maxW"])) else: 0.0'f32),
     maxH: (if n.hasKey("maxH"): max(0.0'f32, numF32(n["maxH"])) else: 0.0'f32),
-    order: int32(n.getOrDefault("order").getInt(0)),
-    colSpan: int32(max(1, n.getOrDefault("colSpan").getInt(1))),
-    rowSpan: int32(max(1, n.getOrDefault("rowSpan").getInt(1)))
+    order: i32Clamped(n, "order"),
+    colSpan: clamp(i32Clamped(n, "colSpan", 1'i32), 1'i32, 1024'i32),
+    rowSpan: clamp(i32Clamped(n, "rowSpan", 1'i32), 1'i32, 1024'i32)
   )
 
 proc parseBreakpoints*(arr: JsonNode): seq[BreakpointOverride] =

@@ -7,7 +7,7 @@
 [![Wayland & X11](https://img.shields.io/badge/Linux-Wayland%2FEGL%20%2B%20X11%2FGLX-FCC624?style=for-the-badge&logo=linux&logoColor=111827)](#verified-binaries--quality-gate)
 [![FreeType & HarfBuzz](https://img.shields.io/badge/Typography-FreeType%20%2B%20HarfBuzz%20%2B%20BiDi-8B5CF6?style=for-the-badge)](#implemented-capabilities)
 [![2D & 3D Engine](https://img.shields.io/badge/Graphics-2D%20Vector%2FPixel%20%2B%203D%20Meshes-EC4899?style=for-the-badge)](#2d--3d-engine-parity)
-[![Conformance](https://img.shields.io/badge/Conformance-14%2F14%20JSON%20Suites-059669?style=for-the-badge)](#verified-binaries--quality-gate)
+[![Conformance](https://img.shields.io/badge/Conformance-18%2F18%20JSON%20Suites-059669?style=for-the-badge)](#verified-binaries--quality-gate)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=for-the-badge)](#repository-governance)
 
 **Build-time HTML/CSS to native desktop UI compiler and pure-Nim 2D/3D desktop engine.**
@@ -22,7 +22,7 @@ Zero runtime Chromium, zero WebView, zero Node.js, zero Python, and zero `libSDL
 | **Tools & Extractor** (`tools/extractor/`, `tools/audit/`) | Build-time HTML/CSS baking & static architectural gate | Pure Nim 2.x, headless Chromium CDP over custom RFC 6455 WebSocket + FIPS 180-4 SHA-1, strict LOC (`<= 350` soft / `450` hard) & import boundary enforcement |
 | **Contracts** (`src/contracts/`) | Language-agnostic IR, scene, event, widget, and draw schemas | Fixed-width primitives (`float32`, `int32`, `uint8`), zero OS/GPU/FFI imports, 1:1 with `spec/*.json` |
 | **Pure Headless Core** (`src/core/`) | Deterministic runtime engine (compiles & tests with no GPU/display) | Anchor solver, Flexbox/Grid reflow, reverse Z-order hit-test, UTF-8 rune editing, UAX #29/#9 BiDi, i18n 5-step fallback, `VirtualList`, sortable `Table`, form widgets, `Scene2D`, `Scene3D`, `art2d` PNG/Bezier/Anime |
-| **Widget Layer** (`src/widgets/`) | Flutter-style declarative UI + hybrid HTML embedding | Constraints-Down / Sizes-Up 3-pass flex layout, scoped keyed reconciler, Light/Dark CSS theme reskinning, `BakedView`, `mountWidgetsInViewport` |
+| **Widget Layer** (`src/widgets/`) | Flutter-style declarative UI + hybrid HTML embedding | Constraints-Down / Sizes-Up 3-pass flex layout, scoped keyed reconciler, Light/Dark CSS theme reskinning, `BakedView`, `mountWidgetsInViewport`, `table`/`textArea`/`richText`/`radio`/`select`/`slider` widgets (Phase 16), `wrap` flow layout, `spacer`, word-wrapping text, and ADR-008 event router + closure sugar (Phase 17) |
 | **Swappable Backends** (`src/backends/`) | Native windowing, GPU shaders, typography & image decoding | Zero-SDL2 Linux `X11/GLX` & `Wayland/EGL`, Win32/Cocoa ABI adapters, OpenGL 3.3 Core SDF & Blinn-Phong 3D (`GLSL 330`), CPU RGBA rasterizer, FreeType + HarfBuzz + `stb_truetype` + `stb_image` (PNG/JPEG) |
 
 ---
@@ -52,25 +52,25 @@ Equal 2D and 3D scene capabilities work through **both** the Chrome CLI (`data-s
 
 ### Text, Typography, Forms & Native OS Integration
 - **Unicode & BiDi**: UTF-8 rune indexing everywhere, UAX #29 graphemes, UAX #9 BiDi + RTL mirroring, CLDR pluralization, 5-step locale fallback (`activeLocale -> baseLang -> fallbackLocale -> htmlFallback -> rawKey`), FreeType/HarfBuzz shaping + `stb_truetype` atlas.
-- **Interactive Controls**: Sortable multi-column `nkTable`, `nkVirtualList` with draggable scrollbars, multi-line `nkTextArea` with Undo/Redo & line numbers, rich inline text (`nkRichText`), and `nkCheckbox` / `nkRadio` / `nkSelect` / `nkSlider`.
+- **Interactive Controls**: Sortable multi-column `nkTable`, `nkVirtualList` with draggable scrollbars, multi-line `nkTextArea` with Undo/Redo & line numbers, rich inline text (`nkRichText`), and `nkCheckbox` / `nkRadio` / `nkSelect` / `nkSlider` — all also available as declarative widgets (`table`, `textArea`, `richText`, `radio`, `select`, `slider`) with retained sort/scroll/undo state across rebuilds (Phase 16, `spec/conformance/test_widget_forms_v1.json`).
 
 ---
 
 ## Verified Binaries & Quality Gate
 
-Verified on Linux x86_64 (Nim 2.4.2, zero warnings, zero errors under strict `nim.cfg`):
+Verified on Linux x86_64 (Nim 2.4.2, zero warnings, zero errors under strict `nim.cfg`); baseline re-verified 2026-12-11 (Phases 15.1 + 16): `nimble gate` + `nimble extract` (7 screens) exit 0, release binaries rebuilt with `-d:release -d:shapeshifterGui`:
 
 | Check / Artifact | Measured Result |
 |---|---|
 | `nimble audit` | **0 violations, 0 notes** (all `.nim` files in `src/` & `tools/` `<= 349` LOC) |
 | `nimble test` | **16/16** headless unit test suites passing |
-| `nimble conformance` | **14/14** language-agnostic JSON conformance suites passing |
+| `nimble conformance` | **18/18** language-agnostic JSON conformance suites passing |
 | Live GPU & Chrome CDP Suites | `test_native_gl_smoke.nim` (X11/GLX + Wayland/EGL, 4K, 120Hz), `test_gpu_smoke.nim`, `test_extractor_cdp.nim` all passing |
-| `build/bin/shapeshifter_app` | **1.1 MB** (`nimble release`, zero `libSDL2`) |
-| `build/bin/shapeshifter_hybrid` | **1.4 MB** (`-d:release`, zero `libSDL2`, HTML shell + Flutter widgets + 2D/3D) |
-| `build/bin/shapeshifter_studio` | **1.1 MB** (`-d:release`, formatted table + form controls + 2D/3D viewport) |
-| `build/bin/shapeshifter_desk` | **1.2 MB** (`-d:release`, Quant Workbench + `ClassDeltas` + split-docking) |
-| `build/bin/shapeshifter` | **3.9 MB** (Unified CLI + Chrome CDP extractor + IR validator) |
+| `build/bin/shapeshifter_app` | **1,064,736 B (1.02 MiB)** (`-d:release`, `ldd`: only `libm`/`libc`, zero `libSDL2`) |
+| `build/bin/shapeshifter_hybrid` | **1,392,664 B (1.33 MiB)** (`-d:release`, zero `libSDL2`, HTML shell + Flutter widgets + Phase 17 forms/wrap panel + 2D/3D) |
+| `build/bin/shapeshifter_studio` | **1,080,896 B (1.03 MiB)** (`-d:release`, formatted table + form controls + 2D/3D viewport) |
+| `build/bin/shapeshifter_desk` | **1,178,600 B (1.12 MiB)** (`-d:release`, Quant Workbench + `ClassDeltas` + split-docking) |
+| `build/bin/shapeshifter` | **788,144 B (0.75 MiB)** release (Unified CLI + Chrome CDP extractor + IR validator; debug builds are larger) |
 
 ---
 
@@ -87,7 +87,7 @@ Verified on Linux x86_64 (Nim 2.4.2, zero warnings, zero errors under strict `ni
 # 1. Extract all sample HTML/CSS screens via headless Chrome CDP
 nimble extract
 
-# 2. Run static audit + all 16 unit suites + all 14 JSON conformance suites
+# 2. Run static audit + all 16 unit suites + all 18 JSON conformance suites
 nimble gate
 
 # 3. Build stripped single-binary release (-nim)
@@ -99,15 +99,15 @@ nim c -d:release -o:build/bin/shapeshifter_studio src/app/studio_main.nim && ./b
 nim c -d:release -o:build/bin/shapeshifter_desk   src/app/desk_main.nim   && ./build/bin/shapeshifter_desk
 ```
 
-### Multi-Target CLI Vision
+### Nim-Only CLI (ADR-007)
+
+shapeshifter is **Nim-only**: [`adr/ADR-007-nim-only-target.md`](adr/ADR-007-nim-only-target.md) (2026-12-11) supersedes ADR-003's multi-target plan. The `spec/*.json` schemas and `spec/conformance/*.json` suites remain the frozen, language-agnostic contract reference, and non-Nim targets (`-rust`, `-odin`, `-go`, `-zig`, `-c`, `-py`) are rejected explicitly with exit code 2.
 
 ```bash
 shapeshifter extract ui/main.html -o build/main.ssir.json
 shapeshifter validate build/main.ssir.json
 shapeshifter check -nim
 shapeshifter build -nim --release
-# Future clean-room targets (same IR & conformance suites, zero FFI bindings):
-# shapeshifter build -rust | -odin | -go | -zig | -c | -py
 ```
 
 ---
@@ -116,9 +116,11 @@ shapeshifter build -nim --release
 
 Documented transparently in [docs/13_FLUTTER_STYLE_WIDGET_SPEC.md](docs/13_FLUTTER_STYLE_WIDGET_SPEC.md#10-theme-parity-2d3d-engine-parity--current-limitations) and [docs/09_WEBVIEW_PARITY_VISION.md](docs/09_WEBVIEW_PARITY_VISION.md#4-current-implementation-status--known-limitations):
 
-- **Media Formats**: Runtime image decoding (`vendor/stb_image.h`) covers **PNG and JPEG only** (no runtime PDF, WebP, animated GIF, or arbitrary SVG XML DOM parsing); GPU textures sample with `GL_LINEAR` without mipmaps.
-- **3D & 2D Feature Ceiling**: 3D supports Blinn-Phong + hemisphere/rim lighting and wireframe, without shadow maps, PBR metallic-roughness maps, skeletal glTF animation, or MSAA offscreen targets yet; `Sprite2DNode.blend` (`bmAdditive`, `bmMultiply`) currently renders with standard alpha blending.
-- **OS Backends**: Native Linux X11/GLX and Wayland/EGL paths run live GPU tests; Win32 and Cocoa adapters are ABI-checked on Linux and remain untested on physical Windows/macOS hardware; Wayland clipboard persistence (`wl_data_source`) and compositor cursor shape protocol remain unimplemented.
+- **Media Formats**: Runtime image decoding (`vendor/stb_image.h`) covers **PNG, JPEG, and GIF (first frame only)** (no runtime PDF, WebP, animated GIF playback, or arbitrary SVG XML DOM parsing); GPU image textures use trilinear mipmaps (Phase 18.2), glyph atlases stay un-mipmapped. `<ss-sprite kind="image" src=...>` local/data-URI sources are inlined at bake time (Phase 18.4); remote http(s) sprite sources are not fetched.
+- **3D & 2D Feature Ceiling**: 3D supports Blinn-Phong + PBR metallic/roughness terms (Phase 20.4), hemisphere/rim lighting, wireframe, directional shadow mapping (Phase 20.3, opt-in `castShadow`/`receiveShadow`), and a 4x MSAA resolve (Phase 20.1) in the GL renderer (software renderer: shadows + PBR terms, no MSAA). Still absent: shadow-casting wireframes, glTF skeletal animation, and spatial audio. `Sprite2DNode.blend` additive/multiply modes are implemented in both renderers (Phase 18.1).
+- **OS Backends**: Native Linux X11/GLX and Wayland/EGL paths run live GPU tests. Wayland clipboard via `wl_data_device` (selection source/offer, `src/backends/wayland_clipboard.nim`) and `wp_cursor_shape_manager_v1` cursor shapes are implemented (Phase 19.1, live-verified on this compositor; serve-on-poll semantics). Win32 and Cocoa adapters remain ABI-checked on Linux and **unverified on physical Windows/macOS hardware** per ADR-007 decision D2 — CI runs them non-blocking (`.github/workflows/ci.yml`).
+- **Widget Event Handling**: Widgets are descriptive trees; events are dispatched by widget `id` from the `seq[UiEvent]` stream. ADR-008 (accepted 2026-12-11, implementation in Phase 17) adds both a portable event-by-ID router and Nim closure sugar (`onPress`-style fields) on top of it.
+- **Targets**: Nim only (ADR-007, superseding ADR-003). Other `-<lang>` targets exit 2 by design.
 
 ---
 
@@ -132,8 +134,8 @@ Documented transparently in [docs/13_FLUTTER_STYLE_WIDGET_SPEC.md](docs/13_FLUTT
 
 ### Schemas, Conformance & Showcase Fixtures
 - **Schemas**: [spec/ir_schema_v1.json](spec/ir_schema_v1.json) · [spec/ir_schema_v2.json](spec/ir_schema_v2.json) · [spec/draw_cmd_schema_v1.json](spec/draw_cmd_schema_v1.json) · [spec/draw_cmd_schema_v2.json](spec/draw_cmd_schema_v2.json) · [spec/i18n_catalog_schema_v1.json](spec/i18n_catalog_schema_v1.json) · [spec/css_supported_subset.md](spec/css_supported_subset.md)
-- **Conformance Suites (`spec/conformance/`)**: 14 cross-language JSON vector suites covering v1 core, v2 rich visuals/motion/typography/flex/a11y/reactive/tables/forms, and widget layout/reconciliation.
+- **Conformance Suites (`spec/conformance/`)**: 18 cross-language JSON vector suites covering v1 core, v2 rich visuals/motion/typography/flex/a11y/reactive/tables/forms, and widget layout/reconciliation.
 - **Showcase UIs (`ui/`)**: `main.html`, `showcase_phase9.html`, `cloud_pipeline_p10.html`, `media_vault_p11.html`, `quant_desk_p12.html`, `studio_3d_table_p13.html`, `hybrid_widgets_p14.html`.
 
 ### Repository Governance
-- [AGENTS.md](AGENTS.md) · [CONTRIBUTING_LLM.md](CONTRIBUTING_LLM.md) · [PROGRESS.md](PROGRESS.md) · [nim.cfg](nim.cfg) · [shapeshifter.nimble](shapeshifter.nimble) · `adr/ADR-001`..`ADR-006`
+- [AGENTS.md](AGENTS.md) · [CONTRIBUTING_LLM.md](CONTRIBUTING_LLM.md) · [PROGRESS.md](PROGRESS.md) · [nim.cfg](nim.cfg) · [shapeshifter.nimble](shapeshifter.nimble) · `adr/ADR-001`..`ADR-008` (ADR-007 supersedes ADR-003: Nim-only)

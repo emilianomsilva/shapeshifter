@@ -2,31 +2,9 @@
 ## Layer 2.5 (widgets): imports contracts/*, core/[i18n], ./[constraints, theme, widget_types], std/* ONLY.
 
 import std/[math, tables]
-import contracts/[geometry, i18n_types, nodes, style]
+import contracts/[geometry, i18n_types, nodes]
 import core/i18n
-import ./[constraints, theme, widget_types]
-
-type
-  LaidOutNode* = object
-    autoId*: string
-    widget*: Widget
-    rect*: Rect
-    resolvedText*: string
-    resolvedPlaceholder*: string
-    children*: seq[LaidOutNode]
-
-func mapArgs(t: Table[string, string]): seq[(string, string)] =
-  for k, v in t.pairs: result.add((k, v))
-
-proc resolveWidgetLabel(w: Widget; store: I18nStore): string =
-  if w.i18nKey.len > 0 and store.catalogs.len > 0:
-    return store.resolveText(w.i18nKey, mapArgs(w.i18nArgs), w.text)
-  w.text
-
-proc resolveWidgetPlaceholder(w: Widget; store: I18nStore): string =
-  if w.placeholderI18nKey.len > 0 and store.catalogs.len > 0:
-    return store.resolveText(w.placeholderI18nKey, mapArgs(w.i18nArgs), w.placeholder)
-  w.placeholder
+import ./[constraints, flex_leaf, widget_types]
 
 func childFlexWeight(w: Widget): int32 {.inline.} =
   if w.flex > 0'i32: w.flex
@@ -202,6 +180,79 @@ proc layoutScaffold(w: Widget; path: string; outerC: BoxConstraints; measure: Te
   LaidOutNode(autoId: aid, widget: w, rect: Rect(x: 0.0'f32, y: 0.0'f32, w: totalW, h: totalH),
               children: outChildren)
 
+proc layoutWrap(w: Widget; path: string; outerC: BoxConstraints; measure: TextMeasurer;
+                store: I18nStore; bakedScreens: Table[string, ScreenIR]): LaidOutNode =
+  ## Greedy flow layout (Phase 17, docs/13 §5.2): children fill lines along the
+  ## main (horizontal) axis, wrapping when the next child would exceed the
+  ## bounded inner width. Unbounded width never wraps (single line).
+  let c = clampExplicitConstraints(w, outerC)
+  let innerC = deflate(c, w.padding)
+  let padH = w.padding.left + w.padding.right
+  let padV = w.padding.top + w.padding.bottom
+  let boundedW = innerC.isBoundedW()
+  let maxMain = innerC.maxW
+  let childC = loose(innerC.maxW, innerC.maxH)
+  var laid: seq[LaidOutNode] = @[]
+  for i, ch in w.children:
+    if ch.visible:
+      laid.add(layoutRel(ch, path & "_" & $i, childC, measure, store, bakedScreens))
+  var lines: seq[seq[int]] = @[]
+  var lineMains: seq[float32] = @[]
+  var lineCrosses: seq[float32] = @[]
+  for idx in 0 ..< laid.len:
+    let cw = laid[idx].rect.w
+    if lines.len == 0 or lines[^1].len == 0:
+      if lines.len == 0:
+        lines.add(@[]); lineMains.add(0.0'f32); lineCrosses.add(0.0'f32)
+    elif boundedW and lineMains[^1] + w.gap + cw > maxMain + 0.01'f32:
+      lines.add(@[]); lineMains.add(0.0'f32); lineCrosses.add(0.0'f32)
+    if lines[^1].len > 0:
+      lineMains[^1] += w.gap
+    lineMains[^1] += cw
+    lineCrosses[^1] = max(lineCrosses[^1], laid[idx].rect.h)
+    lines[^1].add(idx)
+  var maxLineMain = 0.0'f32
+  var totalCross = 0.0'f32
+  for li in 0 ..< lines.len:
+    maxLineMain = max(maxLineMain, lineMains[li])
+    totalCross += lineCrosses[li] + (if li > 0: w.gap else: 0.0'f32)
+  let natW = if boundedW: min(maxMain, maxLineMain) else: maxLineMain
+  let contSize = constrain(c, Size(w: natW + padH, h: totalCross + padV))
+  let innerMain = max(0.0'f32, contSize.w - padH)
+  var lineY = w.padding.top
+  for li in 0 ..< lines.len:
+    let n = lines[li].len
+    let leftover = max(0.0'f32, innerMain - lineMains[li])
+    var cursor = 0.0'f32
+    var extraGap = 0.0'f32
+    case w.mainAlign
+    of maaStart: cursor = 0.0'f32
+    of maaCenter: cursor = leftover * 0.5'f32
+    of maaEnd: cursor = leftover
+    of maaSpaceBetween:
+      if n > 1: extraGap = leftover / float32(n - 1)
+    of maaSpaceAround:
+      if n > 0:
+        let step = leftover / float32(n)
+        cursor = step * 0.5'f32; extraGap = step
+    of maaSpaceEvenly:
+      if n > 0:
+        let step = leftover / float32(n + 1)
+        cursor = step; extraGap = step
+    for pos, idx in lines[li]:
+      let crossOff =
+        case w.crossAlign
+        of caaStart, caaStretch: 0.0'f32
+        of caaCenter: (lineCrosses[li] - laid[idx].rect.h) * 0.5'f32
+        of caaEnd: lineCrosses[li] - laid[idx].rect.h
+      laid[idx].rect.x = w.padding.left + cursor
+      laid[idx].rect.y = lineY + crossOff
+      cursor += laid[idx].rect.w + (if pos + 1 < n: w.gap + extraGap else: 0.0'f32)
+    lineY += lineCrosses[li] + w.gap
+  let aid = if w.id.len > 0: w.id else: path
+  LaidOutNode(autoId: aid, widget: w, rect: Rect(x: 0.0'f32, y: 0.0'f32, w: contSize.w, h: contSize.h),
+              children: laid)
+
 proc layoutRel*(w: Widget; path: string; c: BoxConstraints; measure: TextMeasurer;
                 store: I18nStore; bakedScreens: Table[string, ScreenIR]): LaidOutNode =
   let ec = clampExplicitConstraints(w, c)
@@ -212,6 +263,7 @@ proc layoutRel*(w: Widget; path: string; c: BoxConstraints; measure: TextMeasure
   case w.kind
   of wkRow: return layoutFlex(w, path, ec, true, measure, store, bakedScreens)
   of wkColumn: return layoutFlex(w, path, ec, false, measure, store, bakedScreens)
+  of wkWrap: return layoutWrap(w, path, ec, measure, store, bakedScreens)
   of wkScaffold: return layoutScaffold(w, path, ec, measure, store, bakedScreens)
   of wkExpanded, wkFlexible:
     if w.children.len > 0:
@@ -277,50 +329,10 @@ proc layoutRel*(w: Widget; path: string; c: BoxConstraints; measure: TextMeasure
       outCh[j].rect.x = w.padding.left + clamp(w.alignX, 0.0'f32, 1.0'f32) * max(0.0'f32, availW - outCh[j].rect.w)
       outCh[j].rect.y = w.padding.top + clamp(w.alignY, 0.0'f32, 1.0'f32) * max(0.0'f32, availH - outCh[j].rect.h)
     return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h), children: outCh)
-  of wkDivider:
-    let dw = if ec.isBoundedW(): ec.maxW else: 120.0'f32
-    let sz = constrain(ec, Size(w: dw, h: max(1.0'f32, w.fixedH)))
-    return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h))
-  of wkText, wkButton:
-    let txt = resolveWidgetLabel(w, store)
-    let st = if w.hasExplicitStyle: w.styleNormal else: defaultFallbackVisualStyle()
-    let fs = if st.fontSize > 0.0'f32: st.fontSize else: 13.0'f32
-    let lh = if st.lineHeight > 0.0'f32: st.lineHeight else: fs * 1.25'f32
-    let tw = if txt.len > 0: measure(txt, fs, st.fontWeight) else: 0.0'f32
-    let sz = constrain(ec, Size(w: tw + st.padding.left + st.padding.right, h: lh + st.padding.top + st.padding.bottom))
-    return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h), resolvedText: txt)
-  of wkTextInput:
-    let ph = resolveWidgetPlaceholder(w, store)
-    let sz = constrain(ec, Size(w: if w.hasExplicitWidth(): w.fixedW else: 180.0'f32,
-                                h: if w.hasExplicitHeight(): w.fixedH else: 34.0'f32))
-    return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h), resolvedText: w.text, resolvedPlaceholder: ph)
-  of wkCheckbox:
-    let txt = resolveWidgetLabel(w, store)
-    let st = if w.hasExplicitStyle: w.styleNormal else: defaultFallbackVisualStyle()
-    let fs = if st.fontSize > 0.0'f32: st.fontSize else: 13.0'f32
-    let tw = if txt.len > 0: measure(txt, fs, st.fontWeight) else: 0.0'f32
-    let sz = constrain(ec, Size(w: 28.0'f32 + tw + st.padding.left + st.padding.right,
-                                h: max(24.0'f32, st.lineHeight + st.padding.top + st.padding.bottom)))
-    return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h), resolvedText: txt)
-  of wkVirtualList:
-    let rh = max(16.0'f32, w.listRowHeight)
-    let natW = if ec.isBoundedW(): ec.maxW else: 280.0'f32
-    let natH = if ec.isBoundedH(): ec.maxH else: float32(max(1'i32, w.listItemCount)) * rh
-    let sz = constrain(ec, Size(w: natW, h: natH))
-    return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h))
-  of wkBakedView:
-    var natW = 300.0'f32; var natH = 200.0'f32
-    if w.bakedScreenId in bakedScreens:
-      let bs = bakedScreens[w.bakedScreenId]
-      natW = bs.refW1; natH = bs.refH1
-    let sz = constrain(ec, Size(w: natW, h: natH))
-    return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h))
-  of wkCustomViewport, wkScene2D, wkScene3D:
-    let natW = if ec.isBoundedW(): ec.maxW else: 320.0'f32
-    let natH = if ec.isBoundedH(): ec.maxH else: 220.0'f32
-    let sz = constrain(ec, Size(w: natW, h: natH))
-    return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h))
-
+  of wkDivider, wkText, wkButton, wkTextInput, wkCheckbox, wkVirtualList,
+     wkBakedView, wkCustomViewport, wkScene2D, wkScene3D,
+     wkTable, wkTextArea, wkRichText, wkRadio, wkSelect, wkSlider:
+    return layoutLeaf(w, path, aid, ec, measure, store, bakedScreens)
 proc shiftAbsoluteRects(ln: var LaidOutNode; offX, offY: float32) =
   ln.rect.x += offX; ln.rect.y += offY
   for i in 0 .. ln.children.high:

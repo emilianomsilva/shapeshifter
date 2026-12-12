@@ -12,6 +12,7 @@ nimcache/
 
 # Compiled Nim test & tool binaries (Linux/macOS extensionless outputs)
 /tools/audit/audit
+/tools/audit/drift_checks
 /tools/extractor/extractor_main
 /tests/test_all
 /tests/test_app_and_cli
@@ -24,6 +25,15 @@ nimcache/
 /tests/test_ws_client
 /tests/test_extractor_cdp
 /tests/test_conformance
+/tests/test_widgets
+/tests/test_tables_and_forms
+/tests/test_scene_2d_3d
+/tests/test_phase9_typography_bidi
+/tests/test_phase9_showcase
+/tests/test_phase12_reactive
+/tests/test_native_os_p11
+/tests/test_motion_and_overlays
+/tests/test_flex_solver
 /tests/test_native_gl_smoke
 /src/app/main
 /src/cli/shapeshifter_cli

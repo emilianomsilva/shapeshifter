@@ -80,6 +80,8 @@ type
     diffuseStrength*: float32
     specularStrength*: float32
     shininess*: float32
+    metallic*: float32   ## 0=dielectric, 1=metal (Phase 20.4 PBR terms); 0 preserves legacy look
+    roughness*: float32  ## 0=smooth .. 1=rough (Phase 20.4); scales specular lobe
     wireframe*: bool
 
   Mesh3DNode* = object
@@ -92,6 +94,8 @@ type
     rx*, ry*, rz*: float32
     sx*, sy*, sz*: float32
     material*: Material3D
+    castShadow*: bool    ## Phase 20.3: contributes to the shadow depth map
+    receiveShadow*: bool ## Phase 20.3: fragments sample the shadow map
     children*: seq[Mesh3DNode]
 
   Camera3D* = object
@@ -118,10 +122,14 @@ type
     verts*: seq[Vertex3D]
     indices*: seq[uint32]
     material*: Material3D
+    castShadow*: bool
+    receiveShadow*: bool
 
   Scene3DFrame* = object
     clearColor*: Color
     camPos*: Vec3
     light*: Light3D
     ambientColor*: Color
+    lightVP*: Mat4       ## Phase 20.3 directional shadow camera (ortho * lookAt)
+    hasShadow*: bool     ## any castShadow/receiveShadow mesh in the scene
     draws*: seq[MeshDrawCmd3D]

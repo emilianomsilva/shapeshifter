@@ -56,7 +56,7 @@ proc syncSceneConfig*(app: var StudioApp) =
   )
   app.scene3d.meshes = @[
     Mesh3DNode(
-      id: "ground", visible: true, geometry: g3Plane, py: -0.95'f32, sx: 4.5'f32, sy: 1.0'f32, sz: 4.5'f32,
+      id: "ground", visible: true, geometry: g3Plane, py: -0.95'f32, sx: 4.5'f32, sy: 1.0'f32, sz: 4.5'f32, receiveShadow: true, # Phase 20.3
       material: Material3D(
         baseColor: Color(r: 24'u8, g: 34'u8, b: 56'u8, a: 255'u8),
         specularColor: Color(r: 90'u8, g: 110'u8, b: 140'u8, a: 255'u8),
@@ -65,7 +65,7 @@ proc syncSceneConfig*(app: var StudioApp) =
       )
     ),
     Mesh3DNode(
-      id: "hero3d", visible: true, geometry: heroGeo, py: 0.1'f32, rx: 0.25'f32, ry: app.orbitYaw * 0.6'f32,
+      id: "hero3d", visible: true, geometry: heroGeo, py: 0.1'f32, rx: 0.25'f32, ry: app.orbitYaw * 0.6'f32, castShadow: true, receiveShadow: true,
       sx: 1.25'f32, sy: 1.25'f32, sz: 1.25'f32,
       material: Material3D(
         baseColor: HeroCols[pi], specularColor: Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8),
@@ -74,7 +74,7 @@ proc syncSceneConfig*(app: var StudioApp) =
       ),
       children: @[
         Mesh3DNode(
-          id: "satellite3d", visible: true, geometry: g3Icosphere, px: 1.55'f32, py: 0.35'f32,
+          id: "satellite3d", visible: true, geometry: g3Icosphere, px: 1.55'f32, py: 0.35'f32, castShadow: true,
           sx: 0.55'f32, sy: 0.55'f32, sz: 0.55'f32,
           material: Material3D(
             baseColor: AccentCols[pi], specularColor: Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8),

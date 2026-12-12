@@ -67,5 +67,5 @@ proc runPhase12ReactiveV2Suite*() =
     drawCmdCount: 12'i32, frameTimeMs: 1.5'f32, windowW: 1000.0'f32, windowH: 700.0'f32,
     activeWindowCount: 1'i32, fpsEstimate: 60'i32, enabled: true
   ), cmds)
-  doAssert cmds.len >= 4
-  echo "  [11/11] phase12_reactive_v2 passed"
+  doAssert cmds.len == 5 # exact: inspector HUD emission (panel+2 texts+clip pair)
+  echo "  phase12_reactive_v2 passed"

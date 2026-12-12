@@ -3,7 +3,8 @@
 ## and all 13 validation rules in docs/04_PURE_NIM_CDP_EXTRACTOR_SPEC.md Section 6.
 
 import std/[json, os, strutils, times]
-import contracts/geometry
+import contracts/[geometry, nodes]
+import core/ir_loader
 import extractor/[anchor_infer, browser_detect, ir_validator]
 
 proc nearEq(a, b: float32; tol = 0.01'f32): bool =
@@ -104,6 +105,17 @@ proc testIrValidatorRules() =
   doAssert "padding.left" in valMsg
   doAssert "viewport object is required" in valMsg
 
+  # 5b. Scene payload checks (Phase 20.4/20.3 fields are type/range validated).
+  bad = copy(validIr)
+  bad["nodes"][0]["scene3d"] = parseJson("""{"meshes":[{"id":"m","geometry":"box","castShadow":"yes","material":{"metallic":2.0,"roughness":"high"}}]}""")
+  bad["nodes"][0]["scene2d"] = parseJson("""{"root":{"id":"r","kind":"rect","blend":"screen","alpha":2.0}}""")
+  let sceneMsg = validateIrJson(bad).join("\n")
+  doAssert "metallic" in sceneMsg, sceneMsg
+  doAssert "roughness" in sceneMsg, sceneMsg
+  doAssert "castShadow" in sceneMsg, sceneMsg
+  doAssert "blend" in sceneMsg, sceneMsg
+  doAssert "alpha" in sceneMsg, sceneMsg
+
   # 6. Invalid JSON file path & malformed JSON file
   let tmpBad = getTempDir() / ("ss_bad_ir_" & $int64(epochTime() * 1000.0) & ".json")
   defer:
@@ -112,8 +124,22 @@ proc testIrValidatorRules() =
   doAssert "Invalid JSON" in validateIrFile(tmpBad).join("\n")
   doAssert "does not exist" in validateIrFile(tmpBad & ".missing").join("\n")
 
+## Phase 20 audit hardening: malformed IR items must not crash the loader.
+proc testMalformedIrDoesNotCrash() =
+  let ir = parseJson(readFile("tests/fixtures/main.ssir.json"))
+  ir["nodes"][0]["svgPaths"] = parseJson("[123]")
+  ir["nodes"][^1]["zOrder"] = %2147483648'i64
+  ir["nodes"][0]["scene3d"] = parseJson("{\"camera\":\"oops\",\"meshes\":[{\"id\":\"m\",\"geometry\":\"box\",\"material\":\"bad\"}]}")
+  ir["nodes"][0]["flexItem"] = parseJson("{\"rowSpan\":5000000000,\"colSpan\":5000000000,\"order\":5000000000}")
+  let screen = parseScreenIrJson(ir)
+  doAssert screen.nodes[^1].zOrder == high(int32)
+  doAssert screen.nodes[0].flexItem.rowSpan == 1024'i32
+  doAssert screen.nodes[0].flexItem.colSpan == 1024'i32
+  doAssert screen.nodes[0].flexItem.order == high(int32)
+
 proc runIrAndAnchorTests*() =
   testAnchorInferenceConformance()
+  testMalformedIrDoesNotCrash()
   testBrowserDetectGuards()
   testIrValidatorRules()
   echo "test_ir_and_anchor.nim passed (anchor_infer, browser_detect, ir_validator)."

@@ -3,7 +3,7 @@
 
 import std/[unicode]
 import contracts/geometry
-import backends/[font_stb, render_gl]
+import backends/[font_stb, gl_loader, render_gl]
 
 const
   EmbeddedInterRegular = staticRead("../assets/fonts/Inter-Regular.ttf")
@@ -60,10 +60,72 @@ proc testIntersectRect() =
   let disjoint = intersectRect(a, Rect(x: 300.0'f32, y: 300.0'f32, w: 20.0'f32, h: 20.0'f32))
   doAssert disjoint.w == 0.0'f32 and disjoint.h == 0.0'f32
 
+# --- Fake-GL link cleanup pin (post-audit): partial link failure deletes
+# --- programs already linked, via gl_loader.linkPrograms.
+type FakeGlState = ref object
+  nextShader: int
+  nextProg: int
+  shaderChecks: int
+  deletedProgs: seq[GlUint]
+var gFakeGl {.threadvar.}: FakeGlState
+
+proc fakeCreateShader(kind: GlEnum): GlUint {.cdecl, gcsafe, raises: [].} =
+  discard kind
+  inc gFakeGl.nextShader
+  result = GlUint(gFakeGl.nextShader)
+proc fakeNoop1(s: GlUint) {.cdecl, gcsafe, raises: [].} = discard s
+proc fakeShaderSource(s: GlUint; count: GlSizei; strings: ptr cstring; lengths: ptr GlInt) {.cdecl, gcsafe, raises: [].} =
+  discard (s, count, strings, lengths)
+proc fakeGetShaderiv(s: GlUint; pname: GlEnum; params: ptr GlInt) {.cdecl, gcsafe, raises: [].} =
+  discard (s, pname)
+  inc gFakeGl.shaderChecks
+  params[] = if gFakeGl.shaderChecks >= 3: 0'i32 else: 1'i32 # 3rd shader (2nd program) fails
+proc fakeGetShaderInfoLog(s: GlUint; maxLen: GlSizei; len: ptr GlSizei; buf: cstring) {.cdecl, gcsafe, raises: [].} =
+  discard (s, maxLen, buf)
+  len[] = 0
+proc fakeCreateProgram(): GlUint {.cdecl, gcsafe, raises: [].} =
+  inc gFakeGl.nextProg
+  result = GlUint(100 + gFakeGl.nextProg)
+proc fakeAttachShader(p, s: GlUint) {.cdecl, gcsafe, raises: [].} = discard (p, s)
+proc fakeGetProgramiv(p: GlUint; pname: GlEnum; params: ptr GlInt) {.cdecl, gcsafe, raises: [].} =
+  discard (p, pname)
+  params[] = 1
+proc fakeGetProgramInfoLog(p: GlUint; maxLen: GlSizei; len: ptr GlSizei; buf: cstring) {.cdecl, gcsafe, raises: [].} =
+  discard (p, maxLen, buf)
+  len[] = 0
+proc fakeDeleteProgram(p: GlUint) {.cdecl, gcsafe, raises: [].} =
+  gFakeGl.deletedProgs.add(p)
+
+proc testLinkProgramsCleanupOnFailure() =
+  gFakeGl = FakeGlState(nextShader: 0, nextProg: 0, shaderChecks: 0, deletedProgs: @[])
+  let fake = GlProcs(
+    createShader: fakeCreateShader,
+    shaderSource: fakeShaderSource,
+    compileShader: fakeNoop1,
+    getShaderiv: fakeGetShaderiv,
+    getShaderInfoLog: fakeGetShaderInfoLog,
+    deleteShader: fakeNoop1,
+    createProgram: fakeCreateProgram,
+    attachShader: fakeAttachShader,
+    linkProgram: fakeNoop1,
+    getProgramiv: fakeGetProgramiv,
+    getProgramInfoLog: fakeGetProgramInfoLog,
+    deleteProgram: fakeDeleteProgram)
+  var raised = false
+  try:
+    discard fake.linkPrograms([("vs1", "fs1"), ("vs2bad", "fs2")])
+  except IOError:
+    raised = true
+  doAssert raised, "second program's shader failure must raise IOError"
+  doAssert gFakeGl.deletedProgs.len == 1 and gFakeGl.deletedProgs[0] == 101'u32,
+    "first linked program must be deleted on partial failure, deleted=" & $gFakeGl.deletedProgs
+
 proc runBackendsUnitTests*() =
   testFontStbHeadless()
   testIntersectRect()
+  testLinkProgramsCleanupOnFailure()
   echo "test_backends_unit.nim passed (font_stb UTF-8 + atlas eviction + intersectRect)."
 
 when isMainModule:
   runBackendsUnitTests()
+

@@ -76,7 +76,7 @@ proc runPhase7VisualsV2Suite*() =
   case c11.kind
   of cmdRect: doAssert near(c11.radius, jF(a["scrollbarThumbRadius"]))
   of cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath: doAssert false
-  echo "  [6/10] phase7_visuals_v2 passed"
+  echo "  phase7_visuals_v2 passed"
 
 proc runPhase8MotionAndOverlayV2Suite*() =
   let suite = parseJson(readFile("spec/conformance/test_phase8_animation_and_overlay_v2.json"))
@@ -154,7 +154,7 @@ proc runPhase8MotionAndOverlayV2Suite*() =
   doAssert outRes.consumedClick
   doAssert not overlays.isOverlayOpen("settingsModal")
   doAssert ovInput.focusedId == "bgBtn"
-  echo "  [7/10] phase8_animation_and_overlay_v2 passed"
+  echo "  phase8_animation_and_overlay_v2 passed"
 
 proc runPhase9TypographyBidiV2Suite*() =
   let suite = parseJson(readFile("spec/conformance/test_phase9_typography_bidi_v2.json"))
@@ -210,7 +210,7 @@ proc runPhase9TypographyBidiV2Suite*() =
   doAssert not screen.nodes[1].text.endsWith("\n")
   processTextAreaInput(screen.nodes[1], taState, TextInputEvent(keyAction: kaRedo, ctrlDown: true), clipOps, measure, evs)
   doAssert screen.nodes[1].text.endsWith("\n")
-  echo "  [8/10] phase9_typography_bidi_v2 passed"
+  echo "  phase9_typography_bidi_v2 passed"
 
 proc findNode(screen: ScreenIR; id: string): InteractiveNode =
   for n in screen.nodes:
@@ -271,7 +271,7 @@ proc runFlexSolverV2Suite*() =
   resolveHybridLayout(gridScreen, 900.0'f32, 600.0'f32)
   doAssert gridScreen.findNode("g1").visible == true
   doAssert near(gridScreen.findNode("g2").rect.y, jF(expD["g2Y"])), "gridD restore g2.y"
-  echo "  [9/10] flex_solver_v2 passed"
+  echo "  flex_solver_v2 passed"
 
 proc runA11yAndOsV2Suite*() =
   let suite = parseJson(readFile("spec/conformance/test_a11y_and_os_v2.json"))
@@ -306,4 +306,4 @@ proc runA11yAndOsV2Suite*() =
   inp.mouseJustPressed = false; inp.mouseY = jF(sdc["dragEndY"])
   updateVirtualList(scr.nodes[3], inp, evs)
   doAssert scr.nodes[3].list.scrollY >= jF(sdc["minExpectedScrollY"])
-  echo "  [10/10] a11y_and_os_v2 passed"
+  echo "  a11y_and_os_v2 passed"

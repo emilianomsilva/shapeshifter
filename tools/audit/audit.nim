@@ -3,6 +3,7 @@
 ## exhaustive core enum case statements, file line limits, and no --hints:off bypasses.
 
 import std/[os, strutils]
+import ./drift_checks
 
 const
   SoftLineLimit = 350
@@ -13,109 +14,13 @@ const
   ]
   ForbiddenRepoExts = [".mjs", ".cjs", ".py"]
   CoreEnumHints = [
-    "kind", "keyAction", "overflowPolicy", "textAlign",
-    "textVAlign", "cursor", "direction", "targetLang",
-    "transitionProperty", "fillMode", "overlayKind",
-    "layoutMode", "flexDirection", "flexWrap", "justifyContent", "alignItems", "gridTrackKind",
-    "a11yRole", "fileDialogKind", "menuItemKind",
-    "bindAttr", "dockZone",
-    "blend", "geometry", "align",
+    "kind", "keyAction", "overflowPolicy", "textAlign", "textVAlign",
+    "cursor", "direction", "targetLang", "transitionProperty", "fillMode",
+    "overlayKind", "layoutMode", "flexDirection", "flexWrap", "justifyContent",
+    "alignItems", "gridTrackKind", "a11yRole", "fileDialogKind", "menuItemKind",
+    "bindAttr", "dockZone", "blend", "geometry", "align",
     "mainAlign", "crossAlign", "variant"
   ]
-  CoreEnumVariants = [
-    "nkPanel", "nkButton", "nkTextInput", "nkViewport", "nkTextArea", "nkRichText",
-    "nkTable", "nkCheckbox", "nkRadio", "nkSelect", "nkSlider",
-    "cmdRect", "cmdText", "cmdClipPush", "cmdClipPop",
-    "cmdShadow", "cmdGradient", "cmdImage", "cmdPath",
-    "gkNone", "gkLinear", "gkRadial",
-    "evClick", "evMouseEnter", "evMouseLeave", "evFocus", "evBlur",
-    "evChange", "evSubmit", "evListSelect", "evOverlayOpen", "evOverlayClose", "evLinkClick",
-    "kaNone", "kaBackspace", "kaDelete", "kaLeft", "kaRight", "kaUp", "kaDown",
-    "kaHome", "kaEnd", "kaEnter", "kaTab", "kaEscape",
-    "kaCopy", "kaCut", "kaPaste", "kaSelectAll", "kaUndo", "kaRedo",
-    "opEllipsis", "opClip", "opShrinkToFit",
-    "taLeft", "taCenter", "taRight", "tvTop", "tvCenter",
-    "ckDefault", "ckPointer", "ckText", "ldLtr", "ldRtl", "mkText", "mkPlural",
-    "tlNim", "tlRust", "tlPy", "tlGo", "tlOdin", "tlZig", "tlC",
-    "tpAll", "tpBackgroundColor", "tpBorderColor", "tpColor",
-    "tpOpacity", "tpTransform", "tpBorderRadius", "tpBoxShadow",
-    "adNormal", "adReverse", "adAlternate", "adAlternateReverse",
-    "afNone", "afForwards", "afBackwards", "afBoth",
-    "okNone", "okModal", "okDrawer", "okPopover", "okTooltip",
-    "lmNone", "lmFlex", "lmGrid",
-    "fdRow", "fdRowReverse", "fdColumn", "fdColumnReverse",
-    "fwNowrap", "fwWrap",
-    "jcFlexStart", "jcFlexEnd", "jcCenter", "jcSpaceBetween", "jcSpaceAround", "jcSpaceEvenly",
-    "aiStretch", "aiFlexStart", "aiFlexEnd", "aiCenter",
-    "gtkPx", "gtkFr", "gtkAuto", "gtkPercent",
-    "arWindow", "arGroup", "arButton", "arTextBox", "arList", "arListItem", "arDialog", "arLink", "arHeading",
-    "fdOpenFile", "fdOpenMultiple", "fdSaveFile", "fdSelectFolder",
-    "mkAction", "mkSeparator", "mkCheckbox", "mkSubmenu",
-    "btText", "btValue", "btVisible", "btDisabled",
-    "dzNone", "dzLeft", "dzRight", "dzTop", "dzBottom", "dzCenter", "dzFloating",
-    "bmNormal", "bmAdditive", "bmMultiply",
-    "s2Container", "s2Rect", "s2Circle", "s2Image", "s2Polygon", "s2LineStrip",
-    "g3Box", "g3Sphere", "g3Plane", "g3Cylinder", "g3Cone", "g3Torus", "g3Icosphere", "g3Helix", "g3CustomMesh",
-    "wkRow", "wkColumn", "wkStack", "wkExpanded", "wkFlexible", "wkPadding",
-    "wkAlign", "wkSizedBox", "wkContainer", "wkScaffold", "wkDivider",
-    "wkText", "wkButton", "wkTextInput", "wkCheckbox", "wkVirtualList",
-    "wkBakedView", "wkCustomViewport", "wkScene2D", "wkScene3D",
-    "maaStart", "maaCenter", "maaEnd", "maaSpaceBetween", "maaSpaceAround", "maaSpaceEvenly",
-    "caaStart", "caaCenter", "caaEnd", "caaStretch",
-    "bvDefault", "bvPrimary", "bvNav", "bvGhost", "bvDanger"
-  ]
-  CoreForbiddenModules = [
-    "backends", "widgets", "app", "cli", "tools", "os", "osproc",
-    "httpclient", "net", "times", "sdl", "sdl2", "opengl", "gl", "stb"
-  ]
-  WidgetsForbiddenModules = [
-    "backends", "app", "cli", "tools", "os", "osproc",
-    "httpclient", "net", "times", "sdl", "sdl2", "opengl", "gl", "stb"
-  ]
-  BackendForbiddenPrefixes = ["core/", "widgets/", "app/", "cli/", "tools/"]
-
-func stripCommentAndStrings(line: string; inBlockComment: var bool;
-                            stripStrings: bool): string =
-  var i = 0
-  var inStr = false
-  var outBuf = ""
-  while i < line.len:
-    if inBlockComment:
-      if i + 1 < line.len and line[i] == ']' and line[i + 1] == '#':
-        inBlockComment = false
-        i += 2
-      else: inc i
-    elif inStr:
-      if not stripStrings: outBuf.add(line[i])
-      if line[i] == '\\' and i + 1 < line.len:
-        if not stripStrings: outBuf.add(line[i + 1])
-        i += 2
-      else:
-        if line[i] == '"':
-          inStr = false
-          if stripStrings: outBuf.add('"')
-        inc i
-    elif i + 1 < line.len and line[i] == '#' and line[i + 1] == '[':
-      inBlockComment = true; i += 2
-    elif line[i] == '#': break
-    else:
-      if line[i] == '"':
-        inStr = true
-        outBuf.add('"')
-      else:
-        outBuf.add(line[i])
-      inc i
-  result = outBuf
-
-func tokenizeIdents(code: string): seq[string] =
-  var cur = ""
-  for ch in code:
-    if ch in {'a'..'z', 'A'..'Z', '0'..'9', '_'}:
-      cur.add(ch)
-    elif cur.len > 0:
-      result.add(cur); cur.setLen(0)
-  if cur.len > 0: result.add(cur)
-
 func extractImportTargets(trimmed: string): seq[string] =
   var rest = ""
   if trimmed.startsWith("import "): rest = trimmed[7 .. ^1]
@@ -136,10 +41,6 @@ func extractImportTargets(trimmed: string): seq[string] =
       let p = part.strip().split(' ')[0]
       if p.len > 0: result.add(p)
 
-func isContractImportAllowed(target: string): bool =
-  target == "std/tables" or target == "std/options" or
-    target.startsWith("./") or target.startsWith("contracts/")
-
 func hasForbiddenLayerToken(code: string): string =
   for tok in tokenizeIdents(code):
     let low = tok.toLowerAscii()
@@ -147,9 +48,30 @@ func hasForbiddenLayerToken(code: string): string =
                "sdl", "sdl2", "opengl", "gl", "stb", "stbtt"]:
       return tok
     if low.startsWith("sdl") or low.startsWith("opengl") or low.startsWith("stbtt") or
-       (tok.startsWith("gl") and tok.len > 2 and tok[2] in {'A'..'Z', '_'}):
+       (tok.len > 2 and tok[0].toLowerAscii() == 'g' and tok[1].toLowerAscii() == 'l' and tok[2] in {'A'..'Z', '_'}):
       return tok
   result = ""
+
+func resolveImportPath(imp, relDir: string): string =
+  ## Canonical repo-relative module path for an import target (audit hardening):
+  ## "./" and "../" segments are folded against the importing file's directory;
+  ## bare module names resolve under src/ (nim.cfg path), std/ stays as-is.
+  let clean = imp.replace("\\", "/")
+  if clean.startsWith("std/"): return clean
+  var stack: seq[string] = @[]
+  if clean.startsWith("."):
+    for part in relDir.split('/'):
+      if part.len > 0: stack.add(part)
+  else:
+    stack.add("src")
+  for part in clean.split('/'):
+    if part.len == 0 or part == ".": continue
+    if part == "..":
+      if stack.len > 0: discard stack.pop()
+      else: stack.add("..")
+    else:
+      stack.add(part)
+  result = stack.join("/")
 
 proc auditNimFile(relPath: string; lines: seq[string];
                   errors, notes: var seq[string]) =
@@ -157,12 +79,18 @@ proc auditNimFile(relPath: string; lines: seq[string];
   let inCore = relPath.startsWith("src/core/")
   let inWidgets = relPath.startsWith("src/widgets/")
   let inBackends = relPath.startsWith("src/backends/")
+  let inCli = relPath.startsWith("src/cli/")
+  let inExtractor = relPath.startsWith("tools/extractor/")
   let inSrcOrTools = relPath.startsWith("src/") or relPath.startsWith("tools/")
   if inSrcOrTools:
     if lines.len > HardLineLimit:
       errors.add(relPath & ": exceeds hard " & $HardLineLimit & "-line limit (" & $lines.len & " lines)")
     elif lines.len > SoftLineLimit:
       notes.add(relPath & ": exceeds soft " & $SoftLineLimit & "-line guideline (" & $lines.len & " lines)")
+  elif relPath.startsWith("tests/") and lines.len > HardLineLimit:
+    # Tests carry a hard cap only (soft 350 guideline applies to src/tools);
+    # documented in AGENTS.md invariant 10 (post-audit clarification).
+    errors.add(relPath & ": exceeds hard " & $HardLineLimit & "-line limit (" & $lines.len & " lines)")
 
   var inBlock = false
   var caseActive = false
@@ -184,13 +112,13 @@ proc auditNimFile(relPath: string; lines: seq[string];
       caseActive = false
 
     let lowTrim = trimmed.toLowerAscii()
-    if ("warning[" in lowTrim or "hint[" in lowTrim) and ": off" in lowTrim:
+    if ("warning[" in lowTrim or "hint[" in lowTrim) and (": off" in lowTrim or ":off" in lowTrim):
       if not inBackends:
         errors.add(loc & ": warning/hint suppression pragma forbidden outside src/backends/")
       elif idx == 0 or not lines[idx - 1].strip().startsWith("#"):
         errors.add(loc & ": suppression pragma in src/backends/ requires a preceding # justification comment")
 
-    if trimmed == "except:" or (trimmed.startsWith("except") and trimmed[6 .. ^1].strip() == ":"):
+    if trimmed.startsWith("except:") or (trimmed.startsWith("except") and trimmed[6 .. ^1].strip() == ":"):
       errors.add(loc & ": bare `except:` is forbidden; specify `except CatchableError` or concrete type")
 
     if inSrcOrTools:
@@ -216,25 +144,38 @@ proc auditNimFile(relPath: string; lines: seq[string];
     else:
       impCheckLine = importLine
 
-    for imp in extractImportTargets(impCheckLine):
-      var normImp = imp.replace("\\", "/")
-      if normImp.startsWith("../"): normImp = normImp[3 .. ^1]
-      if inContracts and not isContractImportAllowed(normImp):
-        errors.add(loc & ": forbidden import in src/contracts/: " & imp)
-      elif inCore:
-        for modName in CoreForbiddenModules:
-          if normImp == modName or normImp == "std/" & modName or
-             normImp.startsWith(modName & "/") or normImp.startsWith("src/" & modName & "/"):
-            errors.add(loc & ": forbidden import in src/core/: " & imp)
-      elif inWidgets:
-        for modName in WidgetsForbiddenModules:
-          if normImp == modName or normImp == "std/" & modName or
-             normImp.startsWith(modName & "/") or normImp.startsWith("src/" & modName & "/"):
-            errors.add(loc & ": forbidden import in src/widgets/: " & imp)
-      elif inBackends:
-        for pfx in BackendForbiddenPrefixes:
-          if normImp.startsWith(pfx) or normImp.startsWith("src/" & pfx):
-            errors.add(loc & ": forbidden import in src/backends/: " & imp)
+    let relDir = (let slashIdx = relPath.rfind('/'); if slashIdx >= 0: relPath[0 ..< slashIdx] else: "")
+    for part in impCheckLine.split(';'):
+      for imp in extractImportTargets(part.strip()):
+        let rawStd = imp.replace("\\", "/")
+        let resolved = resolveImportPath(imp, relDir)
+        proc hitForbidden(modName: string): bool =
+          resolved == "src/" & modName or resolved.startsWith("src/" & modName & "/") or
+            rawStd == modName or rawStd == "std/" & modName or rawStd.startsWith(modName & "/")
+        if inContracts:
+          let okStd = rawStd == "std/tables" or rawStd == "std/options"
+          if not okStd and not resolved.startsWith("src/contracts/"):
+            errors.add(loc & ": forbidden import in src/contracts/: " & imp)
+        elif inCore:
+          for modName in CoreForbiddenModules:
+            if hitForbidden(modName):
+              errors.add(loc & ": forbidden import in src/core/: " & imp)
+        elif inWidgets:
+          for modName in WidgetsForbiddenModules:
+            if hitForbidden(modName):
+              errors.add(loc & ": forbidden import in src/widgets/: " & imp)
+        elif inBackends:
+          for pfx in BackendForbiddenPrefixes:
+            if resolved.startsWith("src/" & pfx):
+              errors.add(loc & ": forbidden import in src/backends/: " & imp)
+        elif inCli:
+          for pfx in CliForbiddenPrefixes:
+            if resolved.startsWith(pfx):
+              errors.add(loc & ": forbidden import in src/cli/: " & imp)
+        elif inExtractor:
+          for pfx in ExtractorForbiddenPrefixes:
+            if resolved.startsWith(pfx):
+              errors.add(loc & ": forbidden import in tools/extractor/: " & imp)
 
     if inContracts or inCore or inWidgets:
       let badTok = hasForbiddenLayerToken(code)
@@ -248,6 +189,7 @@ type
 
 proc auditRepo*(rootDir: string): AuditReport =
   result = AuditReport(errors: @[], notes: @[])
+  var confCount = 0
   let absRoot = absolutePath(rootDir)
   for fullPath in walkDirRec(absRoot, yieldFilter = {pcFile}):
     let relPath = relativePath(fullPath, absRoot).replace("\\", "/")
@@ -264,8 +206,11 @@ proc auditRepo*(rootDir: string): AuditReport =
         let stripped = rawLine.strip()
         if not stripped.startsWith("#") and "--hints:off" in stripped:
           result.errors.add(relPath & ":" & $(idx + 1) & ": `--hints:off` is forbidden (silently disables --hintAsError)")
+    if relPath.startsWith("spec/conformance/") and ext == ".json":
+      inc confCount
     if ext == ".nim" and (relPath.startsWith("src/") or relPath.startsWith("tools/") or relPath.startsWith("tests/")):
       auditNimFile(relPath, splitLines(readFile(fullPath)), result.errors, result.notes)
+  auditDriftChecks(absRoot, confCount, result.errors)
 
 when isMainModule:
   import std/parseopt

@@ -20,6 +20,12 @@ type
     cmdPath
 
   DrawCmd* = object
+    ## `blend`: 0=normal alpha-over SRC_ALPHA/ONE_MINUS_SRC_ALPHA,
+    ## 1=additive SRC_ALPHA/ONE, 2=multiply DST_COLOR/ZERO. Meaningful for
+    ## cmdRect/cmdImage/cmdPath; carried from Sprite2DNode.blend by the
+    ## Scene2D compiler (Phase 18.1). Common field (variant branches cannot
+    ## redeclare the same name in Nim).
+    blend*: int32
     case kind*: DrawCmdKind
     of cmdRect:
       rect*: Rect

@@ -63,6 +63,17 @@ func mat4Perspective*(fovDeg, aspect, nearClip, farClip: float32): Mat4 =
     0, 0, 2.0'f32 * farClip * nearClip * nf, 0
   ]
 
+func mat4Ortho*(left, right, bottom, top, nearClip, farClip: float32): Mat4 =
+  let rc = max(0.0001'f32, right - left)
+  let tc = max(0.0001'f32, top - bottom)
+  let fc = max(0.0001'f32, farClip - nearClip)
+  result.m = [
+    2.0'f32 / rc, 0, 0, 0,
+    0, 2.0'f32 / tc, 0, 0,
+    0, 0, -2.0'f32 / fc, 0,
+    -(right + left) / rc, -(top + bottom) / tc, -(farClip + nearClip) / fc, 1.0'f32
+  ]
+
 func mat4LookAt*(eye, target, up: Vec3): Mat4 =
   let zAxis = normalize3(sub3(eye, target))
   let xAxis = normalize3(cross3(up, zAxis))

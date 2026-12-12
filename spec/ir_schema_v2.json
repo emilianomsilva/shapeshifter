@@ -615,7 +615,7 @@
         "table": { "$ref": "#/$defs/TableSpec" },
         "form": { "$ref": "#/$defs/FormControlSpec" },
         "scene2d": { "type": "object" },
-        "scene3d": { "type": "object" }
+        "scene3d": { "type": "object", "description": "Free-form Scene3D payload (meshes/materials incl. Phase 20.4 metallic/roughness and Phase 20.3 castShadow/receiveShadow flags); validated semantically by tools/extractor/ir_validator_widgets.nim, not by this schema." }
       }
     }
   }

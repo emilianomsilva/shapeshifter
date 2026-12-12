@@ -8,7 +8,8 @@ import extractor/[extractor_main, ir_validator]
 
 const
   FutureTargetGuide =
-    "See docs/10_MULTI_LANGUAGE_TARGET_SPEC.md and prompts/07_prompt_port_new_language_target.md to implement this target."
+    "shapeshifter is Nim-only (ADR-007, superseding ADR-003). " &
+    "See adr/ADR-007-nim-only-target.md; docs/10_MULTI_LANGUAGE_TARGET_SPEC.md is retained as a frozen contract reference only."
 
 proc printHelp*() =
   echo """shapeshifter - Build-time baked HTML/CSS native desktop UI compiler (-nim MVP)
@@ -22,7 +23,7 @@ Usage:
 
 Targets (-<lang> or --target=<lang>):
   -nim   Flagship pure-Nim 2.x target (default, implemented)
-  -rust, -odin, -go, -zig, -c, -py   Clean-room targets (roadmap)
+  -rust, -odin, -go, -zig, -c, -py   Not supported: shapeshifter is Nim-only (ADR-007)
 
 Examples:
   shapeshifter extract ui/main.html -o build/main.ssir.json
@@ -169,7 +170,7 @@ proc parseTargetAndFlags(args: seq[string]; allowRelease: bool): tuple[
 
 proc unimplementedTargetExit(lang: TargetLang): int =
   let name = targetDisplayName(lang)
-  stderr.writeLine(fmt"Target {name} is not yet implemented in this MVP repository.")
+  stderr.writeLine(fmt"Target {name} is not supported: shapeshifter is Nim-only (ADR-007).")
   stderr.writeLine(FutureTargetGuide)
   result = 2
 

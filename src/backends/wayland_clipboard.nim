@@ -1,0 +1,179 @@
+## Wayland wl_data_device Clipboard (selection source/offer) + wp_cursor_shape.
+## Layer 3 (backends): imports wayland_abi (platform type + wlM), contracts/style, std/* ONLY.
+##
+## Clipboard ownership follows the protocol: setText creates a wl_data_source,
+## offers text/plain, and calls set_selection; the compositor later asks this
+## client to serve bytes through the source `send` event (handled during the
+## normal poll/dispatch loop in pollEvents). getText receives the current
+## selection offer's preferred text mime over a pipe. When no data device was
+## advertised, behavior falls back to the in-process clipText cache.
+## Cursor shapes use wp_cursor_shape_manager_v1 when advertised.
+
+import std/posix
+import contracts/[i18n_types, style]
+import ./[wayland_abi, wayland_descriptors]
+
+proc ensureWlDataDevice*(wp: WaylandPlatform)
+
+proc wlBindDataManager*(wp: WaylandPlatform; name, ver: uint32) =
+  let v = min(ver, 3'u32)
+  var args = [wlArgU(name), wlArgS(wp.libs.wl.ifaceDataDeviceManager.name), wlArgU(v), wlArgP(nil)]
+  wp.dataManager = wp.wlMarshal(wp.reg, WlRegistryBind, wp.libs.wl.ifaceDataDeviceManager, v, 0'u32, addr args[0])
+  ensureWlDataDevice(wp)
+
+proc wlBindCursorManager*(wp: WaylandPlatform; name, ver: uint32) =
+  let v = min(ver, 1'u32)
+  var args = [wlArgU(name), wlArgS(wp.libs.cursor.ifaceCursorManager.name), wlArgU(v), wlArgP(nil)]
+  wp.cursorManager = wp.wlMarshal(wp.reg, WlRegistryBind, wp.libs.cursor.ifaceCursorManager, v, 0'u32, addr args[0])
+  ensureWlDataDevice(wp)
+
+proc onWlDataOffer(data, dev, offer: pointer) {.cdecl.} =
+  discard dev
+  let wp = cast[WaylandPlatform](data)
+  if wp == nil or offer == nil: return
+  wp.pendingOffer = offer
+  wp.dataOfferL = WlDataOfferListener(
+    offer: proc (d, o: pointer; mime: cstring) {.cdecl.} =
+      let w2 = cast[WaylandPlatform](d)
+      if w2 != nil and (o == w2.pendingOffer or o == w2.selectionOffer):
+        w2.offeredMimes.add($mime),
+    sourceActions: proc (d, o: pointer; actions: uint32) {.cdecl.} = discard (d, o, actions),
+    action: proc (d, o: pointer; act: uint32) {.cdecl.} = discard (d, o, act))
+  discard wp.libs.wl.wlAddListener(offer, addr wp.dataOfferL, cast[pointer](wp))
+
+proc onWlDataSelection(data, dev, offer: pointer) {.cdecl.} =
+  discard dev
+  let wp = cast[WaylandPlatform](data)
+  if wp == nil: return
+  let oldOffer = wp.selectionOffer
+  wp.selectionOffer = offer
+  if offer != wp.pendingOffer:
+    wp.offeredMimes = @[]
+  wp.pendingOffer = offer
+  if oldOffer != nil and oldOffer != offer:
+    wp.libs.wl.wlProxyDestroy(oldOffer)
+
+proc onWlSourceSend(data, source: pointer; mime: cstring; fd: cint) {.cdecl.} =
+  discard source; discard mime
+  let wp = cast[WaylandPlatform](data)
+  if wp == nil:
+    discard close(fd)
+    return
+  let bytes = wp.clipText
+  var off = 0
+  while off < bytes.len:
+    let n = write(fd, unsafeAddr bytes[off], bytes.len - off)
+    if n <= 0: break
+    off += int(n)
+  discard close(fd)
+
+proc onWlSourceCancelled(data, source: pointer) {.cdecl.} =
+  let wp = cast[WaylandPlatform](data)
+  if wp != nil and wp.clipSource == source:
+    wp.clipSource = nil
+
+proc ensureWlDataDevice*(wp: WaylandPlatform) =
+  if wp.dataManager != nil and wp.dataDevice == nil and wp.seat != nil:
+    wp.dataDevL = WlDataDeviceListener(
+      dataOffer: onWlDataOffer,
+      enter: proc (d, dev: pointer; ser: uint32; surf: pointer; x, y: int32; offer: pointer) {.cdecl.} = discard (d, dev, ser, surf, x, y, offer),
+      leave: proc (d, dev: pointer) {.cdecl.} = discard (d, dev),
+      motion: proc (d, dev: pointer; tm: uint32; x, y: int32) {.cdecl.} = discard (d, dev, tm, x, y),
+      drop: proc (d, dev: pointer) {.cdecl.} = discard (d, dev),
+      selection: onWlDataSelection)
+    var args = [wlArgP(nil), wlArgP(wp.seat)] # signature "on": new_id placeholder first
+    wp.dataDevice = wp.wlMarshal(wp.dataManager, WlDataDeviceManagerGetDataDevice,
+                           wp.libs.wl.ifaceDataDevice, wp.libs.wl.wlProxyVersion(wp.dataManager), 0'u32, addr args[0])
+    if wp.dataDevice != nil:
+      discard wp.libs.wl.wlAddListener(wp.dataDevice, addr wp.dataDevL, cast[pointer](wp))
+  if wp.cursorManager != nil and wp.cursorDevice == nil and wp.pointerObj != nil:
+    var args = [wlArgP(nil), wlArgP(wp.pointerObj)] # signature "no": new_id placeholder first
+    wp.cursorDevice = wp.wlMarshal(wp.cursorManager, WpCursorShapeManagerGetPointer,
+                             wp.libs.cursor.ifaceCursorDevice, wp.libs.wl.wlProxyVersion(wp.cursorManager), 0'u32, addr args[0])
+
+proc syncWaylandCursor*(wp: WaylandPlatform; kind: CursorKind) =
+  ## Sets the wp_cursor_shape_device_v1 shape when the hover kind changes.
+  if wp == nil or wp.cursorDevice == nil or wp.enterSerial == 0'u32: return
+  let shape =
+    case kind
+    of ckText: WpCursorShapeText
+    of ckPointer: WpCursorShapePointer
+    of ckDefault: WpCursorShapeDefault
+  if shape == wp.lastCursorShape: return
+  var args = [wlArgU(wp.enterSerial), wlArgU(shape)] # cursor-shape needs latest wl_pointer.enter serial
+  discard wp.wlMarshal(wp.cursorDevice, WpCursorShapeDeviceSetShape,
+                 wp.libs.cursor.ifaceCursorDevice, wp.libs.wl.wlProxyVersion(wp.cursorDevice), 0'u32, addr args[0])
+  wp.lastCursorShape = shape
+  discard wp.libs.wl.wlFlush(wp.dpy)
+
+proc wlClipGetFor(wp: WaylandPlatform): string {.gcsafe, raises: [].} =
+  if wp.selectionOffer == nil or wp.dataDevice == nil:
+    return wp.clipText
+  let mime = pickWlClipboardMime(wp.offeredMimes)
+  if mime.len == 0:
+    return wp.clipText
+  var fds: array[2, cint]
+  if pipe(fds) != 0:
+    return wp.clipText
+  var args = [wlArgS(mime.cstring), WlArgument(raw: uint64(fds[1]))]
+  discard wp.wlMarshal(wp.selectionOffer, WlDataOfferReceive,
+                 wp.libs.wl.ifaceDataOffer, wp.libs.wl.wlProxyVersion(wp.selectionOffer), 0'u32, addr args[0])
+  discard close(fds[1])
+  discard wp.libs.wl.wlFlush(wp.dpy)
+  var outText = ""
+  var buf = newString(4096)
+  var idleRounds = 0
+  while idleRounds < 50:
+    discard wp.libs.wl.wlDispatchPending(wp.dpy)
+    var pfd = TPollfd(fd: fds[0], events: POLLIN)
+    if poll(addr pfd, 1, 50) > 0:
+      let n = read(fds[0], addr buf[0], 4096)
+      if n == 0: break # EOF: source finished
+      if n < 0: continue # EINTR et al.: retry within idle budget
+      outText.add(buf[0 ..< int(n)])
+      idleRounds = 0
+      continue
+    inc idleRounds
+  discard close(fds[0])
+  wp.clipText = outText
+  result = outText
+
+proc wlClipSetFor(wp: WaylandPlatform; t: string) {.gcsafe, raises: [].} =
+  wp.clipText = t
+  if wp.dataManager == nil or wp.dataDevice == nil: return
+  if wp.clipSource != nil:
+    wp.libs.wl.wlProxyDestroy(wp.clipSource)
+    wp.clipSource = nil
+  var createArgs = [wlArgP(nil)] # signature "n": new_id placeholder
+  let source = wp.wlMarshal(wp.dataManager, WlDataDeviceManagerCreateDataSource,
+                      wp.libs.wl.ifaceDataSource, wp.libs.wl.wlProxyVersion(wp.dataManager), 0'u32, addr createArgs[0])
+  if source == nil: return
+  wp.dataSrcL = WlDataSourceListener(
+    target: proc (d, s: pointer; mime: cstring) {.cdecl.} = discard (d, s, mime),
+    send: onWlSourceSend,
+    cancelled: onWlSourceCancelled,
+    dndDropPerformed: proc (d, s: pointer) {.cdecl.} = discard (d, s),
+    dndFinished: proc (d, s: pointer) {.cdecl.} = discard (d, s),
+    action: proc (d, s: pointer; act: uint32) {.cdecl.} = discard (d, s, act))
+  discard wp.libs.wl.wlAddListener(source, addr wp.dataSrcL, cast[pointer](wp))
+  var offerArgs = [wlArgS("text/plain;charset=utf-8".cstring)]
+  discard wp.wlMarshal(source, WlDataSourceOffer, wp.libs.wl.ifaceDataSource,
+                 wp.libs.wl.wlProxyVersion(source), 0'u32, addr offerArgs[0])
+  var offerArgs2 = [wlArgS("text/plain".cstring)]
+  discard wp.wlMarshal(source, WlDataSourceOffer, wp.libs.wl.ifaceDataSource,
+                 wp.libs.wl.wlProxyVersion(source), 0'u32, addr offerArgs2[0])
+  var selArgs = [wlArgP(source), wlArgU(wp.lastSerial)]
+  discard wp.wlMarshal(wp.dataDevice, WlDataDeviceSetSelection,
+                 wp.libs.wl.ifaceDataDevice, wp.libs.wl.wlProxyVersion(wp.dataDevice), 0'u32, addr selArgs[0])
+  wp.clipSource = source
+  discard wp.libs.wl.wlFlush(wp.dpy)
+
+proc makeWaylandClipboardOps*(wp: WaylandPlatform): ClipboardOps =
+  ## Closures capture this platform instance (no threadvar): multiple
+  ## WaylandPlatform instances per thread keep independent clipboards.
+  let plat = wp
+  result = ClipboardOps(
+    getText: proc (): string {.gcsafe, raises: [].} =
+      wlClipGetFor(plat),
+    setText: proc (text: string) {.gcsafe, raises: [].} =
+      wlClipSetFor(plat, text))

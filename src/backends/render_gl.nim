@@ -89,40 +89,45 @@ proc registerImages*(r: GlRenderer; assets: openArray[ImageAsset]) =
     var tid: GlUint = 0
     r.gl.genTextures(1, addr tid); r.gl.bindTexture(GlTexture2D, tid)
     r.gl.pixelStorei(GlUnpackAlignment, 1)
-    r.gl.texParameteri(GlTexture2D, GlTextureMinFilter, GlLinear)
+    # Phase 18.2: trilinear minification (mipmaps generated after upload);
+    # magnification stays plain LINEAR so integer-upscaled pixel art is unchanged.
+    r.gl.texParameteri(GlTexture2D, GlTextureMinFilter, GlLinearMipmapLinear)
     r.gl.texParameteri(GlTexture2D, GlTextureMagFilter, GlLinear)
     r.gl.texParameteri(GlTexture2D, GlTextureWrapS, GlClampToEdge)
     r.gl.texParameteri(GlTexture2D, GlTextureWrapT, GlClampToEdge)
     r.gl.texImage2D(GlTexture2D, 0, GlRgba8, decoded.width, decoded.height, 0, GlRgba, GlUnsignedByte, unsafeAddr decoded.rgba[0])
+    r.gl.generateMipmap(GlTexture2D)
     r.images[a.id] = GlImageTex(texId: tid, w: decoded.width, h: decoded.height)
 
 proc initGlRenderer*(getProc: GlGetProc; font: FontEngine): GlRenderer =
   let gl = loadGlProcs(getProc)
+  # Batch-link with cleanup on partial failure (gl_loader.linkPrograms);
+  # a try/cleanup here trips strictFuncs ObservableStores on `gl`.
+  let progs = gl.linkPrograms([(RectVertSrc, RectFragSrc), (ShadowVertSrc, ShadowFragSrc),
+                               (GradVertSrc, GradFragSrc), (ImageVertSrc, ImageFragSrc),
+                               (TextVertSrc, TextFragSrc), (PathVertSrc, PathFragSrc)])
+  let rectP = progs[0]; let shadowP = progs[1]; let gradP = progs[2]
+  let imageP = progs[3]; let textP = progs[4]; let pathP = progs[5]
   let r = GlRenderer(
     gl: gl, font: font,
-    rectProg: linkGlProgram(gl, RectVertSrc, RectFragSrc), shadowProg: linkGlProgram(gl, ShadowVertSrc, ShadowFragSrc),
-    gradProg: linkGlProgram(gl, GradVertSrc, GradFragSrc), imageProg: linkGlProgram(gl, ImageVertSrc, ImageFragSrc),
-    textProg: linkGlProgram(gl, TextVertSrc, TextFragSrc), pathProg: linkGlProgram(gl, PathVertSrc, PathFragSrc),
+    rectProg: rectP, shadowProg: shadowP,
+    gradProg: gradP, imageProg: imageP,
+    textProg: textP, pathProg: pathP,
     images: initTable[string, GlImageTex](),
     rectVerts: newSeqOfCap[float32](1024), shadowVerts: newSeqOfCap[float32](256),
     textVerts: newSeqOfCap[float32](2048), pathVerts: newSeqOfCap[float32](512), clipStack: @[],
     logicalW: 1000.0'f32, logicalH: 700.0'f32, dpiScale: 1.0'f32, dpiScaleY: 1.0'f32
   )
-  r.uRectVp = gl.getUniformLocation(r.rectProg, "uViewportSize".cstring)
-  r.uShadowVp = gl.getUniformLocation(r.shadowProg, "uViewportSize".cstring)
+  r.uRectVp = gl.getUniformLocation(r.rectProg, "uViewportSize".cstring); r.uShadowVp = gl.getUniformLocation(r.shadowProg, "uViewportSize".cstring)
   r.uTextVp = gl.getUniformLocation(r.textProg, "uViewportSize".cstring)
   r.uTextAtlas = gl.getUniformLocation(r.textProg, "uAtlas".cstring)
   r.uImageVp = gl.getUniformLocation(r.imageProg, "uViewportSize".cstring)
   r.uImageTex = gl.getUniformLocation(r.imageProg, "uImage".cstring)
   r.uPathVp = gl.getUniformLocation(r.pathProg, "uViewportSize".cstring)
-  r.uGradVp = gl.getUniformLocation(r.gradProg, "uViewportSize".cstring)
-  r.uGradHalf = gl.getUniformLocation(r.gradProg, "uHalfSize".cstring)
-  r.uGradRadii = gl.getUniformLocation(r.gradProg, "uRadii".cstring)
-  r.uGradKind = gl.getUniformLocation(r.gradProg, "uKind".cstring)
-  r.uGradAngle = gl.getUniformLocation(r.gradProg, "uAngleRad".cstring)
-  r.uGradCenter = gl.getUniformLocation(r.gradProg, "uCenter".cstring)
-  r.uGradCount = gl.getUniformLocation(r.gradProg, "uStopCount".cstring)
-  r.uGradOffsets = gl.getUniformLocation(r.gradProg, "uOffsets[0]".cstring)
+  r.uGradVp = gl.getUniformLocation(r.gradProg, "uViewportSize".cstring); r.uGradHalf = gl.getUniformLocation(r.gradProg, "uHalfSize".cstring)
+  r.uGradRadii = gl.getUniformLocation(r.gradProg, "uRadii".cstring); r.uGradKind = gl.getUniformLocation(r.gradProg, "uKind".cstring)
+  r.uGradAngle = gl.getUniformLocation(r.gradProg, "uAngleRad".cstring); r.uGradCenter = gl.getUniformLocation(r.gradProg, "uCenter".cstring)
+  r.uGradCount = gl.getUniformLocation(r.gradProg, "uStopCount".cstring); r.uGradOffsets = gl.getUniformLocation(r.gradProg, "uOffsets[0]".cstring)
   r.uGradColors = gl.getUniformLocation(r.gradProg, "uStopColors[0]".cstring)
 
   setupVao(gl, r.rectVao, r.rectVbo, RectFloats, [2, 2, 2, 4, 4, 4, 4, 4, 4, 4])
@@ -279,9 +284,25 @@ proc beginPassSetup(r: GlRenderer; logicalW, logicalH, drawableW, drawableH: int
   r.clipStack.setLen(0)
   r.gl.viewport(0, 0, drawableW, drawableH); r.gl.disable(GlScissorTest)
 
+proc applyBlendMode(r: GlRenderer; mode: int32) =
+  ## Phase 18.1: DrawCmd.blend (0 normal / 1 additive / 2 multiply) triples.
+  case mode
+  of 1'i32: r.gl.blendFunc(GlSrcAlpha, GlOne)
+  of 2'i32: r.gl.blendFunc(GlDstColor, GlZero)
+  else: r.gl.blendFunc(GlSrcAlpha, GlOneMinusSrcAlpha)
+
 proc dispatchCmds(r: GlRenderer; cmds: openArray[DrawCmd]) =
   r.gl.enable(GlBlend); r.gl.blendFunc(GlSrcAlpha, GlOneMinusSrcAlpha)
+  var curBlend = 0'i32
   for cmd in cmds:
+    let wantBlend =
+      case cmd.kind
+      of cmdRect, cmdImage, cmdPath: cmd.blend
+      of cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient: 0'i32
+    if wantBlend != curBlend:
+      r.flushAll()
+      r.applyBlendMode(wantBlend)
+      curBlend = wantBlend
     case cmd.kind
     of cmdRect:
       let rad = if cmd.hasRadii: cmd.radii else: CornerRadii(topLeft: cmd.radius, topRight: cmd.radius, bottomRight: cmd.radius, bottomLeft: cmd.radius)

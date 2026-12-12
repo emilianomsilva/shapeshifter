@@ -4,45 +4,8 @@
 import std/[math, tables]
 import contracts/[animation_types, draw_cmd, events, geometry, i18n_types, nodes, style]
 import ./[animator, i18n, interaction, multiline_text, overlay, rich_text,
-          scene2d, text_input, text_utf8, virtual_list, widgets_forms, widgets_table]
-
-const
-  TransparentColor = Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 0'u8)
-
-func scaleAlpha*(c: Color; opacity: float32): Color {.inline.} =
-  let clamped = clamp(opacity, 0.0'f32, 1.0'f32)
-  result = Color(
-    r: c.r, g: c.g, b: c.b,
-    a: uint8(clamp(int(round(float32(c.a) * clamped)), 0, 255))
-  )
-
-func effRadii(style: VisualStyle): CornerRadii {.inline.} =
-  if style.hasRadii: style.radii
-  else: CornerRadii(topLeft: style.radius, topRight: style.radius,
-                    bottomRight: style.radius, bottomLeft: style.radius)
-
-func effEdgeWidths(style: VisualStyle): EdgeInsets {.inline.} =
-  if style.hasEdgeBorders: style.edgeWidths
-  else: EdgeInsets(top: style.borderWidth, right: style.borderWidth,
-                   bottom: style.borderWidth, left: style.borderWidth)
-
-func effEdgeColors(style: VisualStyle; effOpacity: float32): EdgeColors {.inline.} =
-  if style.hasEdgeBorders:
-    EdgeColors(
-      top: scaleAlpha(style.edgeColors.top, effOpacity),
-      right: scaleAlpha(style.edgeColors.right, effOpacity),
-      bottom: scaleAlpha(style.edgeColors.bottom, effOpacity),
-      left: scaleAlpha(style.edgeColors.left, effOpacity)
-    )
-  else:
-    let bc = scaleAlpha(style.borderColor, effOpacity)
-    EdgeColors(top: bc, right: bc, bottom: bc, left: bc)
-
-func hasAnyBorder(ew: EdgeInsets; ec: EdgeColors): bool {.inline.} =
-  (ew.top > 0.0'f32 and ec.top.a > 0'u8) or
-    (ew.right > 0.0'f32 and ec.right.a > 0'u8) or
-    (ew.bottom > 0.0'f32 and ec.bottom.a > 0'u8) or
-    (ew.left > 0.0'f32 and ec.left.a > 0'u8)
+          text_input, text_utf8, widgets_forms, widgets_table]
+import ./[draw_primitives, draw_viewport]
 
 proc scaleGradient(g: GradientSpec; effOpacity: float32): GradientSpec =
   var scaled = newSeqOfCap[GradientStop](g.stops.len)
@@ -52,16 +15,16 @@ proc scaleGradient(g: GradientSpec; effOpacity: float32): GradientSpec =
     kind: g.kind, angleDeg: g.angleDeg, cx: g.cx, cy: g.cy, stops: scaled
   )
 
-proc emitFlatRect(rect: Rect; fill: Color; radius = 0.0'f32; cmds: var seq[DrawCmd]) {.inline.} =
+proc emitFlatRect*(rect: Rect; fill: Color; radius = 0.0'f32; cmds: var seq[DrawCmd]) {.inline.} =
   cmds.add(DrawCmd(kind: cmdRect, rect: rect, fillColor: fill,
                    borderColor: TransparentColor, borderWidth: 0.0'f32, radius: radius))
 
-proc emitTextLine(x, y: float32; style: VisualStyle; text: string; fontSize: float32;
+proc emitTextLine*(x, y: float32; style: VisualStyle; text: string; fontSize: float32;
                   color: Color; cmds: var seq[DrawCmd]) {.inline.} =
   cmds.add(DrawCmd(kind: cmdText, x: x, y: y, lineHeight: style.lineHeight,
                    text: text, fontSize: fontSize, fontWeight: style.fontWeight, color: color))
 
-proc emitBoxRect(rect: Rect; style: VisualStyle; effOpacity: float32; cmds: var seq[DrawCmd]) =
+proc emitBoxRect*(rect: Rect; style: VisualStyle; effOpacity: float32; cmds: var seq[DrawCmd]) =
   cmds.add(DrawCmd(
     kind: cmdRect, rect: rect, fillColor: scaleAlpha(style.bgColor, effOpacity),
     borderColor: scaleAlpha(style.borderColor, effOpacity), borderWidth: style.borderWidth,
@@ -115,6 +78,21 @@ proc emitPanelOrButton(node: InteractiveNode; style: VisualStyle;
 
   let contentX = node.rect.x + style.padding.left
   let contentW = max(0.0'f32, node.rect.w - style.padding.left - style.padding.right)
+  if node.wrappedText:
+    # Phase 17: word-wrap the label across the rect width, one cmdText per line.
+    let wLines = wrapTextLines(label, max(8.0'f32, contentW), style.fontSize, style.fontWeight, true, measure)
+    let baseY = node.rect.y + style.padding.top
+    for li, wline in wLines:
+      let lw = measure(wline.text, style.fontSize, style.fontWeight)
+      var lx = contentX
+      case style.textAlign
+      of taLeft: lx = contentX
+      of taCenter: lx = contentX + max(0.0'f32, (contentW - lw) * 0.5'f32)
+      of taRight: lx = contentX + max(0.0'f32, contentW - lw)
+      if wline.text.len > 0:
+        emitTextLine(lx, baseY + float32(li) * style.lineHeight, style, wline.text,
+                     style.fontSize, scaleAlpha(style.textColor, effOpacity), cmds)
+    return
   let (fitted, fittedSize, needsClip) = fitTextToWidth(
     label, contentW, style.fontSize, style.fontWeight,
     node.overflowPolicy, node.minFontSize, measure
@@ -193,53 +171,6 @@ proc emitTextInput(node: var InteractiveNode; state: UiInputState;
 
   cmds.add(DrawCmd(kind: cmdClipPop))
 
-proc emitViewport(node: InteractiveNode; style: VisualStyle;
-                  effOpacity: float32; rows: openArray[string];
-                  measure: TextMeasurer; cmds: var seq[DrawCmd]) =
-  emitBoxRect(node.rect, style, effOpacity, cmds)
-  if node.hasScene2d and not node.hasScene3d:
-    let pad = 1.0'f32
-    let inner = Rect(x: node.rect.x + pad, y: node.rect.y + pad,
-                     w: max(1.0'f32, node.rect.w - pad * 2.0'f32),
-                     h: max(1.0'f32, node.rect.h - pad * 2.0'f32))
-    compileScene2DToDrawCmds(node.scene2d, inner, cmds)
-    return
-
-  let vp = node.viewport
-  let safeCount = min(node.list.itemCount, int32(rows.len))
-  let barW = if vp.scrollbarWidth > 0.0'f32: vp.scrollbarWidth else: ScrollbarWidth
-  let barRad = if vp.scrollbarWidth > 0.0'f32: vp.scrollbarRadius else: 3.0'f32
-  let metrics = computeVirtualListMetrics(node.rect, vp.rowHeight, safeCount, node.list.scrollY, barW)
-  let barReserve = if metrics.hasScrollbar: barW + ScrollbarMarginRight else: 0.0'f32
-  let maxTextW = max(0.0'f32, node.rect.w - vp.rowPaddingX * 2.0'f32 - barReserve)
-  let effText = scaleAlpha(style.textColor, effOpacity)
-
-  cmds.add(DrawCmd(kind: cmdClipPush, clipRect: node.rect))
-  if metrics.lastIdx >= metrics.firstIdx:
-    for idx in metrics.firstIdx .. metrics.lastIdx:
-      let rowY = node.rect.y + float32(idx) * vp.rowHeight - node.list.scrollY
-      let rowRect = Rect(x: node.rect.x, y: rowY, w: node.rect.w, h: vp.rowHeight)
-      if idx == node.list.selectedIndex:
-        emitFlatRect(rowRect, scaleAlpha(vp.rowSelectedColor, effOpacity), 0.0'f32, cmds)
-      elif idx == node.list.hoveredIndex:
-        emitFlatRect(rowRect, scaleAlpha(vp.rowHoverColor, effOpacity), 0.0'f32, cmds)
-      let (fitted, fittedSize, _) = fitTextToWidth(
-        rows[idx], maxTextW, style.fontSize, style.fontWeight,
-        opEllipsis, node.minFontSize, measure
-      )
-      if fitted.len > 0:
-        emitTextLine(node.rect.x + vp.rowPaddingX, rowY + (vp.rowHeight - style.lineHeight) * 0.5'f32,
-                     style, fitted, fittedSize, effText, cmds)
-
-  if metrics.hasScrollbar:
-    if vp.scrollbarTrackColor.a > 0'u8:
-      emitFlatRect(metrics.trackRect, scaleAlpha(vp.scrollbarTrackColor, effOpacity), barRad, cmds)
-    var thumbCol = vp.scrollbarThumbColor
-    if node.list.draggingScrollbar or node.list.scrollbarHovered:
-      let d = if int(style.bgColor.r) * 299 + int(style.bgColor.g) * 587 + int(style.bgColor.b) * 114 > 128000: -32 else: 45
-      thumbCol = Color(r: uint8(clamp(int(thumbCol.r) + d, 0, 255)), g: uint8(clamp(int(thumbCol.g) + d, 0, 255)), b: uint8(clamp(int(thumbCol.b) + d, 0, 255)), a: 255'u8)
-    emitFlatRect(metrics.thumbRect, scaleAlpha(thumbCol, effOpacity), barRad, cmds)
-  cmds.add(DrawCmd(kind: cmdClipPop))
 
 proc emitSingleNode(screen: var ScreenIR; i: int; state: UiInputState;
                     listRows: Table[string, seq[string]]; animator: AnimatorState;

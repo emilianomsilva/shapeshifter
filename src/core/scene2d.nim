@@ -3,6 +3,7 @@
 
 import std/[algorithm, math]
 import contracts/[draw_cmd, geometry, nodes, scene_types]
+import ./draw_primitives
 
 type
   Mat2D* = object
@@ -85,12 +86,9 @@ proc hitTestScene2D*(scene: Scene2D; viewport: Rect; px, py: float32): string =
     return ""
   hitTestSubtree(scene.root, sceneCameraMatrix(scene, viewport), px, py)
 
-func sc2Alpha(c: Color; alpha: float32): Color {.inline.} =
-  Color(r: c.r, g: c.g, b: c.b, a: uint8(clamp(int(round(float32(c.a) * clamp(alpha, 0.0'f32, 1.0'f32))), 0, 255)))
-
 proc emitSpriteCmds(node: Sprite2DNode; worldM: Mat2D; effAlpha: float32; cmds: var seq[DrawCmd]) =
-  let fc = sc2Alpha(node.color, effAlpha)
-  let sc = sc2Alpha(node.strokeColor, effAlpha)
+  let fc = scaleAlpha(node.color, effAlpha)
+  let sc = scaleAlpha(node.strokeColor, effAlpha)
   let hasRot = abs(worldM.b) > 0.001'f32 or abs(worldM.c) > 0.001'f32
   case node.kind
   of s2Container: discard
@@ -99,11 +97,11 @@ proc emitSpriteCmds(node: Sprite2DNode; worldM: Mat2D; effAlpha: float32; cmds: 
       let (x0, y0) = mat2DApply(worldM, 0.0'f32, 0.0'f32)
       let (x1, y1) = mat2DApply(worldM, node.width, node.height)
       cmds.add(DrawCmd(kind: cmdRect, rect: Rect(x: min(x0, x1), y: min(y0, y1), w: abs(x1 - x0), h: abs(y1 - y0)),
-                       fillColor: fc, borderColor: sc, borderWidth: node.strokeWidth, radius: node.cornerRadius))
+                       blend: int32(node.blend), fillColor: fc, borderColor: sc, borderWidth: node.strokeWidth, radius: node.cornerRadius))
     else:
       let p0 = mat2DApply(worldM, 0.0'f32, 0.0'f32); let p1 = mat2DApply(worldM, node.width, 0.0'f32)
       let p2 = mat2DApply(worldM, node.width, node.height); let p3 = mat2DApply(worldM, 0.0'f32, node.height)
-      cmds.add(DrawCmd(kind: cmdPath, points: @[p0.x, p0.y, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y],
+      cmds.add(DrawCmd(kind: cmdPath, blend: int32(node.blend), points: @[p0.x, p0.y, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y],
                        closed: true, pathFillColor: fc, strokeColor: sc, strokeWidth: node.strokeWidth))
   of s2Circle:
     let segs = 20
@@ -113,7 +111,7 @@ proc emitSpriteCmds(node: Sprite2DNode; worldM: Mat2D; effAlpha: float32; cmds: 
       let a = float32(s) * (2.0'f32 * PI.float32 / float32(segs))
       let pt = mat2DApply(worldM, rx + cos(a) * rx, ry + sin(a) * ry)
       pts.add(pt.x); pts.add(pt.y)
-    cmds.add(DrawCmd(kind: cmdPath, points: pts, closed: true, pathFillColor: fc, strokeColor: sc, strokeWidth: node.strokeWidth))
+    cmds.add(DrawCmd(kind: cmdPath, blend: int32(node.blend), points: pts, closed: true, pathFillColor: fc, strokeColor: sc, strokeWidth: node.strokeWidth))
   of s2Image:
     let (p0x, p0y) = mat2DApply(worldM, 0.0'f32, 0.0'f32)
     let (p1x, p1y) = mat2DApply(worldM, node.width, 0.0'f32)
@@ -123,11 +121,11 @@ proc emitSpriteCmds(node: Sprite2DNode; worldM: Mat2D; effAlpha: float32; cmds: 
     let minY = min(min(p0y, p1y), min(p2y, p3y)); let maxY = max(max(p0y, p1y), max(p2y, p3y))
     let imgTint =
       if node.color.a > 0'u8: Color(r: node.color.r, g: node.color.g, b: node.color.b, a: fc.a)
-      else: sc2Alpha(Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8), effAlpha)
+      else: scaleAlpha(Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8), effAlpha)
     cmds.add(DrawCmd(kind: cmdImage, imageRect: Rect(x: minX, y: minY, w: maxX - minX, h: maxY - minY),
                      imageRadii: CornerRadii(topLeft: node.cornerRadius, topRight: node.cornerRadius,
                                              bottomRight: node.cornerRadius, bottomLeft: node.cornerRadius),
-                     imageId: node.imageId, tint: imgTint))
+                     blend: int32(node.blend), imageId: node.imageId, tint: imgTint))
   of s2Polygon, s2LineStrip:
     if node.points.len >= 4:
       var pts = newSeqOfCap[float32](node.points.len)
@@ -136,7 +134,7 @@ proc emitSpriteCmds(node: Sprite2DNode; worldM: Mat2D; effAlpha: float32; cmds: 
         let pt = mat2DApply(worldM, node.points[i], node.points[i + 1])
         pts.add(pt.x); pts.add(pt.y); i += 2
       let isClosed = node.kind == s2Polygon
-      cmds.add(DrawCmd(kind: cmdPath, points: pts, closed: isClosed,
+      cmds.add(DrawCmd(kind: cmdPath, blend: int32(node.blend), points: pts, closed: isClosed,
                        pathFillColor: if isClosed: fc else: Color(a: 0'u8),
                        strokeColor: sc, strokeWidth: max(1.0'f32, node.strokeWidth)))
 

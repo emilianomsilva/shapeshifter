@@ -27,6 +27,10 @@ const
   GlFillMode* = 0x1B02'u32
   GlSrcAlpha* = 0x0302'u32
   GlOneMinusSrcAlpha* = 0x0303'u32
+  GlOne* = 0x0001'u32
+  GlNone* = 0x0000'u32
+  GlDstColor* = 0x0306'u32
+  GlZero* = 0x0000'u32
   GlTexture2D* = 0x0DE1'u32
   GlTexture0* = 0x84C0'u32
   GlTextureMagFilter* = 0x2800'u32
@@ -35,6 +39,18 @@ const
   GlTextureWrapT* = 0x2803'u32
   GlNearest* = 0x2600'i32
   GlLinear* = 0x2601'i32
+  GlLinearMipmapLinear* = 0x2703'i32
+  GlFramebuffer* = 0x8D40'u32
+  GlReadFramebuffer* = 0x8CA8'u32
+  GlDrawFramebuffer* = 0x8CA9'u32
+  GlRenderbuffer* = 0x8D41'u32
+  GlColorAttachment0* = 0x8CE0'u32
+  GlDepthAttachment* = 0x8D00'u32
+  GlFramebufferComplete* = 0x8CD5'u32
+  GlDepthComponent* = 0x1902'u32
+  GlDepthComponent24* = 0x81A6'i32
+  GlDepthComponent32F* = 0x8CB5'i32
+  GlTexture1* = 0x84C1'u32
   GlClampToEdge* = 0x812F'i32
   GlUnpackAlignment* = 0x0CF5'u32
   GlRed* = 0x1903'u32
@@ -74,6 +90,7 @@ type
                           w, h: GlSizei; format, kind: GlEnum;
                           pixels: pointer) {.cdecl, gcsafe, raises: [].}
     texParameteri*: proc (target, pname: GlEnum; param: GlInt) {.cdecl, gcsafe, raises: [].}
+    generateMipmap*: proc (target: GlEnum) {.cdecl, gcsafe, raises: [].}
     createShader*: proc (kind: GlEnum): GlUint {.cdecl, gcsafe, raises: [].}
     deleteShader*: proc (shader: GlUint) {.cdecl, gcsafe, raises: [].}
     shaderSource*: proc (shader: GlUint; count: GlSizei;
@@ -114,6 +131,20 @@ type
                                 offset: pointer) {.cdecl, gcsafe, raises: [].}
     drawArrays*: proc (mode: GlEnum; first: GlInt; count: GlSizei) {.cdecl, gcsafe, raises: [].}
     drawElements*: proc (mode: GlEnum; count: GlSizei; kind: GlEnum; indices: pointer) {.cdecl, gcsafe, raises: [].}
+    genFramebuffers*: proc (n: GlSizei; framebuffers: ptr GlUint) {.cdecl, gcsafe, raises: [].}
+    deleteFramebuffers*: proc (n: GlSizei; framebuffers: ptr GlUint) {.cdecl, gcsafe, raises: [].}
+    bindFramebuffer*: proc (target: GlEnum; framebuffer: GlUint) {.cdecl, gcsafe, raises: [].}
+    framebufferTexture2D*: proc (target, attachment: GlEnum; textarget: GlEnum; texture: GlUint; level: GlInt) {.cdecl, gcsafe, raises: [].}
+    genRenderbuffers*: proc (n: GlSizei; renderbuffers: ptr GlUint) {.cdecl, gcsafe, raises: [].}
+    deleteRenderbuffers*: proc (n: GlSizei; renderbuffers: ptr GlUint) {.cdecl, gcsafe, raises: [].}
+    bindRenderbuffer*: proc (target: GlEnum; renderbuffer: GlUint) {.cdecl, gcsafe, raises: [].}
+    renderbufferStorageMultisample*: proc (target: GlEnum; samples: GlSizei; internalformat: GlInt; w, h: GlSizei) {.cdecl, gcsafe, raises: [].}
+    framebufferRenderbuffer*: proc (target, attachment, rbtarget: GlEnum; renderbuffer: GlUint) {.cdecl, gcsafe, raises: [].}
+    checkFramebufferStatus*: proc (target: GlEnum): GlEnum {.cdecl, gcsafe, raises: [].}
+    blitFramebuffer*: proc (srcX0, srcY0, srcX1, srcY1, dstX0, dstY0, dstX1, dstY1: GlInt; mask: GlBitfield; filter: GlEnum) {.cdecl, gcsafe, raises: [].}
+    drawBuffer*: proc (buf: GlEnum) {.cdecl, gcsafe, raises: [].}
+    readBuffer*: proc (buf: GlEnum) {.cdecl, gcsafe, raises: [].}
+    getError*: proc (): GlEnum {.cdecl, gcsafe, raises: [].}
 
 proc loadSym[T](getProc: GlGetProc; symName: string; dst: var T) =
   let raw = getProc(symName.cstring)
@@ -142,6 +173,7 @@ proc loadGlProcs*(getProc: GlGetProc): GlProcs =
   loadSym(getProc, "glTexImage2D", result.texImage2D)
   loadSym(getProc, "glTexSubImage2D", result.texSubImage2D)
   loadSym(getProc, "glTexParameteri", result.texParameteri)
+  loadSym(getProc, "glGenerateMipmap", result.generateMipmap)
   loadSym(getProc, "glCreateShader", result.createShader)
   loadSym(getProc, "glDeleteShader", result.deleteShader)
   loadSym(getProc, "glShaderSource", result.shaderSource)
@@ -176,6 +208,20 @@ proc loadGlProcs*(getProc: GlGetProc): GlProcs =
   loadSym(getProc, "glVertexAttribPointer", result.vertexAttribPointer)
   loadSym(getProc, "glDrawArrays", result.drawArrays)
   loadSym(getProc, "glDrawElements", result.drawElements)
+  loadSym(getProc, "glGenFramebuffers", result.genFramebuffers)
+  loadSym(getProc, "glDeleteFramebuffers", result.deleteFramebuffers)
+  loadSym(getProc, "glBindFramebuffer", result.bindFramebuffer)
+  loadSym(getProc, "glFramebufferTexture2D", result.framebufferTexture2D)
+  loadSym(getProc, "glGenRenderbuffers", result.genRenderbuffers)
+  loadSym(getProc, "glDeleteRenderbuffers", result.deleteRenderbuffers)
+  loadSym(getProc, "glBindRenderbuffer", result.bindRenderbuffer)
+  loadSym(getProc, "glRenderbufferStorageMultisample", result.renderbufferStorageMultisample)
+  loadSym(getProc, "glFramebufferRenderbuffer", result.framebufferRenderbuffer)
+  loadSym(getProc, "glCheckFramebufferStatus", result.checkFramebufferStatus)
+  loadSym(getProc, "glBlitFramebuffer", result.blitFramebuffer)
+  loadSym(getProc, "glDrawBuffer", result.drawBuffer)
+  loadSym(getProc, "glReadBuffer", result.readBuffer)
+  loadSym(getProc, "glGetError", result.getError)
 
 proc compileGlShader*(gl: GlProcs; kind: GlEnum; src: string): GlUint =
   let s = gl.createShader(kind)
@@ -191,6 +237,11 @@ proc compileGlShader*(gl: GlProcs; kind: GlEnum; src: string): GlUint =
     raise newException(IOError, "GLSL compile error: " & buf[0 ..< int(logLen)])
   s
 
+proc deletePrograms*(gl: GlProcs; progs: openArray[GlUint]) {.sideEffect.} =
+  ## Cleanup helper for partially-linked renderer constructors (audit fix).
+  for progId in progs:
+    if progId != 0'u32: gl.deleteProgram(progId)
+
 proc linkGlProgram*(gl: GlProcs; vsSrc, fsSrc: string): GlUint =
   let vs = compileGlShader(gl, GlVertexShader, vsSrc)
   let fs = compileGlShader(gl, GlFragmentShader, fsSrc)
@@ -205,3 +256,16 @@ proc linkGlProgram*(gl: GlProcs; vsSrc, fsSrc: string): GlUint =
     gl.deleteProgram(prog)
     raise newException(IOError, "GLSL link error: " & buf[0 ..< int(logLen)])
   prog
+
+proc linkPrograms*(gl: GlProcs; specs: openArray[tuple[vs, fs: string]]): seq[GlUint] {.sideEffect.} =
+  ## Links a batch of shader programs; on any failure deletes the programs
+  ## linked so far and re-raises (audit fix: no leaked programs on partial
+  ## failure, and the try/cleanup lives here where strictFuncs allows it).
+  result = @[]
+  try:
+    for spec in specs:
+      result.add(linkGlProgram(gl, spec.vs, spec.fs))
+  except CatchableError as e:
+    gl.deletePrograms(result)
+    raise e
+

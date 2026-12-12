@@ -1,9 +1,10 @@
 ## Headless unit & CPU framebuffer verification for Formatted Tables & Form Widgets.
 
 import std/[strutils, tables]
-import contracts/[draw_cmd, events, geometry, nodes, style, widget_types]
-import core/[draw_builder, ir_loader, widgets_forms, widgets_table]
+import contracts/[draw_cmd, events, geometry, nodes, style, typography_types, widget_types]
+import core/[draw_builder, ir_loader, multiline_text, widgets_forms, widgets_table]
 import backends/[font_stb, render_software]
+import ./mocks/mock_backends
 
 const
   SuiteJson = staticRead("../spec/conformance/test_phase13_tables_forms_v2.json")
@@ -77,9 +78,80 @@ proc testCpuRenderTablesAndOpenSelectPopup() =
       inc nonBg
   doAssert nonBg > 12000
 
+## Phase 16.1 characterization pins: semantics the widget layer MUST preserve
+## when wrapping these core controls (added before any widget catalog change).
+proc testCoreFormSemanticsPins() =
+  # Slider step quantization + clamping (widgets/slider must emit these values).
+  var sld = InteractiveNode(
+    id: "pinSld", kind: nkSlider, rect: Rect(x: 0.0'f32, y: 0.0'f32, w: 200.0'f32, h: 28.0'f32),
+    visible: true, baseVisible: true,
+    form: FormControlSpec(sliderMin: 0.0'f32, sliderMax: 100.0'f32, sliderStep: 25.0'f32,
+                          sliderValue: 0.0'f32, selectedIndex: NoRow))
+  doAssert quantizeSliderValue(sld, 0.33'f32) and abs(sld.form.sliderValue - 25.0'f32) < 0.01'f32
+  doAssert quantizeSliderValue(sld, 1.5'f32) and abs(sld.form.sliderValue - 100.0'f32) < 0.01'f32
+  doAssert quantizeSliderValue(sld, -1.0'f32) and abs(sld.form.sliderValue) < 0.01'f32
+  doAssert abs(sliderRatio(sld)) < 0.01'f32
+  # Select with out-of-range selectedIndex falls back to displayText (no crash).
+  var sel = InteractiveNode(
+    id: "pinSel", kind: nkSelect, rect: Rect(x: 0.0'f32, y: 0.0'f32, w: 180.0'f32, h: 34.0'f32),
+    visible: true, baseVisible: true, text: "fallback", displayText: "fallback",
+    form: FormControlSpec(options: @["A", "B"], selectedIndex: 5'i32))
+  sel.styleNormal.fontSize = 13.0'f32
+  sel.styleNormal.lineHeight = 16.25'f32
+  var selCmds: seq[DrawCmd] = @[]
+  emitFormWidgetDrawCmds(sel, sel.styleNormal, UiInputState(), 1.0'f32, makeMockTextMeasurer(), selCmds)
+  var sawFallback = false
+  for c in selCmds:
+    case c.kind
+    of cmdText:
+      if c.text == "fallback": sawFallback = true
+    of cmdRect, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath:
+      discard
+  doAssert sawFallback
+  # TextArea undo/redo stacks (widget retention must carry taState stacks across rebuilds).
+  let clip = makeMockClipboard()
+  var taStyle = VisualStyle(fontSize: 13.0'f32, lineHeight: 16.25'f32, fontWeight: 400'i32,
+                            padding: EdgeInsets(top: 6.0'f32, right: 10.0'f32, bottom: 6.0'f32, left: 10.0'f32))
+  var ta = InteractiveNode(
+    id: "pinTa", kind: nkTextArea, rect: Rect(x: 0.0'f32, y: 0.0'f32, w: 300.0'f32, h: 120.0'f32),
+    visible: true, baseVisible: true, text: "ação", caretRuneIdx: 4'i32, selectionAnchor: 4'i32,
+    styleNormal: taStyle,
+    textArea: TextAreaSpec(showLineNumbers: true, wordWrap: true, gutterWidth: 36.0'f32))
+  var taState = UiInputState(focusedId: "pinTa", caretVisible: true)
+  var taEvs: seq[UiEvent] = @[]
+  processTextAreaInput(ta, taState, TextInputEvent(textInput: "é"), clip.ops, makeMockTextMeasurer(), taEvs)
+  doAssert ta.text == "açãoé" and ta.taState.undoStack.len == 1
+  processTextAreaInput(ta, taState, TextInputEvent(keyAction: kaUndo, ctrlDown: true),
+                       clip.ops, makeMockTextMeasurer(), taEvs)
+  doAssert ta.text == "ação" and ta.taState.redoStack.len == 1
+  processTextAreaInput(ta, taState, TextInputEvent(textInput: "!"), clip.ops, makeMockTextMeasurer(), taEvs)
+  doAssert ta.text == "ação!" and ta.taState.redoStack.len == 0 # new edit clears redo
+  # RichText spans emit per-span cmdText segments (widget must populate node.spans verbatim).
+  var richStyle = VisualStyle(fontSize: 13.0'f32, lineHeight: 16.25'f32, fontWeight: 400'i32,
+                              textColor: Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8))
+  var richNode = InteractiveNode(
+    id: "pinRich", kind: nkRichText, rect: Rect(x: 0.0'f32, y: 0.0'f32, w: 300.0'f32, h: 24.0'f32),
+    visible: true, baseVisible: true, styleNormal: richStyle,
+    spans: @[RichSpan(text: "Ação", bold: true), RichSpan(text: " €100", code: true)])
+  var richScr = ScreenIR(screenId: "pinRichScr", refW1: 400.0'f32, refH1: 200.0'f32,
+                         minWindowW: 100.0'f32, minWindowH: 100.0'f32, nodes: @[richNode])
+  var richCmds: seq[DrawCmd] = @[]
+  buildFrameDrawCmds(richScr, UiInputState(), initTable[string, seq[string]](),
+                     makeMockTextMeasurer(), richCmds)
+  var sawBold, sawCode = false
+  for c in richCmds:
+    case c.kind
+    of cmdText:
+      if c.text.contains("Ação"): sawBold = true
+      if c.text.contains("€100"): sawCode = true
+    of cmdRect, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath:
+      discard
+  doAssert sawBold and sawCode
+
 proc runTablesAndFormsTests*() =
   testLargeVirtualTableScrollAndSort()
   testCpuRenderTablesAndOpenSelectPopup()
+  testCoreFormSemanticsPins()
   echo "test_tables_and_forms.nim passed (multi-column sort, scrollbar drag, forms, open select popup, CPU render)."
 
 when isMainModule:

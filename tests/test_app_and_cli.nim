@@ -8,7 +8,7 @@ import app/demo_state
 import ./mocks/mock_backends
 
 const
-  EmbeddedIr = staticRead("../build/main.ssir.json")
+  EmbeddedIr = staticRead("./fixtures/main.ssir.json")
   EmbeddedLocaleEn = staticRead("../locales/en-US.json")
   EmbeddedLocalePt = staticRead("../locales/pt-BR.json")
 
@@ -33,7 +33,7 @@ proc clickNode(app: var DemoApp; id: string; measure = makeMockTextMeasurer();
 proc testCliCommands() =
   doAssert runCli(@["--help"]) == 0
   doAssert runCli(@["-h"]) == 0
-  doAssert runCli(@["validate", "build/main.ssir.json"]) == 0
+  doAssert runCli(@["validate", "tests/fixtures/main.ssir.json"]) == 0 # committed fixture: clean-checkout gate (Phase 20 audit C1)
   doAssert runCli(@["validate", "build/nonexistent_screen.ssir.json"]) == 1
   doAssert runCli(@["build", "-rust"]) == 2
   doAssert runCli(@["check", "--target=odin"]) == 2

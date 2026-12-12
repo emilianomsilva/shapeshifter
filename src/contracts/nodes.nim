@@ -127,6 +127,7 @@ type
     # ---- Runtime-only state (never serialized) ----
     rect*: Rect                 ## resolved by anchor_solver for the current window
     displayText*: string        ## localized label actually drawn (panel/button)
+    wrappedText*: bool          ## runtime-only (Phase 17): word-wrap displayText across rect width when drawn
     displayPlaceholder*: string ## localized placeholder actually drawn (textInput)
     caretRuneIdx*: int32        ## caret position in Unicode code points
     selectionAnchor*: int32     ## == caretRuneIdx means "no selection"

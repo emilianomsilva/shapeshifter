@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://shapeshifter.dev/schemas/draw-cmd/v2.0.0",
   "title": "shapeshifter DrawCmd Frame v2.0.0 (Phase 7 Rich Visuals & Media)",
-  "description": "Backward-compatible extension of draw_cmd_schema_v1 adding shadows, linear/radial gradients, images, vector paths, per-side borders, and per-corner radii.",
+  "description": "Backward-compatible extension of draw_cmd_schema_v1 adding shadows, linear/radial gradients, images, vector paths, per-side borders, and per-corner radii. Optional per-command blend modes (Phase 18.1) apply to rect/image/path.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -110,6 +110,7 @@
           "required": ["kind", "rect", "fillColor", "borderColor", "borderWidth", "radius"],
           "properties": {
             "kind": { "const": "rect" },
+            "blend": { "type": "integer", "enum": [0, 1, 2], "description": "Phase 18.1 blend mode (optional, default 0): 0=normal, 1=additive, 2=multiply." },
             "rect": { "$ref": "#/$defs/Rect" },
             "fillColor": { "$ref": "#/$defs/Color" },
             "borderColor": { "$ref": "#/$defs/Color" },
@@ -189,6 +190,7 @@
           "required": ["kind", "rect", "radii", "imageId", "tint"],
           "properties": {
             "kind": { "const": "image" },
+            "blend": { "type": "integer", "enum": [0, 1, 2], "description": "Phase 18.1 blend mode (optional, default 0): 0=normal, 1=additive, 2=multiply." },
             "rect": { "$ref": "#/$defs/Rect" },
             "radii": { "$ref": "#/$defs/CornerRadii" },
             "imageId": { "type": "string", "minLength": 1 },
@@ -201,6 +203,7 @@
           "required": ["kind", "points", "closed", "fillColor", "strokeColor", "strokeWidth"],
           "properties": {
             "kind": { "const": "path" },
+            "blend": { "type": "integer", "enum": [0, 1, 2], "description": "Phase 18.1 blend mode (optional, default 0): 0=normal, 1=additive, 2=multiply." },
             "points": {
               "type": "array",
               "items": { "type": "number" }

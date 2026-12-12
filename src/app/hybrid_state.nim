@@ -2,97 +2,15 @@
 ## Layer 4 (app): compiles cleanly with zero OS/GPU dependencies.
 
 import std/[math, strutils, tables]
-import contracts/[draw_cmd, events, geometry, i18n_types, nodes, scene_types, style]
-import core/[art2d, draw_builder, flex_solver, i18n, interaction, ir_loader,
-             scene2d, scene3d, text_input, virtual_list, widgets_forms]
+import contracts/[events, geometry, i18n_types, nodes, style, typography_types]
+import core/[art2d, draw_builder, flex_solver, i18n, interaction, ir_loader, mesh3d_forms,
+             multiline_text, scene2d, text_input, virtual_list, widgets_forms]
 import widgets/widgets
+import ./hybrid_scenes
+import ./hybrid_types
+export hybrid_types
 
-type
-  HybridItem* = object
-    label*: string
-    active*: bool
 
-  HybridApp* = object
-    screen*: ScreenIR
-    bakedCards*: Table[string, ScreenIR]
-    i18n*: I18nStore
-    darkTheme*: ThemeData
-    lightTheme*: ThemeData
-    useLight*: bool
-    retained*: RetainedStateStore
-    input*: UiInputState
-    events*: seq[UiEvent]
-    cmds*: seq[DrawCmd]
-    overlayCmds*: seq[DrawCmd]
-    waveMesh*: BuiltMeshData
-    listRows*: Table[string, seq[string]]
-    items*: seq[HybridItem]
-    filteredIndices*: seq[int]
-    filterQuery*: string
-    onlyActive*: bool
-    uiDirty*: bool
-    statusText*: string
-    animSec*: float32
-    orbitYaw*: float32
-
-proc activeTheme*(app: HybridApp): ThemeData {.inline.} =
-  if app.useLight: app.lightTheme else: app.darkTheme
-
-proc buildHybridScene2D*(app: HybridApp): Scene2D =
-  let th = app.activeTheme()
-  var rootSprite = Sprite2DNode(
-    id: "hybrid2dRoot", kind: s2Container, visible: true, scaleX: 1.0'f32, scaleY: 1.0'f32, alpha: 1.0'f32,
-    children: @[
-      Sprite2DNode(id: "pixelHeroSprite", kind: s2Image, visible: true, x: -125.0'f32, y: 0.0'f32,
-                   scaleX: 1.0'f32, scaleY: 1.0'f32, anchorX: 0.5'f32, anchorY: 0.5'f32,
-                   width: 72.0'f32, height: 72.0'f32, alpha: 1.0'f32,
-                   color: Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8),
-                   imageId: "pixel_knight_0", zIndex: 2'i32),
-      buildVectorCompassSprites(0.0'f32, 0.0'f32),
-      buildAnimeCharacterSprites(125.0'f32, 0.0'f32, 0.92'f32)
-    ]
-  )
-  stepAnimeScene2D(rootSprite, app.animSec)
-  Scene2D(width: 480.0'f32, height: 148.0'f32, clearColor: th.bgElevated,
-          cameraX: 0.0'f32, cameraY: 0.0'f32, cameraZoom: 1.0'f32, root: rootSprite)
-
-proc buildHybridScene3D*(app: HybridApp): Scene3D =
-  let th = app.activeTheme()
-  var cam = Camera3D(fovDeg: 46.0'f32, nearClip: 0.1'f32, farClip: 100.0'f32)
-  setOrbitCamera(cam, app.orbitYaw, 0.44'f32, 4.35'f32)
-  Scene3D(
-    clearColor: if app.useLight: Color(r: 226'u8, g: 232'u8, b: 240'u8, a: 255'u8) else: th.bgApp,
-    camera: cam,
-    dirLight: Light3D(dx: -0.45'f32, dy: -0.82'f32, dz: -0.38'f32,
-                      color: Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8), intensity: 1.05'f32),
-    ambientColor: if app.useLight: th.bgSurface else: th.bgElevated,
-    meshes: @[
-      Mesh3DNode(id: "terrain", visible: true, geometry: g3CustomMesh, customVerts: app.waveMesh.verts,
-                 customIndices: app.waveMesh.indices, py: -0.95'f32, sx: 4.2'f32, sy: 1.0'f32, sz: 4.2'f32,
-                 material: Material3D(baseColor: if app.useLight: th.textMuted else: th.border, specularColor: th.accent,
-                                      ambientStrength: 0.35'f32, diffuseStrength: 0.65'f32, specularStrength: 0.3'f32,
-                                      shininess: 16.0'f32, wireframe: true)),
-      Mesh3DNode(id: "torusCore", visible: true, geometry: g3Torus, py: 0.2'f32, rx: app.orbitYaw * 0.8'f32,
-                 ry: app.orbitYaw, sx: 1.45'f32, sy: 1.45'f32, sz: 1.45'f32,
-                 material: Material3D(baseColor: th.accent, specularColor: Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8),
-                                      ambientStrength: 0.25'f32, diffuseStrength: 0.82'f32, specularStrength: 0.65'f32, shininess: 48.0'f32),
-                 children: @[
-                   Mesh3DNode(id: "icoSat", visible: true, geometry: g3Icosphere, px: 1.05'f32, sx: 0.42'f32, sy: 0.42'f32, sz: 0.42'f32,
-                              material: Material3D(baseColor: Color(r: 245'u8, g: 158'u8, b: 11'u8, a: 255'u8),
-                                                   specularColor: Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8),
-                                                   ambientStrength: 0.25'f32, diffuseStrength: 0.82'f32, specularStrength: 0.55'f32, shininess: 32.0'f32))
-                 ]),
-      Mesh3DNode(id: "helixCoil", visible: true, geometry: g3Helix, px: -1.35'f32, py: 0.1'f32, ry: -app.orbitYaw,
-                 sx: 0.85'f32, sy: 1.1'f32, sz: 0.85'f32,
-                 material: Material3D(baseColor: Color(r: 56'u8, g: 189'u8, b: 248'u8, a: 255'u8),
-                                      specularColor: Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8),
-                                      ambientStrength: 0.26'f32, diffuseStrength: 0.80'f32, specularStrength: 0.60'f32, shininess: 42.0'f32)),
-      Mesh3DNode(id: "spireCone", visible: true, geometry: g3Cone, px: 1.35'f32, py: 0.35'f32, sx: 0.65'f32, sy: 0.9'f32, sz: 0.65'f32,
-                 material: Material3D(baseColor: Color(r: 244'u8, g: 63'u8, b: 94'u8, a: 255'u8),
-                                      specularColor: Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8),
-                                      ambientStrength: 0.24'f32, diffuseStrength: 0.78'f32, specularStrength: 0.50'f32, shininess: 28.0'f32))
-    ]
-  )
 
 proc refreshFilteredRows*(app: var HybridApp) =
   let q = toLowerAscii(app.filterQuery.strip())
@@ -146,6 +64,29 @@ proc buildMountedWidgetTree*(app: HybridApp): Widget =
           scene3dView(id = "hybrid3dShowcase", scene = app.buildHybridScene3D(), fixedH = 195.0'f32, theme = th),
           text(id = "wBakedHdr", text = "Embedded BakedView (main.ssir.json)", fontWeight = 700'i32, theme = th),
           expanded(child = bakedView(id = "embeddedMainCard", bakedScreenId = "mainCard"))
+        ])
+      )),
+      expanded(flex = 1'i32, child = container(
+        id = "__wFormsCard", bg = th.bgSurface, border = th.border, borderWidth = 1.0'f32,
+        radius = th.radiusMd, padding = padAll(8.0'f32), theme = th,
+        child = column(id = "__wFormsCol", gap = 6.0'f32, children = @[
+          richText(id = "wFormsHdr", spans = @[
+            RichSpan(text: "Phase 17", bold: true),
+            RichSpan(text: " Widget Forms", code: true)], theme = th),
+          wrap(id = "wChips", gap = 4.0'f32, children = @[
+            button(id = "wChipA", text = "Ação", theme = th),
+            button(id = "wChipB", text = "€100", theme = th),
+            button(id = "wChipC", text = "über", theme = th),
+            button(id = "wChipD", text = "日本語", theme = th)]),
+          radio(id = "wRadioNormal", checked = not app.formsUrgent, label = "Normal", group = "wPrio", theme = th),
+          radio(id = "wRadioUrgent", checked = app.formsUrgent, label = "Urgent", group = "wPrio", theme = th),
+          select(id = "wPriority", options = @["Low", "Normal", "High"],
+                 selectedIndex = app.formsPriority, theme = th),
+          slider(id = "wSlider", minValue = 0.0'f32, maxValue = 100.0'f32, step = 25.0'f32,
+                 value = app.formsSlider, theme = th),
+          spacer(id = "wFormsSpacer"),
+          textArea(id = "wNotes", text = app.formsNotes, placeholder = "Notes (ação)...",
+                   fixedH = 84.0'f32, theme = th)
         ])
       ))
     ]),
@@ -205,6 +146,7 @@ proc initHybridApp*(hybridIrJson, cardIrJson, enCatJson, ptCatJson: string;
       HybridItem(label: "Reconciled Keyed Input", active: false)
     ],
     statusText: "Ready - Zero-SDL2 Hybrid Dual Authoring",
+    formsPriority: 1'i32, formsSlider: 50.0'f32,
     uiDirty: true
   )
   result.listRows["embeddedMainCard__itemList"] = @[
@@ -235,6 +177,20 @@ proc stepHybridFrame*(app: var HybridApp; winW, winH: float32; keyEv: TextInputE
   if fIdx >= 0 and app.screen.nodes[fIdx].text != beforeTxt:
     app.filterQuery = app.screen.nodes[fIdx].text
     app.uiDirty = true
+
+  # Phase 16 widget forms: textarea input + prop sync from retained node state.
+  let taIdx = findNodeIndex(app.screen.nodes, "wNotes")
+  if taIdx >= 0 and app.input.focusedId == "wNotes":
+    processTextAreaInput(app.screen.nodes[taIdx], app.input, keyEv, clipboard, measure, app.events)
+    app.formsNotes = app.screen.nodes[taIdx].text
+  let priIdx = findNodeIndex(app.screen.nodes, "wPriority")
+  if priIdx >= 0: app.formsPriority = app.screen.nodes[priIdx].form.selectedIndex
+  let sldIdx = findNodeIndex(app.screen.nodes, "wSlider")
+  if sldIdx >= 0: app.formsSlider = app.screen.nodes[sldIdx].form.sliderValue
+  let urgIdx = findNodeIndex(app.screen.nodes, "wRadioUrgent")
+  let norIdx = findNodeIndex(app.screen.nodes, "wRadioNormal")
+  if urgIdx >= 0 and app.screen.nodes[urgIdx].form.checked: app.formsUrgent = true
+  elif norIdx >= 0 and app.screen.nodes[norIdx].form.checked: app.formsUrgent = false
 
   for i in 0 .. app.screen.nodes.high:
     if app.screen.nodes[i].kind == nkViewport:

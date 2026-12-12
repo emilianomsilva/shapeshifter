@@ -3,8 +3,8 @@
 
 import std/[math, tables, unicode]
 import contracts/[events, geometry, i18n_types, nodes, style, widget_types]
-import core/[flex_solver, i18n, interaction, virtual_list]
-import ./[constraints, flex_layout, theme, widget_types]
+import core/[flex_solver, i18n, interaction, virtual_list, widgets_table]
+import ./[constraints, flex_layout, flex_leaf, theme, widget_types]
 
 proc initRetainedStore*(): RetainedStateStore =
   initTable[string, RetainedWidgetState]()
@@ -24,6 +24,7 @@ proc clampVirtualListState(n: var InteractiveNode; hostH: float32) =
   if n.list.hoveredIndex >= n.list.itemCount: n.list.hoveredIndex = NoRow
 
 proc reconcileTextAndCheckProps(n: var InteractiveNode; id, propText: string; propChecked: bool;
+                                propRows: seq[seq[string]];
                                 ownerScope: string; retained: var RetainedStateStore) =
   if id in retained:
     var st = retained[id]
@@ -36,11 +37,38 @@ proc reconcileTextAndCheckProps(n: var InteractiveNode; id, propText: string; pr
       n.caretRuneIdx = clamp(st.caretRuneIdx, 0'i32, maxR)
       n.selectionAnchor = clamp(st.selectionAnchor, 0'i32, maxR)
       n.scrollOffsetX = st.scrollOffsetX
+      if n.kind == nkTextArea:
+        n.taState.scrollY = st.scrollY
+        n.taState.scrollX = st.scrollOffsetX
+        n.taState.undoStack = st.taUndo
+        n.taState.redoStack = st.taRedo
+    elif n.kind == nkTable:
+      if st.hasTableInit and propRows == st.lastWidgetRows:
+        n.tableState.rows = st.tableRows
+        n.tableState.scrollY = st.scrollY
+        n.tableState.selectedRow = st.selectedRow
+        n.tableState.hoveredRow = st.hoveredRow
+        n.tableState.sortCol = st.sortCol
+        n.tableState.sortDescending = st.sortDescending
+      else:
+        st.lastWidgetRows = propRows
+        st.hasTableInit = true
+        initTableRows(n, propRows)
+        st.tableRows = n.tableState.rows
+        st.scrollY = n.tableState.scrollY
+        st.selectedRow = n.tableState.selectedRow
+        st.hoveredRow = n.tableState.hoveredRow
+        st.sortCol = n.tableState.sortCol
+        st.sortDescending = n.tableState.sortDescending
     elif n.kind == nkCheckbox or n.kind == nkRadio:
       if st.hasCheckedInit and propChecked == st.lastWidgetChecked: n.form.checked = st.checked
       else: st.checked = propChecked; st.lastWidgetChecked = propChecked; st.hasCheckedInit = true
     elif n.kind == nkSelect:
-      if st.hasFormInit: n.form.selectedIndex = st.selectedIndex
+      if st.hasFormInit:
+        n.form.selectedIndex = st.selectedIndex
+        if n.form.selectedIndex >= 0'i32 and int(n.form.selectedIndex) < n.form.options.len:
+          n.text = n.form.options[int(n.form.selectedIndex)]
+          n.displayText = n.text
       else: st.selectedIndex = n.form.selectedIndex; st.hasFormInit = true
     elif n.kind == nkSlider:
       if st.hasFormInit: n.form.sliderValue = st.sliderValue
@@ -60,8 +88,23 @@ proc reconcileTextAndCheckProps(n: var InteractiveNode; id, propText: string; pr
       selectedIndex: n.form.selectedIndex, sliderValue: n.form.sliderValue,
       hasFormInit: (n.kind in {nkSelect, nkSlider}),
       textValue: n.text, lastWidgetText: propText,
-      hasTextInit: (n.kind in {nkTextInput, nkTextArea}), seenInFrame: true
+      hasTextInit: (n.kind in {nkTextInput, nkTextArea}), seenInFrame: true,
+      tableRows: (if n.kind == nkTable: n.tableState.rows else: @[]),
+      lastWidgetRows: (if n.kind == nkTable: propRows else: @[]),
+      hasTableInit: n.kind == nkTable,
+      sortCol: (if n.kind == nkTable: n.tableState.sortCol else: -1'i32),
+      sortDescending: (if n.kind == nkTable: n.tableState.sortDescending else: false),
+      taUndo: (if n.kind == nkTextArea: n.taState.undoStack else: @[]),
+      taRedo: (if n.kind == nkTextArea: n.taState.redoStack else: @[])
     )
+    if n.kind == nkTable and n.tableState.rows.len == 0 and propRows.len > 0:
+      initTableRows(n, propRows)
+      var rec = retained[id]
+      rec.tableRows = n.tableState.rows
+      rec.scrollY = n.tableState.scrollY
+      rec.selectedRow = n.tableState.selectedRow
+      rec.hoveredRow = n.tableState.hoveredRow
+      retained[id] = rec
     n.caretRuneIdx = initCaret; n.selectionAnchor = initCaret
 
 proc offsetBakedNodes(bs: var ScreenIR; hostId: string; hostRect: Rect; effW, effH: float32;
@@ -85,7 +128,7 @@ proc offsetBakedNodes(bs: var ScreenIR; hostId: string; hostRect: Rect; effW, ef
       n.table.headerHeight *= fitS; n.table.rowHeight *= fitS; n.table.cellPaddingX *= fitS
     n.baseRect = n.rect; n.zOrder = int32(outNodes.len)
     if n.kind in {nkButton, nkTextInput, nkTextArea, nkViewport, nkTable, nkCheckbox, nkRadio, nkSelect, nkSlider}:
-      reconcileTextAndCheckProps(n, n.id, rawPropText, n.form.checked, ownerScope, retained)
+      reconcileTextAndCheckProps(n, n.id, rawPropText, n.form.checked, n.tableState.rows, ownerScope, retained)
     outNodes.add(n)
 
 proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, curParent: string;
@@ -128,9 +171,15 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
     of wkButton: nkButton
     of wkTextInput: nkTextInput
     of wkCheckbox: nkCheckbox
+    of wkTable: nkTable
+    of wkTextArea: nkTextArea
+    of wkRichText: nkRichText
+    of wkRadio: nkRadio
+    of wkSelect: nkSelect
+    of wkSlider: nkSlider
     of wkVirtualList, wkCustomViewport, wkScene2D, wkScene3D: nkViewport
     of wkContainer, wkStack, wkScaffold, wkDivider, wkText, wkRow, wkColumn, wkExpanded,
-       wkFlexible, wkPadding, wkAlign, wkSizedBox, wkBakedView: nkPanel
+       wkFlexible, wkPadding, wkAlign, wkSizedBox, wkBakedView, wkWrap: nkPanel
   if nKind == nkPanel and w.kind in {wkExpanded, wkFlexible, wkPadding, wkAlign, wkSizedBox} and
      not w.hasExplicitStyle and w.id.len == 0: emitPanel = false
 
@@ -138,7 +187,7 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
   if emitPanel:
     let stN = if w.hasExplicitStyle: w.styleNormal
               else: baseVisualStyle(theme, Color(), Color(), theme.textMain, 400'i32, 0.0'f32, 0.0'f32, 0.0'f32)
-    let hasStateSty = w.hasExplicitStyle and (nKind in {nkButton, nkTextInput, nkCheckbox})
+    let hasStateSty = w.hasExplicitStyle and (nKind in {nkButton, nkTextInput, nkCheckbox, nkRadio, nkSelect, nkSlider, nkTextArea})
     var n = InteractiveNode(
       id: ln.autoId, kind: nKind, zOrder: int32(outNodes.len),
       parentClipId: curClip, parentId: curParent, baseRect: ln.rect, rect: ln.rect,
@@ -152,6 +201,7 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
       placeholderI18nKey: w.placeholderI18nKey,
       placeholderColor: if w.placeholderColor.a > 0'u8: w.placeholderColor else: theme.textMuted,
       overflowPolicy: w.overflowPolicy, minFontSize: w.minFontSize,
+      wrappedText: w.wrapText,
       textVAlign: tvCenter, cursor: w.cursor, disabled: w.disabled, visible: true, baseVisible: true
     )
     if w.kind == wkCheckbox:
@@ -164,8 +214,42 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
         scrollbarTrackColor: theme.bgApp, scrollbarWidth: 8.0'f32, scrollbarRadius: 4.0'f32
       )
       n.list = VirtualListState(itemCount: max(0'i32, w.listItemCount), selectedIndex: NoRow, hoveredIndex: NoRow)
-    if w.kind in {wkButton, wkTextInput, wkCheckbox, wkVirtualList, wkCustomViewport, wkScene2D, wkScene3D}:
-      reconcileTextAndCheckProps(n, ln.autoId, w.text, w.checked, ownerScope, retained)
+    elif w.kind == wkTable:
+      n.table = w.tableSpec
+      n.tableState = TableState(selectedRow: NoRow, hoveredRow: NoRow, sortCol: -1'i32)
+    elif w.kind == wkTextArea:
+      n.textArea = w.textAreaSpec
+      n.text = w.text
+    elif w.kind == wkRichText:
+      for span in w.spans:
+        var sp = span
+        if sp.i18nKey.len > 0 and store.catalogs.len > 0:
+          sp.text = store.resolveText(sp.i18nKey, [], sp.text)
+        n.spans.add(sp)
+        n.text.add(sp.text)
+      n.displayText = n.text
+    elif w.kind == wkRadio:
+      n.form = FormControlSpec(checked: w.checked, radioGroup: w.radioGroup,
+                               accentColor: if w.accentColor.a > 0'u8: w.accentColor else: theme.accent)
+    elif w.kind == wkSelect:
+      let selIdx = clamp(w.selectedIndex, 0'i32, int32(max(0, w.options.len - 1)))
+      n.form = FormControlSpec(options: w.options,
+                               selectedIndex: if w.options.len > 0: selIdx else: NoRow,
+                               accentColor: if w.accentColor.a > 0'u8: w.accentColor else: theme.accent)
+      if w.options.len > 0:
+        n.text = w.options[int(selIdx)]
+        n.displayText = n.text
+    elif w.kind == wkSlider:
+      let sMin = w.sliderMin
+      let sMax = max(sMin + 0.0001'f32, w.sliderMax)
+      n.form = FormControlSpec(sliderMin: sMin, sliderMax: sMax, sliderStep: max(0.0'f32, w.sliderStep),
+                               sliderValue: clamp(w.sliderValue, sMin, sMax),
+                               accentColor: if w.accentColor.a > 0'u8: w.accentColor else: theme.accent)
+    if w.kind in {wkButton, wkTextInput, wkCheckbox, wkVirtualList, wkCustomViewport, wkScene2D, wkScene3D,
+                  wkTable, wkTextArea, wkRadio, wkSelect, wkSlider}:
+      reconcileTextAndCheckProps(n, ln.autoId, w.text, w.checked,
+                                 (if w.kind == wkTable: w.tableSpec.initialRows else: @[]),
+                                 ownerScope, retained)
     if w.kind == wkScene2D: (n.scene2d = w.scene2d; n.hasScene2d = true)
     elif w.kind == wkScene3D: (n.scene3d = w.scene3d; n.hasScene3d = true)
     outNodes.add(n)
@@ -218,58 +302,20 @@ proc syncRetainedState*(nodes: openArray[InteractiveNode]; retained: var Retaine
       if n.kind in {nkCheckbox, nkRadio}: st.checked = n.form.checked; st.hasCheckedInit = true
       elif n.kind in {nkSelect, nkSlider}:
         st.selectedIndex = n.form.selectedIndex; st.sliderValue = n.form.sliderValue; st.hasFormInit = true
+      if n.kind == nkTable:
+        st.tableRows = n.tableState.rows
+        st.hasTableInit = true
+        st.scrollY = n.tableState.scrollY
+        st.selectedRow = n.tableState.selectedRow
+        st.hoveredRow = n.tableState.hoveredRow
+        st.sortCol = n.tableState.sortCol
+        st.sortDescending = n.tableState.sortDescending
+      if n.kind == nkTextArea:
+        st.taUndo = n.taState.undoStack
+        st.taRedo = n.taState.redoStack
+        st.scrollY = n.taState.scrollY
+        st.scrollOffsetX = n.taState.scrollX
       let targetHov = if hoveredId == n.id and not n.disabled: 1.0'f32 else: 0.0'f32
       let step = clamp(dt * 8.0'f32, 0.0'f32, 1.0'f32)
       st.hoverT = st.hoverT + (targetHov - st.hoverT) * step
       retained[n.id] = st
-
-proc isMountedDescendant(nodes: openArray[InteractiveNode]; idx: int; vpId: string): bool =
-  var pid = nodes[idx].parentId; var steps = 0
-  while pid.len > 0 and steps <= nodes.len:
-    if pid == vpId: return true
-    let pIdx = findNodeIndex(nodes, pid)
-    if pIdx < 0: break
-    pid = nodes[pIdx].parentId; inc steps
-  false
-
-proc mountWidgetsInViewport*(screen: var ScreenIR; viewportId: string; root: Widget;
-                               retained: var RetainedStateStore; inputState: var UiInputState;
-                               events: var seq[UiEvent]; measure: TextMeasurer;
-                               store = initI18nStore(); theme = defaultDarkTheme();
-                               bakedScreens = initTable[string, ScreenIR]()) =
-  ## Mounts a declarative Flutter-style widget subtree inside a baked HTML data-viewport box.
-  var kept: seq[InteractiveNode] = @[]
-  for i in 0 .. screen.nodes.high:
-    if not isMountedDescendant(screen.nodes, i, viewportId): kept.add(screen.nodes[i])
-  screen.nodes = kept
-  let vpIdx = findNodeIndex(screen.nodes, viewportId)
-  if vpIdx < 0: return
-  let vpRect = screen.nodes[vpIdx].rect
-
-  let focOut = inputState.focusedId.len > 0 and findNodeIndex(screen.nodes, inputState.focusedId) >= 0
-  let actOut = inputState.activeId.len > 0 and findNodeIndex(screen.nodes, inputState.activeId) >= 0
-  let hovOut = inputState.hoveredId.len > 0 and findNodeIndex(screen.nodes, inputState.hoveredId) >= 0
-  var mountInput = UiInputState(
-    focusedId: if focOut: "" else: inputState.focusedId,
-    activeId: if actOut: "" else: inputState.activeId,
-    hoveredId: if hovOut: "" else: inputState.hoveredId
-  )
-  var mounted: seq[InteractiveNode] = @[]
-  reconcileAndLayout(root, vpRect.w, vpRect.h, retained, mounted, mountInput, events,
-                     measure, store, theme, bakedScreens, ownerScope = viewportId, rootPath = "__w_" & viewportId)
-  if not focOut: inputState.focusedId = mountInput.focusedId
-  if not actOut: inputState.activeId = mountInput.activeId
-  if not hovOut: inputState.hoveredId = mountInput.hoveredId
-
-  for i in 0 .. mounted.high:
-    mounted[i].rect.x += vpRect.x; mounted[i].rect.y += vpRect.y
-    mounted[i].baseRect = mounted[i].rect
-    if mounted[i].parentClipId.len == 0: mounted[i].parentClipId = viewportId
-    if mounted[i].parentId.len == 0: mounted[i].parentId = viewportId
-
-  var merged = newSeqOfCap[InteractiveNode](screen.nodes.len + mounted.len)
-  for i in 0 .. vpIdx: merged.add(screen.nodes[i])
-  for m in mounted: merged.add(m)
-  for i in vpIdx + 1 .. screen.nodes.high: merged.add(screen.nodes[i])
-  for i in 0 .. merged.high: merged[i].zOrder = int32(i)
-  screen.nodes = merged

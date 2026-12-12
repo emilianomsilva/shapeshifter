@@ -2,7 +2,7 @@
 ## Layer 2.5 (widgets): imports contracts/*, ./constraints, std/tables ONLY.
 
 import std/tables
-import contracts/[geometry, scene_types, style]
+import contracts/[events, geometry, scene_types, style, typography_types, widget_types]
 import ./constraints
 
 type
@@ -27,6 +27,13 @@ type
     wkCustomViewport  ## Exposes resolved Rect for custom 2D/3D/CAD painters
     wkScene2D         ## First-class PixiJS-style 2D SceneGraph widget
     wkScene3D         ## First-class Three.js-style 3D Scene widget
+    wkTable           ## Formatted sortable multi-column table (Phase 16)
+    wkTextArea        ## Multi-line text editing with line numbers/undo (Phase 16)
+    wkRichText        ## Inline rich spans: bold/italic/code/links (Phase 16)
+    wkRadio           ## Radio button, group-exclusive via radioGroup (Phase 16)
+    wkSelect          ## Dropdown select with popup options (Phase 16)
+    wkSlider          ## Value slider with step quantization (Phase 16)
+    wkWrap            ## Flow/wrap container: greedy lines along main axis (Phase 17)
 
   ButtonVariant* = enum
     bvDefault
@@ -71,6 +78,19 @@ type
     bakedScreenId*: string    ## wkBakedView
     scene2d*: Scene2D         ## wkScene2D
     scene3d*: Scene3D         ## wkScene3D
+    tableSpec*: TableSpec     ## wkTable (columns + initialRows + theme colors)
+    spans*: seq[RichSpan]     ## wkRichText inline segments
+    textAreaSpec*: TextAreaSpec ## wkTextArea (line numbers, wrap, gutter)
+    radioGroup*: string       ## wkRadio exclusivity group ("" = independent)
+    sliderMin*: float32       ## wkSlider
+    sliderMax*: float32       ## wkSlider
+    sliderStep*: float32      ## wkSlider (0 = continuous)
+    sliderValue*: float32     ## wkSlider initial value (prop)
+    options*: seq[string]     ## wkSelect popup options
+    selectedIndex*: int32     ## wkSelect initial selection (prop)
+    onEvent*: proc (ev: UiEvent) {.closure.} ## ADR-008 Nim sugar: any event for this id
+    onPress*: proc () {.closure.} ## ADR-008 Nim sugar: wkButton evClick
+    wrapText*: bool           ## wkText: word-wrap within constrained width (Phase 17)
     clipChildren*: bool
     children*: seq[Widget]
 
@@ -92,6 +112,13 @@ type
     lastWidgetText*: string
     hasTextInit*: bool
     hoverT*: float32          ## Smooth 0.0..1.0 transition progress
+    tableRows*: seq[seq[string]] ## wkTable rows (retained across rebuilds)
+    lastWidgetRows*: seq[seq[string]] ## last wkTable prop rows (change detection)
+    hasTableInit*: bool
+    sortCol*: int32           ## wkTable current sort column (NoRow-like -1 = none)
+    sortDescending*: bool     ## wkTable sort direction
+    taUndo*: seq[UndoSnapshot] ## nkTextArea undo history (retained)
+    taRedo*: seq[UndoSnapshot] ## nkTextArea redo history (retained)
     seenInFrame*: bool        ## GC mark bit during reconciler pass
 
   RetainedStateStore* = Table[string, RetainedWidgetState]

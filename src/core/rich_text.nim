@@ -3,7 +3,7 @@
 
 import std/[math, unicode]
 import contracts/[draw_cmd, geometry, i18n_types, nodes, style, typography_types]
-import ./bidi
+import ./[bidi, draw_primitives]
 
 type
   RichFragment* = object
@@ -19,10 +19,6 @@ type
     bgColor*: Color
     hasBgColor*: bool
     fontSize*: float32
-
-func scaleAlphaRt(c: Color; opacity: float32): Color {.inline.} =
-  Color(r: c.r, g: c.g, b: c.b,
-        a: uint8(clamp(int(round(float32(c.a) * clamp(opacity, 0.0'f32, 1.0'f32))), 0, 255)))
 
 func hasRichLinks*(node: InteractiveNode): bool {.inline.} =
   for sp in node.spans:
@@ -169,17 +165,17 @@ proc emitRichTextDrawCmds*(node: InteractiveNode; style: VisualStyle; dir: Layou
   let ec =
     if style.hasEdgeBorders:
       EdgeColors(
-        top: scaleAlphaRt(style.edgeColors.top, effOpacity),
-        right: scaleAlphaRt(style.edgeColors.right, effOpacity),
-        bottom: scaleAlphaRt(style.edgeColors.bottom, effOpacity),
-        left: scaleAlphaRt(style.edgeColors.left, effOpacity)
+        top: scaleAlpha(style.edgeColors.top, effOpacity),
+        right: scaleAlpha(style.edgeColors.right, effOpacity),
+        bottom: scaleAlpha(style.edgeColors.bottom, effOpacity),
+        left: scaleAlpha(style.edgeColors.left, effOpacity)
       )
     else:
-      let bc = scaleAlphaRt(style.borderColor, effOpacity)
+      let bc = scaleAlpha(style.borderColor, effOpacity)
       EdgeColors(top: bc, right: bc, bottom: bc, left: bc)
 
   if style.shadow.color.a > 0'u8:
-    let sc = scaleAlphaRt(style.shadow.color, effOpacity)
+    let sc = scaleAlpha(style.shadow.color, effOpacity)
     if sc.a > 0'u8:
       cmds.add(DrawCmd(
         kind: cmdShadow, shadowRect: node.rect, shadowRadii: radii,
@@ -191,7 +187,7 @@ proc emitRichTextDrawCmds*(node: InteractiveNode; style: VisualStyle; dir: Layou
   if style.gradient.kind != gkNone and style.gradient.stops.len >= 2:
     var scaledStops = newSeqOfCap[GradientStop](style.gradient.stops.len)
     for st in style.gradient.stops:
-      scaledStops.add(GradientStop(offset: st.offset, color: scaleAlphaRt(st.color, effOpacity)))
+      scaledStops.add(GradientStop(offset: st.offset, color: scaleAlpha(st.color, effOpacity)))
     let sg = GradientSpec(kind: style.gradient.kind, angleDeg: style.gradient.angleDeg,
                           cx: style.gradient.cx, cy: style.gradient.cy, stops: scaledStops)
     cmds.add(DrawCmd(kind: cmdGradient, gradRect: node.rect, gradRadii: radii,
@@ -199,8 +195,8 @@ proc emitRichTextDrawCmds*(node: InteractiveNode; style: VisualStyle; dir: Layou
   else:
     cmds.add(DrawCmd(
       kind: cmdRect, rect: node.rect,
-      fillColor: scaleAlphaRt(style.bgColor, effOpacity),
-      borderColor: scaleAlphaRt(style.borderColor, effOpacity),
+      fillColor: scaleAlpha(style.bgColor, effOpacity),
+      borderColor: scaleAlpha(style.borderColor, effOpacity),
       borderWidth: style.borderWidth, radius: style.radius,
       radii: radii, hasRadii: style.hasRadii,
       edgeWidths: ew, edgeColors: ec, hasEdgeBorders: style.hasEdgeBorders
@@ -211,20 +207,20 @@ proc emitRichTextDrawCmds*(node: InteractiveNode; style: VisualStyle; dir: Layou
     if f.hasBgColor and f.text.strip().len > 0:
       let pill = Rect(x: f.rect.x + 1.0'f32, y: f.rect.y + 1.0'f32,
                       w: max(2.0'f32, f.rect.w - 2.0'f32), h: max(2.0'f32, f.rect.h - 2.0'f32))
-      cmds.add(DrawCmd(kind: cmdRect, rect: pill, fillColor: scaleAlphaRt(f.bgColor, effOpacity),
+      cmds.add(DrawCmd(kind: cmdRect, rect: pill, fillColor: scaleAlpha(f.bgColor, effOpacity),
                        borderColor: Trans, borderWidth: 0.0'f32, radius: 4.0'f32))
     let fw = if f.bold: max(700'i32, style.fontWeight) else: style.fontWeight
     let textX = if f.code: f.rect.x + 3.0'f32 else: f.rect.x
     cmds.add(DrawCmd(
       kind: cmdText, x: textX, y: f.rect.y, lineHeight: style.lineHeight,
       text: f.text, fontSize: f.fontSize, fontWeight: fw,
-      color: scaleAlphaRt(f.color, effOpacity), italic: f.italic, monospace: f.code
+      color: scaleAlpha(f.color, effOpacity), italic: f.italic, monospace: f.code
     ))
     if f.underline and f.text.strip().len > 0:
       cmds.add(DrawCmd(
         kind: cmdRect,
         rect: Rect(x: f.rect.x, y: f.rect.y + style.lineHeight - 2.0'f32, w: f.rect.w, h: 1.0'f32),
-        fillColor: scaleAlphaRt(f.color, effOpacity),
+        fillColor: scaleAlpha(f.color, effOpacity),
         borderColor: Trans, borderWidth: 0.0'f32, radius: 0.0'f32
       ))
   cmds.add(DrawCmd(kind: cmdClipPop))

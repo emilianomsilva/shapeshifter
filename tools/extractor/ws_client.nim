@@ -206,7 +206,11 @@ proc recvText*(ws: WsClient): string =
     raise newException(IOError, "Cannot read from closed WebSocket client.")
   var assembled = ""
   var inFragment = false
+  var frameCount = 0
   while true:
+    inc frameCount
+    if frameCount > 100_000:
+      raise newException(IOError, "WebSocket frame budget exceeded (broken/looping peer).")
     let frame = readRawFrame(ws.sock, ws.timeoutMs)
     case frame.opcode
     of 0x9'u8:
@@ -224,6 +228,8 @@ proc recvText*(ws: WsClient): string =
       if inFragment:
         raise newException(IOError, "Unexpected non-continuation data frame during fragmented message.")
       assembled = frame.payload
+      if assembled.len > 64 * 1024 * 1024:
+        raise newException(IOError, "WebSocket message exceeds 64 MiB assembly cap.")
       if frame.fin:
         return assembled
       inFragment = true
@@ -231,6 +237,8 @@ proc recvText*(ws: WsClient): string =
       if not inFragment:
         raise newException(IOError, "Unexpected continuation frame without initial frame.")
       assembled.add(frame.payload)
+      if assembled.len > 64 * 1024 * 1024:
+        raise newException(IOError, "WebSocket message exceeds 64 MiB assembly cap.")
       if frame.fin:
         return assembled
     else:

@@ -3,71 +3,8 @@
 
 import std/math
 import contracts/[geometry, nodes, scene_types]
-import ./[math3d, mesh3d_forms]
+import ./[math3d, mesh3d_forms, mesh_builders]
 
-export mesh3d_forms
-
-proc buildBoxMesh*(): BuiltMeshData =
-  ## Builds a unit cube [-0.5 .. +0.5] with crisp face normals (24 verts, 36 indices).
-  const Faces = [
-    (nx: 0.0'f32, ny: 0.0'f32, nz: 1.0'f32, p: [(-0.5'f32,-0.5'f32,0.5'f32),(0.5'f32,-0.5'f32,0.5'f32),(0.5'f32,0.5'f32,0.5'f32),(-0.5'f32,0.5'f32,0.5'f32)]),
-    (nx: 0.0'f32, ny: 0.0'f32, nz: -1.0'f32, p: [(0.5'f32,-0.5'f32,-0.5'f32),(-0.5'f32,-0.5'f32,-0.5'f32),(-0.5'f32,0.5'f32,-0.5'f32),(0.5'f32,0.5'f32,-0.5'f32)]),
-    (nx: 0.0'f32, ny: 1.0'f32, nz: 0.0'f32, p: [(-0.5'f32,0.5'f32,0.5'f32),(0.5'f32,0.5'f32,0.5'f32),(0.5'f32,0.5'f32,-0.5'f32),(-0.5'f32,0.5'f32,-0.5'f32)]),
-    (nx: 0.0'f32, ny: -1.0'f32, nz: 0.0'f32, p: [(-0.5'f32,-0.5'f32,-0.5'f32),(0.5'f32,-0.5'f32,-0.5'f32),(0.5'f32,-0.5'f32,0.5'f32),(-0.5'f32,-0.5'f32,0.5'f32)]),
-    (nx: 1.0'f32, ny: 0.0'f32, nz: 0.0'f32, p: [(0.5'f32,-0.5'f32,0.5'f32),(0.5'f32,-0.5'f32,-0.5'f32),(0.5'f32,0.5'f32,-0.5'f32),(0.5'f32,0.5'f32,0.5'f32)]),
-    (nx: -1.0'f32, ny: 0.0'f32, nz: 0.0'f32, p: [(-0.5'f32,-0.5'f32,-0.5'f32),(-0.5'f32,-0.5'f32,0.5'f32),(-0.5'f32,0.5'f32,0.5'f32),(-0.5'f32,0.5'f32,-0.5'f32)])
-  ]
-  for f in Faces:
-    let base = uint32(result.verts.len)
-    const Uvs = [(0.0'f32,0.0'f32),(1.0'f32,0.0'f32),(1.0'f32,1.0'f32),(0.0'f32,1.0'f32)]
-    for k in 0 .. 3:
-      result.verts.add(Vertex3D(px: f.p[k][0], py: f.p[k][1], pz: f.p[k][2],
-                                nx: f.nx, ny: f.ny, nz: f.nz, u: Uvs[k][0], v: Uvs[k][1]))
-    result.indices.add([base, base + 1'u32, base + 2'u32, base, base + 2'u32, base + 3'u32])
-
-proc buildSphereMesh*(segments = 20'i32; rings = 14'i32): BuiltMeshData =
-  ## Builds a unit UV sphere (radius 0.5) with smooth outward normals.
-  let seg = max(6'i32, segments); let rng = max(4'i32, rings)
-  for y in 0 .. rng:
-    let v = float32(y) / float32(rng)
-    let phi = v * PI.float32
-    for x in 0 .. seg:
-      let u = float32(x) / float32(seg)
-      let theta = u * 2.0'f32 * PI.float32
-      let nx = -cos(theta) * sin(phi); let ny = cos(phi); let nz = sin(theta) * sin(phi)
-      result.verts.add(Vertex3D(px: nx * 0.5'f32, py: ny * 0.5'f32, pz: nz * 0.5'f32,
-                                nx: nx, ny: ny, nz: nz, u: u, v: v))
-  let stride = uint32(seg + 1'i32)
-  for y in 0 ..< rng:
-    for x in 0 ..< seg:
-      let a = uint32(y) * stride + uint32(x); let b = a + stride
-      result.indices.add([a, b, a + 1'u32, a + 1'u32, b, b + 1'u32])
-
-proc buildPlaneMesh*(subdiv = 4'i32): BuiltMeshData =
-  let n = max(1'i32, subdiv)
-  for z in 0 .. n:
-    let fz = float32(z) / float32(n)
-    for x in 0 .. n:
-      let fx = float32(x) / float32(n)
-      result.verts.add(Vertex3D(px: fx - 0.5'f32, py: 0.0'f32, pz: fz - 0.5'f32,
-                                nx: 0.0'f32, ny: 1.0'f32, nz: 0.0'f32, u: fx, v: fz))
-  let stride = uint32(n + 1'i32)
-  for z in 0 ..< n:
-    for x in 0 ..< n:
-      let a = uint32(z) * stride + uint32(x); let b = a + stride
-      result.indices.add([a, b, a + 1'u32, a + 1'u32, b, b + 1'u32])
-
-proc resolveGeometryData*(mesh: Mesh3DNode): BuiltMeshData =
-  case mesh.geometry
-  of g3Box: buildBoxMesh()
-  of g3Sphere: buildSphereMesh()
-  of g3Plane: buildPlaneMesh()
-  of g3Cylinder: buildCylinderMesh()
-  of g3Cone: buildConeMesh()
-  of g3Torus: buildTorusMesh()
-  of g3Icosphere: buildIcosphereMesh()
-  of g3Helix: buildHelixMesh()
-  of g3CustomMesh: BuiltMeshData(verts: mesh.customVerts, indices: mesh.customIndices)
 
 proc setOrbitCamera*(cam: var Camera3D; yawRad, pitchRad, distance: float32;
                      cx = 0.0'f32; cy = 0.0'f32; cz = 0.0'f32) =
@@ -91,22 +28,120 @@ proc viewProjMatrix*(scene: Scene3D; aspect: float32): Mat4 =
   let view = mat4LookAt(vec3(c.px, c.py, c.pz), vec3(c.targetX, c.targetY, c.targetZ), vec3(c.upX, c.upY, c.upZ))
   mat4Mul(proj, view)
 
+proc lightViewProjMatrix*(scene: Scene3D): Mat4 =
+  ## Phase 20.3 directional shadow camera: ortho looking along the light dir.
+  let toLight = normalize3(vec3(-scene.dirLight.dx, -scene.dirLight.dy, -scene.dirLight.dz))
+  let lightPos = scale3(toLight, 12.0'f32)
+  let upRef = if abs(toLight.y) > 0.99'f32: vec3(1.0'f32, 0.0'f32, 0.0'f32) else: vec3(0.0'f32, 1.0'f32, 0.0'f32)
+  let lightView = mat4LookAt(lightPos, vec3(0.0'f32, 0.0'f32, 0.0'f32), upRef)
+  let lightProj = mat4Ortho(-6.0'f32, 6.0'f32, -6.0'f32, 6.0'f32, 1.0'f32, 30.0'f32)
+  result = mat4Mul(lightProj, lightView)
+
+proc anyShadowMesh(ms: openArray[Mesh3DNode]): bool =
+  for m in ms:
+    if m.castShadow or m.receiveShadow or anyShadowMesh(m.children): return true
+  result = false
+
+const ShadowMapSizeSoft = 128
+
+proc buildShadowDepthMap(scene: Scene3D): seq[float32] =
+  ## Rasterizes castShadow meshes (solid only) into a light-space depth map.
+  type DepthRef = ref object
+    map: seq[float32]
+  let depthHolder = DepthRef(map: newSeq[float32](ShadowMapSizeSoft * ShadowMapSizeSoft))
+  for i in 0 ..< depthHolder.map.len: depthHolder.map[i] = 1.0'f32
+  let lvp = lightViewProjMatrix(scene)
+  proc castMesh(mesh: Mesh3DNode; parentMat: Mat4) =
+    if not mesh.visible: return
+    let model = meshModelMatrix(mesh, parentMat)
+    if mesh.castShadow and not mesh.material.wireframe:
+      let mvp = mat4Mul(lvp, model)
+      let data = resolveGeometryData(mesh)
+      var i = 0
+      while i + 2 < data.indices.len:
+        let ia = int(data.indices[i]); let ib = int(data.indices[i + 1]); let ic = int(data.indices[i + 2])
+        if ia >= 0 and ia < data.verts.len and ib >= 0 and ib < data.verts.len and ic >= 0 and ic < data.verts.len:
+          let cs = [transformVec4(mvp, Vec4(x: data.verts[ia].px, y: data.verts[ia].py, z: data.verts[ia].pz, w: 1.0'f32)),
+                    transformVec4(mvp, Vec4(x: data.verts[ib].px, y: data.verts[ib].py, z: data.verts[ib].pz, w: 1.0'f32)),
+                    transformVec4(mvp, Vec4(x: data.verts[ic].px, y: data.verts[ic].py, z: data.verts[ic].pz, w: 1.0'f32))]
+          var xs: array[3, float32]; var ys: array[3, float32]; var zs: array[3, float32]
+          for k in 0 .. 2:
+            xs[k] = (cs[k].x * 0.5'f32 + 0.5'f32) * float32(ShadowMapSizeSoft - 1)
+            ys[k] = (0.5'f32 - cs[k].y * 0.5'f32) * float32(ShadowMapSizeSoft - 1)
+            zs[k] = cs[k].z * 0.5'f32 + 0.5'f32
+          let area = (xs[1] - xs[0]) * (ys[2] - ys[0]) - (xs[2] - xs[0]) * (ys[1] - ys[0])
+          if abs(area) > 0.001'f32:
+            let x0 = max(0, int(floor(min(xs[0], min(xs[1], xs[2])))))
+            let x1 = min(ShadowMapSizeSoft - 1, int(ceil(max(xs[0], max(xs[1], xs[2])))))
+            let y0 = max(0, int(floor(min(ys[0], min(ys[1], ys[2])))))
+            let y1 = min(ShadowMapSizeSoft - 1, int(ceil(max(ys[0], max(ys[1], ys[2])))))
+            for py in y0 .. y1:
+              for px in x0 .. x1:
+                let fx = float32(px) + 0.5'f32; let fy = float32(py) + 0.5'f32
+                let w0 = ((ys[1] - ys[2]) * (fx - xs[2]) + (xs[2] - xs[1]) * (fy - ys[2])) / area
+                let w1 = ((ys[2] - ys[0]) * (fx - xs[2]) + (xs[0] - xs[2]) * (fy - ys[2])) / area
+                let w2 = 1.0'f32 - w0 - w1
+                if w0 >= 0.0'f32 and w1 >= 0.0'f32 and w2 >= 0.0'f32:
+                  let d = w0 * zs[0] + w1 * zs[1] + w2 * zs[2]
+                  let di = py * ShadowMapSizeSoft + px
+                  if d < depthHolder.map[di]: depthHolder.map[di] = d
+        i += 3
+    for ch in mesh.children:
+      castMesh(ch, model)
+  let idMat = mat4Identity()
+  for m in scene.meshes:
+    castMesh(m, idMat)
+  result = depthHolder.map
+
+proc shadowFactorAt(depthMap: seq[float32]; lvp: Mat4; w0, w1, w2: float32;
+                    la, lb, lc: Vec4): float32 =
+  ## PCF 3x3 over the shadow depth map; weights match rasterMeshSoft barycentrics.
+  if depthMap.len == 0: return 1.0'f32
+  let lx = (w0 * lc.x + w1 * la.x + w2 * lb.x)
+  let ly = (w0 * lc.y + w1 * la.y + w2 * lb.y)
+  let lz = (w0 * lc.z + w1 * la.z + w2 * lb.z)
+  let u = lx * 0.5'f32 + 0.5'f32
+  let v = 0.5'f32 - ly * 0.5'f32
+  let depth = lz * 0.5'f32 + 0.5'f32
+  if u < 0.0'f32 or u > 1.0'f32 or v < 0.0'f32 or v > 1.0'f32 or depth < 0.0'f32 or depth > 1.0'f32:
+    return 1.0'f32
+  let cx = clamp(int(u * float32(ShadowMapSizeSoft - 1)), 0, ShadowMapSizeSoft - 1)
+  let cy = clamp(int(v * float32(ShadowMapSizeSoft - 1)), 0, ShadowMapSizeSoft - 1)
+  var sum = 0.0'f32
+  for dy in -1 .. 1:
+    for dx in -1 .. 1:
+      let sx = clamp(cx + dx, 0, ShadowMapSizeSoft - 1)
+      let sy = clamp(cy + dy, 0, ShadowMapSizeSoft - 1)
+      if depth - 0.003'f32 <= depthMap[sy * ShadowMapSizeSoft + sx]: sum += 1.0'f32
+  result = sum / 9.0'f32
+
 proc shadeVertexColor(mat: Material3D; worldPos, worldNorm: Vec3; light: Light3D;
-                      ambientColor: Color; camPos: Vec3): Color =
+                      ambientColor: Color; camPos: Vec3; shadowFactor = 1.0'f32): Color =
   let lDir = normalize3(vec3(-light.dx, -light.dy, -light.dz))
   let nrm = normalize3(worldNorm)
-  let diff = max(0.0'f32, dot3(nrm, lDir)) * mat.diffuseStrength * light.intensity
+  # Phase 20.4 PBR terms: metallic suppresses diffuse and tints specular by the
+  # base color; roughness widens/weakens the Blinn lobe. metallic=roughness=0
+  # reproduces the legacy Blinn-Phong look exactly.
+  let metal = clamp(mat.metallic, 0.0'f32, 1.0'f32)
+  let rough = clamp(mat.roughness, 0.0'f32, 1.0'f32)
+  let diff = max(0.0'f32, dot3(nrm, lDir)) * mat.diffuseStrength * light.intensity *
+             (1.0'f32 - metal * 0.75'f32) * shadowFactor
   let vDir = normalize3(sub3(camPos, worldPos))
   let halfV = normalize3(add3(lDir, vDir))
-  let spec = pow(max(0.0'f32, dot3(nrm, halfV)), max(1.0'f32, mat.shininess)) * mat.specularStrength
+  let specExp = max(1.0'f32, mat.shininess * (1.0'f32 - rough * 0.85'f32) + rough * 2.0'f32)
+  let spec = pow(max(0.0'f32, dot3(nrm, halfV)), specExp) * mat.specularStrength *
+             (1.0'f32 - rough * 0.6'f32) * shadowFactor
   let amb = mat.ambientStrength
   let lr = float32(light.color.r) / 255.0'f32; let lg = float32(light.color.g) / 255.0'f32; let lb = float32(light.color.b) / 255.0'f32
   let ar = 0.65'f32 + 0.35'f32 * (float32(ambientColor.r) / 255.0'f32)
   let ag = 0.65'f32 + 0.35'f32 * (float32(ambientColor.g) / 255.0'f32)
   let ab = 0.65'f32 + 0.35'f32 * (float32(ambientColor.b) / 255.0'f32)
-  let rr = clamp(float32(mat.baseColor.r) * (amb * ar + diff * lr) + float32(mat.specularColor.r) * spec * lr, 0.0'f32, 255.0'f32)
-  let gg = clamp(float32(mat.baseColor.g) * (amb * ag + diff * lg) + float32(mat.specularColor.g) * spec * lg, 0.0'f32, 255.0'f32)
-  let bb = clamp(float32(mat.baseColor.b) * (amb * ab + diff * lb) + float32(mat.specularColor.b) * spec * lb, 0.0'f32, 255.0'f32)
+  let sr = float32(mat.specularColor.r) * (1.0'f32 - metal) + float32(mat.baseColor.r) * metal
+  let sg = float32(mat.specularColor.g) * (1.0'f32 - metal) + float32(mat.baseColor.g) * metal
+  let sb = float32(mat.specularColor.b) * (1.0'f32 - metal) + float32(mat.baseColor.b) * metal
+  let rr = clamp(float32(mat.baseColor.r) * (amb * ar + diff * lr) + sr * spec * lr, 0.0'f32, 255.0'f32)
+  let gg = clamp(float32(mat.baseColor.g) * (amb * ag + diff * lg) + sg * spec * lg, 0.0'f32, 255.0'f32)
+  let bb = clamp(float32(mat.baseColor.b) * (amb * ab + diff * lb) + sb * spec * lb, 0.0'f32, 255.0'f32)
   Color(r: uint8(rr), g: uint8(gg), b: uint8(bb), a: mat.baseColor.a)
 
 proc drawLineSoft3D(x0, y0, z0, x1, y1, z1: float32; col: Color;
@@ -126,7 +161,8 @@ proc drawLineSoft3D(x0, y0, z0, x1, y1, z1: float32; col: Color;
       rgba[off + 0] = col.r; rgba[off + 1] = col.g; rgba[off + 2] = col.b; rgba[off + 3] = col.a
 
 proc rasterMeshSoft(mesh: Mesh3DNode; parentMat: Mat4; vp: Mat4; light: Light3D; ambientColor: Color; camPos: Vec3;
-                    rgba: var seq[uint8]; zBuf: var seq[float32]; fbW, fbH: int32; rect: Rect) =
+                    rgba: var seq[uint8]; zBuf: var seq[float32]; fbW, fbH: int32; rect: Rect;
+                    shadowMap: seq[float32] = @[]; lvp: Mat4 = Mat4()) =
   if not mesh.visible: return
   let model = meshModelMatrix(mesh, parentMat)
   let mvp = mat4Mul(vp, model)
@@ -156,7 +192,15 @@ proc rasterMeshSoft(mesh: Mesh3DNode; parentMat: Mat4; vp: Mat4; light: Light3D;
         let area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
         if area < -0.5'f32: # CCW screen (Y-down -> negative area = front facing)
           let wNorm = transformNormal(model, vec3(va.nx + vb.nx + vc.nx, va.ny + vb.ny + vc.ny, va.nz + vb.nz + vc.nz))
-          let col = shadeVertexColor(mesh.material, vec3(wPosA.x, wPosA.y, wPosA.z), wNorm, light, ambientColor, camPos)
+          var triShadow = 1.0'f32
+          var laH, lbH, lcH: Vec4
+          if mesh.receiveShadow and shadowMap.len > 0:
+            laH = transformVec4(lvp, wPosA)
+            lbH = transformVec4(lvp, transformVec4(model, Vec4(x: vb.px, y: vb.py, z: vb.pz, w: 1.0'f32)))
+            lcH = transformVec4(lvp, transformVec4(model, Vec4(x: vc.px, y: vc.py, z: vc.pz, w: 1.0'f32)))
+            triShadow = shadowFactorAt(shadowMap, lvp, 1.0'f32 / 3.0'f32, 1.0'f32 / 3.0'f32, 1.0'f32 / 3.0'f32,
+                                       laH, lbH, lcH)
+          let col = shadeVertexColor(mesh.material, vec3(wPosA.x, wPosA.y, wPosA.z), wNorm, light, ambientColor, camPos, triShadow)
           let x0 = max(max(0'i32, int32(floor(rect.x))), int32(floor(min(ax, min(bx, cx)))))
           let x1 = min(min(fbW - 1'i32, int32(ceil(rect.x + rect.w)) - 1'i32), int32(ceil(max(ax, max(bx, cx)))))
           let y0 = max(max(0'i32, int32(floor(rect.y))), int32(floor(min(ay, min(by, cy)))))
@@ -173,11 +217,16 @@ proc rasterMeshSoft(mesh: Mesh3DNode; parentMat: Mat4; vp: Mat4; light: Light3D;
                 let pIdx = int(py * fbW + px)
                 if z >= -1.0'f32 and z <= 1.0'f32 and z < zBuf[pIdx]:
                   zBuf[pIdx] = z
+                  var pcol = col
+                  if mesh.receiveShadow and shadowMap.len > 0:
+                    let ps = shadowFactorAt(shadowMap, lvp, w0, w1, w2, laH, lbH, lcH)
+                    if abs(ps - triShadow) > 0.01'f32:
+                      pcol = shadeVertexColor(mesh.material, vec3(wPosA.x, wPosA.y, wPosA.z), wNorm, light, ambientColor, camPos, ps)
                   let off = pIdx * 4
-                  rgba[off + 0] = col.r; rgba[off + 1] = col.g; rgba[off + 2] = col.b; rgba[off + 3] = col.a
+                  rgba[off + 0] = pcol.r; rgba[off + 1] = pcol.g; rgba[off + 2] = pcol.b; rgba[off + 3] = pcol.a
     i += 3
   for ch in mesh.children:
-    rasterMeshSoft(ch, model, vp, light, ambientColor, camPos, rgba, zBuf, fbW, fbH, rect)
+    rasterMeshSoft(ch, model, vp, light, ambientColor, camPos, rgba, zBuf, fbW, fbH, rect, shadowMap, lvp)
 
 proc collectDraws3D(mesh: Mesh3DNode; parentMat, vp: Mat4; outDraws: var seq[MeshDrawCmd3D]) =
   if not mesh.visible: return
@@ -193,7 +242,8 @@ proc collectDraws3D(mesh: Mesh3DNode; parentMat, vp: Mat4; outDraws: var seq[Mes
       i += 3
     if safeIndices.len > 0:
       outDraws.add(MeshDrawCmd3D(model: model, mvp: mat4Mul(vp, model),
-                                 verts: data.verts, indices: safeIndices, material: mesh.material))
+                                 verts: data.verts, indices: safeIndices, material: mesh.material,
+                                 castShadow: mesh.castShadow, receiveShadow: mesh.receiveShadow))
   for ch in mesh.children:
     collectDraws3D(ch, model, vp, outDraws)
 
@@ -206,6 +256,12 @@ proc compileScene3DFrame*(scene: Scene3D; aspect: float32): Scene3DFrame =
     ambientColor: scene.ambientColor,
     draws: @[]
   )
+  result.lightVP = lightViewProjMatrix(scene)
+  proc anyShadow(ms: seq[Mesh3DNode]): bool =
+    for m in ms:
+      if m.castShadow or m.receiveShadow or anyShadow(m.children): return true
+    result = false
+  result.hasShadow = anyShadow(scene.meshes)
   let vp = viewProjMatrix(scene, max(0.05'f32, aspect))
   let idMat = mat4Identity()
   for m in scene.meshes:
@@ -226,8 +282,10 @@ proc renderScene3DSoftware*(scene: Scene3D; rgba: var seq[uint8]; fbW, fbH: int3
   let vp = viewProjMatrix(scene, viewport.w / viewport.h)
   let camPos = vec3(scene.camera.px, scene.camera.py, scene.camera.pz)
   let idMat = mat4Identity()
+  let sMap = if anyShadowMesh(scene.meshes): buildShadowDepthMap(scene) else: @[]
+  let lvp = if sMap.len > 0: lightViewProjMatrix(scene) else: Mat4()
   for m in scene.meshes:
-    rasterMeshSoft(m, idMat, vp, scene.dirLight, scene.ambientColor, camPos, rgba, zBuf, fbW, fbH, viewport)
+    rasterMeshSoft(m, idMat, vp, scene.dirLight, scene.ambientColor, camPos, rgba, zBuf, fbW, fbH, viewport, sMap, lvp)
 
 proc findNodeById3D(nodes: openArray[InteractiveNode]; id: string): int =
   for i in 0 .. nodes.high:

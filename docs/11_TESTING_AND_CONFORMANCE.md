@@ -32,17 +32,32 @@ Backed by an in-memory `var clipText: string = ""` string captured by closure (`
 
 ---
 
-## 3. The 5 Golden Conformance Suites (`spec/conformance/`)
+## 3. The Golden Conformance Suites (`spec/conformance/`)
 
-Every suite is generated deterministically from the normative mathematical model and validated against the formal JSON Schemas in `spec/`:
+18 suites, regenerated from the files in `spec/conformance/` (count derived in `tests/test_conformance.nim` `main()` and audit-guarded against `README.md`):
 
-| File | Coverage |
+| File | Coverage (generated summary) |
 |---|---|
-| [test_anchor_solver_v1.json](../spec/conformance/test_anchor_solver_v1.json) | 7 anchor inference cases across `R1=1000x700` & `R2=1200x800` (pinned-left, pinned-right, centered with sub-pixel noise snapping at `0.002` tolerance, full stretch, 50/50 split, thirds, custom non-snapped ratio) + 17 runtime resize evaluation cases including `minWindowW`/`minWindowH` and per-node `minW`/`minH` clamping. |
-| [test_interaction_v1.json](../spec/conformance/test_interaction_v1.json) | 14 sequential pointer steps testing panel transparency, disabled & hidden skipping, `parentClipId` outside/inside clipping, reverse Z-order overlap (modal beats background), `evMouseEnter`/`evMouseLeave`, valid click, drag-outside cancelled click, `evFocus`/`evBlur`, and `resolveStyle` priority (`active > hover > normal`, `focus > hover > normal`). |
-| [test_utf8_text_editing_v1.json](../spec/conformance/test_utf8_text_editing_v1.json) | 20 sequential editing steps over multi-byte UTF-8 (`"ação"`, `"€100"`, `"日本語"`, `"über"`, `"coração"`): typing, single-rune Backspace/Delete without byte corruption, Left/Right/Home/End, Shift+Arrows selection, `Ctrl+C`/`Ctrl+X`/`Ctrl+A`/`Ctrl+V` (including `\r\n` and `\n` paste sanitization), replacing selection by typing, `Enter` -> `evSubmit` + 7 click-to-caret midpoint cases (including horizontal scroll offset). |
-| [test_i18n_v1.json](../spec/conformance/test_i18n_v1.json) | 8 lookup/interpolation cases (exact active -> base lang `pt` -> fallback `en-US` -> HTML fallback -> raw key, `{{escaped}}` braces, single-pass non-double-substitution, missing param preservation) + 10 pluralization cases (`en-US` & `pt-BR` across `0, 1, -1, 2, 42`) + 6 overflow cases (`ellipsis`, too-narrow `ellipsis`, `clip`, `shrinkToFit` succeeding above `minFontSize`, `shrinkToFit` clamping at `minFontSize` then ellipsizing UTF-8 `"Configurações do Sistema"`). |
-| [test_virtual_list_and_draw_v1.json](../spec/conformance/test_virtual_list_and_draw_v1.json) | 8 `VirtualList` geometry/scroll cases (empty, short no-scrollbar, exact fit, 1000-row top/scrolled/partial-row/clamped wheel, scrollbar thumb rect) + a full end-to-end `ScreenIR` -> `DrawFrame` scenario (valid against `ir_schema_v1.json` and `draw_cmd_schema_v1.json`) verifying exact painter's-order commands for a hovered button, a focused UTF-8 text input with selection + caret + clip, and a scrollable viewport with hovered/selected rows + scrollbar thumb. |
+| [test_a11y_and_os_v2.json](../spec/conformance/test_a11y_and_os_v2.json) | - case(s).  |
+| [test_anchor_solver_v1.json](../spec/conformance/test_anchor_solver_v1.json) | - case(s).  |
+| [test_flex_solver_v2.json](../spec/conformance/test_flex_solver_v2.json) | - case(s).  |
+| [test_golden_pixels_v1.json](../spec/conformance/test_golden_pixels_v1.json) | 2 case(s). Phase 20.2 deterministic CPU golden-pixel vectors: FNV-1a-64 hash (hex) over the full RGBA8 software-renderer  |
+| [test_i18n_v1.json](../spec/conformance/test_i18n_v1.json) | - case(s).  |
+| [test_interaction_v1.json](../spec/conformance/test_interaction_v1.json) | - case(s).  |
+| [test_phase12_reactive_v2.json](../spec/conformance/test_phase12_reactive_v2.json) | - case(s).  |
+| [test_phase13_tables_forms_v2.json](../spec/conformance/test_phase13_tables_forms_v2.json) | - case(s).  |
+| [test_phase7_visuals_v2.json](../spec/conformance/test_phase7_visuals_v2.json) | - case(s). Verifies IR v2 parsing, emission of cmdShadow/cmdGradient/cmdImage/cmdPath, asymmetric radii/per-side borders, |
+| [test_phase8_animation_and_overlay_v2.json](../spec/conformance/test_phase8_animation_and_overlay_v2.json) | - case(s).  |
+| [test_phase9_typography_bidi_v2.json](../spec/conformance/test_phase9_typography_bidi_v2.json) | - case(s).  |
+| [test_utf8_text_editing_v1.json](../spec/conformance/test_utf8_text_editing_v1.json) | - case(s).  |
+| [test_virtual_list_and_draw_v1.json](../spec/conformance/test_virtual_list_and_draw_v1.json) | - case(s).  |
+| [test_widget_events_v1.json](../spec/conformance/test_widget_events_v1.json) | 2 case(s). ADR-008 portable widget event router semantics (Phase 17): dispatch priority exact (id,kind) > kind wildcard;  |
+| [test_widget_forms_v1.json](../spec/conformance/test_widget_forms_v1.json) | 2 case(s). Phase 16 widget forms/table catalog: intrinsic layout rects (mock measurer runeLen*fontSize*0.5, base fontSize |
+| [test_widget_layout_v1.json](../spec/conformance/test_widget_layout_v1.json) | 5 case(s). Language-agnostic conformance suite for Flutter-style BoxConstraints, 3-pass Flex layout, Alignments, Stack Z- |
+| [test_widget_reconciler_v1.json](../spec/conformance/test_widget_reconciler_v1.json) | 1 case(s). Language-agnostic conformance suite for Flutter-style keyed reconciliation preserving UTF-8 TextInput caret/se |
+| [test_widget_wrap_v1.json](../spec/conformance/test_widget_wrap_v1.json) | 3 case(s). Phase 17 wkWrap greedy flow layout (docs/13 Section 5.2): children fill lines along the horizontal main axis a |
+
+Layer-4 note: `nimble extract` builds the CLI and extracts+validates the 7 showcase screens; the live Chrome CDP suite is `tests/test_extractor_cdp.nim` (`nimble test_live`, not part of `nimble gate`).
 
 ---
 

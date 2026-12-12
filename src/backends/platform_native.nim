@@ -2,15 +2,15 @@
 ## Layer 3 (backends): zero libSDL2 linkage or dependency on any OS target!
 
 import std/[os, strutils]
-import contracts/[events, i18n_types, nodes, os_types]
-import ./[platform_cocoa, platform_wayland, platform_win32]
+import contracts/[events, i18n_types, nodes, os_types, style]
+import ./[platform_cocoa, platform_wayland, platform_win32, wayland_clipboard, wayland_probe]
 
 when defined(linux) or defined(bsd):
   import ./[platform_x11, platform_x11_multi, wayland_abi, x11_gl_abi]
 elif defined(windows):
   import ./win32_abi
 
-export DropFileEvent, describeCocoaBackend, describeWin32Backend, probeWaylandSupport
+export DropFileEvent, describeCocoaBackend, describeWin32Backend
 when defined(linux) or defined(bsd):
   export DetachedX11Window, openDetachedWindow, getDetachedSizes, makeCurrentDetached,
          makeCurrentPrimary, swapDetachedBuffers, pumpDetachedEvents, pumpDetachedInput,
@@ -29,7 +29,7 @@ type
     backendSummary*: string
 
 when defined(linux) or defined(bsd):
-  var gNativeUseWayland {.threadvar.}: bool
+  var gNativeUseWayland {.threadvar.}: bool ## mirrors NativePlatform.useWayland for the cdecl GL-proc callback (no platform ref there); set only in initNativePlatform/destroy
 
 proc nativeGlGetProcAddress*(name: cstring): pointer {.cdecl.} =
   when defined(windows):
@@ -128,6 +128,12 @@ proc syncCursor*(p: NativePlatform; hoveredId: string; nodes: openArray[Interact
   elif defined(macosx): syncCursor(p.cocoa, hoveredId, nodes)
   elif defined(linux) or defined(bsd):
     if not p.useWayland: syncCursor(p.x11, hoveredId, nodes)
+    elif p.wl != nil:
+      var wantKind = ckDefault
+      if hoveredId.len > 0:
+        for i in 0 .. nodes.high:
+          if nodes[i].id == hoveredId: wantKind = nodes[i].cursor; break
+      syncWaylandCursor(p.wl, wantKind)
 
 proc syncIme*(p: NativePlatform; focusedId: string; nodes: openArray[InteractiveNode]) =
   when defined(linux) or defined(bsd):

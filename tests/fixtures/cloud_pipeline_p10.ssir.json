@@ -1,0 +1,5266 @@
+{
+  "schemaVersion": "2.0.0",
+  "screenId": "cloud_pipeline_p10",
+  "title": "KubePulse CI/CD Pipeline & Cluster Inspector",
+  "titleI18nKey": "",
+  "direction": "ltr",
+  "backgroundColor": {
+    "r": 9,
+    "g": 14,
+    "b": 26,
+    "a": 255
+  },
+  "fontFamily": "Inter, system-ui, sans-serif",
+  "refW1": 1120,
+  "refH1": 740,
+  "refW2": 1280,
+  "refH2": 840,
+  "minWindowW": 320,
+  "minWindowH": 240,
+  "nodes": [
+    {
+      "id": "topBar",
+      "kind": "panel",
+      "zOrder": 0,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 18,
+        "y": 14,
+        "w": 1084,
+        "h": 54
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 15,
+          "g": 23,
+          "b": 42,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 30,
+          "g": 41,
+          "b": 59,
+          "a": 255
+        },
+        "textColor": {
+          "r": 226,
+          "g": 232,
+          "b": 240,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 10,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 8,
+          "right": 14,
+          "bottom": 8,
+          "left": 14
+        },
+        "textAlign": "left"
+      },
+      "text": "",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "center",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "layout": {
+        "mode": "flex",
+        "flexDirection": "row",
+        "flexWrap": "nowrap",
+        "justifyContent": "flex-start",
+        "alignItems": "center",
+        "rowGap": 10,
+        "columnGap": 10,
+        "autoHeight": false
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 1.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "brandPill",
+      "kind": "panel",
+      "zOrder": 1,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 33,
+        "y": 24,
+        "w": 170,
+        "h": 34
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0,
+          "a": 0
+        },
+        "borderColor": {
+          "r": 8,
+          "g": 47,
+          "b": 73,
+          "a": 255
+        },
+        "textColor": {
+          "r": 8,
+          "g": 47,
+          "b": 73,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 0,
+        "radius": 7,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 700,
+        "opacity": 1,
+        "padding": {
+          "top": 7,
+          "right": 12,
+          "bottom": 7,
+          "left": 12
+        },
+        "textAlign": "left",
+        "gradient": {
+          "kind": "linear",
+          "angleDeg": 135,
+          "cx": 0.5,
+          "cy": 0.5,
+          "stops": [
+            {
+              "offset": 0,
+              "color": {
+                "r": 14,
+                "g": 165,
+                "b": 233,
+                "a": 255
+              }
+            },
+            {
+              "offset": 1,
+              "color": {
+                "r": 6,
+                "g": 182,
+                "b": 212,
+                "a": 255
+              }
+            }
+          ]
+        }
+      },
+      "text": "KubePulse CI/CD",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "parentId": "topBar",
+      "flexItem": {
+        "grow": 0,
+        "shrink": 0,
+        "basis": 170,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 0.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "clusterBadge",
+      "kind": "panel",
+      "zOrder": 2,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 213,
+        "y": 24,
+        "w": 196,
+        "h": 34
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 11,
+          "g": 41,
+          "b": 34,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 16,
+          "g": 185,
+          "b": 129,
+          "a": 255
+        },
+        "textColor": {
+          "r": 110,
+          "g": 231,
+          "b": 183,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 8,
+          "right": 10,
+          "bottom": 8,
+          "left": 10
+        },
+        "textAlign": "left"
+      },
+      "text": "us-east-1 · 32 Pods Online",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "parentId": "topBar",
+      "flexItem": {
+        "grow": 0,
+        "shrink": 0,
+        "basis": 196,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "breakpoints": [
+        {
+          "maxWidth": 820,
+          "visible": false
+        }
+      ],
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 0.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "pipelineSearch",
+      "kind": "textInput",
+      "zOrder": 3,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 419,
+        "y": 24,
+        "w": 352,
+        "h": 34
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 9,
+          "g": 14,
+          "b": 26,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 51,
+          "g": 65,
+          "b": 85,
+          "a": 255
+        },
+        "textColor": {
+          "r": 248,
+          "g": 250,
+          "b": 252,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 6,
+          "right": 12,
+          "bottom": 6,
+          "left": 12
+        },
+        "textAlign": "left"
+      },
+      "text": "",
+      "i18nKey": "",
+      "placeholder": "Filter pods, tags, SHA...",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 117,
+        "g": 117,
+        "b": 117,
+        "a": 255
+      },
+      "overflowPolicy": "clip",
+      "minFontSize": 10,
+      "textVAlign": "center",
+      "cursor": "text",
+      "disabled": false,
+      "visible": true,
+      "parentId": "topBar",
+      "flexItem": {
+        "grow": 1,
+        "shrink": 1,
+        "basis": 160,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "styleHover": {
+        "bgColor": {
+          "r": 9,
+          "g": 14,
+          "b": 26,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 51,
+          "g": 65,
+          "b": 85,
+          "a": 255
+        },
+        "textColor": {
+          "r": 248,
+          "g": 250,
+          "b": 252,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 6,
+          "right": 12,
+          "bottom": 6,
+          "left": 12
+        },
+        "textAlign": "left"
+      },
+      "styleFocus": {
+        "bgColor": {
+          "r": 9,
+          "g": 14,
+          "b": 26,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 51,
+          "g": 65,
+          "b": 85,
+          "a": 255
+        },
+        "textColor": {
+          "r": 248,
+          "g": 250,
+          "b": 252,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 6,
+          "right": 12,
+          "bottom": 6,
+          "left": 12
+        },
+        "textAlign": "left"
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 1.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "btnAddChip",
+      "kind": "button",
+      "zOrder": 4,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 781,
+        "y": 24,
+        "w": 92,
+        "h": 34
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 3,
+          "g": 105,
+          "b": 161,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 14,
+          "g": 165,
+          "b": 233,
+          "a": 255
+        },
+        "textColor": {
+          "r": 240,
+          "g": 249,
+          "b": 255,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+        },
+        "textAlign": "center"
+      },
+      "text": "+ Tag Chip",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "center",
+      "cursor": "pointer",
+      "disabled": false,
+      "visible": true,
+      "parentId": "topBar",
+      "flexItem": {
+        "grow": 0,
+        "shrink": 0,
+        "basis": 92,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "styleHover": {
+        "bgColor": {
+          "r": 2,
+          "g": 132,
+          "b": 199,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 56,
+          "g": 189,
+          "b": 248,
+          "a": 255
+        },
+        "textColor": {
+          "r": 240,
+          "g": 249,
+          "b": 255,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+        },
+        "textAlign": "center"
+      },
+      "styleActive": {
+        "bgColor": {
+          "r": 2,
+          "g": 132,
+          "b": 199,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 56,
+          "g": 189,
+          "b": 248,
+          "a": 255
+        },
+        "textColor": {
+          "r": 240,
+          "g": 249,
+          "b": 255,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+        },
+        "textAlign": "center"
+      },
+      "styleFocus": {
+        "bgColor": {
+          "r": 3,
+          "g": 105,
+          "b": 161,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 14,
+          "g": 165,
+          "b": 233,
+          "a": 255
+        },
+        "textColor": {
+          "r": 240,
+          "g": 249,
+          "b": 255,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+        },
+        "textAlign": "center"
+      },
+      "anchor": {
+        "ax": 1.0,
+        "ay": 0.0,
+        "aw": 0.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "btnCompact",
+      "kind": "button",
+      "zOrder": 5,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 883,
+        "y": 24,
+        "w": 118,
+        "h": 34
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 30,
+          "g": 41,
+          "b": 59,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 51,
+          "g": 65,
+          "b": 85,
+          "a": 255
+        },
+        "textColor": {
+          "r": 226,
+          "g": 232,
+          "b": 240,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+        },
+        "textAlign": "center"
+      },
+      "text": "Compact Grid",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "center",
+      "cursor": "pointer",
+      "disabled": false,
+      "visible": true,
+      "parentId": "topBar",
+      "flexItem": {
+        "grow": 0,
+        "shrink": 0,
+        "basis": 118,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "styleHover": {
+        "bgColor": {
+          "r": 51,
+          "g": 65,
+          "b": 85,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 56,
+          "g": 189,
+          "b": 248,
+          "a": 255
+        },
+        "textColor": {
+          "r": 226,
+          "g": 232,
+          "b": 240,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+        },
+        "textAlign": "center"
+      },
+      "styleActive": {
+        "bgColor": {
+          "r": 51,
+          "g": 65,
+          "b": 85,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 56,
+          "g": 189,
+          "b": 248,
+          "a": 255
+        },
+        "textColor": {
+          "r": 226,
+          "g": 232,
+          "b": 240,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+        },
+        "textAlign": "center"
+      },
+      "styleFocus": {
+        "bgColor": {
+          "r": 30,
+          "g": 41,
+          "b": 59,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 51,
+          "g": 65,
+          "b": 85,
+          "a": 255
+        },
+        "textColor": {
+          "r": 226,
+          "g": 232,
+          "b": 240,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+        },
+        "textAlign": "center"
+      },
+      "anchor": {
+        "ax": 1.0,
+        "ay": 0.0,
+        "aw": 0.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "btnResetLayout",
+      "kind": "button",
+      "zOrder": 6,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 1011,
+        "y": 24,
+        "w": 76,
+        "h": 34
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 30,
+          "g": 41,
+          "b": 59,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 51,
+          "g": 65,
+          "b": 85,
+          "a": 255
+        },
+        "textColor": {
+          "r": 226,
+          "g": 232,
+          "b": 240,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+        },
+        "textAlign": "center"
+      },
+      "text": "Reset",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "center",
+      "cursor": "pointer",
+      "disabled": false,
+      "visible": true,
+      "parentId": "topBar",
+      "flexItem": {
+        "grow": 0,
+        "shrink": 0,
+        "basis": 76,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "styleHover": {
+        "bgColor": {
+          "r": 51,
+          "g": 65,
+          "b": 85,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 56,
+          "g": 189,
+          "b": 248,
+          "a": 255
+        },
+        "textColor": {
+          "r": 226,
+          "g": 232,
+          "b": 240,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+        },
+        "textAlign": "center"
+      },
+      "styleActive": {
+        "bgColor": {
+          "r": 51,
+          "g": 65,
+          "b": 85,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 56,
+          "g": 189,
+          "b": 248,
+          "a": 255
+        },
+        "textColor": {
+          "r": 226,
+          "g": 232,
+          "b": 240,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+        },
+        "textAlign": "center"
+      },
+      "styleFocus": {
+        "bgColor": {
+          "r": 30,
+          "g": 41,
+          "b": 59,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 51,
+          "g": 65,
+          "b": 85,
+          "a": 255
+        },
+        "textColor": {
+          "r": 226,
+          "g": 232,
+          "b": 240,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+        },
+        "textAlign": "center"
+      },
+      "anchor": {
+        "ax": 1.0,
+        "ay": 0.0,
+        "aw": 0.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "workspaceRow",
+      "kind": "panel",
+      "zOrder": 7,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 18,
+        "y": 80,
+        "w": 1084,
+        "h": 644
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0,
+          "a": 0
+        },
+        "borderColor": {
+          "r": 226,
+          "g": 232,
+          "b": 240,
+          "a": 255
+        },
+        "textColor": {
+          "r": 226,
+          "g": 232,
+          "b": 240,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 0,
+        "radius": 0,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left"
+      },
+      "text": "",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "layout": {
+        "mode": "flex",
+        "flexDirection": "row",
+        "flexWrap": "nowrap",
+        "justifyContent": "flex-start",
+        "alignItems": "stretch",
+        "rowGap": 16,
+        "columnGap": 16,
+        "autoHeight": false
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 1.0,
+        "ah": 1.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "mainFlow",
+      "kind": "panel",
+      "zOrder": 8,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 18,
+        "y": 80,
+        "w": 788,
+        "h": 644
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0,
+          "a": 0
+        },
+        "borderColor": {
+          "r": 226,
+          "g": 232,
+          "b": 240,
+          "a": 255
+        },
+        "textColor": {
+          "r": 226,
+          "g": 232,
+          "b": 240,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 0,
+        "radius": 0,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left"
+      },
+      "text": "",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "parentId": "workspaceRow",
+      "layout": {
+        "mode": "flex",
+        "flexDirection": "column",
+        "flexWrap": "nowrap",
+        "justifyContent": "flex-start",
+        "alignItems": "stretch",
+        "rowGap": 12,
+        "columnGap": 12,
+        "autoHeight": false
+      },
+      "flexItem": {
+        "grow": 1,
+        "shrink": 1,
+        "basis": 0,
+        "minW": 320,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 1.0,
+        "ah": 1.0,
+        "minW": 320.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "clusterGrid",
+      "kind": "panel",
+      "zOrder": 9,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 18,
+        "y": 80,
+        "w": 788,
+        "h": 138
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 15,
+          "g": 23,
+          "b": 42,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 30,
+          "g": 41,
+          "b": 59,
+          "a": 255
+        },
+        "textColor": {
+          "r": 226,
+          "g": 232,
+          "b": 240,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 10,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 12,
+          "right": 12,
+          "bottom": 12,
+          "left": 12
+        },
+        "textAlign": "left"
+      },
+      "text": "",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "parentId": "mainFlow",
+      "layout": {
+        "mode": "grid",
+        "flexDirection": "row",
+        "flexWrap": "nowrap",
+        "justifyContent": "flex-start",
+        "alignItems": "stretch",
+        "rowGap": 10,
+        "columnGap": 10,
+        "autoHeight": true,
+        "gridCols": [
+          {
+            "kind": "fr",
+            "value": 1
+          },
+          {
+            "kind": "fr",
+            "value": 1.2
+          },
+          {
+            "kind": "fr",
+            "value": 1
+          }
+        ]
+      },
+      "flexItem": {
+        "grow": 0,
+        "shrink": 1,
+        "basis": -1,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "breakpoints": [
+        {
+          "maxWidth": 820,
+          "rowGap": 8,
+          "columnGap": 8,
+          "gridCols": [
+            {
+              "kind": "fr",
+              "value": 1
+            }
+          ]
+        }
+      ],
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 1.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "kpiBuilds",
+      "kind": "richText",
+      "zOrder": 10,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 31,
+        "y": 93,
+        "w": 231.875,
+        "h": 58
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 22,
+          "g": 32,
+          "b": 51,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 38,
+          "g": 52,
+          "b": 73,
+          "a": 255
+        },
+        "textColor": {
+          "r": 203,
+          "g": 213,
+          "b": 225,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 8,
+        "fontSize": 12,
+        "lineHeight": 18,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 10,
+          "right": 12,
+          "bottom": 10,
+          "left": 12
+        },
+        "textAlign": "left"
+      },
+      "text": "",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "spans": [
+        {
+          "text": "Queue:",
+          "bold": true,
+          "italic": false,
+          "code": false,
+          "underline": false,
+          "href": "",
+          "color": {
+            "r": 203,
+            "g": 213,
+            "b": 225,
+            "a": 255
+          }
+        },
+        {
+          "text": " 42 builds/min (2 workers free)",
+          "bold": false,
+          "italic": false,
+          "code": false,
+          "underline": false,
+          "href": "",
+          "color": {
+            "r": 203,
+            "g": 213,
+            "b": 225,
+            "a": 255
+          },
+          "bgColor": {
+            "r": 22,
+            "g": 32,
+            "b": 51,
+            "a": 255
+          }
+        }
+      ],
+      "parentId": "clusterGrid",
+      "flexItem": {
+        "grow": 0,
+        "shrink": 1,
+        "basis": -1,
+        "minW": 0,
+        "minH": 58,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 0.3125,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 58.0
+      }
+    },
+    {
+      "id": "kpiNodes",
+      "kind": "richText",
+      "zOrder": 11,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 272.875,
+        "y": 93,
+        "w": 278.25,
+        "h": 58
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 22,
+          "g": 32,
+          "b": 51,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 38,
+          "g": 52,
+          "b": 73,
+          "a": 255
+        },
+        "textColor": {
+          "r": 203,
+          "g": 213,
+          "b": 225,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 8,
+        "fontSize": 12,
+        "lineHeight": 18,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 10,
+          "right": 12,
+          "bottom": 10,
+          "left": 12
+        },
+        "textAlign": "left"
+      },
+      "text": "",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "spans": [
+        {
+          "text": "Nodes:",
+          "bold": true,
+          "italic": false,
+          "code": false,
+          "underline": false,
+          "href": "",
+          "color": {
+            "r": 203,
+            "g": 213,
+            "b": 225,
+            "a": 255
+          }
+        },
+        {
+          "text": " 32 / 36 pods ready · ARM64 + x64",
+          "bold": false,
+          "italic": false,
+          "code": false,
+          "underline": false,
+          "href": "",
+          "color": {
+            "r": 203,
+            "g": 213,
+            "b": 225,
+            "a": 255
+          },
+          "bgColor": {
+            "r": 22,
+            "g": 32,
+            "b": 51,
+            "a": 255
+          }
+        }
+      ],
+      "parentId": "clusterGrid",
+      "flexItem": {
+        "grow": 0,
+        "shrink": 1,
+        "basis": -1,
+        "minW": 0,
+        "minH": 58,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "anchor": {
+        "ax": 0.3125,
+        "ay": 0.0,
+        "aw": 0.375,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 58.0
+      }
+    },
+    {
+      "id": "kpiLatency",
+      "kind": "richText",
+      "zOrder": 12,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 561.125,
+        "y": 93,
+        "w": 231.875,
+        "h": 58
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 22,
+          "g": 32,
+          "b": 51,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 38,
+          "g": 52,
+          "b": 73,
+          "a": 255
+        },
+        "textColor": {
+          "r": 203,
+          "g": 213,
+          "b": 225,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 8,
+        "fontSize": 12,
+        "lineHeight": 18,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 10,
+          "right": 12,
+          "bottom": 10,
+          "left": 12
+        },
+        "textAlign": "left"
+      },
+      "text": "",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "spans": [
+        {
+          "text": "Latency:",
+          "bold": true,
+          "italic": false,
+          "code": false,
+          "underline": false,
+          "href": "",
+          "color": {
+            "r": 203,
+            "g": 213,
+            "b": 225,
+            "a": 255
+          }
+        },
+        {
+          "text": " P99 18.4s (",
+          "bold": false,
+          "italic": false,
+          "code": false,
+          "underline": false,
+          "href": "",
+          "color": {
+            "r": 203,
+            "g": 213,
+            "b": 225,
+            "a": 255
+          },
+          "bgColor": {
+            "r": 22,
+            "g": 32,
+            "b": 51,
+            "a": 255
+          }
+        },
+        {
+          "text": "-2.1s",
+          "bold": false,
+          "italic": true,
+          "code": false,
+          "underline": false,
+          "href": "",
+          "color": {
+            "r": 203,
+            "g": 213,
+            "b": 225,
+            "a": 255
+          }
+        },
+        {
+          "text": " vs main)",
+          "bold": false,
+          "italic": false,
+          "code": false,
+          "underline": false,
+          "href": "",
+          "color": {
+            "r": 203,
+            "g": 213,
+            "b": 225,
+            "a": 255
+          },
+          "bgColor": {
+            "r": 22,
+            "g": 32,
+            "b": 51,
+            "a": 255
+          }
+        }
+      ],
+      "parentId": "clusterGrid",
+      "flexItem": {
+        "grow": 0,
+        "shrink": 1,
+        "basis": -1,
+        "minW": 0,
+        "minH": 58,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "anchor": {
+        "ax": 0.6875,
+        "ay": 0.0,
+        "aw": 0.3125,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 58.0
+      }
+    },
+    {
+      "id": "canaryBanner",
+      "kind": "richText",
+      "zOrder": 13,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 31,
+        "y": 161,
+        "w": 520.125,
+        "h": 44
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0,
+          "a": 0
+        },
+        "borderColor": {
+          "r": 14,
+          "g": 165,
+          "b": 233,
+          "a": 255
+        },
+        "textColor": {
+          "r": 224,
+          "g": 242,
+          "b": 254,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 8,
+        "fontSize": 12,
+        "lineHeight": 20,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 11,
+          "right": 14,
+          "bottom": 11,
+          "left": 14
+        },
+        "textAlign": "left",
+        "gradient": {
+          "kind": "linear",
+          "angleDeg": 90,
+          "cx": 0.5,
+          "cy": 0.5,
+          "stops": [
+            {
+              "offset": 0,
+              "color": {
+                "r": 12,
+                "g": 36,
+                "b": 56,
+                "a": 255
+              }
+            },
+            {
+              "offset": 1,
+              "color": {
+                "r": 17,
+                "g": 46,
+                "b": 46,
+                "a": 255
+              }
+            }
+          ]
+        }
+      },
+      "text": "",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "spans": [
+        {
+          "text": "Canary ",
+          "bold": false,
+          "italic": false,
+          "code": false,
+          "underline": false,
+          "href": "",
+          "color": {
+            "r": 224,
+            "g": 242,
+            "b": 254,
+            "a": 255
+          }
+        },
+        {
+          "text": "v4.12.8",
+          "bold": true,
+          "italic": false,
+          "code": false,
+          "underline": false,
+          "href": "",
+          "color": {
+            "r": 224,
+            "g": 242,
+            "b": 254,
+            "a": 255
+          }
+        },
+        {
+          "text": ": ",
+          "bold": false,
+          "italic": false,
+          "code": false,
+          "underline": false,
+          "href": "",
+          "color": {
+            "r": 224,
+            "g": 242,
+            "b": 254,
+            "a": 255
+          }
+        },
+        {
+          "text": "100% shifted",
+          "bold": false,
+          "italic": false,
+          "code": true,
+          "underline": false,
+          "href": "",
+          "color": {
+            "r": 224,
+            "g": 242,
+            "b": 254,
+            "a": 255
+          }
+        },
+        {
+          "text": " · 0 OOMKills · 0 restarts",
+          "bold": false,
+          "italic": false,
+          "code": false,
+          "underline": false,
+          "href": "",
+          "color": {
+            "r": 224,
+            "g": 242,
+            "b": 254,
+            "a": 255
+          }
+        }
+      ],
+      "parentId": "clusterGrid",
+      "flexItem": {
+        "grow": 0,
+        "shrink": 1,
+        "basis": -1,
+        "minW": 0,
+        "minH": 44,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 2,
+        "rowSpan": 1
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 0.6875,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 44.0
+      }
+    },
+    {
+      "id": "slaCard",
+      "kind": "panel",
+      "zOrder": 14,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 561.125,
+        "y": 161,
+        "w": 231.875,
+        "h": 44
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 11,
+          "g": 41,
+          "b": 34,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 5,
+          "g": 150,
+          "b": 105,
+          "a": 255
+        },
+        "textColor": {
+          "r": 167,
+          "g": 243,
+          "b": 208,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 8,
+        "fontSize": 12,
+        "lineHeight": 20,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 11,
+          "right": 12,
+          "bottom": 11,
+          "left": 12
+        },
+        "textAlign": "left"
+      },
+      "text": "SLA 99.98% OK",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "parentId": "clusterGrid",
+      "flexItem": {
+        "grow": 0,
+        "shrink": 1,
+        "basis": -1,
+        "minW": 0,
+        "minH": 44,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "anchor": {
+        "ax": 0.6875,
+        "ay": 0.0,
+        "aw": 0.3125,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 44.0
+      }
+    },
+    {
+      "id": "tagsBar",
+      "kind": "panel",
+      "zOrder": 15,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 18,
+        "y": 230,
+        "w": 788,
+        "h": 90
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 15,
+          "g": 23,
+          "b": 42,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 30,
+          "g": 41,
+          "b": 59,
+          "a": 255
+        },
+        "textColor": {
+          "r": 226,
+          "g": 232,
+          "b": 240,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 10,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 10,
+          "right": 12,
+          "bottom": 10,
+          "left": 12
+        },
+        "textAlign": "left"
+      },
+      "text": "",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "parentId": "mainFlow",
+      "layout": {
+        "mode": "flex",
+        "flexDirection": "row",
+        "flexWrap": "wrap",
+        "justifyContent": "flex-start",
+        "alignItems": "stretch",
+        "rowGap": 8,
+        "columnGap": 8,
+        "autoHeight": true
+      },
+      "flexItem": {
+        "grow": 0,
+        "shrink": 1,
+        "basis": -1,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 1.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "chipProd",
+      "kind": "button",
+      "zOrder": 16,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 31,
+        "y": 241,
+        "w": 116,
+        "h": 30
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 23,
+          "g": 37,
+          "b": 84,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 191,
+          "g": 219,
+          "b": 254,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "text": "prod-cluster",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "center",
+      "cursor": "pointer",
+      "disabled": false,
+      "visible": true,
+      "parentId": "tagsBar",
+      "flexItem": {
+        "grow": 0,
+        "shrink": 0,
+        "basis": 116,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "styleHover": {
+        "bgColor": {
+          "r": 29,
+          "g": 78,
+          "b": 216,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "styleActive": {
+        "bgColor": {
+          "r": 29,
+          "g": 78,
+          "b": 216,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "styleFocus": {
+        "bgColor": {
+          "r": 23,
+          "g": 37,
+          "b": 84,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 191,
+          "g": 219,
+          "b": 254,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 0.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "chipCanary",
+      "kind": "button",
+      "zOrder": 17,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 155,
+        "y": 241,
+        "w": 116,
+        "h": 30
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 23,
+          "g": 37,
+          "b": 84,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 191,
+          "g": 219,
+          "b": 254,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "text": "canary-gate",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "center",
+      "cursor": "pointer",
+      "disabled": false,
+      "visible": true,
+      "parentId": "tagsBar",
+      "flexItem": {
+        "grow": 0,
+        "shrink": 0,
+        "basis": 116,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "styleHover": {
+        "bgColor": {
+          "r": 29,
+          "g": 78,
+          "b": 216,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "styleActive": {
+        "bgColor": {
+          "r": 29,
+          "g": 78,
+          "b": 216,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "styleFocus": {
+        "bgColor": {
+          "r": 23,
+          "g": 37,
+          "b": 84,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 191,
+          "g": 219,
+          "b": 254,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 0.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "chipRust",
+      "kind": "button",
+      "zOrder": 18,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 279,
+        "y": 241,
+        "w": 116,
+        "h": 30
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 23,
+          "g": 37,
+          "b": 84,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 191,
+          "g": 219,
+          "b": 254,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "text": "rust-worker",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "center",
+      "cursor": "pointer",
+      "disabled": false,
+      "visible": true,
+      "parentId": "tagsBar",
+      "flexItem": {
+        "grow": 0,
+        "shrink": 0,
+        "basis": 116,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "styleHover": {
+        "bgColor": {
+          "r": 29,
+          "g": 78,
+          "b": 216,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "styleActive": {
+        "bgColor": {
+          "r": 29,
+          "g": 78,
+          "b": 216,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "styleFocus": {
+        "bgColor": {
+          "r": 23,
+          "g": 37,
+          "b": 84,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 191,
+          "g": 219,
+          "b": 254,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 0.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "chipGpu",
+      "kind": "button",
+      "zOrder": 19,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 403,
+        "y": 241,
+        "w": 116,
+        "h": 30
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 23,
+          "g": 37,
+          "b": 84,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 191,
+          "g": 219,
+          "b": 254,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "text": "cuda-pool-a10",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "center",
+      "cursor": "pointer",
+      "disabled": false,
+      "visible": true,
+      "parentId": "tagsBar",
+      "flexItem": {
+        "grow": 0,
+        "shrink": 0,
+        "basis": 116,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "styleHover": {
+        "bgColor": {
+          "r": 29,
+          "g": 78,
+          "b": 216,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "styleActive": {
+        "bgColor": {
+          "r": 29,
+          "g": 78,
+          "b": 216,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "styleFocus": {
+        "bgColor": {
+          "r": 23,
+          "g": 37,
+          "b": 84,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 191,
+          "g": 219,
+          "b": 254,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 0.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "chipE2e",
+      "kind": "button",
+      "zOrder": 20,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 527,
+        "y": 241,
+        "w": 116,
+        "h": 30
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 23,
+          "g": 37,
+          "b": 84,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 191,
+          "g": 219,
+          "b": 254,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "text": "e2e-headless",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "center",
+      "cursor": "pointer",
+      "disabled": false,
+      "visible": true,
+      "parentId": "tagsBar",
+      "flexItem": {
+        "grow": 0,
+        "shrink": 0,
+        "basis": 116,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "styleHover": {
+        "bgColor": {
+          "r": 29,
+          "g": 78,
+          "b": 216,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "styleActive": {
+        "bgColor": {
+          "r": 29,
+          "g": 78,
+          "b": 216,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "styleFocus": {
+        "bgColor": {
+          "r": 23,
+          "g": 37,
+          "b": 84,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 191,
+          "g": 219,
+          "b": 254,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 0.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "chipCache",
+      "kind": "button",
+      "zOrder": 21,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 651,
+        "y": 241,
+        "w": 116,
+        "h": 30
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 23,
+          "g": 37,
+          "b": 84,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 191,
+          "g": 219,
+          "b": 254,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "text": "zstd-cache",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "center",
+      "cursor": "pointer",
+      "disabled": false,
+      "visible": true,
+      "parentId": "tagsBar",
+      "flexItem": {
+        "grow": 0,
+        "shrink": 0,
+        "basis": 116,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "styleHover": {
+        "bgColor": {
+          "r": 29,
+          "g": 78,
+          "b": 216,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "styleActive": {
+        "bgColor": {
+          "r": 29,
+          "g": 78,
+          "b": 216,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "styleFocus": {
+        "bgColor": {
+          "r": 23,
+          "g": 37,
+          "b": 84,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 191,
+          "g": 219,
+          "b": 254,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 0.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "chipZeroDt",
+      "kind": "button",
+      "zOrder": 22,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 31,
+        "y": 279,
+        "w": 116,
+        "h": 30
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 23,
+          "g": 37,
+          "b": 84,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 191,
+          "g": 219,
+          "b": 254,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "text": "zero-downtime",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "center",
+      "cursor": "pointer",
+      "disabled": false,
+      "visible": true,
+      "parentId": "tagsBar",
+      "flexItem": {
+        "grow": 0,
+        "shrink": 0,
+        "basis": 116,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "styleHover": {
+        "bgColor": {
+          "r": 29,
+          "g": 78,
+          "b": 216,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "styleActive": {
+        "bgColor": {
+          "r": 29,
+          "g": 78,
+          "b": 216,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "styleFocus": {
+        "bgColor": {
+          "r": 23,
+          "g": 37,
+          "b": 84,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 191,
+          "g": 219,
+          "b": 254,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "anchor": {
+        "ax": 4.650000095367432,
+        "ay": -0.3799999952316284,
+        "aw": 0.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "chipHelmSync",
+      "kind": "button",
+      "zOrder": 23,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 155,
+        "y": 279,
+        "w": 116,
+        "h": 30
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 23,
+          "g": 37,
+          "b": 84,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 191,
+          "g": 219,
+          "b": 254,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "text": "helm-argocd",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "center",
+      "cursor": "pointer",
+      "disabled": false,
+      "visible": true,
+      "parentId": "tagsBar",
+      "flexItem": {
+        "grow": 0,
+        "shrink": 0,
+        "basis": 116,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "styleHover": {
+        "bgColor": {
+          "r": 29,
+          "g": 78,
+          "b": 216,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "styleActive": {
+        "bgColor": {
+          "r": 29,
+          "g": 78,
+          "b": 216,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "styleFocus": {
+        "bgColor": {
+          "r": 23,
+          "g": 37,
+          "b": 84,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 255
+        },
+        "textColor": {
+          "r": 191,
+          "g": 219,
+          "b": 254,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 15,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 10,
+          "bottom": 0,
+          "left": 10
+        },
+        "textAlign": "center"
+      },
+      "anchor": {
+        "ax": -0.7749999761581421,
+        "ay": 0.0,
+        "aw": 0.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "stagesStack",
+      "kind": "panel",
+      "zOrder": 24,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 18,
+        "y": 332,
+        "w": 788,
+        "h": 300
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0,
+          "a": 0
+        },
+        "borderColor": {
+          "r": 226,
+          "g": 232,
+          "b": 240,
+          "a": 255
+        },
+        "textColor": {
+          "r": 226,
+          "g": 232,
+          "b": 240,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 0,
+        "radius": 0,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left"
+      },
+      "text": "",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "parentId": "mainFlow",
+      "layout": {
+        "mode": "flex",
+        "flexDirection": "column",
+        "flexWrap": "nowrap",
+        "justifyContent": "flex-start",
+        "alignItems": "stretch",
+        "rowGap": 10,
+        "columnGap": 10,
+        "autoHeight": true
+      },
+      "flexItem": {
+        "grow": 0,
+        "shrink": 1,
+        "basis": -1,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 1.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "stage1Card",
+      "kind": "panel",
+      "zOrder": 25,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 18,
+        "y": 332,
+        "w": 788,
+        "h": 118
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 15,
+          "g": 23,
+          "b": 42,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 30,
+          "g": 41,
+          "b": 59,
+          "a": 255
+        },
+        "textColor": {
+          "r": 226,
+          "g": 232,
+          "b": 240,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 10,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 10,
+          "right": 12,
+          "bottom": 10,
+          "left": 12
+        },
+        "textAlign": "left"
+      },
+      "text": "",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "parentId": "stagesStack",
+      "layout": {
+        "mode": "flex",
+        "flexDirection": "column",
+        "flexWrap": "nowrap",
+        "justifyContent": "flex-start",
+        "alignItems": "stretch",
+        "rowGap": 6,
+        "columnGap": 6,
+        "autoHeight": true
+      },
+      "flexItem": {
+        "grow": 0,
+        "shrink": 1,
+        "basis": -1,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 1.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "btnAccordion1",
+      "kind": "button",
+      "zOrder": 26,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 31,
+        "y": 343,
+        "w": 762,
+        "h": 36
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 22,
+          "g": 32,
+          "b": 51,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 51,
+          "g": 65,
+          "b": 85,
+          "a": 255
+        },
+        "textColor": {
+          "r": 241,
+          "g": 245,
+          "b": 249,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+        },
+        "textAlign": "left"
+      },
+      "text": "[-] Stage 1: Container Build & Layer Cache (14.2s)",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "center",
+      "cursor": "pointer",
+      "disabled": false,
+      "visible": true,
+      "parentId": "stage1Card",
+      "flexItem": {
+        "grow": 0,
+        "shrink": 1,
+        "basis": -1,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "styleHover": {
+        "bgColor": {
+          "r": 30,
+          "g": 41,
+          "b": 59,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 34,
+          "g": 211,
+          "b": 238,
+          "a": 255
+        },
+        "textColor": {
+          "r": 241,
+          "g": 245,
+          "b": 249,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+        },
+        "textAlign": "left"
+      },
+      "styleActive": {
+        "bgColor": {
+          "r": 30,
+          "g": 41,
+          "b": 59,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 34,
+          "g": 211,
+          "b": 238,
+          "a": 255
+        },
+        "textColor": {
+          "r": 241,
+          "g": 245,
+          "b": 249,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+        },
+        "textAlign": "left"
+      },
+      "styleFocus": {
+        "bgColor": {
+          "r": 22,
+          "g": 32,
+          "b": 51,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 51,
+          "g": 65,
+          "b": 85,
+          "a": 255
+        },
+        "textColor": {
+          "r": 241,
+          "g": 245,
+          "b": 249,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+        },
+        "textAlign": "left"
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 1.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "stage1Body",
+      "kind": "richText",
+      "zOrder": 27,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 31,
+        "y": 385,
+        "w": 762,
+        "h": 54
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 9,
+          "g": 14,
+          "b": 26,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 30,
+          "g": 41,
+          "b": 59,
+          "a": 255
+        },
+        "textColor": {
+          "r": 148,
+          "g": 163,
+          "b": 184,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 12,
+        "lineHeight": 18,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 9,
+          "right": 12,
+          "bottom": 9,
+          "left": 12
+        },
+        "textAlign": "left"
+      },
+      "text": "",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "spans": [
+        {
+          "text": "Target ",
+          "bold": false,
+          "italic": false,
+          "code": false,
+          "underline": false,
+          "href": "",
+          "color": {
+            "r": 148,
+            "g": 163,
+            "b": 184,
+            "a": 255
+          },
+          "bgColor": {
+            "r": 9,
+            "g": 14,
+            "b": 26,
+            "a": 255
+          }
+        },
+        {
+          "text": "Dockerfile.prod",
+          "bold": true,
+          "italic": false,
+          "code": false,
+          "underline": false,
+          "href": "",
+          "color": {
+            "r": 148,
+            "g": 163,
+            "b": 184,
+            "a": 255
+          }
+        },
+        {
+          "text": " · layer cache ",
+          "bold": false,
+          "italic": false,
+          "code": false,
+          "underline": false,
+          "href": "",
+          "color": {
+            "r": 148,
+            "g": 163,
+            "b": 184,
+            "a": 255
+          },
+          "bgColor": {
+            "r": 9,
+            "g": 14,
+            "b": 26,
+            "a": 255
+          }
+        },
+        {
+          "text": "94% hit",
+          "bold": false,
+          "italic": false,
+          "code": true,
+          "underline": false,
+          "href": "",
+          "color": {
+            "r": 148,
+            "g": 163,
+            "b": 184,
+            "a": 255
+          }
+        },
+        {
+          "text": " · pushed ",
+          "bold": false,
+          "italic": false,
+          "code": false,
+          "underline": false,
+          "href": "",
+          "color": {
+            "r": 148,
+            "g": 163,
+            "b": 184,
+            "a": 255
+          },
+          "bgColor": {
+            "r": 9,
+            "g": 14,
+            "b": 26,
+            "a": 255
+          }
+        },
+        {
+          "text": "sha256:9f4e2a",
+          "bold": false,
+          "italic": false,
+          "code": true,
+          "underline": false,
+          "href": "",
+          "color": {
+            "r": 148,
+            "g": 163,
+            "b": 184,
+            "a": 255
+          }
+        }
+      ],
+      "parentId": "stage1Card",
+      "flexItem": {
+        "grow": 0,
+        "shrink": 1,
+        "basis": -1,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 1.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "stage2Card",
+      "kind": "panel",
+      "zOrder": 28,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 18,
+        "y": 460,
+        "w": 788,
+        "h": 118
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 15,
+          "g": 23,
+          "b": 42,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 30,
+          "g": 41,
+          "b": 59,
+          "a": 255
+        },
+        "textColor": {
+          "r": 226,
+          "g": 232,
+          "b": 240,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 10,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 10,
+          "right": 12,
+          "bottom": 10,
+          "left": 12
+        },
+        "textAlign": "left"
+      },
+      "text": "",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "parentId": "stagesStack",
+      "layout": {
+        "mode": "flex",
+        "flexDirection": "column",
+        "flexWrap": "nowrap",
+        "justifyContent": "flex-start",
+        "alignItems": "stretch",
+        "rowGap": 6,
+        "columnGap": 6,
+        "autoHeight": true
+      },
+      "flexItem": {
+        "grow": 0,
+        "shrink": 1,
+        "basis": -1,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 1.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "btnAccordion2",
+      "kind": "button",
+      "zOrder": 29,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 31,
+        "y": 471,
+        "w": 762,
+        "h": 36
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 22,
+          "g": 32,
+          "b": 51,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 51,
+          "g": 65,
+          "b": 85,
+          "a": 255
+        },
+        "textColor": {
+          "r": 241,
+          "g": 245,
+          "b": 249,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+        },
+        "textAlign": "left"
+      },
+      "text": "[-] Stage 2: Canary Smoke & Traffic Shift (4.2s)",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "center",
+      "cursor": "pointer",
+      "disabled": false,
+      "visible": true,
+      "parentId": "stage2Card",
+      "flexItem": {
+        "grow": 0,
+        "shrink": 1,
+        "basis": -1,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "styleHover": {
+        "bgColor": {
+          "r": 30,
+          "g": 41,
+          "b": 59,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 34,
+          "g": 211,
+          "b": 238,
+          "a": 255
+        },
+        "textColor": {
+          "r": 241,
+          "g": 245,
+          "b": 249,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+        },
+        "textAlign": "left"
+      },
+      "styleActive": {
+        "bgColor": {
+          "r": 30,
+          "g": 41,
+          "b": 59,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 34,
+          "g": 211,
+          "b": 238,
+          "a": 255
+        },
+        "textColor": {
+          "r": 241,
+          "g": 245,
+          "b": 249,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+        },
+        "textAlign": "left"
+      },
+      "styleFocus": {
+        "bgColor": {
+          "r": 22,
+          "g": 32,
+          "b": 51,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 51,
+          "g": 65,
+          "b": 85,
+          "a": 255
+        },
+        "textColor": {
+          "r": 241,
+          "g": 245,
+          "b": 249,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 12,
+          "bottom": 0,
+          "left": 12
+        },
+        "textAlign": "left"
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 1.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "stage2Body",
+      "kind": "richText",
+      "zOrder": 30,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 31,
+        "y": 513,
+        "w": 762,
+        "h": 54
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 9,
+          "g": 14,
+          "b": 26,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 30,
+          "g": 41,
+          "b": 59,
+          "a": 255
+        },
+        "textColor": {
+          "r": 148,
+          "g": 163,
+          "b": 184,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 12,
+        "lineHeight": 18,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 9,
+          "right": 12,
+          "bottom": 9,
+          "left": 12
+        },
+        "textAlign": "left"
+      },
+      "text": "",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "spans": [
+        {
+          "text": "Region ",
+          "bold": false,
+          "italic": false,
+          "code": false,
+          "underline": false,
+          "href": "",
+          "color": {
+            "r": 148,
+            "g": 163,
+            "b": 184,
+            "a": 255
+          },
+          "bgColor": {
+            "r": 9,
+            "g": 14,
+            "b": 26,
+            "a": 255
+          }
+        },
+        {
+          "text": "us-east-1b",
+          "bold": true,
+          "italic": false,
+          "code": false,
+          "underline": false,
+          "href": "",
+          "color": {
+            "r": 148,
+            "g": 163,
+            "b": 184,
+            "a": 255
+          }
+        },
+        {
+          "text": " · 25% -> 100% traffic verified · ",
+          "bold": false,
+          "italic": false,
+          "code": false,
+          "underline": false,
+          "href": "",
+          "color": {
+            "r": 148,
+            "g": 163,
+            "b": 184,
+            "a": 255
+          },
+          "bgColor": {
+            "r": 9,
+            "g": 14,
+            "b": 26,
+            "a": 255
+          }
+        },
+        {
+          "text": "0 restarts",
+          "bold": false,
+          "italic": false,
+          "code": true,
+          "underline": false,
+          "href": "",
+          "color": {
+            "r": 148,
+            "g": 163,
+            "b": 184,
+            "a": 255
+          }
+        }
+      ],
+      "parentId": "stage2Card",
+      "flexItem": {
+        "grow": 0,
+        "shrink": 1,
+        "basis": -1,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 1.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "stageSummary",
+      "kind": "panel",
+      "zOrder": 31,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 18,
+        "y": 588,
+        "w": 788,
+        "h": 44
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 17,
+          "g": 24,
+          "b": 39,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 51,
+          "g": 65,
+          "b": 85,
+          "a": 255
+        },
+        "textColor": {
+          "r": 148,
+          "g": 163,
+          "b": 184,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 9,
+        "fontSize": 12,
+        "lineHeight": 20,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 12,
+          "right": 14,
+          "bottom": 12,
+          "left": 14
+        },
+        "textAlign": "left"
+      },
+      "text": "Click Stage headers to toggle accordions, + Tag Chip to wrap rows, or resize below 820px for @media collapse.",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "parentId": "stagesStack",
+      "flexItem": {
+        "grow": 0,
+        "shrink": 1,
+        "basis": -1,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 1.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "telemetryAside",
+      "kind": "panel",
+      "zOrder": 32,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 822,
+        "y": 80,
+        "w": 280,
+        "h": 644
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 15,
+          "g": 23,
+          "b": 42,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 30,
+          "g": 41,
+          "b": 59,
+          "a": 255
+        },
+        "textColor": {
+          "r": 226,
+          "g": 232,
+          "b": 240,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 10,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 12,
+          "right": 12,
+          "bottom": 12,
+          "left": 12
+        },
+        "textAlign": "left"
+      },
+      "text": "",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "parentId": "workspaceRow",
+      "layout": {
+        "mode": "flex",
+        "flexDirection": "column",
+        "flexWrap": "nowrap",
+        "justifyContent": "flex-start",
+        "alignItems": "stretch",
+        "rowGap": 10,
+        "columnGap": 10,
+        "autoHeight": false
+      },
+      "flexItem": {
+        "grow": 0,
+        "shrink": 0,
+        "basis": 280,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "breakpoints": [
+        {
+          "maxWidth": 820,
+          "visible": false
+        }
+      ],
+      "anchor": {
+        "ax": 1.0,
+        "ay": 0.0,
+        "aw": 0.0,
+        "ah": 1.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "asideTitle",
+      "kind": "panel",
+      "zOrder": 33,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 835,
+        "y": 93,
+        "w": 254,
+        "h": 34
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 22,
+          "g": 32,
+          "b": 51,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 38,
+          "g": 52,
+          "b": 73,
+          "a": 255
+        },
+        "textColor": {
+          "r": 56,
+          "g": 189,
+          "b": 248,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 7,
+        "fontSize": 12,
+        "lineHeight": 14.399999999999999,
+        "fontWeight": 700,
+        "opacity": 1,
+        "padding": {
+          "top": 8,
+          "right": 10,
+          "bottom": 8,
+          "left": 10
+        },
+        "textAlign": "left"
+      },
+      "text": "Live Pod Stream (1,000 pods)",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "parentId": "telemetryAside",
+      "flexItem": {
+        "grow": 0,
+        "shrink": 1,
+        "basis": -1,
+        "minW": 0,
+        "minH": 0,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "anchor": {
+        "ax": 1.0,
+        "ay": 0.0,
+        "aw": 0.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "podEventList",
+      "kind": "viewport",
+      "zOrder": 34,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 835,
+        "y": 137,
+        "w": 254,
+        "h": 574
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 9,
+          "g": 14,
+          "b": 26,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 30,
+          "g": 41,
+          "b": 59,
+          "a": 255
+        },
+        "textColor": {
+          "r": 226,
+          "g": 232,
+          "b": 240,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 8,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left"
+      },
+      "text": "",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "viewport": {
+        "rowHeight": 30,
+        "rowPaddingX": 10,
+        "rowHoverColor": {
+          "r": 23,
+          "g": 32,
+          "b": 51,
+          "a": 255
+        },
+        "rowSelectedColor": {
+          "r": 12,
+          "g": 74,
+          "b": 110,
+          "a": 255
+        },
+        "scrollbarThumbColor": {
+          "r": 51,
+          "g": 65,
+          "b": 85,
+          "a": 255
+        }
+      },
+      "parentId": "telemetryAside",
+      "flexItem": {
+        "grow": 1,
+        "shrink": 1,
+        "basis": 0,
+        "minW": 0,
+        "minH": 180,
+        "maxW": 0,
+        "maxH": 0,
+        "order": 0,
+        "colSpan": 1,
+        "rowSpan": 1
+      },
+      "anchor": {
+        "ax": 1.0,
+        "ay": 0.0,
+        "aw": 0.0,
+        "ah": 1.0,
+        "minW": 0.0,
+        "minH": 180.0
+      }
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "suite": "widget_events_v1",
+  "schemaVersion": "1.0.0",
+  "description": "ADR-008 portable widget event router semantics (Phase 17): dispatch priority exact (id,kind) > kind wildcard; re-register replaces; unregister removes; unhandled events fire nothing. Generic per-id onEvent priority (exact > per-id > kind) is Nim-sugar behavior pinned by tests/test_widgets.nim, not by this portable suite.",
+  "cases": [
+    {
+      "name": "exact_beats_kind_wildcard",
+      "steps": [
+        { "do": "register", "id": "btnOk", "kind": "click", "label": "exact-ok" },
+        { "do": "registerKind", "kind": "click", "label": "wild-click" },
+        { "do": "register", "id": "btnOk", "kind": "change", "label": "change-ok" },
+        { "do": "dispatch", "kind": "click", "targetId": "btnOk", "expectHandled": true },
+        { "do": "dispatch", "kind": "click", "targetId": "btnOther", "expectHandled": true },
+        { "do": "dispatch", "kind": "change", "targetId": "btnOk", "expectHandled": true },
+        { "do": "dispatch", "kind": "mouseEnter", "targetId": "btnOk", "expectHandled": false },
+        { "do": "expectFired", "labels": ["exact-ok", "wild-click", "change-ok"] }
+      ]
+    },
+    {
+      "name": "replace_then_unregister",
+      "steps": [
+        { "do": "register", "id": "btnA", "kind": "click", "label": "first" },
+        { "do": "register", "id": "btnA", "kind": "click", "label": "second" },
+        { "do": "dispatch", "kind": "click", "targetId": "btnA", "expectHandled": true },
+        { "do": "unregister", "id": "btnA", "kind": "click", "expectRemoved": true },
+        { "do": "dispatch", "kind": "click", "targetId": "btnA", "expectHandled": false },
+        { "do": "unregister", "id": "btnA", "kind": "click", "expectRemoved": false },
+        { "do": "expectFired", "labels": ["second"] }
+      ]
+    }
+  ]
+}

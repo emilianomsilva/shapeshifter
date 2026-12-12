@@ -6,7 +6,7 @@
 
 ## 1. Mission, Product Identity & Operator Profile
 
-You are building and maintaining **shapeshifter** - a build-time baked HTML/CSS desktop UI compiler and pure native engine whose flagship target is **Nim 2.x (`-nim`)**, designed for future clean-room targets (`-rust`, `-go`, `-odin`, `-zig`, `-py`, `-c`) with **zero cross-language bindings**, and evolving long-term toward **full WebView feature parity in pure compiled native binaries**.
+You are building and maintaining **shapeshifter** - a build-time baked HTML/CSS desktop UI compiler and pure native engine whose **only target is Nim 2.x (`-nim`)** (ADR-007, 2026-12-11, superseding ADR-003's multi-target plan; non-Nim targets are rejected by the CLI and must not be described as roadmap items), evolving long-term toward **full WebView feature parity in pure compiled native binaries**. The `spec/` schemas and conformance suites remain the frozen language-agnostic contract reference.
 
 ### Operator Profile
 The human project owner may have little or no programming background:
@@ -30,17 +30,19 @@ The human project owner may have little or no programming background:
 4. **Ship-of-Theseus Layer Isolation**:
    - `src/contracts/` - Pure value types (`object`, `enum`, `const`, callback types) matching `spec/*.json` 1:1. Permitted imports: `std/tables` only (optional `std/options`). Zero imports of `core`, `backends`, `app`, `cli`, `os`, `osproc`, `net`, or C FFI.
    - `src/core/` - Pure deterministic headless engine (`ir_loader`, `anchor_solver`, `i18n`, `interaction`, `text_utf8`, `text_input`, `virtual_list`, `draw_builder`). Permitted imports: `src/contracts/*` and pure Nim stdlib (`unicode`, `json`, `tables`, `strutils`, `math`, `algorithm`). Zero imports of SDL2, OpenGL, windowing, OS APIs, `times`, or `importc`. Must compile and pass 100% of unit and conformance tests with no display server or GPU.
-   - `src/backends/` - Isolated C FFI adapters (`platform_sdl.nim`, `render_gl.nim`, `font_stb.nim`). Imports `src/contracts/*` ONLY (never `src/core/` internals).
-   - `tools/extractor/` & `src/cli/` - Build-time CLI and pure-Nim Chrome/Chromium CDP extractor. Imports `src/contracts/*` and Nim stdlib; never `src/backends/`.
-   - `src/app/` - Thin application glue connecting `contracts`, `core`, `backends`, and user callbacks. Never makes raw GL/SDL2 calls bypassing `src/backends/`.
-5. **Zero-Bindings Cross-Language Parity**: Every core algorithm (anchor inference/evaluation, reverse Z-order hit-testing, pointer state machine, UTF-8 rune editing, i18n lookup/pluralization/overflow, `VirtualList`, `DrawCmd` emission) MUST strictly obey `spec/*.json` and pass all 5 suites in `spec/conformance/*.json`. When changing core behavior: **update `spec/*.json`, `spec/conformance/*.json`, and `docs/*.md` FIRST**, then update Nim code.
+   - `src/widgets/` - Layer 2.5 declarative widget engine (`constraints`, `flex_layout`/`flex_leaf`, `reconciler`/`reconciler_mount`, `event_router`, `theme`, `catalog`): pure Flutter-style BoxConstraints layout + keyed reconciler emitting the same `InteractiveNode` stream as baked HTML. Imports `src/contracts/*`, `src/core/*`, sibling widget modules, pure stdlib. Never `src/backends/` or OS/FFI. (Added Phase 13; ADR-008 events.)
+   - `src/backends/` - Isolated C FFI adapters (`platform_*.nim`, `render_gl*.nim`, `font_*.nim`, `wayland_*.nim`, ...). Imports `src/contracts/*` and sibling backend modules ONLY (never `src/core/`/`src/widgets/` internals).
+   - `tools/extractor/` - Pure-Nim Chrome/Chromium CDP extractor. Imports `src/contracts/*` and Nim stdlib; never `src/backends/`, `src/core/`, or `src/widgets/`.
+   - `src/cli/` - Unified CLI (top layer): imports `src/contracts/*`, sanctioned `src/core/ir_loader`, and `tools/extractor/*`; never `src/backends/`.
+   - `src/app/` - Thin application glue connecting `contracts`, `core`, `widgets`, `backends`, and user callbacks. Never makes raw GL/SDL2 calls bypassing `src/backends/`.
+5. **Zero-Bindings Cross-Language Parity**: Every core algorithm (anchor inference/evaluation, reverse Z-order hit-testing, pointer state machine, UTF-8 rune editing, i18n lookup/pluralization/overflow, `VirtualList`, `DrawCmd` emission) MUST strictly obey `spec/*.json` and pass all suites in `spec/conformance/*.json` (count derived + audit-guarded, currently 18). When changing core behavior: **update `spec/*.json`, `spec/conformance/*.json`, and `docs/*.md` FIRST**, then update Nim code.
 6. **UTF-8 Rune Safety Everywhere**: Every text index (`caretRuneIdx`, `selectionAnchor`, word boundaries, ellipsis truncation, click-to-caret) operates on **Unicode code points (runes)** via `std/unicode`, never raw UTF-8 byte offsets. Every text routine MUST be tested with multi-byte strings (`"ação"`, `"coração"`, `"über"`, `"€100"`, `"日本語"`).
 7. **i18n-First Architecture**: Every visible label and placeholder supports `data-i18n` / `data-i18n-placeholder` resolved at runtime from `locales/<bcp47>.json`, obeying the exact 5-step fallback chain (`activeLocale -> baseLang -> fallbackLocale -> htmlFallback -> rawKey`) and runtime overflow policy (`opEllipsis`, `opClip`, `opShrinkToFit`).
 8. **Deterministic, Allocation-Disciplined Core**: Never read wall-clock time (`epochTime()`, `now()`) inside `src/core/`; accept explicit `dt: float32` so every frame transition is deterministic in headless tests. Reuse per-frame buffers (`cmds.setLen(0)`, `events.setLen(0)`) so steady-state frame allocations stay near zero.
 9. **Fixed-Width Contract Numerics**: Every numeric field in `src/contracts/` MUST use fixed-width primitives (`float32`, `int32`, `uint8`, `uint32`, `bool`, `string`) so numeric behavior matches Rust, Go, Odin, Zig, C, and Python identically across 32-bit and 64-bit platforms.
-10. **Context-Hygiene File Size Limit**: Target **120-300 lines** per `.nim` file; soft cap **350 lines**; hard audit failure at **450 lines**. Split along data boundaries before adding features.
+10. **Context-Hygiene File Size Limit**: Target **120-300 lines** per `.nim` file in `src/`+`tools/`; soft cap **350 lines** (audit note); hard audit failure at **450 lines** (tests/ carry the hard cap only). Split along data boundaries before adding features.
 11. **Exhaustive Enums & Explicit Field Construction**: Never use `else:` on core enum `case` statements (`NodeKind`, `DrawCmdKind`, `UiEventKind`, `KeyAction`, `OverflowPolicy`, `TextAlign`, `TextVAlign`, `CursorKind`, `LayoutDirection`, `MessageKind`, `TargetLang`). Every variant must be handled explicitly so the compiler catches missing branches when a schema evolves. Construct contract structs with named fields (e.g., `Rect(x: 0.0'f32, y: 0.0'f32, w: 0.0'f32, h: 0.0'f32)`).
-12. **Respect Settled ADRs**: Read `adr/ADR-001` through `adr/ADR-006` before proposing architectural changes. Never overturn a settled ADR without explicit human approval and a superseding ADR file.
+12. **Respect Settled ADRs**: Read `adr/ADR-001` through `adr/ADR-009` before proposing architectural changes. Never overturn a settled ADR without explicit human approval and a superseding ADR file. (ADR-007 supersedes ADR-003: Nim-only. ADR-008: widget events = portable router + Nim closure sugar, implementation Phase 17.)
 
 ---
 
@@ -49,61 +51,42 @@ The human project owner may have little or no programming background:
 ```text
 shapeshifter/
 ├── nim.cfg                        # Strict Nim 2.x compiler rules (verified on Nim 2.4.2)
-├── shapeshifter.nimble            # Standardized tasks (copied from shapeshifter.nimble.template)
-├── AGENTS.md                      # This constitution
-├── CONTRIBUTING_LLM.md            # Long-term LLM maintenance discipline
-├── PROGRESS.md                    # Stateless session handoff (< 80 lines)
-├── adr/                           # Six Architecture Decision Records (ADR-001..006)
-├── docs/                          # Human & LLM specifications (00..12)
-├── spec/                          # Formal Draft 2020-12 JSON Schemas + 5 conformance suites
+├── shapeshifter.nimble            # Standardized tasks (gate, test_live, extract, release, ...)
+├── AGENTS.md / CONTRIBUTING_LLM.md / PROGRESS.md (< 80 lines)
+├── adr/                           # Nine ADRs (ADR-001..009; ADR-007 supersedes ADR-003)
+├── docs/                          # Human & LLM specifications (00..13)
+├── spec/                          # JSON Schemas (IR v1/v2, DrawCmd v1/v2, i18n) + conformance suites (18, count audit-guarded)
 ├── prompts/                       # Copy-paste LLM prompt recipes (01..07 + PLAYBOOK)
 ├── templates/                     # Verified starter Nim contracts, CDP skeleton, HTML, locales
-├── ui/                            # User HTML/CSS screens (e.g., ui/main.html)
-├── locales/                       # Runtime i18n JSON catalogs (en-US.json, pt-BR.json, ...)
-├── assets/fonts/                  # Embedded open-source TTF fonts (Inter-Regular.ttf, Inter-Bold.ttf)
-├── vendor/                        # Pinned single-header C files (stb_truetype.h + LICENSE)
+├── ui/                            # User HTML/CSS screens (7 showcases: main, phase9, p10..p14)
+├── locales/                       # Runtime i18n JSON catalogs (en-US, pt-BR, ar-SA)
+├── assets/fonts/                  # Embedded open-source TTF font (Inter-Regular.ttf + OFL)
+├── vendor/                        # Pinned single-header C files (stb_truetype.h, stb_image.h + LICENSEs)
+├── .github/workflows/ci.yml       # CI gate matrix (Linux blocking; Win/macOS non-blocking per ADR-007 D2)
 ├── tools/
 │   ├── audit/
-│   │   └── audit.nim              # Static quality gate (layer imports, LOC, bare except, enums)
-│   └── extractor/                 # 100% Pure-Nim Chrome/Chromium CDP extractor + IR validator
-│       ├── browser_detect.nim     # Locates Chrome/Chromium/Brave/Edge on Linux/Windows/macOS
-│       ├── sha1_pure.nim          # Pure-Nim FIPS 180-4 SHA-1 for RFC 6455 (avoids deprecated std/sha1)
-│       ├── ws_client.nim          # Minimal RFC 6455 WebSocket client over std/net
-│       ├── cdp_session.nim        # JSON-RPC 2.0 over WebSocket + DevToolsActivePort discovery
-│       ├── anchor_infer.nim       # 2-resolution linear anchor inference & fraction snapping
-│       ├── ir_validator.nim       # Validates IR against spec/ir_schema_v1.json + semantic rules
-│       └── extractor_main.nim     # End-to-end HTML -> .ssir.json orchestrator
+│   │   ├── audit.nim              # Static gate: layers, LOC, enums, pragmas, anti-drift checks
+│   │   └── drift_checks.nim       # Anti-drift rules (docs/13 kinds, README fraction, suite count)
+│   └── extractor/                 # Pure-Nim Chrome CDP extractor (15 files: browser_detect, sha1_pure,
+│                                  # ws_client, cdp_session, anchor_infer, ir_validator*, cdp_scripts_*)
 ├── src/
-│   ├── cli/
-│   │   └── shapeshifter_cli.nim   # Unified CLI (`shapeshifter extract|validate|build|check -nim`)
-│   ├── contracts/                 # Layer 1: Pure value types (ZERO OS/C imports)
-│   │   ├── geometry.nim           # Rect, Color, EdgeInsets, AnchorSpec
-│   │   ├── style.nim              # TextAlign, TextVAlign, OverflowPolicy, CursorKind, VisualStyle
-│   │   ├── nodes.nim              # NodeKind, LayoutDirection, ViewportSpec, VirtualListState, InteractiveNode, ScreenIR
-│   │   ├── events.nim             # UiEventKind, UiEvent, KeyAction, TextInputEvent, UiInputState
-│   │   ├── draw_cmd.nim           # DrawCmdKind, DrawCmd
-│   │   ├── i18n_types.nim         # MessageKind, Message, LocaleCatalog, TextMeasurer, ClipboardOps
-│   │   └── target_types.nim       # TargetLang (tlNim, tlRust, tlPy, tlGo, tlOdin, tlZig, tlC)
-│   ├── core/                      # Layer 2: Pure deterministic headless engine (ZERO OS/GPU/C imports)
-│   │   ├── ir_loader.nim          # Parses & validates .ssir.json into ScreenIR
-│   │   ├── anchor_solver.nim      # O(N) runtime linear anchor evaluation on window resize
-│   │   ├── i18n.nim               # 5-step lookup, {var} interpolation, pluralization, overflow policies
-│   │   ├── interaction.nim        # Reverse Z-order hit-testing, hover/active/focus state machine
-│   │   ├── text_utf8.nim          # UTF-8 rune helpers (runeByteOffset, word boundaries)
-│   │   ├── text_input.nim         # Caret, selection, Shift+Arrows, Ctrl+A/C/X/V, click & drag select
-│   │   ├── virtual_list.nim       # O(visible) row range, wheel scroll, scrollbar thumb, row select
-│   │   └── draw_builder.nim       # Emits reusable painter's-order seq[DrawCmd]
-│   ├── backends/                  # Layer 3: Swappable OS/GPU adapters (ONLY layer with C FFI)
-│   │   ├── platform_sdl.nim       # SDL2 HiDPI window, event-driven sleep, IME, cursors, clipboard
-│   │   ├── render_gl.nim          # OpenGL 3.3 Core SDF rounded-rect & glyph quad renderer + scissor stack
-│   │   └── font_stb.nim           # stb_truetype dynamic R8 glyph atlas (Regular + Bold) + TextMeasurer
-│   └── app/                       # Layer 4: Thin application entry point
-│       └── main.nim               # Demo / user app wiring core + backends + embedded assets
+│   ├── contracts/                 # Layer 1: pure value types (14 files, ZERO OS/C imports)
+│   ├── core/                      # Layer 2: pure deterministic headless engine (34 files, ZERO OS/GPU/C)
+│   ├── widgets/                   # Layer 2.5: declarative widgets (10 files: constraints, flex_layout/flex_leaf,
+│   │                              # reconciler/reconciler_mount, event_router, theme, catalog, widget_types)
+│   ├── backends/                  # Layer 3: swappable OS/GPU adapters (ONLY C FFI layer; ~30 files:
+│   │                              # platform_{sdl,x11,wayland,win32,cocoa,native}, render_{gl,gl_3d,software,vulkan},
+│   │                              # font_{stb,ft_hinter,harfbuzz}, wayland_{abi,load,descriptors,clipboard,probe}, ...)
+│   ├── cli/                       # Unified CLI: shapeshifter_cli.nim (extract|validate|build|check -nim)
+│   └── app/                       # Layer 4: demo apps (main/showcase/pipeline/vault/studio/desk/hybrid + states/scenes)
 └── tests/
-    ├── test_all.nim               # Headless unit test runner
-    ├── test_conformance.nim       # Universal conformance runner executing all 5 spec/conformance/*.json
-    └── mocks/
-        └── mock_backends.nim      # Deterministic TextMeasurer (runeLen * fontSize * 0.5) & ClipboardOps
+    ├── test_all.nim               # Headless unit runner (16 suites)
+    ├── test_conformance.nim       # Conformance runner (18 suites, derived count)
+    ├── conformance_v2*.nim, conformance_golden.nim
+    ├── test_extractor_cdp.nim     # Live Chrome CDP tests (nimble test_live; not in gate)
+    ├── test_native_gl_smoke.nim / test_gpu_smoke.nim  # Live GPU smokes (manual/CI-live)
+    ├── fixtures/                  # Committed .ssir.json fixtures (clean-checkout gate) + HTML fixtures + tiny.png
+    └── mocks/mock_backends.nim    # Deterministic TextMeasurer & ClipboardOps
 ```
 
 ---

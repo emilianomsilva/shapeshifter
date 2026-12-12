@@ -9,6 +9,14 @@ proc checkSpriteSpec(sp: JsonNode; p: string; errs: var seq[string]) =
   let k = sp.getOrDefault("kind").getStr("container")
   if k notin ["container", "rect", "circle", "image", "polygon", "lineStrip", "linestrip"]:
     errs.add(fmt"{p}.kind: invalid Sprite2DKind '{k}'.")
+  if sp.hasKey("blend"):
+    let b = sp["blend"]
+    if b.kind != JString or b.getStr() notin ["normal", "additive", "multiply"]:
+      errs.add(fmt"{p}.blend: invalid Blend2DMode (expected normal/additive/multiply).")
+  if sp.hasKey("alpha"):
+    let a = sp["alpha"]
+    if a.kind notin {JInt, JFloat} or a.getFloat() < 0.0 or a.getFloat() > 1.0:
+      errs.add(fmt"{p}.alpha: expected number in 0..1.")
   if sp.hasKey("children") and sp["children"].kind == JArray:
     for ci in 0 ..< sp["children"].len: checkSpriteSpec(sp["children"][ci], fmt"{p}.children[{ci}]", errs)
 
@@ -18,6 +26,21 @@ proc checkMeshSpec(m: JsonNode; p: string; errs: var seq[string]) =
   let g = m.getOrDefault("geometry").getStr("box")
   if g notin ["box", "sphere", "plane", "cylinder", "cone", "torus", "icosphere", "helix", "customMesh"]:
     errs.add(fmt"{p}: invalid geometry kind '{g}'.")
+  if m.hasKey("material"):
+    let mat = m["material"]
+    if mat.kind != JObject:
+      errs.add(fmt"{p}.material: expected object.")
+    else:
+      for numKey in ["metallic", "roughness", "ambientStrength", "diffuseStrength", "specularStrength", "shininess"]:
+        if mat.hasKey(numKey):
+          let v = mat[numKey]
+          if v.kind notin {JInt, JFloat}:
+            errs.add(fmt"{p}.material.{numKey}: expected number.")
+          elif numKey in ["metallic", "roughness"] and (v.getFloat() < 0.0 or v.getFloat() > 1.0):
+            errs.add(fmt"{p}.material.{numKey}: expected number in 0..1.")
+  for boolKey in ["castShadow", "receiveShadow"]:
+    if m.hasKey(boolKey) and m[boolKey].kind != JBool:
+      errs.add(fmt"{p}.{boolKey}: expected boolean.")
   if g == "customMesh" and m.hasKey("customIndices"):
     let vLen = if m.hasKey("customVerts") and m["customVerts"].kind == JArray: m["customVerts"].len else: 0
     if m["customIndices"].kind != JArray: errs.add(fmt"{p}.customIndices: expected array.")

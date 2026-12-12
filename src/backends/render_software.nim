@@ -11,15 +11,35 @@ type
     height*: int32
     rgba*: seq[uint8]
 
-func blendPx(dst: var seq[uint8]; w, x, y: int32; r, g, b, alpha: float32) {.inline.} =
+func blendPxMode(dst: var seq[uint8]; w, x, y: int32; r, g, b, alpha: float32; mode: int32) {.inline.} =
+  ## mode mirrors DrawCmd.blend / GL blendFunc triples (Phase 18.1):
+  ## 0 normal SRC_ALPHA/ONE_MINUS_SRC_ALPHA, 1 additive SRC_ALPHA/ONE,
+  ## 2 multiply DST_COLOR/ZERO alpha-composited over the destination.
   if alpha <= 0.001'f32: return
   let a = clamp(alpha, 0.0'f32, 1.0'f32)
   let off = (int(y) * int(w) + int(x)) * 4
   let inv = 1.0'f32 - a
-  dst[off + 0] = uint8(clamp(int(round(r * a + float32(dst[off + 0]) * inv)), 0, 255))
-  dst[off + 1] = uint8(clamp(int(round(g * a + float32(dst[off + 1]) * inv)), 0, 255))
-  dst[off + 2] = uint8(clamp(int(round(b * a + float32(dst[off + 2]) * inv)), 0, 255))
-  dst[off + 3] = uint8(clamp(int(round(255.0'f32 * (a + (float32(dst[off + 3]) / 255.0'f32) * inv))), 0, 255))
+  let d0 = float32(dst[off + 0]); let d1 = float32(dst[off + 1]); let d2 = float32(dst[off + 2])
+  var o0 = r * a + d0 * inv
+  var o1 = g * a + d1 * inv
+  var o2 = b * a + d2 * inv
+  var outA = 255.0'f32 * (a * a + (float32(dst[off + 3]) / 255.0'f32) * inv)
+  if mode == 1'i32:
+    o0 = r * a + d0; o1 = g * a + d1; o2 = b * a + d2
+    outA = 255.0'f32 * a * a + float32(dst[off + 3])
+  elif mode == 2'i32:
+    # GL DST_COLOR/ZERO: rgb = src*dst (src alpha ignored), a = srcA*dstA.
+    o0 = d0 * r / 255.0'f32
+    o1 = d1 * g / 255.0'f32
+    o2 = d2 * b / 255.0'f32
+    outA = a * float32(dst[off + 3])
+  dst[off + 0] = uint8(clamp(int(round(o0)), 0, 255))
+  dst[off + 1] = uint8(clamp(int(round(o1)), 0, 255))
+  dst[off + 2] = uint8(clamp(int(round(o2)), 0, 255))
+  dst[off + 3] = uint8(clamp(int(round(outA)), 0, 255))
+
+func blendPx(dst: var seq[uint8]; w, x, y: int32; r, g, b, alpha: float32) {.inline.} =
+  blendPxMode(dst, w, x, y, r, g, b, alpha, 0'i32)
 
 func smoothstep01(e0, e1, x: float32): float32 {.inline.} =
   let t = clamp((x - e0) / max(0.0001'f32, e1 - e0), 0.0'f32, 1.0'f32)
@@ -46,7 +66,7 @@ func pickEdgeColor(px, py, hw, hh: float32; ew: EdgeInsets; ec: EdgeColors): Col
     if d < bestD: result = ec.left
 
 proc rasterRect(surf: var SoftwareSurface; clip: Rect; rect: Rect; radii: CornerRadii;
-                edges: EdgeInsets; fill: Color; ec: EdgeColors) =
+                edges: EdgeInsets; fill: Color; ec: EdgeColors; blend: int32 = 0'i32) =
   let hw = rect.w * 0.5'f32; let hh = rect.h * 0.5'f32
   if hw <= 0.0'f32 or hh <= 0.0'f32: return
   let hasBorder = edges.top > 0.0'f32 or edges.right > 0.0'f32 or edges.bottom > 0.0'f32 or edges.left > 0.0'f32
@@ -79,7 +99,7 @@ proc rasterRect(surf: var SoftwareSurface; clip: Rect; rect: Rect; radii: Corner
         colG = float32(bc.g) * (1.0'f32 - inMask) + colG * inMask
         colB = float32(bc.b) * (1.0'f32 - inMask) + colB * inMask
         colA = (float32(bc.a) / 255.0'f32) * (1.0'f32 - inMask) + colA * inMask
-      surf.rgba.blendPx(surf.width, x, y, colR, colG, colB, colA * outerA)
+      surf.rgba.blendPxMode(surf.width, x, y, colR, colG, colB, colA * outerA, blend)
 
 proc rasterShadow(surf: var SoftwareSurface; clip: Rect; shadowRect: Rect; rad: CornerRadii;
                   offX, offY, blurRadius, spreadRadius: float32; col: Color) =
@@ -148,7 +168,7 @@ proc rasterGradient(surf: var SoftwareSurface; clip, rc: Rect; rad: CornerRadii;
     surf.rasterRect(clip, rc, rad, ew, Color(), ec)
 
 proc rasterImage(surf: var SoftwareSurface; clip, rc: Rect; rad: CornerRadii;
-                 imgId: string; tint: Color; imgs: Table[string, DecodedImage]) =
+                 imgId: string; tint: Color; imgs: Table[string, DecodedImage]; blend: int32 = 0'i32) =
   if imgId notin imgs or rc.w <= 0.0'f32 or rc.h <= 0.0'f32: return
   let img = imgs[imgId]; let hw = rc.w * 0.5'f32; let hh = rc.h * 0.5'f32
   let cb = clipBounds(clip, surf.width, surf.height)
@@ -166,13 +186,13 @@ proc rasterImage(surf: var SoftwareSurface; clip, rc: Rect; rad: CornerRadii;
       let u = ((float32(x) + 0.5'f32) - rc.x) / rc.w
       let sx = clamp(int(floor(u * float32(img.width))), 0, int(img.width) - 1)
       let pOff = (sy * int(img.width) + sx) * 4
-      surf.rgba.blendPx(surf.width, x, y,
+      surf.rgba.blendPxMode(surf.width, x, y,
         float32(img.rgba[pOff + 0]) * (float32(tint.r) / 255.0'f32),
         float32(img.rgba[pOff + 1]) * (float32(tint.g) / 255.0'f32),
         float32(img.rgba[pOff + 2]) * (float32(tint.b) / 255.0'f32),
-        (float32(img.rgba[pOff + 3]) / 255.0'f32) * tintA * mask)
+        (float32(img.rgba[pOff + 3]) / 255.0'f32) * tintA * mask, blend)
 
-proc rasterTris(surf: var SoftwareSurface; clip: Rect; tris: openArray[float32]; col: Color) =
+proc rasterTris(surf: var SoftwareSurface; clip: Rect; tris: openArray[float32]; col: Color; blend: int32 = 0'i32) =
   if col.a == 0'u8 or tris.len < 6: return
   let cb = clipBounds(clip, surf.width, surf.height)
   let fa = float32(col.a) / 255.0'f32
@@ -193,7 +213,7 @@ proc rasterTris(surf: var SoftwareSurface; clip: Rect; tris: openArray[float32];
         let w2 = (ax - cx) * (py - cy) - (ay - cy) * (px - cx)
         if (w0 >= 0.0'f32 and w1 >= 0.0'f32 and w2 >= 0.0'f32) or
            (w0 <= 0.0'f32 and w1 <= 0.0'f32 and w2 <= 0.0'f32):
-          surf.rgba.blendPx(surf.width, x, y, float32(col.r), float32(col.g), float32(col.b), fa)
+          surf.rgba.blendPxMode(surf.width, x, y, float32(col.r), float32(col.g), float32(col.b), fa, blend)
     i += 6
 
 proc rasterText(surf: var SoftwareSurface; clip: Rect; atlas: seq[uint8]; font: FontEngine;
@@ -270,15 +290,15 @@ proc renderToRgba*(logicalW, logicalH: int32; clearColor: Color; cmds: openArray
       let rad = if cmd.hasRadii: cmd.radii else: CornerRadii(topLeft: cmd.radius, topRight: cmd.radius, bottomRight: cmd.radius, bottomLeft: cmd.radius)
       let ew = if cmd.hasEdgeBorders: cmd.edgeWidths else: EdgeInsets(top: cmd.borderWidth, right: cmd.borderWidth, bottom: cmd.borderWidth, left: cmd.borderWidth)
       let ec = if cmd.hasEdgeBorders: cmd.edgeColors else: EdgeColors(top: cmd.borderColor, right: cmd.borderColor, bottom: cmd.borderColor, left: cmd.borderColor)
-      surf.rasterRect(curClip, cmd.rect, rad, ew, cmd.fillColor, ec)
+      surf.rasterRect(curClip, cmd.rect, rad, ew, cmd.fillColor, ec, cmd.blend)
     of cmdShadow: surf.rasterShadow(curClip, cmd.shadowRect, cmd.shadowRadii, cmd.offsetX, cmd.offsetY, cmd.blurRadius, cmd.spreadRadius, cmd.shadowColor)
     of cmdGradient: surf.rasterGradient(curClip, cmd.gradRect, cmd.gradRadii, cmd.gradient, cmd.gradEdgeWidths, cmd.gradEdgeColors)
-    of cmdImage: surf.rasterImage(curClip, cmd.imageRect, cmd.imageRadii, cmd.imageId, cmd.tint, images)
+    of cmdImage: surf.rasterImage(curClip, cmd.imageRect, cmd.imageRadii, cmd.imageId, cmd.tint, images, cmd.blend)
     of cmdPath:
       if cmd.closed and cmd.pathFillColor.a > 0'u8:
-        surf.rasterTris(curClip, triangulatePolygon(cmd.points), cmd.pathFillColor)
+        surf.rasterTris(curClip, triangulatePolygon(cmd.points), cmd.pathFillColor, cmd.blend)
       if cmd.strokeWidth > 0.0'f32 and cmd.strokeColor.a > 0'u8:
-        surf.rasterTris(curClip, buildStrokeQuads(cmd.points, cmd.closed, cmd.strokeWidth), cmd.strokeColor)
+        surf.rasterTris(curClip, buildStrokeQuads(cmd.points, cmd.closed, cmd.strokeWidth), cmd.strokeColor, cmd.blend)
     of cmdText: surf.rasterText(curClip, atlas, font, cmd.x, cmd.y, cmd.lineHeight, cmd.text, cmd.fontSize, cmd.fontWeight, cmd.color, cmd.italic, cmd.monospace)
     of cmdClipPush:
       let base = if clipStack.len == 0: fullClip else: clipStack[^1]

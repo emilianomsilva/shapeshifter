@@ -3,7 +3,7 @@
 
 import std/[math, strutils, unicode]
 import contracts/[draw_cmd, events, geometry, i18n_types, nodes, style, typography_types]
-import ./[text_input, text_utf8]
+import ./[draw_primitives, text_input, text_utf8]
 
 const
   MaxUndoHistory* = 200
@@ -16,10 +16,6 @@ type
     endRune*: int32
     isFirstInLogical*: bool
     text*: string
-
-func scaleAlphaTa(c: Color; op: float32): Color {.inline.} =
-  Color(r: c.r, g: c.g, b: c.b,
-        a: uint8(clamp(int(round(float32(c.a) * clamp(op, 0.0'f32, 1.0'f32))), 0, 255)))
 
 func gutterWidthFor*(node: InteractiveNode): float32 {.inline.} =
   if not node.textArea.showLineNumbers: 0.0'f32
@@ -301,8 +297,8 @@ proc emitTaRect(rect: Rect; fill: Color; radius = 0.0'f32; cmds: var seq[DrawCmd
 proc emitTextAreaDrawCmds*(node: InteractiveNode; state: UiInputState;
                            style: VisualStyle; effOpacity: float32;
                            measure: TextMeasurer; cmds: var seq[DrawCmd]) =
-  cmds.add(DrawCmd(kind: cmdRect, rect: node.rect, fillColor: scaleAlphaTa(style.bgColor, effOpacity),
-                   borderColor: scaleAlphaTa(style.borderColor, effOpacity),
+  cmds.add(DrawCmd(kind: cmdRect, rect: node.rect, fillColor: scaleAlpha(style.bgColor, effOpacity),
+                   borderColor: scaleAlpha(style.borderColor, effOpacity),
                    borderWidth: style.borderWidth, radius: style.radius))
   let gw = gutterWidthFor(node)
   let contentX = node.rect.x + gw + style.padding.left
@@ -311,11 +307,11 @@ proc emitTextAreaDrawCmds*(node: InteractiveNode; state: UiInputState;
   cmds.add(DrawCmd(kind: cmdClipPush, clipRect: node.rect))
   if gw > 0.0'f32:
     emitTaRect(Rect(x: node.rect.x, y: node.rect.y, w: gw, h: node.rect.h),
-               scaleAlphaTa(node.textArea.lineNumberBgColor, effOpacity), 0.0'f32, cmds)
+               scaleAlpha(node.textArea.lineNumberBgColor, effOpacity), 0.0'f32, cmds)
   let isFoc = (state.focusedId == node.id) and not node.disabled
   let (selS, selE) = node.selectionRange()
   let cVLine = visualLineForCaret(vLines, node.caretRuneIdx)
-  let effText = scaleAlphaTa(style.textColor, effOpacity)
+  let effText = scaleAlpha(style.textColor, effOpacity)
 
   for idx, vl in vLines:
     let ly = node.rect.y + style.padding.top + float32(idx) * style.lineHeight - node.taState.scrollY
@@ -325,14 +321,14 @@ proc emitTextAreaDrawCmds*(node: InteractiveNode; state: UiInputState;
       let nw = measure(numStr, style.fontSize * 0.85'f32, 400'i32)
       cmds.add(DrawCmd(kind: cmdText, x: node.rect.x + max(2.0'f32, gw - nw - 6.0'f32), y: ly,
                        lineHeight: style.lineHeight, text: numStr, fontSize: style.fontSize * 0.85'f32,
-                       fontWeight: 400'i32, color: scaleAlphaTa(node.textArea.lineNumberColor, effOpacity)))
+                       fontWeight: 400'i32, color: scaleAlpha(node.textArea.lineNumberColor, effOpacity)))
     if isFoc and node.hasSelection() and selE > vl.startRune and selS < vl.endRune:
       let s0 = max(selS, vl.startRune); let e0 = min(selE, vl.endRune)
       let sx = measure(runeSlice(node.text, vl.startRune, s0), style.fontSize, style.fontWeight)
       let ex = measure(runeSlice(node.text, vl.startRune, e0), style.fontSize, style.fontWeight)
       emitTaRect(Rect(x: contentX + sx - node.taState.scrollX, y: ly + 2.0'f32,
                       w: max(3.0'f32, ex - sx), h: max(2.0'f32, style.lineHeight - 4.0'f32)),
-                 scaleAlphaTa(style.selectionColor, effOpacity), 2.0'f32, cmds)
+                 scaleAlpha(style.selectionColor, effOpacity), 2.0'f32, cmds)
     if vl.text.len > 0:
       cmds.add(DrawCmd(kind: cmdText, x: contentX - node.taState.scrollX, y: ly,
                        lineHeight: style.lineHeight, text: vl.text, fontSize: style.fontSize,
@@ -340,7 +336,7 @@ proc emitTextAreaDrawCmds*(node: InteractiveNode; state: UiInputState;
     elif idx == 0 and node.text.len == 0 and node.placeholder.len > 0:
       cmds.add(DrawCmd(kind: cmdText, x: contentX, y: ly, lineHeight: style.lineHeight,
                        text: node.placeholder, fontSize: style.fontSize,
-                       fontWeight: style.fontWeight, color: scaleAlphaTa(node.placeholderColor, effOpacity)))
+                       fontWeight: style.fontWeight, color: scaleAlpha(node.placeholderColor, effOpacity)))
     if isFoc and state.caretVisible and idx == cVLine:
       let cx = measure(runeSlice(node.text, vl.startRune, node.caretRuneIdx), style.fontSize, style.fontWeight)
       emitTaRect(Rect(x: contentX + cx - node.taState.scrollX, y: ly + 2.0'f32,

@@ -51,6 +51,8 @@ function ssDomSpriteNode(el, probe) {
   };
   if (pts.length > 0) out.points = pts;
   if (ch.length > 0) out.children = ch;
+  const imgSrc = (el.getAttribute("src") || "").trim();
+  if (imgSrc) out.imageSrc = imgSrc;
   return out;
 }
 
@@ -89,8 +91,12 @@ function ssDomMeshNode(el, probe) {
       diffuseStrength: ssParseNumAttr(el, "diffuse", 0.78),
       specularStrength: ssParseNumAttr(el, "specular", 0.48),
       shininess: ssParseNumAttr(el, "shininess", 32),
+      metallic: ssParseNumAttr(el, "metallic", 0),
+      roughness: ssParseNumAttr(el, "roughness", 0),
       wireframe: el.getAttribute("wireframe") === "true"
-    }
+    },
+    castShadow: el.getAttribute("cast-shadow") === "true",
+    receiveShadow: el.getAttribute("receive-shadow") === "true"
   };
   if (ch.length > 0) out.children = ch;
   return out;

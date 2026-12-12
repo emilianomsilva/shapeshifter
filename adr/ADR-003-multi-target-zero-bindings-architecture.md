@@ -1,6 +1,6 @@
 # ADR-003: Multi-Language Target Architecture with Zero Cross-Language Bindings
 
-- **Status**: Accepted
+- **Status**: Superseded by ADR-007 (2026-12-11, Nim-only target)
 - **Date**: 2026-12-09
 - **Deciders**: shapeshifter architecture baseline
 

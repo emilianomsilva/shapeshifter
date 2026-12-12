@@ -1,7 +1,7 @@
 # Package
 version       = "0.1.0"
 author        = "shapeshifter contributors"
-description   = "Build-time HTML/CSS to native desktop UI compiler and engine (100% pure-Nim toolchain, multi-target architecture)"
+description   = "Build-time HTML/CSS to native desktop UI compiler and engine (100% pure-Nim toolchain, Nim-only target per ADR-007)"
 license       = "MIT"
 srcDir        = "src"
 bin           = @["cli/shapeshifter_cli"]
@@ -48,6 +48,9 @@ task test, "Run all headless unit tests under strict nim.cfg":
 
 task conformance, "Run universal language-agnostic JSON conformance suite headlessly":
   exec "nim c -r tests/test_conformance.nim"
+
+task test_live, "Run live Chrome CDP extractor tests (requires a local Chrome/Chromium install)":
+  exec "nim c -r tests/test_extractor_cdp.nim"
 
 task gate, "Run full automated quality gate (static audit + unit tests + conformance suite)":
   exec "nimble audit"

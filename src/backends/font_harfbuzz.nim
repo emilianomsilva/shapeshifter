@@ -198,6 +198,12 @@ proc shapeText*(eng: HbFontEngine; text: string; fontSize: float32;
 
 proc rasterizeHbGlyph*(eng: HbFontEngine; faceIdx: int; glyphId: uint32; fontSize: float32): tuple[
     w, h, left, top: int32, alpha: seq[uint8]] =
+  when not (defined(linux) and defined(amd64)):
+    # Audited guard: the FtFace/FtSlot offsets below are verified only for
+    # LP64 Linux x86_64 FreeType 2.13. Elsewhere return an empty glyph
+    # (callers degrade to the stb measurer) instead of reading garbage.
+    discard eng; discard faceIdx; discard glyphId; discard fontSize
+    return (0'i32, 0'i32, 0'i32, 0'i32, @[])
   let px = uint32(max(1, int(round(fontSize))))
   eng.ensureFacePx(faceIdx, px)
   let ftFace = eng.faces[faceIdx].ftFace
@@ -211,7 +217,7 @@ proc rasterizeHbGlyph*(eng: HbFontEngine; faceIdx: int; glyphId: uint32; fontSiz
   let top = cast[ptr int32](cast[uint](slot) + uint(FtSlotBmpTopOff))[]
   let bw = int32(bmp.width)
   let bh = int32(bmp.rows)
-  if bw <= 0'i32 or bh <= 0'i32 or bmp.buffer == nil:
+  if bw <= 0'i32 or bh <= 0'i32 or bw > 4096'i32 or bh > 4096'i32 or bmp.buffer == nil:
     return (0'i32, 0'i32, left, top, @[])
   var alpha = newSeq[uint8](int(bw * bh))
   let buf = cast[ptr UncheckedArray[uint8]](bmp.buffer)
