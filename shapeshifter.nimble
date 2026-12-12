@@ -71,11 +71,14 @@ task wasm_test, "Phase C (ADR-010): native ABI logic test + Node instantiation/d
 task golden_update, "Recompute golden-pixel hashes (reviewed rendering changes ONLY; passes --confirm)":
   exec "nim c -r tools/golden_update.nim -- --confirm"
 
-task check_apps, "Compile-only check of all seven demo mains (runs extract first)":
-  exec "nimble extract"
+task check_apps_compile, "Compile-only check of all seven demo mains (requires build/*.ssir.json present)":
   mkDir("build/check-apps")
   for app in ["main", "showcase_main", "pipeline_main", "vault_main", "studio_main", "desk_main", "hybrid_main"]:
     exec "nim c -o:build/check-apps/" & app & " src/app/" & app & ".nim"
+
+task check_apps, "Compile-only check of all seven demo mains (runs extract first)":
+  exec "nimble extract"
+  exec "nimble check_apps_compile"
 
 task wasm_host_test, "Phase D (ADR-010): Node mock-canvas tests for the Canvas2D host translator":
   exec "node tools/wasm/host/test_host.js"

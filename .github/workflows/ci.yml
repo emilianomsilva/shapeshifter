@@ -42,18 +42,23 @@ jobs:
       - name: Compile-check all demo apps (Linux only, after gate)
         if: matrix.os == 'ubuntu-latest'
         shell: bash
-        run: nimble check_apps
+        # Compile against the committed fixtures instead of extracting:
+        # the extractor needs a launchable Chrome, which the runner lacks
+        # (DevToolsActivePort timeouts); fixtures are byte-identical (audit
+        # drift guard) so this proves the same compile surface.
+        run: |
+          mkdir -p build
+          cp tests/fixtures/*.ssir.json build/
+          nimble check_apps_compile
 
   # WASM engine (ADR-010): spike + native ABI logic + Node determinism
-  # harness + Canvas2D host translator tests. Non-blocking until the first
-  # green run on CI, then flip continue-on-error to false (same policy as
-  # the Win/macOS legs). Toolchain: system clang + lld + wasi-libc via apt;
-  # tools/wasm/wasm_build.nim auto-assembles the Debian-split sysroot and
-  # clang resource tree (SS_WASM_* env overrides remain available).
+  # harness + Canvas2D host translator tests. Blocking since the first green
+  # CI run (2026-12-12, run 48941079492, 43s). Toolchain: system clang + lld +
+  # wasi-libc via apt; tools/wasm/wasm_build.nim auto-assembles the
+  # Debian-split sysroot and clang resource tree (SS_WASM_* env overrides remain available).
   wasm:
     name: wasm engine tests
     runs-on: ubuntu-latest
-    continue-on-error: true
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

@@ -2,7 +2,7 @@
 ## Dynamically loads libwayland-client.so.0, libwayland-egl.so.1, libEGL.so.1, libxkbcommon.so.0.
 ## Layer 3 (backends): imports contracts/*, wayland_abi, and std/* ONLY.
 
-import std/[math, os, posix, strutils, times]
+import std/[dynlib, math, os, posix, strutils, times]
 import contracts/events
 import ./wayland_abi
 import ./wayland_clipboard
@@ -301,3 +301,9 @@ proc destroy*(wp: WaylandPlatform) =
   if wp.xkbKeymap != nil: L.xkb.xkbKeymapUnref(wp.xkbKeymap)
   if wp.xkbCtx != nil: L.xkb.xkbCtxUnref(wp.xkbCtx)
   L.wl.wlDisconnect(wp.dpy); wp.dpy = nil
+  # Release this platform's library handles (per-instance loadLib calls;
+  # dlopen refcounting keeps shared libraries alive for other platforms).
+  if L.wl.hWl != nil: unloadLib(L.wl.hWl); L.wl.hWl = nil
+  if L.egl.hWlEgl != nil: unloadLib(L.egl.hWlEgl); L.egl.hWlEgl = nil
+  if L.egl.hEgl != nil: unloadLib(L.egl.hEgl); L.egl.hEgl = nil
+  if L.xkb.hXkb != nil: unloadLib(L.xkb.hXkb); L.xkb.hXkb = nil
