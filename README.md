@@ -77,7 +77,7 @@ Verified on Linux x86_64 (Nim 2.4.2, zero warnings, zero errors under strict `ni
 ## Quick Start
 
 ### Prerequisites
-- **Nim >= 2.0.0** (verified on Nim 2.4.2)
+- **Nim >= 2.4.0** (verified on Nim 2.4.2)
 - **Google Chrome, Chromium, Brave, or Edge** (used **only** at build time for `extract`)
 - **System dev headers**: OpenGL / X11 / Wayland client headers on Linux (zero `libSDL2` needed for native zero-SDL2 builds; optional SDL2 dev headers for `test_gpu_smoke.nim`)
 
@@ -114,7 +114,7 @@ shapeshifter check -nim
 shapeshifter build -nim --release
 ```
 
-### Use as a Nimble Package (v0.3.0)
+### Use as a Nimble Package (v0.3.1)
 
 shapeshifter is publish-ready as a Nimble package (MIT for the code; the bundled
 Inter font stays SIL OFL-1.1 and the vendored stb headers stay public domain —
@@ -131,7 +131,7 @@ Note: the binary Nimble installs from this package is named
 `shapeshifter_cli` (the `bin` entry); the repo-local `build_cli` task outputs
 `build/bin/shapeshifter` instead. In your consuming package, declare the
 dependency in your `.nimble` file
-(`requires "shapeshifter >= 0.3.0"`). Verified with an isolated
+(`requires "shapeshifter >= 0.3.1"`). Verified with an isolated
 `NIMBLE_DIR` clean-room consumer: `nimble install` succeeds (CLI binary built
 and installed) and a downstream program importing only `shapeshifter` builds
 and runs headlessly.

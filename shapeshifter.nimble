@@ -1,5 +1,5 @@
 # Package
-version       = "0.3.0"
+version       = "0.3.1"
 author        = "Emiliano M. Silva"
 description   = "Build-time HTML/CSS to native desktop UI compiler and engine (100% pure-Nim toolchain, Nim-only target per ADR-007)"
 license       = "MIT"
@@ -10,7 +10,7 @@ binDir        = "bin"
 # Dependencies
 # Zero external Nimble packages required for MVP core, CLI, and CDP extractor.
 # Uses Nim 2.x standard library + pinned vendor/stb_truetype.h + system SDL2/OpenGL.
-requires "nim >= 2.0.0"
+requires "nim >= 2.4.0"
 
 # ==============================================================================
 # Standardized Tasks (Human & LLM Agent Interface)
