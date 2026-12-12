@@ -8,7 +8,8 @@
 ## Publish State (2026-12-12)
 
 - Repo `emilianomsilva/shapeshifter` is PUBLIC; anonymous `git ls-remote` HEAD verified at `58127d2` (Phases 15–20 tree) before Phase A.
-- Phase A (Nimble v0.2.0): `LICENSE` (MIT code + Inter OFL-1.1 / stb public-domain notices), umbrella `src/shapeshifter.nim` (audit-enforced pure surface), `binDir="bin"`, `nimble test_package` + umbrella regression inside contracts suite. Clean-room downstream consumer (isolated `NIMBLE_DIR`, `/tmp` project importing only `shapeshifter`) builds+runs: nodes=2, cmds=24 on `main.ssir.json`; installed CLI binary `--help` exit 0. Not submitted to the public Nimble registry (owner decision).
+- Phase A (Nimble v0.2.0, tag `v0.2.0`): `LICENSE` (MIT code + Inter OFL-1.1 / stb public-domain notices), umbrella `src/shapeshifter.nim` (audit-enforced pure surface), `binDir="bin"`, `nimble test_package` + umbrella regression inside contracts suite. Clean-room downstream consumer (isolated `NIMBLE_DIR`, `/tmp` project importing only `shapeshifter`) builds+runs: nodes=2, cmds=24 on `main.ssir.json`; installed CLI binary `--help` exit 0.
+- Registry submission (2026-12-12): Nim floor raised to verified `>= 2.4.0`, version `0.3.1` tagged+pushed, entry submitted to `nim-lang/packages` as PR #3653 (awaiting maintainer merge; listing becomes installable via `nimble install shapeshifter` after merge).
 
 ## WASM State (ADR-010, 2026-12-12)
 
