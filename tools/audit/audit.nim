@@ -81,6 +81,7 @@ proc auditNimFile(relPath: string; lines: seq[string];
   let inBackends = relPath.startsWith("src/backends/")
   let inCli = relPath.startsWith("src/cli/")
   let inExtractor = relPath.startsWith("tools/extractor/")
+  let inUmbrella = relPath == "src/shapeshifter.nim"
   let inSrcOrTools = relPath.startsWith("src/") or relPath.startsWith("tools/")
   if inSrcOrTools:
     if lines.len > HardLineLimit:
@@ -176,6 +177,10 @@ proc auditNimFile(relPath: string; lines: seq[string];
           for pfx in ExtractorForbiddenPrefixes:
             if resolved.startsWith(pfx):
               errors.add(loc & ": forbidden import in tools/extractor/: " & imp)
+        elif inUmbrella:
+          for pfx in UmbrellaForbiddenPrefixes:
+            if resolved.startsWith(pfx) or rawStd.startsWith(pfx):
+              errors.add(loc & ": forbidden import in umbrella module src/shapeshifter.nim: " & imp)
 
     if inContracts or inCore or inWidgets:
       let badTok = hasForbiddenLayerToken(code)

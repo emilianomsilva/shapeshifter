@@ -1,5 +1,6 @@
 # Build artifacts & Nim compiler caches
 build/
+bin/
 nimcache/
 *.exe
 *.dll
@@ -26,6 +27,7 @@ nimcache/
 /tests/test_extractor_cdp
 /tests/test_conformance
 /tests/test_widgets
+/tests/test_package_umbrella
 /tests/test_tables_and_forms
 /tests/test_scene_2d_3d
 /tests/test_phase9_typography_bidi

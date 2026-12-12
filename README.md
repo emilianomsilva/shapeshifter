@@ -110,6 +110,44 @@ shapeshifter check -nim
 shapeshifter build -nim --release
 ```
 
+### Use as a Nimble Package (v0.2.0)
+
+shapeshifter is publish-ready as a Nimble package (MIT for the code; the bundled
+Inter font stays SIL OFL-1.1 and the vendored stb headers stay public domain —
+see [`LICENSE`](LICENSE)). It is **not yet submitted to the public Nimble
+registry**; install from a local clone:
+
+```bash
+git clone https://github.com/emilianomsilva/shapeshifter.git
+cd shapeshifter
+nimble install
+```
+
+In your consuming package, declare the dependency in your `.nimble` file
+(`requires "shapeshifter >= 0.2.0"`). Verified with an isolated
+`NIMBLE_DIR` clean-room consumer: `nimble install` succeeds (CLI binary built
+and installed) and a downstream program importing only `shapeshifter` builds
+and runs headlessly.
+
+Then, in your own Nim program, the umbrella module exposes the pure headless
+surface (contracts + core engine entry points + the widget layer — no display,
+GPU, or browser required):
+
+```nim
+import shapeshifter
+
+var screen = parseScreenIr(staticRead("main.ssir.json"))
+# ... build a widget tree with row()/button()/..., reconcileAndLayout(...),
+# step input with updateInteraction(...)/processTextInput(...), and emit
+# painter's-order DrawCmds with buildFrameDrawCmds(...).
+```
+
+Deeper modules remain importable by full path (e.g. `shapeshifter/core/scene3d`,
+`shapeshifter/widgets/widgets`). Native backends (`src/backends/`) and the
+Chrome CDP extractor (`tools/extractor/`) are deliberately **not** re-exported
+by the umbrella; import them by full path only in desktop apps / build tools.
+Verify the package surface headlessly with `nimble test_package`.
+
 ---
 
 ## Current Limitations
@@ -138,4 +176,4 @@ Documented transparently in [docs/13_FLUTTER_STYLE_WIDGET_SPEC.md](docs/13_FLUTT
 - **Showcase UIs (`ui/`)**: `main.html`, `showcase_phase9.html`, `cloud_pipeline_p10.html`, `media_vault_p11.html`, `quant_desk_p12.html`, `studio_3d_table_p13.html`, `hybrid_widgets_p14.html`.
 
 ### Repository Governance
-- [AGENTS.md](AGENTS.md) · [CONTRIBUTING_LLM.md](CONTRIBUTING_LLM.md) · [PROGRESS.md](PROGRESS.md) · [nim.cfg](nim.cfg) · [shapeshifter.nimble](shapeshifter.nimble) · `adr/ADR-001`..`ADR-008` (ADR-007 supersedes ADR-003: Nim-only)
+- [AGENTS.md](AGENTS.md) · [CONTRIBUTING_LLM.md](CONTRIBUTING_LLM.md) · [PROGRESS.md](PROGRESS.md) · [nim.cfg](nim.cfg) · [shapeshifter.nimble](shapeshifter.nimble) · `adr/ADR-001`..`ADR-009` (ADR-007 supersedes ADR-003: Nim-only) · [`LICENSE`](LICENSE) (MIT; Inter font OFL-1.1, stb headers public domain)

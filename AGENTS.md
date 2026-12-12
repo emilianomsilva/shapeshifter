@@ -35,6 +35,7 @@ The human project owner may have little or no programming background:
    - `tools/extractor/` - Pure-Nim Chrome/Chromium CDP extractor. Imports `src/contracts/*` and Nim stdlib; never `src/backends/`, `src/core/`, or `src/widgets/`.
    - `src/cli/` - Unified CLI (top layer): imports `src/contracts/*`, sanctioned `src/core/ir_loader`, and `tools/extractor/*`; never `src/backends/`.
    - `src/app/` - Thin application glue connecting `contracts`, `core`, `widgets`, `backends`, and user callbacks. Never makes raw GL/SDL2 calls bypassing `src/backends/`.
+   - `src/shapeshifter.nim` - Public Nimble umbrella (`import shapeshifter`): re-exports Layer 1 contracts, core engine entry points, and the widgets barrel ONLY. Never `src/backends/`, `src/app/`, `src/cli/`, or `tools/` (audit-enforced via `UmbrellaForbiddenPrefixes`).
 5. **Zero-Bindings Cross-Language Parity**: Every core algorithm (anchor inference/evaluation, reverse Z-order hit-testing, pointer state machine, UTF-8 rune editing, i18n lookup/pluralization/overflow, `VirtualList`, `DrawCmd` emission) MUST strictly obey `spec/*.json` and pass all suites in `spec/conformance/*.json` (count derived + audit-guarded, currently 18). When changing core behavior: **update `spec/*.json`, `spec/conformance/*.json`, and `docs/*.md` FIRST**, then update Nim code.
 6. **UTF-8 Rune Safety Everywhere**: Every text index (`caretRuneIdx`, `selectionAnchor`, word boundaries, ellipsis truncation, click-to-caret) operates on **Unicode code points (runes)** via `std/unicode`, never raw UTF-8 byte offsets. Every text routine MUST be tested with multi-byte strings (`"ação"`, `"coração"`, `"über"`, `"€100"`, `"日本語"`).
 7. **i18n-First Architecture**: Every visible label and placeholder supports `data-i18n` / `data-i18n-placeholder` resolved at runtime from `locales/<bcp47>.json`, obeying the exact 5-step fallback chain (`activeLocale -> baseLang -> fallbackLocale -> htmlFallback -> rawKey`) and runtime overflow policy (`opEllipsis`, `opClip`, `opShrinkToFit`).
@@ -70,6 +71,7 @@ shapeshifter/
 │   └── extractor/                 # Pure-Nim Chrome CDP extractor (15 files: browser_detect, sha1_pure,
 │                                  # ws_client, cdp_session, anchor_infer, ir_validator*, cdp_scripts_*)
 ├── src/
+│   ├── shapeshifter.nim           # Umbrella module (`import shapeshifter`, Phase A): contracts + core entry points + widgets barrel ONLY (audit-enforced, no backends/tools)
 │   ├── contracts/                 # Layer 1: pure value types (14 files, ZERO OS/C imports)
 │   ├── core/                      # Layer 2: pure deterministic headless engine (34 files, ZERO OS/GPU/C)
 │   ├── widgets/                   # Layer 2.5: declarative widgets (10 files: constraints, flex_layout/flex_leaf,

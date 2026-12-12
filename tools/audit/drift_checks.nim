@@ -58,6 +58,7 @@ const
   CliForbiddenPrefixes* = ["src/backends/", "src/app/", "src/widgets/"]
   ExtractorForbiddenPrefixes* = ["src/backends/", "src/core/", "src/widgets/", "src/app/", "src/cli/"]
   BackendForbiddenPrefixes* = ["core/", "widgets/", "app/", "cli/", "tools/"]
+  UmbrellaForbiddenPrefixes* = ["src/backends/", "src/app/", "src/cli/", "tools/"]
 
 
 func stripCommentAndStrings*(line: string; inBlockComment: var bool;

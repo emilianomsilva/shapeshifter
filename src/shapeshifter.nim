@@ -1,0 +1,24 @@
+## Public umbrella module for the shapeshifter Nimble package (`import shapeshifter`).
+## Re-exports the pure, headless surface only: Layer 1 contracts (the whole
+## versioned schema layer), the core engine entry points, and the Layer 2.5
+## widget barrel. Native backends (`src/backends/`), the CDP extractor
+## (`tools/extractor/`), and demo apps (`src/app/`) are deliberately NOT
+## exported: they need a display, a GPU, or a browser process. Consumers that
+## need them import the full module path explicitly. `tools/audit` enforces
+## this boundary for this file (UmbrellaForbiddenPrefixes in drift_checks.nim).
+## Deeper core modules remain importable by full path (`shapeshifter/core/...`
+## once installed); this umbrella is the curated common path only.
+
+import contracts/[animation_types, draw_cmd, events, geometry, i18n_types,
+                  layout_types, nodes, os_types, reactive_types, scene_types,
+                  style, target_types, typography_types, widget_types]
+import core/[draw_builder, i18n, interaction, ir_loader, text_input,
+             text_utf8, virtual_list]
+import widgets/widgets
+
+export animation_types, draw_cmd, events, geometry, i18n_types, layout_types,
+       nodes, os_types, reactive_types, scene_types, style, target_types,
+       typography_types, widget_types
+export draw_builder, i18n, interaction, ir_loader, text_input, text_utf8,
+       virtual_list
+export widgets

@@ -1,11 +1,11 @@
 # Package
-version       = "0.1.0"
-author        = "shapeshifter contributors"
+version       = "0.2.0"
+author        = "Emiliano M. Silva"
 description   = "Build-time HTML/CSS to native desktop UI compiler and engine (100% pure-Nim toolchain, Nim-only target per ADR-007)"
 license       = "MIT"
 srcDir        = "src"
 bin           = @["cli/shapeshifter_cli"]
-binDir        = "build/bin"
+binDir        = "bin"
 
 # Dependencies
 # Zero external Nimble packages required for MVP core, CLI, and CDP extractor.
@@ -51,6 +51,9 @@ task conformance, "Run universal language-agnostic JSON conformance suite headle
 
 task test_live, "Run live Chrome CDP extractor tests (requires a local Chrome/Chromium install)":
   exec "nim c -r tests/test_extractor_cdp.nim"
+
+task test_package, "Run downstream umbrella-module smoke test (import shapeshifter, headless)":
+  exec "nim c -r tests/test_package_umbrella.nim"
 
 task gate, "Run full automated quality gate (static audit + unit tests + conformance suite)":
   exec "nimble audit"

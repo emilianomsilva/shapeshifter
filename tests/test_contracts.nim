@@ -3,6 +3,7 @@
 import std/[os, strutils, tables, times]
 import contracts/[animation_types, geometry, layout_types, os_types, reactive_types, scene_types, style, nodes, events, draw_cmd, i18n_types, target_types]
 import audit/audit
+import ./test_package_umbrella
 
 proc testFixedWidthNumerics() =
   doAssert sizeof(float32) == 4
@@ -294,6 +295,12 @@ proc testAuditGateWithFixtures() =
   doAssert "forbidden import in src/core/" in bypassJoined, bypassJoined
   doAssert "requires a preceding # justification comment" in bypassJoined, bypassJoined
   doAssert "forbidden import in src/cli/" in bypassJoined, bypassJoined
+  # 5. Umbrella-module boundary (Phase A): src/shapeshifter.nim must never
+  #    import backends/app/cli/tools, even via a relative path.
+  writeFile(driftRoot / "src" / "shapeshifter.nim", "import ./backends/render_gl\n")
+  let umbrellaRep = auditRepo(driftRoot)
+  doAssert "forbidden import in umbrella module src/shapeshifter.nim" in
+    umbrellaRep.errors.join("\n"), umbrellaRep.errors.join("\n")
   doAssert "anti-drift: missing widget kind `wkText`" in bypassJoined, bypassJoined
   doAssert "suite calls in main()" notin bypassJoined, bypassJoined
 
@@ -302,6 +309,7 @@ proc runContractTests*() =
   testNamedConstructionAndVariants()
   testExhaustiveEnums()
   testAuditGateWithFixtures()
+  runPackageUmbrellaTests()
   echo "test_contracts.nim passed (all contract & audit tests green)."
 
 when isMainModule:

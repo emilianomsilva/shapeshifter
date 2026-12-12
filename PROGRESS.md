@@ -1,11 +1,16 @@
 # PROGRESS.md - Session Handoff State
 
 - **Project**: `shapeshifter` (Only target: `-nim` per ADR-007)
-- **Current Phase**: Phases 15–20 complete + 3-auditor backlog cleared (2026-12-11). No open audit findings remain unfixed except documented accepted residuals below. Next: owner review/commit; further work only on new direction.
+- **Current Phase**: Phases 15–20 + auditor backlog committed (`58127d2`), GitHub repo made PUBLIC (2026-12-12), and Phase A Nimble package-ready done (v0.2.0, tag pending at this commit). Next: Phase B WASM spike (toolchain proof) per owner plan.
 - **Last Verified Nim Version**: Nim 2.4.2 (Linux amd64)
 - **Last Updated**: 2026-12-12
 
-## Quality Gate Status (re-verified 2026-12-11, final)
+## Publish State (2026-12-12)
+
+- Repo `emilianomsilva/shapeshifter` is PUBLIC; anonymous `git ls-remote` HEAD verified at `58127d2` (Phases 15–20 tree) before Phase A.
+- Phase A (Nimble v0.2.0): `LICENSE` (MIT code + Inter OFL-1.1 / stb public-domain notices), umbrella `src/shapeshifter.nim` (audit-enforced pure surface), `binDir="bin"`, `nimble test_package` + umbrella regression inside contracts suite. Clean-room downstream consumer (isolated `NIMBLE_DIR`, `/tmp` project importing only `shapeshifter`) builds+runs: nodes=2, cmds=24 on `main.ssir.json`; installed CLI binary `--help` exit 0. Not submitted to the public Nimble registry (owner decision).
+
+## Quality Gate Status (re-verified 2026-12-12, Phase A)
 
 - [x] `nimble gate` exit 0: audit 0 violations/0 notes, test 16/16, conformance **18/18** 100%
 - [x] Clean checkout: tests pass with `build/*.ssir.json` removed (committed fixtures in `tests/fixtures/`)
