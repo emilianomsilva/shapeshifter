@@ -1,0 +1,353 @@
+// shapeshifter WASM browser demo host (ADR-010 Phase D): Canvas2D renderer.
+// The translator (cmdsToOps/renderOps) is pure and Node-testable with a mock
+// 2D context; browser-only glue (WASI shim, engine reads, input, rAF loop)
+// runs only when `document` exists. v1 limits: uniform corner radius,
+// shadow spread ignored, radial gradients circular-approximated, per-corner
+// radii/edge borders from the native layout are not in the ABI float layout.
+'use strict';
+
+const BLEND_MODES = ['source-over', 'lighter', 'multiply'];
+
+function cssColor(f, off) {
+  const r = Math.round(f[off] * 255);
+  const g = Math.round(f[off + 1] * 255);
+  const b = Math.round(f[off + 2] * 255);
+  const a = Math.round(f[off + 3] * 1000) / 1000;
+  return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
+}
+
+function blendMode(f) {
+  const idx = Math.round(f[10]);
+  return BLEND_MODES[idx] || 'source-over';
+}
+
+// cmd: {f: number[28], text: string, points: number[], grad: object|null}
+function cmdToOp(cmd) {
+  const f = cmd.f;
+  const kind = Math.round(f[0]);
+  switch (kind) {
+    case 0: return { op: 'rect', x: f[1], y: f[2], w: f[3], h: f[4], fill: cssColor(f, 5), radius: f[9], blend: blendMode(f), borderWidth: f[12] };
+    case 1: return { op: 'text', text: cmd.text || '', x: f[1], y: f[2], lineHeight: f[13] || f[11], fontSize: f[11], fontWeight: Math.round(f[14]), italic: f[26] > 0.5, monospace: f[27] > 0.5, color: cssColor(f, 5) };
+    case 2: return { op: 'clipPush', x: f[1], y: f[2], w: f[3], h: f[4] };
+    case 3: return { op: 'clipPop' };
+    case 4: return { op: 'shadow', x: f[1], y: f[2], w: f[3], h: f[4], color: cssColor(f, 5), blur: f[18], offsetX: f[16], offsetY: f[17], spread: f[19] };
+    case 5: return { op: 'gradient', x: f[1], y: f[2], w: f[3], h: f[4], grad: cmd.grad };
+    case 6: return { op: 'image', id: cmd.text || '', x: f[1], y: f[2], w: f[3], h: f[4], alpha: f[8], blend: blendMode(f) };
+    case 7: return { op: 'path', points: cmd.points || [], closed: f[20] > 0.5, fill: cssColor(f, 5), stroke: cssColor(f, 22), strokeWidth: f[15], blend: blendMode(f) };
+    default: return null;
+  }
+}
+
+function cmdsToOps(cmds) {
+  const ops = [];
+  for (const cmd of cmds) {
+    const op = cmdToOp(cmd);
+    if (op) ops.push(op);
+  }
+  return ops;
+}
+
+function traceRect(ctx, op) {
+  ctx.beginPath();
+  if (op.radius > 0 && typeof ctx.roundRect === 'function') {
+    ctx.roundRect(op.x, op.y, op.w, op.h, op.radius);
+  } else {
+    ctx.rect(op.x, op.y, op.w, op.h);
+  }
+}
+
+function renderOps(ctx, ops, images) {
+  const imgs = images || {};
+  for (const op of ops) {
+    switch (op.op) {
+      case 'rect': {
+        ctx.save();
+        ctx.globalCompositeOperation = op.blend;
+        traceRect(ctx, op);
+        ctx.fillStyle = op.fill;
+        ctx.fill();
+        if (op.borderWidth > 0) {
+          ctx.lineWidth = op.borderWidth;
+          ctx.strokeStyle = op.fill;
+          ctx.stroke();
+        }
+        ctx.restore();
+        break;
+      }
+      case 'text': {
+        if (!op.text) break;
+        ctx.save();
+        const family = op.monospace ? 'monospace' : 'sans-serif';
+        ctx.font = (op.italic ? 'italic ' : '') + op.fontWeight + ' ' + op.fontSize + 'px ' + family;
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = op.color;
+        ctx.fillText(op.text, op.x, op.y + op.lineHeight / 2);
+        ctx.restore();
+        break;
+      }
+      case 'clipPush':
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(op.x, op.y, op.w, op.h);
+        ctx.clip();
+        break;
+      case 'clipPop':
+        ctx.restore();
+        break;
+      case 'shadow': {
+        ctx.save();
+        ctx.shadowColor = op.color;
+        ctx.shadowBlur = op.blur;
+        ctx.shadowOffsetX = op.offsetX;
+        ctx.shadowOffsetY = op.offsetY;
+        ctx.fillStyle = op.color;
+        ctx.fillRect(op.x, op.y, op.w, op.h);
+        ctx.restore();
+        break;
+      }
+      case 'gradient': {
+        if (!op.grad || op.w <= 0 || op.h <= 0) break;
+        const g = op.grad;
+        const cx = op.x + op.w / 2;
+        const cy = op.y + op.h / 2;
+        let gradient;
+        if (g.kind === 2) {
+          const radius = 0.5 * Math.max(op.w, op.h);
+          gradient = ctx.createRadialGradient(op.x + g.cx * op.w, op.y + g.cy * op.h, 0, op.x + g.cx * op.w, op.y + g.cy * op.h, radius);
+        } else {
+          const ang = g.angle * Math.PI / 180;
+          const dirX = Math.sin(ang);
+          const dirY = -Math.cos(ang);
+          const span = Math.max(1, Math.abs(dirX) * op.w + Math.abs(dirY) * op.h);
+          gradient = ctx.createLinearGradient(cx - dirX * span / 2, cy - dirY * span / 2, cx + dirX * span / 2, cy + dirY * span / 2);
+        }
+        for (const stop of g.stops) gradient.addColorStop(stop.offset, stop.color);
+        ctx.save();
+        ctx.fillStyle = gradient;
+        ctx.fillRect(op.x, op.y, op.w, op.h);
+        ctx.restore();
+        break;
+      }
+      case 'image': {
+        const img = imgs[op.id];
+        if (!img || img.width === 0) break;
+        ctx.save();
+        ctx.globalCompositeOperation = op.blend;
+        ctx.globalAlpha = op.alpha;
+        ctx.drawImage(img, op.x, op.y, op.w, op.h);
+        ctx.restore();
+        break;
+      }
+      case 'path': {
+        if (op.points.length < 2) break;
+        ctx.save();
+        ctx.globalCompositeOperation = op.blend;
+        ctx.beginPath();
+        ctx.moveTo(op.points[0], op.points[1]);
+        for (let i = 2; i + 1 < op.points.length; i += 2) ctx.lineTo(op.points[i], op.points[i + 1]);
+        if (op.closed) ctx.closePath();
+        ctx.fillStyle = op.fill;
+        ctx.fill();
+        if (op.strokeWidth > 0) {
+          ctx.lineWidth = op.strokeWidth;
+          ctx.strokeStyle = op.stroke;
+          ctx.stroke();
+        }
+        ctx.restore();
+        break;
+      }
+      default:
+        break;
+    }
+  }
+}
+
+function renderCmds(ctx, cmds, images) {
+  renderOps(ctx, cmdsToOps(cmds), images);
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { BLEND_MODES, cssColor, cmdToOp, cmdsToOps, renderOps, renderCmds };
+}
+
+// ---------------- Browser-only glue ----------------
+if (typeof document !== 'undefined') {
+  const LOGICAL_W = 1200;
+  const LOGICAL_H = 800;
+
+  function makeWasiShim(getExports) {
+    return {
+      fd_write(fd, iovs, iovsLen, nwritten) {
+        const ex = getExports();
+        const mem = new Uint8Array(ex.memory.buffer);
+        const dv = new DataView(ex.memory.buffer);
+        let total = 0;
+        let text = '';
+        for (let i = 0; i < iovsLen; i++) {
+          const ptr = dv.getUint32(iovs + i * 8, true);
+          const len = dv.getUint32(iovs + i * 8 + 4, true);
+          text += new TextDecoder().decode(mem.slice(ptr, ptr + len));
+          total += len;
+        }
+        dv.setUint32(nwritten, total, true);
+        if (text) console.log(text.replace(/\n$/, ''));
+        return 0;
+      },
+      fd_close() { return 0; },
+      fd_seek(fd, offset, whence, newOffset) {
+        new DataView(getExports().memory.buffer).setBigUint64(newOffset, 0n, true);
+        return 0;
+      },
+      proc_exit(code) { throw new Error('wasm proc_exit(' + code + ')'); },
+    };
+  }
+
+  function readEngineString(ex, fn, idx) {
+    const need = fn(idx, 0, 0);
+    if (need <= 0) return '';
+    const ptr = ex.malloc(need);
+    fn(idx, ptr, need);
+    const s = new TextDecoder().decode(new Uint8Array(ex.memory.buffer).slice(ptr, ptr + need));
+    ex.free(ptr);
+    return s;
+  }
+
+  function readEngineCmds(ex) {
+    const count = ex.ss_drawcmd_count();
+    const buf = ex.malloc(28 * 4);
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      ex.ss_drawcmd_at(i, buf, 28);
+      const f = Array.from(new Float32Array(ex.memory.buffer, buf, 28));
+      const kind = Math.round(f[0]);
+      const cmd = { f, text: '', points: [], grad: null };
+      if (kind === 1 || kind === 6) cmd.text = readEngineString(ex, ex.ss_drawcmd_text, i);
+      if (kind === 7) {
+        const need = ex.ss_drawcmd_path(i, 0, 0);
+        if (need > 0) {
+          const ptr = ex.malloc(need * 4);
+          ex.ss_drawcmd_path(i, ptr, need);
+          cmd.points = Array.from(new Float32Array(ex.memory.buffer, ptr, need));
+          ex.free(ptr);
+        }
+      }
+      if (kind === 5) {
+        const need = ex.ss_drawcmd_grad(i, 0, 0);
+        if (need >= 5) {
+          const ptr = ex.malloc(need * 4);
+          ex.ss_drawcmd_grad(i, ptr, need);
+          const vals = Array.from(new Float32Array(ex.memory.buffer, ptr, need));
+          ex.free(ptr);
+          const stops = [];
+          for (let s = 5; s + 4 < vals.length; s += 5) {
+            stops.push({ offset: vals[s], color: cssColor(vals, s + 1) });
+          }
+          cmd.grad = { kind: Math.round(vals[0]), angle: vals[1], cx: vals[2], cy: vals[3], stops };
+        }
+      }
+      out.push(cmd);
+    }
+    ex.free(buf);
+    return out;
+  }
+
+  async function loadImages(ex) {
+    const images = {};
+    const count = ex.ss_asset_count();
+    const jobs = [];
+    for (let i = 0; i < count; i++) {
+      const id = readEngineString(ex, ex.ss_asset_id, i);
+      const mime = readEngineString(ex, ex.ss_asset_mime, i);
+      const b64 = readEngineString(ex, ex.ss_asset_b64, i);
+      jobs.push(new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => { images[id] = img; resolve(); };
+        img.onerror = () => resolve();
+        img.src = 'data:' + mime + ';base64,' + b64;
+      }));
+    }
+    await Promise.all(jobs);
+    return images;
+  }
+
+  async function main() {
+    const canvas = document.getElementById('screen');
+    const status = document.getElementById('status');
+    const ctx = canvas.getContext('2d');
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = LOGICAL_W * dpr;
+    canvas.height = LOGICAL_H * dpr;
+    let ex = null;
+    const wasiShim = makeWasiShim(() => ex);
+    const wasmBytes = await (await fetch('shapeshifter.wasm')).arrayBuffer();
+    const { instance } = await WebAssembly.instantiate(wasmBytes, { wasi_snapshot_preview1: wasiShim });
+    ex = instance.exports;
+    if (ex._initialize) ex._initialize();
+    if (ex.ss_abi_version() !== 1) throw new Error('ABI version mismatch');
+    const irBytes = new Uint8Array(await (await fetch('main.ssir.json')).arrayBuffer());
+    const irPtr = ex.malloc(irBytes.length);
+    new Uint8Array(ex.memory.buffer).set(irBytes, irPtr);
+    const loadCode = ex.ss_load_ir(irPtr, irBytes.length);
+    ex.free(irPtr);
+    if (loadCode !== 0) throw new Error('ss_load_ir failed: ' + loadCode);
+    ex.ss_resize(LOGICAL_W, LOGICAL_H);
+    const images = await loadImages(ex);
+
+    const toLogical = (e) => {
+      const r = canvas.getBoundingClientRect();
+      return [(e.clientX - r.left) * (LOGICAL_W / r.width), (e.clientY - r.top) * (LOGICAL_H / r.height)];
+    };
+    let pointerDown = false;
+    canvas.addEventListener('pointerdown', (e) => { pointerDown = true; const [x, y] = toLogical(e); ex.ss_pointer(x, y, 1); });
+    canvas.addEventListener('pointermove', (e) => { if (pointerDown) { const [x, y] = toLogical(e); ex.ss_pointer(x, y, 1); } });
+    window.addEventListener('pointerup', (e) => { pointerDown = false; const [x, y] = toLogical(e); ex.ss_pointer(x, y, 0); });
+    canvas.addEventListener('wheel', (e) => { e.preventDefault(); ex.ss_wheel(e.deltaY / 100); }, { passive: false });
+
+    const keyCodes = { Backspace: 1, Delete: 2, ArrowLeft: 3, ArrowRight: 4, ArrowUp: 5, ArrowDown: 6, Home: 7, End: 8, Enter: 9, Tab: 10, Escape: 11 };
+    const ctrlCodes = { c: 12, x: 13, v: 14, a: 15, z: 16, y: 17 };
+    window.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey) {
+        const code = ctrlCodes[e.key.toLowerCase()];
+        if (code) { e.preventDefault(); ex.ss_key(code, e.shiftKey ? 1 : 0, 1); }
+        return;
+      }
+      if (keyCodes[e.key] !== undefined) { e.preventDefault(); ex.ss_key(keyCodes[e.key], e.shiftKey ? 1 : 0, 0); }
+      else if ([...e.key].length === 1) { const bytes = new TextEncoder().encode(e.key); ex.ss_text(bytes, bytes.length); }
+    });
+    window.addEventListener('paste', (e) => {
+      const text = e.clipboardData && e.clipboardData.getData('text');
+      if (text) { const bytes = new TextEncoder().encode(text); ex.ss_text(bytes, bytes.length); }
+    });
+
+    let last = performance.now();
+    let frames = 0;
+    let fpsWindowStart = last;
+    const frame = (now) => {
+      const dtMs = Math.min(100, Math.max(0, now - last));
+      last = now;
+      const count = ex.ss_frame(dtMs);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      ctx.fillStyle = '#1e2430';
+      ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+      renderCmds(ctx, readEngineCmds(ex), images);
+      frames += 1;
+      if (now - fpsWindowStart >= 500) {
+        const fps = Math.round((frames * 1000) / (now - fpsWindowStart));
+        window.__ssFps = fps;
+        status.textContent = 'cmds=' + count + ' fps=' + fps + ' (click a text field and type; Tab/arrows navigate)';
+        frames = 0;
+        fpsWindowStart = now;
+      }
+      requestAnimationFrame(frame);
+    };
+    status.textContent = 'engine running';
+    requestAnimationFrame(frame);
+  }
+
+  main().catch((e) => {
+    console.error(e);
+    const status = document.getElementById('status');
+    if (status) status.textContent = 'error: ' + e.message;
+  });
+}

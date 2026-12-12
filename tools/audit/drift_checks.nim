@@ -59,6 +59,7 @@ const
   ExtractorForbiddenPrefixes* = ["src/backends/", "src/core/", "src/widgets/", "src/app/", "src/cli/"]
   BackendForbiddenPrefixes* = ["core/", "widgets/", "app/", "cli/", "tools/"]
   UmbrellaForbiddenPrefixes* = ["src/backends/", "src/app/", "src/cli/", "tools/"]
+  WasmEngineForbiddenPrefixes* = ["src/backends/", "src/app/", "src/cli/", "tools/extractor/"]
 
 
 func stripCommentAndStrings*(line: string; inBlockComment: var bool;

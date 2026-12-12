@@ -1,7 +1,7 @@
 # PROGRESS.md - Session Handoff State
 
 - **Project**: `shapeshifter` (Only target: `-nim` per ADR-007)
-- **Current Phase**: Phases 15–20 + auditor backlog committed (`58127d2`), GitHub repo made PUBLIC (2026-12-12), and Phase A Nimble package-ready done (v0.2.0, tag pending at this commit). Next: Phase B WASM spike (toolchain proof) per owner plan.
+- **Current Phase**: Phases 15–20 + Phase A (v0.2.0, tagged) published PUBLIC; WASM Phases B–E implemented (v0.3.0): toolchain spike, embeddable wasm32-wasi engine, Canvas2D browser demo (60 fps headless-verified), CI wasm job. Next: 3 agnostic auditor passes + fix all findings.
 - **Last Verified Nim Version**: Nim 2.4.2 (Linux amd64)
 - **Last Updated**: 2026-12-12
 
@@ -9,6 +9,11 @@
 
 - Repo `emilianomsilva/shapeshifter` is PUBLIC; anonymous `git ls-remote` HEAD verified at `58127d2` (Phases 15–20 tree) before Phase A.
 - Phase A (Nimble v0.2.0): `LICENSE` (MIT code + Inter OFL-1.1 / stb public-domain notices), umbrella `src/shapeshifter.nim` (audit-enforced pure surface), `binDir="bin"`, `nimble test_package` + umbrella regression inside contracts suite. Clean-room downstream consumer (isolated `NIMBLE_DIR`, `/tmp` project importing only `shapeshifter`) builds+runs: nodes=2, cmds=24 on `main.ssir.json`; installed CLI binary `--help` exit 0. Not submitted to the public Nimble registry (owner decision).
+
+## WASM State (ADR-010, 2026-12-12)
+
+- Phase B spike: Nim→clang wasm32-wasi reactor under Node (`nimble wasm_spike` SPIKE OK). Phase C: `tools/wasm/shapeshifter_wasm.nim` C ABI; native↔wasm `SS_HASH=4022278378363615973` identical (`nimble wasm_test`). Key fixes: 8MB stack, `-d:nimAllocPagesViaMalloc` (ORC arena/mmap alignment trap isolated + documented in ADR-010).
+- Phase D demo: Canvas2D host + pure-Nim server; headless Chrome CDP real-time: `cmds=24 fps=60`, screenshot 404 sampled colors, 0 JS exceptions. Phase E: CI `wasm` job (non-blocking until first green), README/docs WASM sections, version 0.3.0.
 
 ## Quality Gate Status (re-verified 2026-12-12, Phase A)
 

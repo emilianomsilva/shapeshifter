@@ -1,5 +1,5 @@
 # Package
-version       = "0.2.0"
+version       = "0.3.0"
 author        = "Emiliano M. Silva"
 description   = "Build-time HTML/CSS to native desktop UI compiler and engine (100% pure-Nim toolchain, Nim-only target per ADR-007)"
 license       = "MIT"
@@ -54,6 +54,30 @@ task test_live, "Run live Chrome CDP extractor tests (requires a local Chrome/Ch
 
 task test_package, "Run downstream umbrella-module smoke test (import shapeshifter, headless)":
   exec "nim c -r tests/test_package_umbrella.nim"
+
+task wasm_spike, "Phase B (ADR-010): build the toolchain spike to wasm32-wasi and run the Node harness":
+  exec "nim c -r tools/wasm/wasm_build.nim -- module=tools/wasm/spike/ss_spike.nim out=build/wasm/ss_spike.wasm exports=ssAdd,ssFscale,ssSinSum nimcache=build/wasm-nimcache-spike"
+  exec "node tools/wasm/spike/test_spike.js build/wasm/ss_spike.wasm"
+
+task wasm_build, "Phase C (ADR-010): build the embeddable engine module to build/wasm/shapeshifter.wasm":
+  exec "nim c -r tools/wasm/wasm_build.nim -- module=tools/wasm/shapeshifter_wasm.nim out=build/wasm/shapeshifter.wasm exports=malloc,free,ss_abi_version,ss_load_ir,ss_reset,ss_resize,ss_pointer,ss_wheel,ss_text,ss_key,ss_set_rows,ss_frame,ss_drawcmd_count,ss_drawcmd_at,ss_drawcmd_text,ss_drawcmd_path,ss_drawcmd_grad,ss_asset_count,ss_asset_id,ss_asset_mime,ss_asset_b64,ss_event_count,ss_event_at,ss_event_target,ss_event_payload nimcache=build/wasm-nimcache"
+
+task wasm_test, "Phase C (ADR-010): native ABI logic test + Node instantiation/determinism harness":
+  exec "nim c -r tests/test_wasm_api.nim"
+  exec "nimble wasm_build"
+  exec "node tools/wasm/test_wasm.js build/wasm/shapeshifter.wasm tests/fixtures/main.ssir.json"
+
+task wasm_host_test, "Phase D (ADR-010): Node mock-canvas tests for the Canvas2D host translator":
+  exec "node tools/wasm/host/test_host.js"
+
+task wasm_demo, "Phase D (ADR-010): stage and serve the browser demo (blocks; Ctrl-C to stop)":
+  exec "nimble wasm_build"
+  mkDir("build/wasm-demo")
+  exec "cp tools/wasm/host/index.html build/wasm-demo/index.html"
+  exec "cp tools/wasm/host/host.js build/wasm-demo/host.js"
+  exec "cp build/wasm/shapeshifter.wasm build/wasm-demo/shapeshifter.wasm"
+  exec "cp tests/fixtures/main.ssir.json build/wasm-demo/main.ssir.json"
+  exec "nim c -r tools/wasm/serve.nim 8080 build/wasm-demo"
 
 task gate, "Run full automated quality gate (static audit + unit tests + conformance suite)":
   exec "nimble audit"

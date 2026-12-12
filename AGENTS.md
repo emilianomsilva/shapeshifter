@@ -43,7 +43,7 @@ The human project owner may have little or no programming background:
 9. **Fixed-Width Contract Numerics**: Every numeric field in `src/contracts/` MUST use fixed-width primitives (`float32`, `int32`, `uint8`, `uint32`, `bool`, `string`) so numeric behavior matches Rust, Go, Odin, Zig, C, and Python identically across 32-bit and 64-bit platforms.
 10. **Context-Hygiene File Size Limit**: Target **120-300 lines** per `.nim` file in `src/`+`tools/`; soft cap **350 lines** (audit note); hard audit failure at **450 lines** (tests/ carry the hard cap only). Split along data boundaries before adding features.
 11. **Exhaustive Enums & Explicit Field Construction**: Never use `else:` on core enum `case` statements (`NodeKind`, `DrawCmdKind`, `UiEventKind`, `KeyAction`, `OverflowPolicy`, `TextAlign`, `TextVAlign`, `CursorKind`, `LayoutDirection`, `MessageKind`, `TargetLang`). Every variant must be handled explicitly so the compiler catches missing branches when a schema evolves. Construct contract structs with named fields (e.g., `Rect(x: 0.0'f32, y: 0.0'f32, w: 0.0'f32, h: 0.0'f32)`).
-12. **Respect Settled ADRs**: Read `adr/ADR-001` through `adr/ADR-009` before proposing architectural changes. Never overturn a settled ADR without explicit human approval and a superseding ADR file. (ADR-007 supersedes ADR-003: Nim-only. ADR-008: widget events = portable router + Nim closure sugar, implementation Phase 17.)
+12. **Respect Settled ADRs**: Read `adr/ADR-001` through `adr/ADR-010` before proposing architectural changes. Never overturn a settled ADR without explicit human approval and a superseding ADR file. (ADR-007 supersedes ADR-003: Nim-only. ADR-008: widget events = portable router + Nim closure sugar, implementation Phase 17.)
 
 ---
 
@@ -54,7 +54,7 @@ shapeshifter/
 ├── nim.cfg                        # Strict Nim 2.x compiler rules (verified on Nim 2.4.2)
 ├── shapeshifter.nimble            # Standardized tasks (gate, test_live, extract, release, ...)
 ├── AGENTS.md / CONTRIBUTING_LLM.md / PROGRESS.md (< 80 lines)
-├── adr/                           # Nine ADRs (ADR-001..009; ADR-007 supersedes ADR-003)
+├── adr/                           # Ten ADRs (ADR-001..010; ADR-007 supersedes ADR-003)
 ├── docs/                          # Human & LLM specifications (00..13)
 ├── spec/                          # JSON Schemas (IR v1/v2, DrawCmd v1/v2, i18n) + conformance suites (18, count audit-guarded)
 ├── prompts/                       # Copy-paste LLM prompt recipes (01..07 + PLAYBOOK)

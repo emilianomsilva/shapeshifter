@@ -82,6 +82,7 @@ proc auditNimFile(relPath: string; lines: seq[string];
   let inCli = relPath.startsWith("src/cli/")
   let inExtractor = relPath.startsWith("tools/extractor/")
   let inUmbrella = relPath == "src/shapeshifter.nim"
+  let inWasmEngine = relPath == "tools/wasm/shapeshifter_wasm.nim"
   let inSrcOrTools = relPath.startsWith("src/") or relPath.startsWith("tools/")
   if inSrcOrTools:
     if lines.len > HardLineLimit:
@@ -181,6 +182,10 @@ proc auditNimFile(relPath: string; lines: seq[string];
           for pfx in UmbrellaForbiddenPrefixes:
             if resolved.startsWith(pfx) or rawStd.startsWith(pfx):
               errors.add(loc & ": forbidden import in umbrella module src/shapeshifter.nim: " & imp)
+        elif inWasmEngine:
+          for pfx in WasmEngineForbiddenPrefixes:
+            if resolved.startsWith(pfx) or rawStd.startsWith(pfx):
+              errors.add(loc & ": forbidden import in WASM engine tools/wasm/shapeshifter_wasm.nim: " & imp)
 
     if inContracts or inCore or inWidgets:
       let badTok = hasForbiddenLayerToken(code)
@@ -205,7 +210,10 @@ proc auditRepo*(rootDir: string): AuditReport =
     if baseName in ForbiddenRepoFiles or ext in ForbiddenRepoExts:
       result.errors.add(relPath & ": Node.js/Python files are forbidden in shapeshifter")
       continue
-    if baseName in ["nim.cfg", "shapeshifter.nimble"] or ext in [".nims", ".sh"]:
+    if ext == ".js" and not relPath.startsWith("tools/wasm/"):
+      result.errors.add(relPath & ": JavaScript files are confined to tools/wasm/ (ADR-010)")
+      continue
+    if baseName in ["nim.cfg", "nim_wasm.cfg", "shapeshifter.nimble"] or ext in [".nims", ".sh"]:
       let cfgLines = splitLines(readFile(fullPath))
       for idx, rawLine in cfgLines:
         let stripped = rawLine.strip()

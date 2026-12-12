@@ -148,6 +148,30 @@ Chrome CDP extractor (`tools/extractor/`) are deliberately **not** re-exported
 by the umbrella; import them by full path only in desktop apps / build tools.
 Verify the package surface headlessly with `nimble test_package`.
 
+### WebAssembly Engine + Browser Demo (ADR-010)
+
+The pure engine (contracts + core, no extractor/backends) also compiles to a
+**wasm32-wasi reactor module** with a flat C ABI (`ss_load_ir`, `ss_pointer`,
+`ss_text`, `ss_key`, `ss_frame`, `ss_drawcmd_*`, `ss_asset_*`, `ss_event_*`),
+driven by a thin **Canvas2D browser host** served by a pure-Nim static server.
+Native and wasm builds are pinned to the same DrawCmd-stream hash
+(`SS_HASH`, `tests/test_wasm_api.nim` ↔ `tools/wasm/test_wasm.js`); measured
+in headless Chrome: **cmds=24, fps=60** on the main showcase screen.
+
+```bash
+# Toolchain: wasi-sdk, OR Debian/Ubuntu: apt install clang lld wasi-libc libclang-rt-dev-wasm32
+nimble wasm_spike     # Phase B toolchain proof (Node harness)
+nimble wasm_test      # Phase C: native ABI tests + wasm determinism harness
+nimble wasm_host_test # Phase D: Canvas2D translator mock-canvas tests
+nimble wasm_demo      # Phase D: build + serve http://127.0.0.1:8080 (Ctrl-C to stop)
+```
+
+Machine-specific paths go through `SS_WASM_SYSROOT` / `SS_WASM_CLANG` /
+`SS_WASM_LD_DIR` / `SS_WASM_RESOURCE_DIR` (see `tools/wasm/wasm_build.nim`);
+the strict repo `nim.cfg` is never weakened. v1 limits: debug-profile wasm,
+deterministic built-in text measurer + empty clipboard inside the module,
+uniform corner radius in the Canvas2D host. Full rationale: `adr/ADR-010-wasm-target.md`.
+
 ---
 
 ## Current Limitations

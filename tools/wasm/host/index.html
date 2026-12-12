@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>shapeshifter — WASM engine demo (ADR-010)</title>
+<style>
+  body { margin: 0; background: #11151d; color: #dbe4f0; font-family: system-ui, sans-serif; }
+  header { padding: 12px 16px 4px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  #status { color: #8fb8dd; font-size: 13px; min-height: 18px; }
+  canvas { display: block; margin: 8px 16px 16px; max-width: calc(100vw - 32px); height: auto; background: #1e2430; border-radius: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>shapeshifter WASM engine</h1>
+  <div id="status">loading…</div>
+</header>
+<canvas id="screen" width="1200" height="800"></canvas>
+<script src="host.js"></script>
+</body>
+</html>

@@ -28,6 +28,9 @@ nimcache/
 /tests/test_conformance
 /tests/test_widgets
 /tests/test_package_umbrella
+/tests/test_wasm_api
+/tools/wasm/serve
+/tools/wasm/wasm_build
 /tests/test_tables_and_forms
 /tests/test_scene_2d_3d
 /tests/test_phase9_typography_bidi

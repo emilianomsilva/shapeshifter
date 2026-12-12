@@ -39,6 +39,38 @@ jobs:
         shell: bash
         run: nimble gate
 
+  # WASM engine (ADR-010): spike + native ABI logic + Node determinism
+  # harness + Canvas2D host translator tests. Non-blocking until the first
+  # green run on CI, then flip continue-on-error to false (same policy as
+  # the Win/macOS legs). Toolchain: system clang + lld + wasi-libc via apt;
+  # tools/wasm/wasm_build.nim auto-assembles the Debian-split sysroot and
+  # clang resource tree (SS_WASM_* env overrides remain available).
+  wasm:
+    name: wasm engine tests
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Nim 2.4.2 (choosenim)
+        shell: bash
+        run: |
+          curl https://nim-lang.org/choosenim/init.sh -sSf | sh -s -- -y 2.4.2
+          echo "$HOME/.nimble/bin" >> "$GITHUB_PATH"
+      - name: Install WASM toolchain (clang, lld, wasi-libc) + Node check
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld wasi-libc libclang-rt-dev-wasm32
+          clang --version | head -n 1
+          node --version
+      - name: WASM spike + engine determinism + host translator tests
+        shell: bash
+        run: |
+          nimble wasm_spike
+          nimble wasm_test
+          nimble wasm_host_test
+
   # Live suites (Chrome CDP extraction incl. sprite inlining, GPU smoke):
   # manual dispatch only — needs Chrome + a display/Xvfb, not part of the gate.
   live:
