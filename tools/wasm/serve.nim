@@ -27,7 +27,9 @@ proc percentDecode(s: string): string =
     inc i
 
 proc mimeFor(path: string): string =
-  let ext = path.rsplit('.', 1)[1].toLowerAscii()
+  let name = extractFilename(path)
+  let parts = name.rsplit('.', 1)
+  let ext = if parts.len > 1: parts[1].toLowerAscii() else: "" 
   case ext
   of "html", "htm": "text/html; charset=utf-8"
   of "js": "text/javascript; charset=utf-8"
@@ -60,15 +62,30 @@ proc respond(client: Socket; code: int32; body: string; mime = "text/plain; char
     "Content-Length: " & $body.len & "\r\n" &
     "Connection: close\r\n\r\n" & body)
 
+when defined(posix):
+  proc cReadlink(path: cstring; buf: cstring; bufsiz: cint): cint {.importc: "readlink", header: "<unistd.h>".}
+
+proc readLinkTarget(path: string): string =
+  ## Raw symlink target (std/os exposes no public readLink in Nim 2.4).
+  when defined(posix):
+    var buf = newString(4096)
+    let n = cReadlink(path.cstring, cast[cstring](unsafeAddr buf[0]), cint(buf.len))
+    if n < 0:
+      return ""
+    buf.setLen(int(n))
+    result = buf
+  else:
+    result = path
+
 proc handleClient(client: Socket; rootAbs: string) =
-  let requestLine = client.recvLine()
+  let requestLine = client.recvLine(timeout = 5000)
   if requestLine.len == 0:
     return
   let line = requestLine.strip(trailing = true, chars = {'\r', '\n'})
   # Drain headers (bounded).
   var headerCount = 0
   while headerCount < 64:
-    let headerLine = client.recvLine()
+    let headerLine = client.recvLine(timeout = 5000)
     inc headerCount
     if headerLine.len == 0 or headerLine.strip(trailing = true, chars = {'\r', '\n'}).len == 0:
       break
@@ -91,7 +108,17 @@ proc handleClient(client: Socket; rootAbs: string) =
   if dirExists(candidate) or not fileExists(candidate):
     respond(client, 404'i32, "not found\n")
     return
-  respond(client, 200'i32, readFile(candidate), mimeFor(candidate))
+  var resolved = candidate
+  var hops = 0
+  while symlinkExists(resolved) and hops < 40:
+    let target = readLinkTarget(resolved)
+    resolved = normalizedPath(if isAbsolute(target): target else: parentDir(resolved) / target)
+    inc hops
+  let rootReal = normalizedPath(rootAbs)
+  if resolved != rootReal and not resolved.startsWith(rootReal & "/"):
+    respond(client, 404'i32, "not found\n")
+    return
+  respond(client, 200'i32, readFile(resolved), mimeFor(resolved))
 
 proc main() =
   var port = 8080

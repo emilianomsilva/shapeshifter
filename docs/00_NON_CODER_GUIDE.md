@@ -34,7 +34,7 @@ Every command runs from inside the `shapeshifter/` project folder:
 | Command | Plain-English Meaning | When to Run It |
 |---|---|---|
 | `nimble extract` | Reads `ui/main.html` in invisible Chrome and generates `build/main.ssir.json`. | Whenever you edit `ui/main.html`. |
-| `nimble check` | Runs every automated rule, unit test, and cross-language accuracy test. | After every change (your AI agent runs this automatically). |
+| `nimble gate` | Runs every automated rule, unit test, and cross-language accuracy test. | After every change (your AI agent runs this automatically). |
 | `nimble dev` | Extracts the UI, runs all tests, and opens your live native app window. | Day-to-day testing while building features. |
 | `nimble release` | Builds your final stripped ~1-2 MB executable at `build/bin/shapeshifter_app`. | When you are ready to share or ship your app. |
 | `git status` | Shows which files changed so you can save a clean snapshot (`git commit`). | After each finished phase or feature. |
@@ -62,7 +62,7 @@ You (or your AI agent) can use normal HTML5 and CSS Grid/Flexbox inside `ui/main
 1. **Building the MVP from scratch**: Open [prompts/PROMPT_PLAYBOOK.md](../prompts/PROMPT_PLAYBOOK.md) and paste Prompts `01` through `05` one by one into your AI coding agent.
 2. **Wait for the green light after every prompt**: Do not move to the next prompt until the agent reports:
    - `"0 warnings, 0 errors"`
-   - `"nimble check passed 100%"`
+   - `"nimble gate passed 100%"`
    - `PROGRESS.md` updated.
 3. **Save a Git checkpoint after every green phase**:
    ```bash
@@ -77,7 +77,7 @@ You (or your AI agent) can use normal HTML5 and CSS Grid/Flexbox inside `ui/main
 ### If a command fails with a compiler or test error:
 > Read `AGENTS.md`, `docs/03_STRICT_COMPILATION_AND_QUALITY.md`, and `docs/12_TROUBLESHOOTING_AND_FAQ.md`. I ran `<COMMAND>` and got this error:
 > `<PASTE ERROR HERE>`
-> Fix the root cause cleanly WITHOUT disabling any rule in `nim.cfg` or `tools/audit/audit.nim`, then re-run `nimble check` until there are 0 warnings, 0 errors, and 100% passing tests. Explain what you fixed in 2 plain-English sentences.
+> Fix the root cause cleanly WITHOUT disabling any rule in `nim.cfg` or `tools/audit/audit.nim`, then re-run `nimble gate` until there are 0 warnings, 0 errors, and 100% passing tests. Explain what you fixed in 2 plain-English sentences.
 
 ### If you start a fresh AI chat session:
-> Read `AGENTS.md` and `PROGRESS.md` first. Summarize where we stopped in 2 sentences, confirm `nimble check` is green, and proceed with the single next task listed in `PROGRESS.md`.
+> Read `AGENTS.md` and `PROGRESS.md` first. Summarize where we stopped in 2 sentences, confirm `nimble gate` is green, and proceed with the single next task listed in `PROGRESS.md`.

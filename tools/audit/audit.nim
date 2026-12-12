@@ -12,7 +12,7 @@ const
     "package.json", "package-lock.json", "pnpm-lock.yaml",
     "requirements.txt", "pyproject.toml"
   ]
-  ForbiddenRepoExts = [".mjs", ".cjs", ".py"]
+  ForbiddenRepoExts = [".mjs", ".cjs", ".py", ".zip"]
   CoreEnumHints = [
     "kind", "keyAction", "overflowPolicy", "textAlign", "textVAlign",
     "cursor", "direction", "targetLang", "transitionProperty", "fillMode",
@@ -63,7 +63,11 @@ func resolveImportPath(imp, relDir: string): string =
     for part in relDir.split('/'):
       if part.len > 0: stack.add(part)
   else:
-    stack.add("src")
+    let firstSeg = clean.split('/')[0]
+    if firstSeg in ["wasm", "extractor", "audit"]:
+      stack.add("tools")
+    else:
+      stack.add("src")
   for part in clean.split('/'):
     if part.len == 0 or part == ".": continue
     if part == "..":
@@ -83,6 +87,8 @@ proc auditNimFile(relPath: string; lines: seq[string];
   let inExtractor = relPath.startsWith("tools/extractor/")
   let inUmbrella = relPath == "src/shapeshifter.nim"
   let inWasmEngine = relPath == "tools/wasm/shapeshifter_wasm.nim"
+  let inWasmSerialize = relPath == "tools/wasm/wasm_serialize.nim"
+  let inApp = relPath.startsWith("src/app/")
   let inSrcOrTools = relPath.startsWith("src/") or relPath.startsWith("tools/")
   if inSrcOrTools:
     if lines.len > HardLineLimit:
@@ -174,6 +180,8 @@ proc auditNimFile(relPath: string; lines: seq[string];
           for pfx in CliForbiddenPrefixes:
             if resolved.startsWith(pfx):
               errors.add(loc & ": forbidden import in src/cli/: " & imp)
+          if resolved.startsWith("src/core/") and not resolved.startsWith("src/core/ir_loader"):
+            errors.add(loc & ": src/cli/ may import only src/core/ir_loader* from src/core/: " & imp)
         elif inExtractor:
           for pfx in ExtractorForbiddenPrefixes:
             if resolved.startsWith(pfx):
@@ -183,11 +191,29 @@ proc auditNimFile(relPath: string; lines: seq[string];
             if resolved.startsWith(pfx) or rawStd.startsWith(pfx):
               errors.add(loc & ": forbidden import in umbrella module src/shapeshifter.nim: " & imp)
         elif inWasmEngine:
-          for pfx in WasmEngineForbiddenPrefixes:
-            if resolved.startsWith(pfx) or rawStd.startsWith(pfx):
-              errors.add(loc & ": forbidden import in WASM engine tools/wasm/shapeshifter_wasm.nim: " & imp)
+          # Allowlist (ADR-010): contracts + core + sibling wasm_serialize +
+          # pure stdlib only. OS stdlib modules are forbidden (no os/net/FFI).
+          let osStd = rawStd == "std/os" or rawStd == "std/osproc" or
+            rawStd == "std/net" or rawStd == "std/times" or rawStd == "std/dynlib" or
+            rawStd == "std/posix" or rawStd == "std/httpclient" or rawStd == "std/asyncdispatch"
+          let allowed = resolved.startsWith("src/contracts/") or
+            resolved.startsWith("src/core/") or resolved == "tools/wasm/wasm_serialize" or
+            (rawStd.startsWith("std/") and not osStd)
+          if not allowed:
+            errors.add(loc & ": forbidden import in WASM engine tools/wasm/shapeshifter_wasm.nim: " & imp)
+        elif inWasmSerialize:
+          let osStd = rawStd == "std/os" or rawStd == "std/osproc" or
+            rawStd == "std/net" or rawStd == "std/times" or rawStd == "std/dynlib" or
+            rawStd == "std/posix" or rawStd == "std/httpclient"
+          let allowed = resolved.startsWith("src/contracts/") or
+            (rawStd.startsWith("std/") and not osStd)
+          if not allowed:
+            errors.add(loc & ": forbidden import in WASM serialize tools/wasm/wasm_serialize.nim: " & imp)
+        elif inApp:
+          if resolved.startsWith("src/cli/") or resolved.startsWith("tools/") or rawStd.startsWith("tools/"):
+            errors.add(loc & ": forbidden import in src/app/: " & imp)
 
-    if inContracts or inCore or inWidgets:
+    if inContracts or inCore or inWidgets or inWasmEngine or inWasmSerialize:
       let badTok = hasForbiddenLayerToken(code)
       if badTok.len > 0:
         errors.add(loc & ": forbidden OS/GPU/FFI token `" & badTok & "` in pure layer")

@@ -1,6 +1,6 @@
 # 11 - Testing Strategy & Universal Conformance Suite
 
-Automated tests are the deterministic feedback loop that keeps AI-maintained code accurate across sessions and certifies exact parity across future language targets (`-nim`, `-rust`, `-py`, `-go`, `-odin`, `-zig`, `-c`).
+Automated tests are the deterministic feedback loop that keeps AI-maintained code accurate across sessions and certifies exact behavior of the `-nim` engine against the frozen language-agnostic spec (ADR-007: Nim-only; non-Nim targets are not roadmap items).
 
 ---
 
@@ -9,16 +9,16 @@ Automated tests are the deterministic feedback loop that keeps AI-maintained cod
 | Layer | Location / Command | Headless (No GPU)? | Speed Target | Purpose |
 |---|---|---|---|---|
 | **1. Static Audit** | `tools/audit/audit.nim` (`nimble audit`) | YES | < 0.5 s | Enforces Ship-of-Theseus import boundaries, zero Node/Python, file LOC limits, no bare `except:`, exhaustive core enum `case`, no `--hints:off`. |
-| **2. Universal Conformance Suite** | `spec/conformance/*_v1.json` + `tests/test_conformance.nim` (`nimble conformance`) | YES | < 1.0 s | Proves exact mathematical and behavioral parity across `-nim` and every future clean-room target. |
+| **2. Universal Conformance Suite** | `spec/conformance/*.json` + `tests/test_conformance.nim` (`nimble conformance`) | YES | < 1.0 s | Proves exact mathematical and behavioral parity of the `-nim` engine against the frozen spec. |
 | **3. Core & Extractor Unit Tests** | `tests/test_*.nim` (`nimble test`) | YES | < 1.0 s | Tests edge cases in `contracts`, `sha1_pure` (RFC 6455 vector), `ws_client` (0B..70KB framing + fragmentation + Ping/Pong), `anchor_infer`, `ir_validator`, `ir_loader`, `text_utf8`, `virtual_list`, `draw_builder`. |
-| **4. Live Extractor Integration Test** | `tests/test_extractor_cdp.nim` (`nimble extract`) | YES (headless Chrome) | 2-5 s | Runs `shapeshifter extract ui/main.html` against real Chrome/Chromium and verifies valid IR schema, inferred anchors, `parentClipId`, and distinct `:hover`/`:active`/`:focus` styles. |
+| **4. Live Extractor Integration Test** | `tests/test_extractor_cdp.nim` (`nimble test_live`) | YES (headless Chrome) | 2-5 s | Runs `shapeshifter extract ui/main.html` against real Chrome/Chromium and verifies valid IR schema, inferred anchors, `parentClipId`, and distinct `:hover`/`:active`/`:focus` styles. |
 | **5. Visual / Interactive Smoke Test** | `nimble dev` & `nimble release` | Requires desktop GPU | Manual / Phase 7 `render_software` | Verifies SDF rounded borders, HiDPI scaling, live OS IME accents (`ação`), clipboard (`Ctrl+C`/`V`), 10k-row scroll smoothness, idle CPU < 0.5%, and binary < 2.0 MB. |
 
 ---
 
 ## 2. Deterministic Headless Mocks (`tests/mocks/mock_backends.nim`)
 
-To verify text selection, horizontal scroll, click-to-caret, ellipsis truncation, `shrinkToFit`, clipboard, and `DrawCmd` generation with zero SDL2/OpenGL dependencies, every target language MUST implement these exact two mocks for conformance execution:
+To verify text selection, horizontal scroll, click-to-caret, ellipsis truncation, `shrinkToFit`, clipboard, and `DrawCmd` generation with zero SDL2/OpenGL dependencies, the Nim conformance runner implements these exact two mocks:
 
 ### 2.1 Conformance `TextMeasurer` (Exact Formula)
 Every Unicode code point (rune) — regardless of UTF-8 byte length (`'a'`, `'ç'`, `'ã'`, `'€'`, `'日'`) and regardless of `fontWeight` — has exact logical advance width:
@@ -34,28 +34,28 @@ Backed by an in-memory `var clipText: string = ""` string captured by closure (`
 
 ## 3. The Golden Conformance Suites (`spec/conformance/`)
 
-18 suites, regenerated from the files in `spec/conformance/` (count derived in `tests/test_conformance.nim` `main()` and audit-guarded against `README.md`):
+18 suites, regenerated from the files in `spec/conformance/` (count derived in `tests/test_conformance.nim` `main()` and audit-guarded against `README.md`; table regenerated from the spec files):
 
 | File | Coverage (generated summary) |
 |---|---|
-| [test_a11y_and_os_v2.json](../spec/conformance/test_a11y_and_os_v2.json) | - case(s).  |
-| [test_anchor_solver_v1.json](../spec/conformance/test_anchor_solver_v1.json) | - case(s).  |
-| [test_flex_solver_v2.json](../spec/conformance/test_flex_solver_v2.json) | - case(s).  |
-| [test_golden_pixels_v1.json](../spec/conformance/test_golden_pixels_v1.json) | 2 case(s). Phase 20.2 deterministic CPU golden-pixel vectors: FNV-1a-64 hash (hex) over the full RGBA8 software-renderer  |
-| [test_i18n_v1.json](../spec/conformance/test_i18n_v1.json) | - case(s).  |
-| [test_interaction_v1.json](../spec/conformance/test_interaction_v1.json) | - case(s).  |
-| [test_phase12_reactive_v2.json](../spec/conformance/test_phase12_reactive_v2.json) | - case(s).  |
-| [test_phase13_tables_forms_v2.json](../spec/conformance/test_phase13_tables_forms_v2.json) | - case(s).  |
-| [test_phase7_visuals_v2.json](../spec/conformance/test_phase7_visuals_v2.json) | - case(s). Verifies IR v2 parsing, emission of cmdShadow/cmdGradient/cmdImage/cmdPath, asymmetric radii/per-side borders, |
-| [test_phase8_animation_and_overlay_v2.json](../spec/conformance/test_phase8_animation_and_overlay_v2.json) | - case(s).  |
-| [test_phase9_typography_bidi_v2.json](../spec/conformance/test_phase9_typography_bidi_v2.json) | - case(s).  |
-| [test_utf8_text_editing_v1.json](../spec/conformance/test_utf8_text_editing_v1.json) | - case(s).  |
-| [test_virtual_list_and_draw_v1.json](../spec/conformance/test_virtual_list_and_draw_v1.json) | - case(s).  |
-| [test_widget_events_v1.json](../spec/conformance/test_widget_events_v1.json) | 2 case(s). ADR-008 portable widget event router semantics (Phase 17): dispatch priority exact (id,kind) > kind wildcard;  |
-| [test_widget_forms_v1.json](../spec/conformance/test_widget_forms_v1.json) | 2 case(s). Phase 16 widget forms/table catalog: intrinsic layout rects (mock measurer runeLen*fontSize*0.5, base fontSize |
-| [test_widget_layout_v1.json](../spec/conformance/test_widget_layout_v1.json) | 5 case(s). Language-agnostic conformance suite for Flutter-style BoxConstraints, 3-pass Flex layout, Alignments, Stack Z- |
-| [test_widget_reconciler_v1.json](../spec/conformance/test_widget_reconciler_v1.json) | 1 case(s). Language-agnostic conformance suite for Flutter-style keyed reconciliation preserving UTF-8 TextInput caret/se |
-| [test_widget_wrap_v1.json](../spec/conformance/test_widget_wrap_v1.json) | 3 case(s). Phase 17 wkWrap greedy flow layout (docs/13 Section 5.2): children fill lines along the horizontal main axis a |
+| [test_a11y_and_os_v2.json](../spec/conformance/test_a11y_and_os_v2.json) | screen-level. a11y_and_os_v2 conformance vectors (screen-level assertions; see the JSON spec). |
+| [test_anchor_solver_v1.json](../spec/conformance/test_anchor_solver_v1.json) | 24 case(s). anchor_solver conformance vectors (screen-level assertions; see the JSON spec). |
+| [test_flex_solver_v2.json](../spec/conformance/test_flex_solver_v2.json) | screen-level. flex_solver_v2 conformance vectors (screen-level assertions; see the JSON spec). |
+| [test_golden_pixels_v1.json](../spec/conformance/test_golden_pixels_v1.json) | 4 case(s). Phase 20.2 deterministic CPU golden-pixel vectors: FNV-1a-64 hash (hex) over the full RGBA8 software-render... |
+| [test_i18n_v1.json](../spec/conformance/test_i18n_v1.json) | 24 case(s). i18n conformance vectors (screen-level assertions; see the JSON spec). |
+| [test_interaction_v1.json](../spec/conformance/test_interaction_v1.json) | screen-level. interaction conformance vectors (screen-level assertions; see the JSON spec). |
+| [test_phase12_reactive_v2.json](../spec/conformance/test_phase12_reactive_v2.json) | screen-level. phase12_reactive_v2 conformance vectors (screen-level assertions; see the JSON spec). |
+| [test_phase13_tables_forms_v2.json](../spec/conformance/test_phase13_tables_forms_v2.json) | screen-level. phase13_tables_forms_v2 conformance vectors (screen-level assertions; see the JSON spec). |
+| [test_phase7_visuals_v2.json](../spec/conformance/test_phase7_visuals_v2.json) | screen-level. Verifies IR v2 parsing, emission of cmdShadow/cmdGradient/cmdImage/cmdPath, asymmetric radii/per-side borde... |
+| [test_phase8_animation_and_overlay_v2.json](../spec/conformance/test_phase8_animation_and_overlay_v2.json) | 6 case(s). phase8_animation_and_overlay_v2 conformance vectors (screen-level assertions; see the JSON spec). |
+| [test_phase9_typography_bidi_v2.json](../spec/conformance/test_phase9_typography_bidi_v2.json) | 16 case(s). phase9_typography_bidi_v2 conformance vectors (screen-level assertions; see the JSON spec). |
+| [test_utf8_text_editing_v1.json](../spec/conformance/test_utf8_text_editing_v1.json) | 7 case(s). utf8_text_editing conformance vectors (screen-level assertions; see the JSON spec). |
+| [test_virtual_list_and_draw_v1.json](../spec/conformance/test_virtual_list_and_draw_v1.json) | 8 case(s). virtual_list_and_draw conformance vectors (screen-level assertions; see the JSON spec). |
+| [test_widget_events_v1.json](../spec/conformance/test_widget_events_v1.json) | 2 case(s). ADR-008 portable widget event router semantics (Phase 17): dispatch priority exact (id,kind) > kind wildcar... |
+| [test_widget_forms_v1.json](../spec/conformance/test_widget_forms_v1.json) | 2 case(s). Phase 16 widget forms/table catalog: intrinsic layout rects (mock measurer runeLen*fontSize*0.5, base fontS... |
+| [test_widget_layout_v1.json](../spec/conformance/test_widget_layout_v1.json) | 5 case(s). Language-agnostic conformance suite for Flutter-style BoxConstraints, 3-pass Flex layout, Alignments, Stack... |
+| [test_widget_reconciler_v1.json](../spec/conformance/test_widget_reconciler_v1.json) | 1 case(s). Language-agnostic conformance suite for Flutter-style keyed reconciliation preserving UTF-8 TextInput caret... |
+| [test_widget_wrap_v1.json](../spec/conformance/test_widget_wrap_v1.json) | 3 case(s). Phase 17 wkWrap greedy flow layout (docs/13 Section 5.2): children fill lines along the horizontal main axi... |
 
 Layer-4 note: `nimble extract` builds the CLI and extracts+validates the 7 showcase screens; the live Chrome CDP suite is `tests/test_extractor_cdp.nim` (`nimble test_live`, not part of `nimble gate`).
 
@@ -63,7 +63,7 @@ Layer-4 note: `nimble extract` builds the CLI and extracts+validates the 7 showc
 
 ## 4. Floating-Point Comparison Policy
 
-In `tests/test_conformance.nim` (and every future target's conformance runner), compare all `float32` coordinates, dimensions, font sizes, and anchor coefficients with tolerance:
+In `tests/test_conformance.nim`, compare all `float32` coordinates, dimensions, font sizes, and anchor coefficients with tolerance:
 
 ```nim
 abs(actual - expected) <= 0.01'f32

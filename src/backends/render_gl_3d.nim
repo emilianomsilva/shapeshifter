@@ -327,3 +327,7 @@ proc destroy*(r: Gl3DRenderer) =
   if r.vao != 0'u32: r.gl.deleteVertexArrays(1, addr r.vao)
   if r.prog != 0'u32: r.gl.deleteProgram(r.prog)
   if r.depthProg != 0'u32: r.gl.deleteProgram(r.depthProg)
+  r.msaaFbo = 0'u32; r.msaaColorRbo = 0'u32; r.msaaDepthRbo = 0'u32
+  r.shadowFbo = 0'u32; r.shadowTex = 0'u32
+  r.ebo = 0'u32; r.vbo = 0'u32; r.vao = 0'u32
+  r.prog = 0'u32; r.depthProg = 0'u32

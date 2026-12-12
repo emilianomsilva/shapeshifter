@@ -65,7 +65,6 @@ const
   XimStyleNothing* = 0x0408'u64
 
   # GLX attributes
-  GlxUseGl* = 1.cint
   GlxDoublebuffer* = 5.cint
   GlxRedSize* = 8.cint
   GlxGreenSize* = 9.cint

@@ -37,6 +37,8 @@ proc testOsProbesAndDrops() =
   let vk = probeVulkanSupport()
   if vk.available:
     doAssert vk.deviceCount >= 1'i32 and vk.primaryGpuName.len > 0
+  else:
+    echo "  SKIP vulkan asserts (no Vulkan ICD on this host)"
   let wl = probeWaylandSupport()
   discard wl.available
   # Phase 19.1: clipboard mime preference + cursor-shape enum pins (header-verified).
@@ -60,7 +62,7 @@ proc testOsProbesAndDrops() =
       doAssert ops.getText() == "ação €100"
       wp.destroy()
     except CatchableError:
-      discard # headless CI without a compositor: pins above still cover the logic
+      echo "  SKIP wayland clipboard live round-trip (no compositor on this host)" # pins above still cover the logic
   doAssert describeWin32Backend().len > 0
   doAssert describeCocoaBackend().len > 0
 

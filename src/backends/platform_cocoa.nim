@@ -3,24 +3,26 @@
 
 when defined(macosx):
   import std/[dynlib, math, times]
-  import contracts/[events, i18n_types, nodes, os_types, style]
+  import contracts/[events, i18n_types, nodes, style]
   import ./cocoa_abi
 
   type
     CocoaPlatform* = ref object
-      nsApp, nsWin, nsView, glCtx, nsDefaultMode: ObcId
+      nsApp, nsWin, nsView, glCtx: ObcId
       dpiScale*: float32
       closed*, f12Pressed*, mouseDown*: bool
       lastNs: int64
       curKind: CursorKind
       keyQueue*: seq[TextInputEvent]
 
+  var cachedGlLib: LibHandle
   proc cocoaGlGetProc*(name: cstring): pointer {.cdecl.} =
-    let hGl = loadLib(NsGlFw)
-    if hGl != nil:
-      let sym = hGl.symAddr(name)
-      unloadLib(hGl)
-      return sym
+    # Load the OpenGL framework once and keep the handle: returned symbol
+    # pointers must stay valid for the process lifetime.
+    if cachedGlLib == nil:
+      cachedGlLib = loadLib(NsGlFw)
+    if cachedGlLib != nil:
+      return cachedGlLib.symAddr(name)
     nil
 
   proc nsString(s: string): ObcId =
@@ -50,7 +52,7 @@ when defined(macosx):
       discard objcMsg1U64(app, selRegisterName("activateIgnoringOtherApps:".cstring), 1'u64)
     let sc = clamp(float32(objcMsgGetF64(win, selRegisterName("backingScaleFactor".cstring))), 1.0'f32, 4.0'f32)
     result = CocoaPlatform(
-      nsApp: app, nsWin: win, nsView: view, glCtx: glCtx, nsDefaultMode: nsString("kCFRunLoopDefaultMode"),
+      nsApp: app, nsWin: win, nsView: view, glCtx: glCtx,
       dpiScale: sc, lastNs: int64(epochTime() * 1e9)
     )
 
@@ -90,9 +92,12 @@ when defined(macosx):
     let pool = objcMsg0(objcMsg0(objcGetClass("NSAutoreleasePool".cstring), selRegisterName("alloc".cstring)), selRegisterName("init".cstring))
     var until = objcMsg1F64(objcGetClass("NSDate".cstring), selRegisterName("dateWithTimeIntervalSinceNow:".cstring),
                             float64(max(0'i32, timeoutMs)) / 1000.0)
+    # Recreated per poll inside this call's autorelease pool: storing an
+    # autoreleased NSString across pool drains would dangle.
+    let mode = nsString("kCFRunLoopDefaultMode")
     while true:
       let ev = objcMsgNextEvent(p.nsApp, selRegisterName("nextEventMatchingMask:untilDate:inMode:dequeue:".cstring),
-                                0xFFFFFFFFFFFFFFFF'u64, until, p.nsDefaultMode, 1'u8)
+                                0xFFFFFFFFFFFFFFFF'u64, until, mode, 1'u8)
       until = nil
       if ev == nil: break
       hadInput = true

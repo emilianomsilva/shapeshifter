@@ -23,6 +23,6 @@ Task: Build a certified clean-room native `shapeshifter` target for `<TARGET_LAN
 
 Verification Gate:
 - Confirm 100% pass rate on all 5 conformance suites + 0 compiler/linter warnings in `<TARGET_LANG>`.
-- Run `nimble check` to confirm flagship `-nim` checks remain 100% green (note: update `tools/audit/audit.nim` to exempt `targets/py/` ONLY if `<TARGET_LANG>` is `py`, while continuing to forbid Python/Node in root, `tools/`, and `src/`).
+- Run `nimble gate` to confirm flagship `-nim` checks remain 100% green (note: update `tools/audit/audit.nim` to exempt `targets/py/` ONLY if `<TARGET_LANG>` is `py`, while continuing to forbid Python/Node in root, `tools/`, and `src/`).
 - Update `PROGRESS.md` and report certification results clearly.
 ```

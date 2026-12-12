@@ -6,6 +6,7 @@ import contracts/[animation_types, draw_cmd, events, geometry, i18n_types, nodes
 import ./[animator, i18n, interaction, multiline_text, overlay, rich_text,
           text_input, text_utf8, widgets_forms, widgets_table]
 import ./[draw_primitives, draw_viewport]
+export draw_primitives ## canonical emit helpers (single home: draw_primitives.nim)
 
 proc scaleGradient(g: GradientSpec; effOpacity: float32): GradientSpec =
   var scaled = newSeqOfCap[GradientStop](g.stops.len)
@@ -14,24 +15,6 @@ proc scaleGradient(g: GradientSpec; effOpacity: float32): GradientSpec =
   result = GradientSpec(
     kind: g.kind, angleDeg: g.angleDeg, cx: g.cx, cy: g.cy, stops: scaled
   )
-
-proc emitFlatRect*(rect: Rect; fill: Color; radius = 0.0'f32; cmds: var seq[DrawCmd]) {.inline.} =
-  cmds.add(DrawCmd(kind: cmdRect, rect: rect, fillColor: fill,
-                   borderColor: TransparentColor, borderWidth: 0.0'f32, radius: radius))
-
-proc emitTextLine*(x, y: float32; style: VisualStyle; text: string; fontSize: float32;
-                  color: Color; cmds: var seq[DrawCmd]) {.inline.} =
-  cmds.add(DrawCmd(kind: cmdText, x: x, y: y, lineHeight: style.lineHeight,
-                   text: text, fontSize: fontSize, fontWeight: style.fontWeight, color: color))
-
-proc emitBoxRect*(rect: Rect; style: VisualStyle; effOpacity: float32; cmds: var seq[DrawCmd]) =
-  cmds.add(DrawCmd(
-    kind: cmdRect, rect: rect, fillColor: scaleAlpha(style.bgColor, effOpacity),
-    borderColor: scaleAlpha(style.borderColor, effOpacity), borderWidth: style.borderWidth,
-    radius: style.radius, radii: effRadii(style), hasRadii: style.hasRadii,
-    edgeWidths: effEdgeWidths(style), edgeColors: effEdgeColors(style, effOpacity),
-    hasEdgeBorders: style.hasEdgeBorders
-  ))
 
 proc emitPanelOrButton(node: InteractiveNode; style: VisualStyle;
                        effOpacity: float32; measure: TextMeasurer;

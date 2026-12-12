@@ -14,6 +14,7 @@ jobs:
     name: nimble gate (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ matrix.experimental }}
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -38,6 +39,10 @@ jobs:
       - name: Quality gate (audit + unit tests + conformance, headless)
         shell: bash
         run: nimble gate
+      - name: Compile-check all demo apps (Linux only, after gate)
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: nimble check_apps
 
   # WASM engine (ADR-010): spike + native ABI logic + Node determinism
   # harness + Canvas2D host translator tests. Non-blocking until the first
@@ -70,6 +75,7 @@ jobs:
           nimble wasm_spike
           nimble wasm_test
           nimble wasm_host_test
+          nimble test_serve
 
   # Live suites (Chrome CDP extraction incl. sprite inlining, GPU smoke):
   # manual dispatch only — needs Chrome + a display/Xvfb, not part of the gate.
@@ -85,13 +91,17 @@ jobs:
         run: |
           curl https://nim-lang.org/choosenim/init.sh -sSf | sh -s -- -y 2.4.2
           echo "$HOME/.nimble/bin" >> "$GITHUB_PATH"
-      - name: Install Chrome + Xvfb
+      - name: Install Xvfb + SDL runtime, assert Chrome present
         shell: bash
         run: |
-          which google-chrome chromium chromium-browser xvfb-run || sudo apt-get update && sudo apt-get install -y xvfb
+          sudo apt-get update
+          sudo apt-get install -y xvfb libsdl2-2.0-0
+          command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser
       - name: Extract + live CDP tests
         shell: bash
         run: nimble test_live
-      - name: Live GL smoke (Xvfb)
+      - name: Live GL smokes (Xvfb)
         shell: bash
-        run: nim c -r tests/test_native_gl_smoke.nim
+        run: |
+          xvfb-run -a nim c -r tests/test_native_gl_smoke.nim
+          xvfb-run -a nim c -r tests/test_gpu_smoke.nim

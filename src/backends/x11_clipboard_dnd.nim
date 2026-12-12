@@ -6,14 +6,26 @@ import ./x11_gl_abi
 
 proc readWindowStringProp*(dpy: XDisplay; win: XWindow; prop: XAtom): string =
   if dpy == nil or win == 0'u64 or prop == 0'u64: return ""
-  var actType: XAtom = 0'u64; var actFmt: cint = 0
-  var nItems, bytesAfter: uint64 = 0'u64; var propPtr: pointer = nil
-  if xGetWindowProperty(dpy, win, prop, 0, 1024 * 64, 1, AnyPropertyType,
-                        addr actType, addr actFmt, addr nItems, addr bytesAfter, addr propPtr) == 0 and propPtr != nil:
-    if nItems > 0'u64:
-      result = newString(int(nItems))
-      copyMem(addr result[0], propPtr, int(nItems))
-    discard xFree(propPtr)
+  # Format-8 string assumption (current callers only request UTF8_STRING /
+  # STRING). Loops on bytesAfter with a 16 MiB cap; offset is in 32-bit units.
+  var offset: int64 = 0
+  while result.len < 16 * 1024 * 1024:
+    var actType: XAtom = 0'u64; var actFmt: cint = 0
+    var nItems, bytesAfter: uint64 = 0'u64; var propPtr: pointer = nil
+    let callOk = xGetWindowProperty(dpy, win, prop, offset, 1024 * 64, 1, AnyPropertyType,
+                                    addr actType, addr actFmt, addr nItems, addr bytesAfter, addr propPtr) == 0
+    if not callOk:
+      break
+    if propPtr != nil and nItems > 0'u64:
+      let room = 16 * 1024 * 1024 - result.len
+      let take = min(int(nItems), room)
+      let prevLen = result.len
+      result.setLen(prevLen + take)
+      copyMem(addr result[prevLen], propPtr, take)
+    if propPtr != nil: discard xFree(propPtr)
+    if bytesAfter == 0'u64 or nItems == 0'u64:
+      break
+    offset += int64((nItems + 3'u64) div 4'u64)
 
 proc requestClipboardTarget*(dpy: XDisplay; win: XWindow;
                              atomClip, targetAtom, atomSelProp: XAtom): tuple[ok: bool, text: string] =

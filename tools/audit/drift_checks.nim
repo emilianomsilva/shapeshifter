@@ -59,7 +59,6 @@ const
   ExtractorForbiddenPrefixes* = ["src/backends/", "src/core/", "src/widgets/", "src/app/", "src/cli/"]
   BackendForbiddenPrefixes* = ["core/", "widgets/", "app/", "cli/", "tools/"]
   UmbrellaForbiddenPrefixes* = ["src/backends/", "src/app/", "src/cli/", "tools/"]
-  WasmEngineForbiddenPrefixes* = ["src/backends/", "src/app/", "src/cli/", "tools/extractor/"]
 
 
 func stripCommentAndStrings*(line: string; inBlockComment: var bool;
@@ -141,6 +140,71 @@ proc auditDriftChecks*(rootDir: string; confCount: int; errors: var seq[string])
         if a != confCount or b != confCount:
           errors.add("README.md: anti-drift: conformance fraction " & $a & "/" & $b &
             " != " & $confCount & " spec/conformance/*.json suites")
+  # Fixture/build drift: committed clean-checkout fixtures must byte-match
+  # fresh extractor output whenever build/ exists (auditor E-M4).
+  for screenName in ["main", "showcase_phase9", "cloud_pipeline_p10", "media_vault_p11",
+                     "quant_desk_p12", "studio_3d_table_p13", "hybrid_widgets_p14"]:
+    let built = rootDir / "build" / (screenName & ".ssir.json")
+    let committed = rootDir / "tests" / "fixtures" / (screenName & ".ssir.json")
+    if fileExists(built) and fileExists(committed) and readFile(built) != readFile(committed):
+      errors.add("tests/fixtures/" & screenName &
+        ".ssir.json: fixture drift vs build/ (re-run nimble extract and copy build/*.ssir.json into tests/fixtures/)")
+  # ADR range guard: README/AGENTS must name the actual ADR count.
+  block:
+    var adrCount = 0
+    let adrDir = rootDir / "adr"
+    if dirExists(adrDir):
+      for kind, path in walkDir(adrDir):
+        if kind == pcFile and extractFilename(path).startsWith("ADR-"):
+          inc adrCount
+    if adrCount > 0:
+      let wantLong = "ADR-001..ADR-" & align($adrCount, 3, '0')
+      let wantShort = "ADR-001.." & align($adrCount, 3, '0')
+      for docName in ["README.md", "AGENTS.md"]:
+        let docPath = rootDir / docName
+        if fileExists(docPath):
+          let docText = readFile(docPath)
+          if "ADR-001.." in docText and wantLong notin docText and wantShort notin docText:
+            errors.add(docName & ": anti-drift: ADR range must be " & wantLong)
+  # AGENTS src/core file-count guard.
+  block:
+    let agentsPath = rootDir / "AGENTS.md"
+    let coreDir = rootDir / "src" / "core"
+    if fileExists(agentsPath) and dirExists(coreDir):
+      var coreCount = 0
+      for kind, path in walkDir(coreDir):
+        if kind == pcFile and path.endsWith(".nim"):
+          inc coreCount
+      for line in readFile(agentsPath).splitLines():
+        if "Layer 2:" in line and " files" in line:
+          var numStr = ""
+          var j = line.find(" files") - 1
+          while j >= 0 and line[j] in Digits:
+            numStr = $line[j] & numStr
+            dec j
+          if numStr.len > 0 and parseInt(numStr) != coreCount:
+            errors.add("AGENTS.md: anti-drift: src/core count " & numStr & " != actual " & $coreCount)
+  # Docs suite-count guard: "<n> suites" must equal the derived count.
+  for docName in ["docs/03_STRICT_COMPILATION_AND_QUALITY.md", "CONTRIBUTING_LLM.md"]:
+    let docPath = rootDir / docName
+    if fileExists(docPath) and confCount > 0:
+      for line in readFile(docPath).splitLines():
+        let words = line.replace("(", " ").replace(")", " ").splitWhitespace()
+        for wi in 0 ..< words.high:
+          var allDigits = words[wi].len > 0
+          for ch in words[wi]:
+            if ch notin Digits: allDigits = false
+          if allDigits and words[wi + 1].startsWith("suites") and parseInt(words[wi]) != confCount:
+            errors.add(docName & ": anti-drift: suite count " & words[wi] & " != " & $confCount)
+  # nim_wasm.cfg must mirror the load-bearing builder flags (auditor E-M9).
+  block:
+    let cfgPath = rootDir / "tools" / "wasm" / "nim_wasm.cfg"
+    if fileExists(cfgPath):
+      let cfgText = readFile(cfgPath)
+      for tok in ["stack-size=8388608", "-lsetjmp", "nimAllocPagesViaMalloc"]:
+        if tok notin cfgText:
+          errors.add("tools/wasm/nim_wasm.cfg: anti-drift: missing load-bearing flag token `" &
+            tok & "` (must mirror wasm_build.nim)")
   let runner = rootDir / "tests" / "test_conformance.nim"
   if fileExists(runner) and confCount > 0:
     let text = readFile(runner)

@@ -129,8 +129,12 @@ proc wlClipGetFor(wp: WaylandPlatform): string {.gcsafe, raises: [].} =
     if poll(addr pfd, 1, 50) > 0:
       let n = read(fds[0], addr buf[0], 4096)
       if n == 0: break # EOF: source finished
-      if n < 0: continue # EINTR et al.: retry within idle budget
-      outText.add(buf[0 ..< int(n)])
+      if n < 0:
+        inc idleRounds # persistent read errors must not spin forever
+        continue
+      let room = max(0, 16 * 1024 * 1024 - outText.len)
+      outText.add(buf[0 ..< min(int(n), room)])
+      if room <= int(n): break # 16 MiB paste cap reached
       idleRounds = 0
       continue
     inc idleRounds

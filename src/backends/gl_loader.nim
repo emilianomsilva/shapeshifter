@@ -16,11 +16,8 @@ const
   GlColorBufferBit* = 0x00004000'u32
   GlDepthBufferBit* = 0x00000100'u32
   GlTriangles* = 0x0004'u32
-  GlLines* = 0x0001'u32
   GlBlend* = 0x0BE2'u32
   GlDepthTest* = 0x0B71'u32
-  GlCullFace* = 0x0B44'u32
-  GlBack* = 0x0405'u32
   GlScissorTest* = 0x0C11'u32
   GlFrontAndBack* = 0x0408'u32
   GlLineMode* = 0x1B01'u32
@@ -49,7 +46,6 @@ const
   GlFramebufferComplete* = 0x8CD5'u32
   GlDepthComponent* = 0x1902'u32
   GlDepthComponent24* = 0x81A6'i32
-  GlDepthComponent32F* = 0x8CB5'i32
   GlTexture1* = 0x84C1'u32
   GlClampToEdge* = 0x812F'i32
   GlUnpackAlignment* = 0x0CF5'u32
@@ -244,10 +240,16 @@ proc deletePrograms*(gl: GlProcs; progs: openArray[GlUint]) {.sideEffect.} =
 
 proc linkGlProgram*(gl: GlProcs; vsSrc, fsSrc: string): GlUint =
   let vs = compileGlShader(gl, GlVertexShader, vsSrc)
-  let fs = compileGlShader(gl, GlFragmentShader, fsSrc)
-  let prog = gl.createProgram()
-  gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog)
-  gl.deleteShader(vs); gl.deleteShader(fs)
+  var prog: GlUint = 0
+  try:
+    let fs = compileGlShader(gl, GlFragmentShader, fsSrc)
+    prog = gl.createProgram()
+    gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog)
+    gl.deleteShader(vs); gl.deleteShader(fs)
+  except CatchableError:
+    gl.deleteShader(vs)
+    if prog != 0'u32: gl.deleteProgram(prog)
+    raise
   var status: GlInt = 0
   gl.getProgramiv(prog, GlLinkStatus, addr status)
   if status == 0:

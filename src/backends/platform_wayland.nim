@@ -103,7 +103,7 @@ proc onKbdKey(data, k: pointer; ser, tm, key, st: uint32) {.cdecl.} =
       let n = wp.libs.xkb.xkbKeyUtf8(wp.xkbState, key + 8'u32, buf.cstring, 31)
       if n > 0:
         var clean = ""
-        for bi in 0 ..< int(n):
+        for bi in 0 ..< min(int(n), 31):
           if uint8(buf[bi]) >= 32'u8 and uint8(buf[bi]) != 127'u8: clean.add(buf[bi])
         ev.textInput = clean
     wp.keyQueue.add(ev); wp.redrawn = true
@@ -287,6 +287,7 @@ proc pollEvents*(wp: WaylandPlatform; timeoutMs: int32; input: var UiInputState;
 
 proc destroy*(wp: WaylandPlatform) =
   if wp == nil or wp.dpy == nil: return
+  gWaylandEglGetProc = nil
   let L = wp.libs
   if wp.eglDpy != nil:
     discard L.egl.eglMakeCurrent(wp.eglDpy, nil, nil, nil)

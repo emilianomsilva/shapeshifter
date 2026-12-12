@@ -23,7 +23,7 @@ Task (Phases 4 & 5 - Unified CLI, Flagship MVP Demo App & Hardening):
    - Use event-driven dirty-flag rendering (`needsRedraw`) with pre-allocated `cmds` and `events` buffers (`cmds.setLen(0)`) so idle CPU stays < 0.5%.
 3. Full End-to-End Verification & Hardening:
    - Run `nimble extract` -> confirm `build/main.ssir.json` generates and validates cleanly.
-   - Run `nimble check` -> confirm 0 warnings, 0 errors, `audit` pass, 100% unit tests pass, 5/5 conformance suites pass.
+   - Run `nimble gate` -> confirm 0 warnings, 0 errors, `audit` pass, 100% unit tests pass, 5/5 conformance suites pass.
    - Run `nimble release` -> measure and report the EXACT stripped binary size of `build/bin/shapeshifter_app` (must be < 2.0 MB; if over 2.0 MB, diagnose font/symbol size and optimize until under budget).
    - Confirm CLI help, `shapeshifter validate build/main.ssir.json`, `shapeshifter check -nim`, and `shapeshifter build -rust` (exit 2 with helpful message) all work.
 4. Update `PROGRESS.md` (< 80 lines) marking Phases 0-5 complete, and give the human operator the single command (`nimble dev` or `./build/bin/shapeshifter_app`) to launch the app.

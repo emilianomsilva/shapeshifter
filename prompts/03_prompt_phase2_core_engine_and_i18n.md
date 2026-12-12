@@ -26,7 +26,7 @@ Implement the pure, deterministic, zero-OS, zero-C-FFI core engine inside `src/c
    - `test_all.nim` MUST run all core and extractor unit tests headlessly.
 
 Verification Gate:
-- Run `nimble check` (`nimble audit` + `nimble test` + `nimble conformance`).
+- Run `nimble gate` (`nimble audit` + `nimble test` + `nimble conformance`).
 - Confirm ZERO OS/SDL2/OpenGL/`importc` references inside `src/contracts/` and `src/core/`.
 - Confirm 0 warnings, 0 errors, every `.nim` file under 350 LOC, and 100% pass across all unit tests and all 5 conformance suites.
 - Update `PROGRESS.md` (< 80 lines) and report results in plain English.

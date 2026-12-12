@@ -29,7 +29,7 @@ func mapMacKeyCode*(vk: uint16; cmd, shift: bool): KeyAction =
 
 when defined(macosx):
   const
-    ObjcLib* = "libobjc.A.dylib"
+    ObcLib* = "libobjc.A.dylib"
     CocoaFw* = "/System/Library/Frameworks/Cocoa.framework/Cocoa"
     NsGlFw* = "/System/Library/Frameworks/OpenGL.framework/OpenGL"
     NsWindowMask* = 15'u64 # Titled | Closable | Miniaturizable | Resizable

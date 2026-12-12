@@ -2,9 +2,9 @@
 ## Layer 4 (app): compiles cleanly with zero OS/GPU dependencies.
 
 import std/[math, strutils, tables]
-import contracts/[events, geometry, i18n_types, nodes, style, typography_types]
-import core/[art2d, draw_builder, flex_solver, i18n, interaction, ir_loader, mesh3d_forms,
-             multiline_text, scene2d, text_input, virtual_list, widgets_forms]
+import contracts/[events, i18n_types, nodes, style, typography_types]
+import core/[art2d, draw_builder, flex_solver, frame_step, i18n, interaction, ir_loader, mesh3d_forms,
+             scene2d]
 import widgets/widgets
 import ./hybrid_scenes
 import ./hybrid_types
@@ -159,29 +159,17 @@ proc stepHybridFrame*(app: var HybridApp; winW, winH: float32; keyEv: TextInputE
   app.events.setLen(0)
   let prevHov = app.input.hoveredId
   let prevCaret = app.input.caretVisible
-  updateInteraction(app.screen.nodes, app.input, app.events)
-  let navHandled = stepFocusNavigation(app.screen.nodes, app.input, keyEv, app.events)
-  if navHandled: result = true
-
-  for i in 0 .. app.screen.nodes.high:
-    if app.screen.nodes[i].kind == nkTextInput:
-      updateTextMouseSelection(app.screen.nodes[i], app.input, app.screen.nodes[i].styleNormal.padding.left, measure)
-
-  if updateFormWidgets(app.screen.nodes, app.input, keyEv, app.events, winH):
-    result = true
-
   let fIdx = findNodeIndex(app.screen.nodes, "wFilterInput")
   let beforeTxt = if fIdx >= 0: app.screen.nodes[fIdx].text else: app.filterQuery
-  if not navHandled:
-    processTextInput(app.screen.nodes, app.input, keyEv, clipboard, dt, app.events)
+  let stepped = stepCoreFrame(app.screen.nodes, app.input, keyEv, clipboard, dt, measure, winH, app.events)
+  if stepped.navHandled or stepped.formsChanged or stepped.viewportsChanged: result = true
   if fIdx >= 0 and app.screen.nodes[fIdx].text != beforeTxt:
     app.filterQuery = app.screen.nodes[fIdx].text
     app.uiDirty = true
 
-  # Phase 16 widget forms: textarea input + prop sync from retained node state.
+  # Phase 16 widget forms: textarea prop sync (input processed by stepCoreFrame).
   let taIdx = findNodeIndex(app.screen.nodes, "wNotes")
   if taIdx >= 0 and app.input.focusedId == "wNotes":
-    processTextAreaInput(app.screen.nodes[taIdx], app.input, keyEv, clipboard, measure, app.events)
     app.formsNotes = app.screen.nodes[taIdx].text
   let priIdx = findNodeIndex(app.screen.nodes, "wPriority")
   if priIdx >= 0: app.formsPriority = app.screen.nodes[priIdx].form.selectedIndex
@@ -191,17 +179,6 @@ proc stepHybridFrame*(app: var HybridApp; winW, winH: float32; keyEv: TextInputE
   let norIdx = findNodeIndex(app.screen.nodes, "wRadioNormal")
   if urgIdx >= 0 and app.screen.nodes[urgIdx].form.checked: app.formsUrgent = true
   elif norIdx >= 0 and app.screen.nodes[norIdx].form.checked: app.formsUrgent = false
-
-  for i in 0 .. app.screen.nodes.high:
-    if app.screen.nodes[i].kind == nkViewport:
-      let ps = app.screen.nodes[i].list.scrollY
-      let pr = app.screen.nodes[i].list.selectedIndex
-      let ph = app.screen.nodes[i].list.hoveredIndex
-      let pb = app.screen.nodes[i].list.scrollbarHovered
-      updateVirtualList(app.screen.nodes[i], app.input, app.events)
-      if app.screen.nodes[i].list.scrollY != ps or app.screen.nodes[i].list.selectedIndex != pr or
-         app.screen.nodes[i].list.hoveredIndex != ph or app.screen.nodes[i].list.scrollbarHovered != pb:
-        result = true
 
   for ev in app.events:
     case ev.kind

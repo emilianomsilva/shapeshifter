@@ -1,11 +1,11 @@
-## PNG/JPEG/GIF image decoder wrapping vendored vendor/stb_image.h.
+## PNG/JPEG/GIF image decoder wrapping vendored src/vendor/stb_image.h.
 ## GIF support is first-frame only (stbi_load_from_memory semantics).
 ## Layer 3 (backends): imports std/[base64, os] ONLY.
 
 import std/[base64, os]
 
 const
-  VendorDirImg = parentDir(parentDir(parentDir(currentSourcePath()))) / "vendor"
+  VendorDirImg = parentDir(parentDir(currentSourcePath())) / "vendor"
 
 {.passc: "-I\"" & VendorDirImg & "\"".}
 {.emit: """
@@ -60,4 +60,6 @@ proc decodeBase64Image*(b64: string): DecodedImage =
   ## Decodes base64-encoded PNG/JPEG/GIF asset into RGBA8 pixels.
   if b64.len == 0:
     raise newException(ValueError, "Empty base64 image payload.")
+  if b64.len > 0x7FFFFFFF:
+    raise newException(ValueError, "Base64 image payload too large.")
   result = decodeImageBytes(decode(b64))

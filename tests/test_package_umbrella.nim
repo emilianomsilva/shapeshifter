@@ -19,18 +19,47 @@ proc testUmbrellaWidgetTree() =
   var input = UiInputState()
   var evs: seq[UiEvent] = @[]
   reconcileAndLayout(root, 400.0'f32, 120.0'f32, retained, nodes, input, evs, umbrellaMeasurer)
-  doAssert nodes.len > 0, "umbrella widget tree produced no nodes"
+  doAssert nodes.len == 2, "umbrella widget tree must produce row+button nodes"
 
 proc testUmbrellaBakedScreen() =
   var screen = parseScreenIr(MainScreenJson)
   var input = UiInputState()
   var cmds: seq[DrawCmd] = @[]
   buildFrameDrawCmds(screen, input, initTable[string, seq[string]](), umbrellaMeasurer, cmds)
-  doAssert cmds.len > 0, "umbrella baked screen produced no draw commands"
+  doAssert cmds.len == 24, "umbrella baked screen must produce the pinned 24 DrawCmds"
+
+
+proc testUmbrellaSurface() =
+  ## One live symbol per umbrella-exported module (dropping a module from
+  ## src/shapeshifter.nim must break this test, auditor E-L4).
+  doAssert abs(BezierEase.x1 - 0.25'f32) < 0.001'f32        # animation_types
+  doAssert DrawCmdSchemaVersionV2 == "2.0.0"                 # draw_cmd
+  doAssert ord(lmFlex) == 1                                  # layout_types
+  doAssert ord(arButton) == 2                                # os_types (A11yRole)
+  doAssert ord(btValue) == 1                                 # reactive_types (BindTarget)
+  let v2 = Vec2(x: 1.0'f32, y: 2.0'f32)                       # scene_types
+  doAssert v2.x == 1.0'f32
+  doAssert ord(tlNim) == 0                                   # target_types
+  let span = RichSpan(text: "héllo", bold: true)             # typography_types
+  doAssert span.text.runeLen == 5
+  discard TableSpec()                                        # contracts/widget_types
+  discard VisualStyle()                                      # style
+  let store = initI18nStore()                                # core/i18n
+  doAssert store.activeLocale == "en-US"
+  doAssert hitTest(newSeq[InteractiveNode](), 0.0'f32, 0.0'f32) == "" # core/interaction
+  let field = InteractiveNode(kind: nkTextInput, text: "héllo",
+                              caretRuneIdx: 2'i32, selectionAnchor: 0'i32) # core/text_input
+  doAssert getSelectedText(field) == "hé"
+  doAssert runeSlice("héllo", 0'i32, 2'i32) == "hé"          # core/text_utf8
+  let metrics = computeVirtualListMetrics(                   # core/virtual_list
+    Rect(x: 0.0'f32, y: 0.0'f32, w: 100.0'f32, h: 100.0'f32), 20.0'f32, 3'i32, 0.0'f32)
+  doAssert metrics.lastIdx >= metrics.firstIdx
+  doAssert sizeof(TextMeasurer) > 0                          # i18n_types
 
 proc runPackageUmbrellaTests*() =
   testUmbrellaWidgetTree()
   testUmbrellaBakedScreen()
+  testUmbrellaSurface()
   echo "test_package_umbrella passed (import shapeshifter headless smoke)."
 
 when isMainModule:

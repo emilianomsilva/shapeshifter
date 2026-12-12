@@ -3,7 +3,7 @@
 ## verifies anchors, pseudo-states (:hover/:active/:focus), --ss-* tokens,
 ## parentClipId, UTF-8 preservation, and temp profile cleanup.
 
-import std/[json, os, strutils, tables]
+import std/[json, os, strutils, tables, algorithm]
 import contracts/[animation_types, draw_cmd, events, geometry, layout_types, nodes, reactive_types, scene_types]
 import core/[anchor_solver, animator, draw_builder, flex_solver, i18n, interaction, ir_loader, overlay, scene3d]
 import backends/render_software
@@ -20,10 +20,13 @@ proc findNode(nodes: JsonNode; id: string): JsonNode =
       return n
   doAssert false, "Missing expected node id: " & id
 
-proc countTempProfiles(): int =
+proc tempProfileNames(): seq[string] =
+  ## Sorted temp-profile directory names (set-diff leak check: a leak is a
+  ## NEW profile name after the run, not merely a count change).
   for kind, path in walkDir(getTempDir()):
     if kind == pcDir and extractFilename(path).startsWith("shapeshifter_cdp_"):
-      inc result
+      result.add(extractFilename(path))
+  result.sort()
 
 proc testStarterMainExtraction() =
   let outPath = "build/main.ssir.json"
@@ -402,7 +405,7 @@ proc testSpriteImageInlining() =
   doAssert foundAsset
 
 proc runExtractorCdpTests*() =
-  let beforeProfiles = countTempProfiles()
+  let beforeProfiles = tempProfileNames()
   testStarterMainExtraction()
   testParentClipShrinkAndUtf8Fixture()
   testRichVisualsV2Fixture()
@@ -415,7 +418,7 @@ proc runExtractorCdpTests*() =
   testHybridWidgetRootThemeTokens()
   testScenes2D3DAndLightThemeParity()
   testSpriteImageInlining()
-  doAssert countTempProfiles() <= beforeProfiles, "Temporary Chrome profile directory leaked!"
+  doAssert tempProfileNames() == beforeProfiles, "Temporary Chrome profile directory leaked: " & $tempProfileNames()
   echo "test_extractor_cdp.nim passed (live Chrome CDP extraction v1+v2+p10+p11+p12+tables_forms+widgets+scenes2d3d)."
 
 when isMainModule:

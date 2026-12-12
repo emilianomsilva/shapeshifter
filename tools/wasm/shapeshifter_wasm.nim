@@ -47,10 +47,9 @@
 ## clipRect, cmdShadow shadowRect, cmdGradient gradRect, cmdImage imageRect,
 ## cmdPath rect = points bounding box (0 if empty).
 
-import std/[strutils, tables, unicode]
+import std/[math, strutils, tables, unicode]
 import contracts/[draw_cmd, events, geometry, i18n_types, nodes, style]
-import core/[draw_builder, interaction, ir_loader, multiline_text, text_input,
-             virtual_list, widgets_forms]
+import core/[draw_builder, frame_step, interaction, ir_loader]
 import ./wasm_serialize
 
 const
@@ -104,12 +103,19 @@ proc ss_reset*(): int32 {.exportc.} =
   gWinH = 0.0'f32
   result = 0
 
+proc finite32(v: float32): bool {.inline.} =
+  v == v and v != Inf and v != NegInf
+
 proc ss_resize*(w: float32; h: float32): int32 {.exportc.} =
+  if not finite32(w) or not finite32(h):
+    return SsErrBadArg
   gWinW = w
   gWinH = h
   result = 0
 
 proc ss_pointer*(x: float32; y: float32; down: int32): int32 {.exportc.} =
+  if not finite32(x) or not finite32(y):
+    return SsErrBadArg
   let wasDown = gInput.mouseDown
   gInput.mouseX = x
   gInput.mouseY = y
@@ -121,6 +127,8 @@ proc ss_pointer*(x: float32; y: float32; down: int32): int32 {.exportc.} =
   result = 0
 
 proc ss_wheel*(dy: float32): int32 {.exportc.} =
+  if not finite32(dy):
+    return SsErrBadArg
   gInput.wheelDeltaY += dy
   result = 0
 
@@ -162,33 +170,9 @@ proc ss_frame*(dtMs: float32): int32 {.exportc.} =
     let clipboard = ClipboardOps(
       getText: proc (): string = "",
       setText: proc (text: string) = discard text)
-    let dt = dtMs / 1000.0'f32
+    let dt = (if finite32(dtMs): clamp(dtMs, 0.0'f32, 1000.0'f32) else: 0.0'f32) / 1000.0'f32
     gEvents.setLen(0)
-    updateInteraction(gScreen.nodes, gInput, gEvents)
-    for i in 0 .. gScreen.nodes.high:
-      if gScreen.nodes[i].kind == nkTextInput:
-        updateTextMouseSelection(gScreen.nodes[i], gInput,
-                                 gScreen.nodes[i].styleNormal.padding.left, measure)
-    let emptyEv = TextInputEvent(textInput: "", keyAction: kaNone,
-                                 shiftDown: false, ctrlDown: false)
-    var queue = gKeys
-    if queue.len == 0:
-      queue = @[emptyEv]
-    var firstEv = true
-    for keyEv in queue:
-      let navHandled = stepFocusNavigation(gScreen.nodes, gInput, keyEv, gEvents)
-      discard updateFormWidgets(gScreen.nodes, gInput, keyEv, gEvents, gWinH)
-      if not navHandled:
-        processTextInput(gScreen.nodes, gInput, keyEv, clipboard,
-                         if firstEv: dt else: 0.0'f32, gEvents)
-      firstEv = false
-    for i in 0 .. gScreen.nodes.high:
-      if gScreen.nodes[i].kind == nkTextArea:
-        for keyEv in queue:
-          processTextAreaInput(gScreen.nodes[i], gInput, keyEv, clipboard,
-                               measure, gEvents)
-      if gScreen.nodes[i].kind == nkViewport:
-        updateVirtualList(gScreen.nodes[i], gInput, gEvents)
+    discard stepCoreFrame(gScreen.nodes, gInput, gKeys, clipboard, dt, measure, gWinH, gEvents)
     buildFrameDrawCmds(gScreen, gInput, gListRows, measure, gCmds, gWinW, gWinH)
     gKeys.setLen(0)
     gInput.mouseJustPressed = false
@@ -196,6 +180,11 @@ proc ss_frame*(dtMs: float32): int32 {.exportc.} =
     gInput.wheelDeltaY = 0.0'f32
     result = int32(gCmds.len)
   except CatchableError:
+    # Clear queued input/edge flags so a failed frame cannot replay them.
+    gKeys.setLen(0)
+    gInput.mouseJustPressed = false
+    gInput.mouseJustReleased = false
+    gInput.wheelDeltaY = 0.0'f32
     result = SsErrEngine
 
 proc ss_drawcmd_count*(): int32 {.exportc.} =

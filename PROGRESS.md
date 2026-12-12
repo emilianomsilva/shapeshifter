@@ -1,7 +1,7 @@
 # PROGRESS.md - Session Handoff State
 
 - **Project**: `shapeshifter` (Only target: `-nim` per ADR-007)
-- **Current Phase**: Phases 15–20 + Phase A (v0.2.0, tagged) published PUBLIC; WASM Phases B–E implemented (v0.3.0): toolchain spike, embeddable wasm32-wasi engine, Canvas2D browser demo (60 fps headless-verified), CI wasm job. Next: 3 agnostic auditor passes + fix all findings.
+- **Current Phase**: WASM Phases B–E (v0.3.0) + 3-agnostic-auditor fix pass complete (2026-12-12): all confirmed findings corrected, gate + wasm suites + clean-room install + all-apps compile + headless-Chrome demo re-verified. Next: push, confirm CI (incl. wasm job) green, then flip wasm job blocking.
 - **Last Verified Nim Version**: Nim 2.4.2 (Linux amd64)
 - **Last Updated**: 2026-12-12
 
@@ -14,6 +14,12 @@
 
 - Phase B spike: Nim→clang wasm32-wasi reactor under Node (`nimble wasm_spike` SPIKE OK). Phase C: `tools/wasm/shapeshifter_wasm.nim` C ABI; native↔wasm `SS_HASH=4022278378363615973` identical (`nimble wasm_test`). Key fixes: 8MB stack, `-d:nimAllocPagesViaMalloc` (ORC arena/mmap alignment trap isolated + documented in ADR-010).
 - Phase D demo: Canvas2D host + pure-Nim server; headless Chrome CDP real-time: `cmds=24 fps=60`, screenshot 404 sampled colors, 0 JS exceptions. Phase E: CI `wasm` job (non-blocking until first green), README/docs WASM sections, version 0.3.0.
+
+## Auditor Fix Pass (2026-12-12, 3 agnostic audits)
+
+- Architecture: macOS `ObcLib` typo fixed (macosx semantic check passes); draw_builder duplicate emitters deleted (canonical `draw_primitives` re-exported); audit branches added for `src/app/`, CLI `core/ir_loader`-only, WASM engine/serialize allowlists + token scans, resolver `tools/` fallback; `frame_step.nim` extracted (hybrid + WASM share one sequence, hash unchanged); golden builders moved to `tools/golden_lib.nim` + `nimble golden_update --confirm`; demo mains now compile-checked by `nimble check_apps` (caught a real x11 clipboard type bug); dead `openUrlInOsBrowser` + 15 unused consts pruned, contract consts pinned.
+- Correctness/FFI: host.js `ss_text` Uint8Array-as-pointer bug fixed via `sendText` malloc marshalling (+mock test); serve.nim extensionless crash, recv timeouts, symlink-safe containment (+ loopback regression test); win32 clipboard bounds/publish/init-cleanup + closure capture (x11/win32 threadvars eliminated); SDL destroy idempotent; GL shader/program leak fixes; Wayland paste cap + xkb clamp; font raster guards; registerImages corrupt-asset tolerance; WASM frame exception clears pending input; NaN/Inf ABI sanitization; harfbuzz `=destroy`.
+- Tests/docs/CI: stb headers moved under `src/vendor/` (installed package now builds downstream backends — clean-room `nimble test_install` passes); AGPL zip fixtures + fossils deleted, audit forbids `.zip`; `nimble check` false-green docs replaced with `nimble gate` everywhere living; WASM coverage fixture (`wasm_coverage.ssir.json`: path/gradient/image/rows/assets/events) with aux-inclusive SS_HASH pins on native+wasm; fixture↔build drift, ADR-range, core-count, suite-count, nim_wasm.cfg token guards added to audit; docs/11 table regenerated; CI live job fixed (xvfb-run smokes + Chrome assert), gate job timeout + Linux `check_apps` step, gate now includes native WASM ABI test.
 
 ## Quality Gate Status (re-verified 2026-12-12, Phase A)
 

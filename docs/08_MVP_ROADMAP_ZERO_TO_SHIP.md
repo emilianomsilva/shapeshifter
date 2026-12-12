@@ -50,7 +50,7 @@ This roadmap takes `shapeshifter` from an empty repository to a **working, inter
 - **Gate**: `nimble check` passes 100% headlessly (0 warnings, 0 errors, 5/5 conformance suites passing, audit 100% clean).
 
 ### Phase 3 - GPU SDF Renderer, `stb_truetype` Atlas & SDL2 Backend (`src/backends/`)
-- Pin `vendor/stb_truetype.h` (v1.28 + LICENSE) and open-source UTF-8 font in `assets/fonts/Inter-Regular.ttf` (plus optional `Inter-Bold.ttf` or subsetted Latin+Extended face within the 2 MB binary budget).
+- Pin `src/src/vendor/stb_truetype.h` (v1.28 + LICENSE) and open-source UTF-8 font in `assets/fonts/Inter-Regular.ttf` (plus optional `Inter-Bold.ttf` or subsetted Latin+Extended face within the 2 MB binary budget).
 - `font_stb.nim`: `1024x1024` `GL_R8` lazy shelf-packed atlas keyed by `(codepoint, round(fontSize * dpiScale), isBold)` + `makeTextMeasurer()`.
 - `render_gl.nim`: OpenGL 3.3 Core batched SDF rounded-rect + border shader, R8 glyph quad shader, nested Y-flipped HiDPI `glScissor` clip stack.
 - `platform_sdl.nim`: Resizable HiDPI GL 3.3 window, `SDL_WaitEventTimeout` idle sleep, IME lifecycle (`SDL_StartTextInput`/`SDL_StopTextInput`/`SDL_SetTextInputRect`), cached system cursors, `ClipboardOps` freeing `SDL_GetClipboardText()` buffers.

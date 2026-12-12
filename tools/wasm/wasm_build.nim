@@ -39,7 +39,7 @@ proc assembleDebianSysroot(): string =
   if not fileExists(libDir / "libc.a") or not fileExists(incDir / "stdio.h"):
     return ""
   result = "build/wasm-sysroot"
-  if fileExists(result / "include" / "stdio.h"):
+  if fileExists(result / "include" / "stdio.h") and fileExists(result / "lib" / "libc.a"):
     return result
   createDir(result / "lib" / "wasm32-wasi")
   createSymlink(absolutePath(incDir), result / "include")
@@ -95,7 +95,8 @@ proc findResourceDir(clang: string): string =
   if not fileExists(builtins):
     return ""
   result = "build/clang-resource"
-  if fileExists(result / "lib" / "wasm32-unknown-wasi" / "libclang_rt.builtins.a"):
+  if fileExists(result / "lib" / "wasm32-unknown-wasi" / "libclang_rt.builtins.a") and
+     fileExists(result / "include" / "stddef.h"):
     return result
   createDir(result / "lib" / "wasm32-unknown-wasi")
   createSymlink(absolutePath(res / "include"), result / "include")
@@ -163,14 +164,15 @@ proc main() =
   # -d:nimAllocPagesViaMalloc: ORC page allocator via libc malloc. The posix
   # mmap path assumes page-aligned arenas; wasi-libc emulated-mman returns
   # malloc-aligned pointers, which corrupts the heap (proven: alloc trap).
-  let cmd = "nim c --cc:" & envOr("SS_WASM_CLANG", "clang") &
-    " --os:linux --cpu:wasm32 --threads:off --mm:orc -d:nimAllocPagesViaMalloc" &
-    " --nimcache:" & nimcache & " --outdir:" & outDir &
-    " --passC:\"" & passC & "\" --passL:\"" & passL & "\"" &
-    " -o:" & outPath & " " & modulePath
-  echo "wasm_build: ", cmd
-  let (output, code) = execCmdEx(cmd)
-  echo output
+  # Argv-array spawn (no shell): paths containing spaces/quotes stay safe.
+  let nimArgs: seq[string] = @["c", "--cc:" & clang,
+    "--os:linux", "--cpu:wasm32", "--threads:off", "--mm:orc",
+    "-d:nimAllocPagesViaMalloc", "--nimcache:" & nimcache,
+    "--outdir:" & outDir, "--passC:" & passC, "--passL:" & passL,
+    "-o:" & outPath, modulePath]
+  echo "wasm_build: nim ", nimArgs.join(" ")
+  let procHandle = startProcess("nim", args = nimArgs, options = {poParentStreams, poUsePath})
+  let code = procHandle.waitForExit()
   if code != 0:
     stderr.writeLine("wasm_build: FAILED (exit " & $code & ")")
     quit(code)

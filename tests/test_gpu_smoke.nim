@@ -1,5 +1,5 @@
 ## Live SDL2 + OpenGL 3.3 Core + stb_truetype GPU smoke test.
-## Opens a real GL 3.3 window, renders ui/main.html (from build/main.ssir.json)
+## Opens a real GL 3.3 window, renders ui/main.html (from tests/fixtures/main.ssir.json)
 ## with Portuguese UTF-8 labels ("Exportar", "Configurações", "Ação"),
 ## verifies GL error == 0 and non-background rendered pixels via glReadPixels,
 ## exercises cursor/IME/clipboard helpers, and cleans up with zero leaks.
@@ -20,7 +20,7 @@ type
 
 proc main() =
   let showWindow = "--show" in commandLineParams()
-  var screen = parseScreenIr(readFile("build/main.ssir.json"))
+  var screen = parseScreenIr(readFile("tests/fixtures/main.ssir.json"))
   resolveAnchors(screen, 1000.0'f32, 700.0'f32)
 
   var store = initI18nStore()
@@ -158,7 +158,7 @@ proc main() =
   doAssert modalPx[2] > 30'u8, "Expected rendered Phase 8 modal surface pixel"
 
   # Verify Phase 9 richText + multi-line textArea + SVG + gradient render on GL 3.3 Core
-  let p9Ir = readFile("build/showcase_phase9.ssir.json")
+  let p9Ir = readFile("tests/fixtures/showcase_phase9.ssir.json")
   var p9Screen = parseScreenIr(p9Ir)
   resolveAnchors(p9Screen, float32(sizes.logicalW), float32(sizes.logicalH))
   var p9Ov = initOverlays(p9Screen)
@@ -172,7 +172,7 @@ proc main() =
   doAssert glGetError() == 0'u32, "OpenGL reported error during Phase 9 showcase renderFrame"
 
   # Verify Phase 10 KubePulse Hybrid Flexbox + Grid + @media reflow renders cleanly on GL 3.3 Core
-  let p10Ir = readFile("build/cloud_pipeline_p10.ssir.json")
+  let p10Ir = readFile("tests/fixtures/cloud_pipeline_p10.ssir.json")
   var p10Screen = parseScreenIr(p10Ir)
   resolveHybridLayout(p10Screen, 1100.0'f32, 720.0'f32)
   var p10Ov = initOverlays(p10Screen)

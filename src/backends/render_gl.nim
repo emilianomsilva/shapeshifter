@@ -85,24 +85,23 @@ proc registerImages*(r: GlRenderer; assets: openArray[ImageAsset]) =
   r.images.clear()
   for a in assets:
     if a.dataBase64.len == 0: continue
-    let decoded = decodeBase64Image(a.dataBase64)
-    var tid: GlUint = 0
-    r.gl.genTextures(1, addr tid); r.gl.bindTexture(GlTexture2D, tid)
-    r.gl.pixelStorei(GlUnpackAlignment, 1)
-    # Phase 18.2: trilinear minification (mipmaps generated after upload);
-    # magnification stays plain LINEAR so integer-upscaled pixel art is unchanged.
-    r.gl.texParameteri(GlTexture2D, GlTextureMinFilter, GlLinearMipmapLinear)
-    r.gl.texParameteri(GlTexture2D, GlTextureMagFilter, GlLinear)
-    r.gl.texParameteri(GlTexture2D, GlTextureWrapS, GlClampToEdge)
-    r.gl.texParameteri(GlTexture2D, GlTextureWrapT, GlClampToEdge)
-    r.gl.texImage2D(GlTexture2D, 0, GlRgba8, decoded.width, decoded.height, 0, GlRgba, GlUnsignedByte, unsafeAddr decoded.rgba[0])
-    r.gl.generateMipmap(GlTexture2D)
+    if a.id in r.images:
+      var oldTid = r.images[a.id].texId; r.gl.deleteTextures(1, addr oldTid)
+    let decoded =
+      try: decodeBase64Image(a.dataBase64)
+      except CatchableError: DecodedImage() ## skip corrupt assets; never abort startup
+    if decoded.width == 0: continue
+    var tid: GlUint = 0; r.gl.genTextures(1, addr tid); r.gl.bindTexture(GlTexture2D, tid); r.gl.pixelStorei(GlUnpackAlignment, 1)
+    # Phase 18.2 trilinear minification; LINEAR magnification keeps pixel art crisp.
+    for (param, value) in [(GlTextureMinFilter, GlLinearMipmapLinear), (GlTextureMagFilter, GlLinear),
+                           (GlTextureWrapS, GlClampToEdge), (GlTextureWrapT, GlClampToEdge)]:
+      r.gl.texParameteri(GlTexture2D, param, value)
+    r.gl.texImage2D(GlTexture2D, 0, GlRgba8, decoded.width, decoded.height, 0, GlRgba, GlUnsignedByte, unsafeAddr decoded.rgba[0]); r.gl.generateMipmap(GlTexture2D)
     r.images[a.id] = GlImageTex(texId: tid, w: decoded.width, h: decoded.height)
 
 proc initGlRenderer*(getProc: GlGetProc; font: FontEngine): GlRenderer =
   let gl = loadGlProcs(getProc)
-  # Batch-link with cleanup on partial failure (gl_loader.linkPrograms);
-  # a try/cleanup here trips strictFuncs ObservableStores on `gl`.
+  # Batch-link with cleanup on partial failure (gl_loader.linkPrograms).
   let progs = gl.linkPrograms([(RectVertSrc, RectFragSrc), (ShadowVertSrc, ShadowFragSrc),
                                (GradVertSrc, GradFragSrc), (ImageVertSrc, ImageFragSrc),
                                (TextVertSrc, TextFragSrc), (PathVertSrc, PathFragSrc)])
@@ -339,11 +338,11 @@ proc renderOverlayPass*(r: GlRenderer; logicalW, logicalH, drawableW, drawableH:
 
 proc destroy*(r: GlRenderer) =
   if r == nil: return
-  for _, info in r.images:
-    var tid = info.texId; r.gl.deleteTextures(1, addr tid)
-  r.gl.deleteTextures(1, addr r.atlasTex)
-  for v in [r.rectVbo, r.shadowVbo, r.gradVbo, r.imageVbo, r.textVbo, r.pathVbo]:
-    var vb = v; r.gl.deleteBuffers(1, addr vb)
-  for a in [r.rectVao, r.shadowVao, r.gradVao, r.imageVao, r.textVao, r.pathVao]:
-    var va = a; r.gl.deleteVertexArrays(1, addr va)
-  for p in [r.rectProg, r.shadowProg, r.gradProg, r.imageProg, r.textProg, r.pathProg]: r.gl.deleteProgram(p)
+  for _, info in r.images: (var tid = info.texId; r.gl.deleteTextures(1, addr tid))
+  r.images.clear(); r.gl.deleteTextures(1, addr r.atlasTex); r.atlasTex = 0'u32
+  for f in [addr r.rectVbo, addr r.shadowVbo, addr r.gradVbo, addr r.imageVbo, addr r.textVbo, addr r.pathVbo]:
+    var vb = f[]; r.gl.deleteBuffers(1, addr vb); f[] = 0'u32
+  for f in [addr r.rectVao, addr r.shadowVao, addr r.gradVao, addr r.imageVao, addr r.textVao, addr r.pathVao]:
+    var va = f[]; r.gl.deleteVertexArrays(1, addr va); f[] = 0'u32
+  for f in [addr r.rectProg, addr r.shadowProg, addr r.gradProg, addr r.imageProg, addr r.textProg, addr r.pathProg]:
+    r.gl.deleteProgram(f[]); f[] = 0'u32

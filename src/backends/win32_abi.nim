@@ -68,7 +68,6 @@ when defined(windows):
     Gl32Lib* = "opengl32.dll"
     Shell32Lib* = "shell32.dll"
     Kernel32Lib* = "kernel32.dll"
-    WmDestroy* = 0x0002'u32
     WmSize* = 0x0005'u32
     WmClose* = 0x0010'u32
     WmQuit* = 0x0012'u32
@@ -83,7 +82,6 @@ when defined(windows):
     WmDropFiles* = 0x0233'u32
     WmDpiChanged* = 0x02E0'u32
     WsOverlappedWindow* = 0x00CF0000'u32
-    WsVisible* = 0x10000000'u32
     CfUnicodeText* = 13'u32
     GmemMoveable* = 0x0002'u32
     PfdDrawToWindow* = 0x00000004'u32
@@ -153,6 +151,8 @@ when defined(windows):
   proc winGlobalAlloc*(flags: uint32; bytes: csize_t): HGLOBAL {.importc: "GlobalAlloc", stdcall, dynlib: Kernel32Lib.}
   proc winGlobalLock*(h: HGLOBAL): pointer {.importc: "GlobalLock", stdcall, dynlib: Kernel32Lib.}
   proc winGlobalUnlock*(h: HGLOBAL): cint {.importc: "GlobalUnlock", stdcall, dynlib: Kernel32Lib.}
+  proc winGlobalSize*(h: HGLOBAL): csize_t {.importc: "GlobalSize", stdcall, dynlib: Kernel32Lib.}
+  proc winGlobalFree*(h: HGLOBAL): HGLOBAL {.importc: "GlobalFree", stdcall, dynlib: Kernel32Lib.}
   proc winRegisterClassExW*(wc: ptr WNDCLASSEXW): ATOM {.importc: "RegisterClassExW", stdcall, dynlib: User32Lib.}
   proc winCreateWindowExW*(exStyle: uint32; cls, title: ptr uint16; style: uint32; x, y, w, h: cint;
                            parent: HWND; menu: HMENU; inst: HINSTANCE; param: pointer): HWND {.importc: "CreateWindowExW", stdcall, dynlib: User32Lib.}

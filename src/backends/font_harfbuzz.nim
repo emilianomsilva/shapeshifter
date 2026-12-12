@@ -61,11 +61,13 @@ type
     faceIdx*: int
     xAdvance*, xOffset*, yOffset*: float32
 
-  HbFontEngine* = ref object
+  HbFontEngineObj = object
     ftLib: FtLib
     faces: seq[HbFaceSlot]
     boldFaceIdx: int
     monoFaceIdx: int
+
+  HbFontEngine* = ref HbFontEngineObj
 
 proc ftInitFreeType(alibrary: ptr FtLib): cint {.importc: "FT_Init_FreeType", dynlib: FtLibName.}
 proc ftDoneFreeType(library: FtLib): cint {.importc: "FT_Done_FreeType", dynlib: FtLibName.}
@@ -125,6 +127,21 @@ proc addFileFace(eng: HbFontEngine; path: string): int =
   eng.faces.add(slot)
   result = eng.faces.high
 
+proc destroyEngineObj(eng: var HbFontEngineObj) =
+  for i in 0 .. eng.faces.high:
+    if eng.faces[i].hbFont != nil:
+      hbFontDestroy(eng.faces[i].hbFont)
+      eng.faces[i].hbFont = nil
+    if eng.faces[i].ftFace != nil:
+      discard ftDoneFace(eng.faces[i].ftFace)
+      eng.faces[i].ftFace = nil
+  if eng.ftLib != nil:
+    discard ftDoneFreeType(eng.ftLib)
+    eng.ftLib = nil
+
+proc `=destroy`*(eng: var HbFontEngineObj) =
+  destroyEngineObj(eng)
+
 proc initHbFontEngine*(regFontBytes: string; boldFontBytes = ""; monoFontBytes = "";
                        fallbackPaths: openArray[string] = defaultSystemFallbackFontPaths()): HbFontEngine =
   if regFontBytes.len == 0:
@@ -167,7 +184,7 @@ proc ensureFacePx(eng: HbFontEngine; faceIdx: int; px: uint32) =
 proc shapeText*(eng: HbFontEngine; text: string; fontSize: float32;
                 fontWeight = 400'i32; mono = false; rtl = false): seq[ShapedGlyph] =
   ## Shapes UTF-8 text via HarfBuzz with FreeType glyph metrics & fallback face selection.
-  if text.len == 0 or eng.faces.len == 0:
+  if eng == nil or text.len == 0 or eng.faces.len == 0 or eng.faces[0].hbFont == nil:
     return @[]
   let px = uint32(max(1, int(round(fontSize))))
   let fIdx = eng.pickFaceForText(text, fontWeight, mono)
@@ -242,15 +259,8 @@ proc makeTextMeasurer*(eng: HbFontEngine): TextMeasurer =
 proc faceCount*(eng: HbFontEngine): int =
   eng.faces.len
 
+
+
 proc destroy*(eng: HbFontEngine) =
-  if eng == nil: return
-  for i in 0 .. eng.faces.high:
-    if eng.faces[i].hbFont != nil:
-      hbFontDestroy(eng.faces[i].hbFont)
-      eng.faces[i].hbFont = nil
-    if eng.faces[i].ftFace != nil:
-      discard ftDoneFace(eng.faces[i].ftFace)
-      eng.faces[i].ftFace = nil
-  if eng.ftLib != nil:
-    discard ftDoneFreeType(eng.ftLib)
-    eng.ftLib = nil
+  if eng != nil:
+    destroyEngineObj(eng[])

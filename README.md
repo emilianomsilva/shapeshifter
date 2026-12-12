@@ -97,6 +97,10 @@ nimble release
 nim c -d:release -o:build/bin/shapeshifter_hybrid src/app/hybrid_main.nim && ./build/bin/shapeshifter_hybrid
 nim c -d:release -o:build/bin/shapeshifter_studio src/app/studio_main.nim && ./build/bin/shapeshifter_studio
 nim c -d:release -o:build/bin/shapeshifter_desk   src/app/desk_main.nim   && ./build/bin/shapeshifter_desk
+nim c -d:release -o:build/bin/shapeshifter_pipeline src/app/pipeline_main.nim && ./build/bin/shapeshifter_pipeline
+nim c -d:release -o:build/bin/shapeshifter_showcase src/app/showcase_main.nim && ./build/bin/shapeshifter_showcase
+nim c -d:release -o:build/bin/shapeshifter_vault    src/app/vault_main.nim    && ./build/bin/shapeshifter_vault
+nim c -d:release -o:build/bin/shapeshifter_main    src/app/main.nim          && ./build/bin/shapeshifter_main
 ```
 
 ### Nim-Only CLI (ADR-007)
@@ -110,7 +114,7 @@ shapeshifter check -nim
 shapeshifter build -nim --release
 ```
 
-### Use as a Nimble Package (v0.2.0)
+### Use as a Nimble Package (v0.3.0)
 
 shapeshifter is publish-ready as a Nimble package (MIT for the code; the bundled
 Inter font stays SIL OFL-1.1 and the vendored stb headers stay public domain —
@@ -123,8 +127,11 @@ cd shapeshifter
 nimble install
 ```
 
-In your consuming package, declare the dependency in your `.nimble` file
-(`requires "shapeshifter >= 0.2.0"`). Verified with an isolated
+Note: the binary Nimble installs from this package is named
+`shapeshifter_cli` (the `bin` entry); the repo-local `build_cli` task outputs
+`build/bin/shapeshifter` instead. In your consuming package, declare the
+dependency in your `.nimble` file
+(`requires "shapeshifter >= 0.3.0"`). Verified with an isolated
 `NIMBLE_DIR` clean-room consumer: `nimble install` succeeds (CLI binary built
 and installed) and a downstream program importing only `shapeshifter` builds
 and runs headlessly.
@@ -143,9 +150,12 @@ var screen = parseScreenIr(staticRead("main.ssir.json"))
 ```
 
 Deeper modules remain importable by full path (e.g. `shapeshifter/core/scene3d`,
-`shapeshifter/widgets/widgets`). Native backends (`src/backends/`) and the
-Chrome CDP extractor (`tools/extractor/`) are deliberately **not** re-exported
-by the umbrella; import them by full path only in desktop apps / build tools.
+`shapeshifter/widgets/widgets`, `shapeshifter/backends/font_stb` — the vendored
+stb headers ship inside the package under `vendor/`). Native backends are
+deliberately **not** re-exported by the umbrella; import them by full path only
+in desktop apps. The Chrome CDP extractor (`tools/extractor/`) is a repo-local
+build-time tool and is **not** part of the installed package: clone the repo
+and run `nimble extract` there to bake HTML.
 Verify the package surface headlessly with `nimble test_package`.
 
 ### WebAssembly Engine + Browser Demo (ADR-010)
@@ -178,7 +188,7 @@ uniform corner radius in the Canvas2D host. Full rationale: `adr/ADR-010-wasm-ta
 
 Documented transparently in [docs/13_FLUTTER_STYLE_WIDGET_SPEC.md](docs/13_FLUTTER_STYLE_WIDGET_SPEC.md#10-theme-parity-2d3d-engine-parity--current-limitations) and [docs/09_WEBVIEW_PARITY_VISION.md](docs/09_WEBVIEW_PARITY_VISION.md#4-current-implementation-status--known-limitations):
 
-- **Media Formats**: Runtime image decoding (`vendor/stb_image.h`) covers **PNG, JPEG, and GIF (first frame only)** (no runtime PDF, WebP, animated GIF playback, or arbitrary SVG XML DOM parsing); GPU image textures use trilinear mipmaps (Phase 18.2), glyph atlases stay un-mipmapped. `<ss-sprite kind="image" src=...>` local/data-URI sources are inlined at bake time (Phase 18.4); remote http(s) sprite sources are not fetched.
+- **Media Formats**: Runtime image decoding (`src/src/vendor/stb_image.h`) covers **PNG, JPEG, and GIF (first frame only)** (no runtime PDF, WebP, animated GIF playback, or arbitrary SVG XML DOM parsing); GPU image textures use trilinear mipmaps (Phase 18.2), glyph atlases stay un-mipmapped. `<ss-sprite kind="image" src=...>` local/data-URI sources are inlined at bake time (Phase 18.4); remote http(s) sprite sources are not fetched.
 - **3D & 2D Feature Ceiling**: 3D supports Blinn-Phong + PBR metallic/roughness terms (Phase 20.4), hemisphere/rim lighting, wireframe, directional shadow mapping (Phase 20.3, opt-in `castShadow`/`receiveShadow`), and a 4x MSAA resolve (Phase 20.1) in the GL renderer (software renderer: shadows + PBR terms, no MSAA). Still absent: shadow-casting wireframes, glTF skeletal animation, and spatial audio. `Sprite2DNode.blend` additive/multiply modes are implemented in both renderers (Phase 18.1).
 - **OS Backends**: Native Linux X11/GLX and Wayland/EGL paths run live GPU tests. Wayland clipboard via `wl_data_device` (selection source/offer, `src/backends/wayland_clipboard.nim`) and `wp_cursor_shape_manager_v1` cursor shapes are implemented (Phase 19.1, live-verified on this compositor; serve-on-poll semantics). Win32 and Cocoa adapters remain ABI-checked on Linux and **unverified on physical Windows/macOS hardware** per ADR-007 decision D2 — CI runs them non-blocking (`.github/workflows/ci.yml`).
 - **Widget Event Handling**: Widgets are descriptive trees; events are dispatched by widget `id` from the `seq[UiEvent]` stream. ADR-008 (accepted 2026-12-11, implementation in Phase 17) adds both a portable event-by-ID router and Nim closure sugar (`onPress`-style fields) on top of it.
@@ -200,4 +210,4 @@ Documented transparently in [docs/13_FLUTTER_STYLE_WIDGET_SPEC.md](docs/13_FLUTT
 - **Showcase UIs (`ui/`)**: `main.html`, `showcase_phase9.html`, `cloud_pipeline_p10.html`, `media_vault_p11.html`, `quant_desk_p12.html`, `studio_3d_table_p13.html`, `hybrid_widgets_p14.html`.
 
 ### Repository Governance
-- [AGENTS.md](AGENTS.md) · [CONTRIBUTING_LLM.md](CONTRIBUTING_LLM.md) · [PROGRESS.md](PROGRESS.md) · [nim.cfg](nim.cfg) · [shapeshifter.nimble](shapeshifter.nimble) · `adr/ADR-001`..`ADR-009` (ADR-007 supersedes ADR-003: Nim-only) · [`LICENSE`](LICENSE) (MIT; Inter font OFL-1.1, stb headers public domain)
+- [AGENTS.md](AGENTS.md) · [CONTRIBUTING_LLM.md](CONTRIBUTING_LLM.md) · [PROGRESS.md](PROGRESS.md) · [nim.cfg](nim.cfg) · [shapeshifter.nimble](shapeshifter.nimble) · `adr/ADR-001`..`ADR-010` (ADR-007 supersedes ADR-003: Nim-only) · [`LICENSE`](LICENSE) (MIT; Inter font OFL-1.1, stb headers public domain)

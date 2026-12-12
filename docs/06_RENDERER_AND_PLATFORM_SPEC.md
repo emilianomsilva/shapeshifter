@@ -109,7 +109,7 @@ Maintain `clipStack: seq[Rect]` in logical CSS pixels:
 ## 3. UTF-8 Font Engine & Dynamic Glyph Atlas (`src/backends/font_stb.nim`)
 
 ### 3.1 Vendored Dependencies (Zero External Font DLLs)
-- Pin single-header `vendor/stb_truetype.h` (v1.28, Public Domain / MIT, commit `9f755b604db3492df2cbeb39bf84b81e3e3932e3` from `nothings/stb`) + `vendor/stb_truetype.LICENSE`. Compile directly into the Nim binary via `{.emit.}` inside `src/backends/font_stb.nim`.
+- Pin single-header `src/src/vendor/stb_truetype.h` (v1.28, Public Domain / MIT, commit `9f755b604db3492df2cbeb39bf84b81e3e3932e3` from `nothings/stb`) + `src/src/vendor/stb_truetype.LICENSE`. Compile directly into the Nim binary via `{.emit.}` inside `src/backends/font_stb.nim`.
 - Embed open-source Latin + Latin Extended TTF faces in `assets/fonts/` via `staticRead`:
   - `Inter-Regular.ttf` (used for `fontWeight < 600`)
   - `Inter-Bold.ttf` (optional; used for `fontWeight >= 600`, falling back to Regular if omitted to stay under the 2.0 MB binary budget — note: full Inter v4.1 Regular is ~411 KB, or subsetted Latin + Latin Extended + symbols is ~90-140 KB).

@@ -31,8 +31,8 @@ Third-party components (NOT covered by the MIT license above):
      accompany any redistribution of the font. The font itself must not be
      sold on its own; derivative fonts must be renamed.
 
-2. vendor/stb_truetype.h and vendor/stb_image.h
+2. src/vendor/stb_truetype.h and src/vendor/stb_image.h
    - Copyright (c) Sean Barrett / RAD Game Tools (nothings/stb)
    - Public domain (also available under the MIT license at the copyright
-     holder's option; see vendor/stb_truetype.LICENSE, which ships the
+     holder's option; see src/vendor/stb_truetype.LICENSE, which ships the
      full texts for both headers).

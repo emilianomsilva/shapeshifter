@@ -1,7 +1,7 @@
 ## Pure-Nim Native OS Services: File/Folder Dialogs, Tray, Menu Bar, OpenURL, and Drag-and-Drop URI decoding.
 ## Layer 3 (backends): imports contracts/* and Nim stdlib ONLY; zero SDL2.
 
-import std/[base64, os, osproc, strutils]
+import std/[base64, os, osproc, strutils, unicode]
 import contracts/os_types
 
 proc escapeAppleScriptStr*(s: string): string =
@@ -12,11 +12,19 @@ proc escapeAppleScriptStr*(s: string): string =
     elif ch notin {'\0', '\r', '\n'}: result.add(ch)
 
 proc encodePowerShellUtf16B64*(script: string): string =
+  ## UTF-16LE (with surrogate pairs for astral runes), base64-encoded.
+  ## Iterating UTF-8 bytes here would mojibake non-ASCII titles/paths.
   var bytes = newSeqOfCap[byte](script.len * 2)
-  for ch in script:
-    let u = uint16(ord(ch))
-    bytes.add(byte(u and 0xFF'u16))
-    bytes.add(byte((u shr 8) and 0xFF'u16))
+  for r in script.runes:
+    let cp = uint32(r)
+    if cp <= 0xFFFF'u32:
+      bytes.add(byte(cp and 0xFF'u32))
+      bytes.add(byte((cp shr 8) and 0xFF'u32))
+    else:
+      let adj = cp - 0x10000'u32
+      for u in [uint32(0xD800) + (adj shr 10), uint32(0xDC00) + (adj and 0x3FF'u32)]:
+        bytes.add(byte(u and 0xFF'u32))
+        bytes.add(byte((u shr 8) and 0xFF'u32))
   result = encode(bytes)
 
 proc escapePsSingleQuoted*(s: string): string {.inline.} =
@@ -158,19 +166,6 @@ proc sendDesktopNotification*(title, body: string): bool =
     try:
       let (_, code) = execCmdEx(quoteShell(osa) & " -e " & quoteShell("display notification \"" & escapeAppleScriptStr(body) & "\" with title \"" & escapeAppleScriptStr(title) & "\""))
       return code == 0
-    except CatchableError: return false
-  else:
-    result = false
-
-proc openUrlInOsBrowser*(url: string): bool =
-  if not (url.startsWith("https://") or url.startsWith("http://") or url.startsWith("file://")):
-    return false
-  when defined(linux):
-    let xo = findExe("xdg-open")
-    if xo.len == 0: return false
-    try:
-      let p = startProcess(xo, args = @[url], options = {poUsePath})
-      discard p.waitForExit(); p.close(); return true
     except CatchableError: return false
   else:
     result = false

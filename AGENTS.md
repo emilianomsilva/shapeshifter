@@ -12,7 +12,7 @@ You are building and maintaining **shapeshifter** - a build-time baked HTML/CSS 
 The human project owner may have little or no programming background:
 - **Never** leave `TODO`, unimplemented stubs, placeholder returns, or half-wired code for the human to finish.
 - **Never** dump raw compiler stack traces onto the human without fixing them first.
-- **Always** run `nimble check` (which runs `nimble audit`, `nimble test`, and `nimble conformance`) after every edit and confirm **0 warnings, 0 errors, 100% audit & test pass** before replying.
+- **Always** run `nimble gate` (which runs `nimble audit`, `nimble test`, and `nimble conformance`) after every edit and confirm **0 warnings, 0 errors, 100% audit & test pass** before replying.
 - **Always** report results in clear, plain language alongside the exact single command to run or verify.
 
 ---
@@ -20,7 +20,7 @@ The human project owner may have little or no programming background:
 ## 2. The 12 Non-Negotiable Architecture Invariants
 
 1. **Zero Browser / Zero WebView at Runtime**: Never embed Chromium, WebView2, WebKitGTK, CEF, QuickJS, or an HTML/CSS parser inside the runtime application binary (`src/contracts/`, `src/core/`, `src/backends/`, `src/app/`). All browser interaction occurs exclusively at build time inside `tools/extractor/`.
-2. **100% Pure-Nim Build Toolchain (Zero Python, Zero Node.js, Zero External Nimble Packages for MVP)**: Do **not** add Python scripts, Node.js scripts, `package.json`, Playwright, Puppeteer, or third-party Nimble packages to the repository. `tools/extractor/` MUST be pure Nim 2.x using only the Nim standard library, launching locally installed Chrome/Chromium/Brave/Edge (`--headless=new --remote-debugging-port=0`) and speaking Chrome DevTools Protocol (CDP) over a minimal RFC 6455 WebSocket client with a pure-Nim FIPS 180-4 SHA-1 helper (do not import deprecated `std/sha1`).
+2. **100% Pure-Nim Build Toolchain (Zero Python, Zero Node.js, Zero External Nimble Packages for MVP)**: Do **not** add Python scripts, Node.js scripts, `package.json`, Playwright, Puppeteer, or third-party Nimble packages to the repository. Sole exception (ADR-010): browser-host JS under `tools/wasm/` only, no npm dependencies. `tools/extractor/` MUST be pure Nim 2.x using only the Nim standard library, launching locally installed Chrome/Chromium/Brave/Edge (`--headless=new --remote-debugging-port=0`) and speaking Chrome DevTools Protocol (CDP) over a minimal RFC 6455 WebSocket client with a pure-Nim FIPS 180-4 SHA-1 helper (do not import deprecated `std/sha1`).
 3. **Strict Compilation & Static Audit Gate**:
    - `nim.cfg` promotes every defect-class warning (`--warningAsError:<Name>:on`) and hint (`--hintAsError:<Name>:on`) to a hard compiler error, enables `--panics:on`, `--experimental:strictFuncs`, `--styleCheck:error`, and `--mm:orc`.
    - **NEVER** pass `--hints:off` when compiling (it silently disables all `--hintAsError` rules).
@@ -62,23 +62,26 @@ shapeshifter/
 ├── ui/                            # User HTML/CSS screens (7 showcases: main, phase9, p10..p14)
 ├── locales/                       # Runtime i18n JSON catalogs (en-US, pt-BR, ar-SA)
 ├── assets/fonts/                  # Embedded open-source TTF font (Inter-Regular.ttf + OFL)
-├── vendor/                        # Pinned single-header C files (stb_truetype.h, stb_image.h + LICENSEs)
 ├── .github/workflows/ci.yml       # CI gate matrix (Linux blocking; Win/macOS non-blocking per ADR-007 D2)
 ├── tools/
 │   ├── audit/
 │   │   ├── audit.nim              # Static gate: layers, LOC, enums, pragmas, anti-drift checks
 │   │   └── drift_checks.nim       # Anti-drift rules (docs/13 kinds, README fraction, suite count)
+│   ├── golden_lib.nim               # Shared golden-case builders (conformance runner + golden_update tool)
+│   ├── golden_update.nim            # Golden hash recomputation tool (requires --confirm)
+│   ├── wasm/                        # WASM32/WASI engine + builder + Canvas2D host + static server (ADR-010; only place JS lives)
 │   └── extractor/                 # Pure-Nim Chrome CDP extractor (15 files: browser_detect, sha1_pure,
 │                                  # ws_client, cdp_session, anchor_infer, ir_validator*, cdp_scripts_*)
 ├── src/
 │   ├── shapeshifter.nim           # Umbrella module (`import shapeshifter`, Phase A): contracts + core entry points + widgets barrel ONLY (audit-enforced, no backends/tools)
+│   ├── vendor/                    # Pinned single-header C files inside srcDir so Nimble installs carry them (stb_truetype.h, stb_image.h + LICENSE)
 │   ├── contracts/                 # Layer 1: pure value types (14 files, ZERO OS/C imports)
-│   ├── core/                      # Layer 2: pure deterministic headless engine (34 files, ZERO OS/GPU/C)
+│   ├── core/                      # Layer 2: pure deterministic headless engine (36 files, ZERO OS/GPU/C)
 │   ├── widgets/                   # Layer 2.5: declarative widgets (10 files: constraints, flex_layout/flex_leaf,
 │   │                              # reconciler/reconciler_mount, event_router, theme, catalog, widget_types)
 │   ├── backends/                  # Layer 3: swappable OS/GPU adapters (ONLY C FFI layer; ~30 files:
 │   │                              # platform_{sdl,x11,wayland,win32,cocoa,native}, render_{gl,gl_3d,software,vulkan},
-│   │                              # font_{stb,ft_hinter,harfbuzz}, wayland_{abi,load,descriptors,clipboard,probe}, ...)
+│   │                              # font_{stb,ft_hinter,harfbuzz (library-only, test-covered, not wired into demos)}, wayland_{abi,load,descriptors,clipboard,probe}, ...)
 │   ├── cli/                       # Unified CLI: shapeshifter_cli.nim (extract|validate|build|check -nim)
 │   └── app/                       # Layer 4: demo apps (main/showcase/pipeline/vault/studio/desk/hybrid + states/scenes)
 └── tests/
@@ -115,5 +118,5 @@ shapeshifter/
 2. **Plan Atomic Scope**: Touch at most 3-5 files per atomic step. Keep every `.nim` file under 350 LOC.
 3. **Write Tests First or Alongside**: Cover normal paths, boundary conditions, empty inputs, and multi-byte UTF-8 (`"ação"`, `"coração"`, `"über"`, `"€100"`, `"日本語"`).
 4. **Implement Under Strict Mode**: Follow all 12 invariants and the Nim 2.x checklist above.
-5. **Run Full Quality Gate**: Execute `nimble check` (`audit` + `test` + `conformance`). Confirm **0 warnings, 0 errors, 100% pass**.
+5. **Run Full Quality Gate**: Execute `nimble gate` (`audit` + `test` + `conformance`). Confirm **0 warnings, 0 errors, 100% pass**.
 6. **Update `PROGRESS.md` & Report Plainly**: Rewrite `PROGRESS.md` (< 80 lines), report what changed in plain language, state `"0 warnings, 0 errors, X/X tests passed"`, and name the single next atomic task.

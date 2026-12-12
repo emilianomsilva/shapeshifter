@@ -239,11 +239,14 @@ proc syncIme*(p: SdlPlatform; focusedId: string; nodes: openArray[InteractiveNod
 proc destroy*(p: SdlPlatform) =
   if p == nil:
     return
+  if p.window == nil and p.glCtx == nil and p.cursorArrow == nil and
+     p.cursorHand == nil and p.cursorIbeam == nil:
+    return ## already destroyed (idempotent)
   if p.imeActive:
     sdlStopTextInput()
-  if p.cursorArrow != nil: sdlFreeCursor(p.cursorArrow)
-  if p.cursorHand != nil: sdlFreeCursor(p.cursorHand)
-  if p.cursorIbeam != nil: sdlFreeCursor(p.cursorIbeam)
-  if p.glCtx != nil: sdlGlDeleteContext(p.glCtx)
-  if p.window != nil: sdlDestroyWindow(p.window)
+  if p.cursorArrow != nil: sdlFreeCursor(p.cursorArrow); p.cursorArrow = nil
+  if p.cursorHand != nil: sdlFreeCursor(p.cursorHand); p.cursorHand = nil
+  if p.cursorIbeam != nil: sdlFreeCursor(p.cursorIbeam); p.cursorIbeam = nil
+  if p.glCtx != nil: sdlGlDeleteContext(p.glCtx); p.glCtx = nil
+  if p.window != nil: sdlDestroyWindow(p.window); p.window = nil
   sdlQuit()

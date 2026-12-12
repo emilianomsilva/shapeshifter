@@ -7,7 +7,6 @@ import std/dynlib
 const
   FtLoadRender* = 0x4'i32
   FtLoadForceAutohint* = 0x20'i32
-  FtLoadTargetLight* = 0x10000'i32
 
 type
   FtGenericObj {.bycopy.} = object
@@ -163,7 +162,7 @@ proc rasterizeHintedGlyph*(h: FtHinter; faceIdx: int; codepoint, pxHeight: int32
   offY = -int32(slot.bitmapTop)
   bw = int32(bmp.width)
   bh = int32(bmp.rows)
-  if bw <= 0'i32 or bh <= 0'i32 or bmp.buffer == nil:
+  if bw <= 0'i32 or bh <= 0'i32 or bw > 8192'i32 or bh > 8192'i32 or bmp.buffer == nil:
     outPixels.setLen(0)
     return true
   outPixels.setLen(int(bw * bh))

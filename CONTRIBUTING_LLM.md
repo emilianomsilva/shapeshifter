@@ -57,7 +57,7 @@ Every milestone or agent PR MUST satisfy all 6 gates before reporting `DONE`:
    - Every `.nim` file is <= 450 LOC (target <= 350 LOC).
 2. **Strict Compiler Gate**: Compiles under repository `nim.cfg` without passing `--hints:off` -> **0 warnings, 0 errors**.
 3. **Headless Unit Test Gate (`nimble test`)**: Passes 100% with no GPU or display server.
-4. **Universal Conformance Gate (`nimble conformance`)**: Passes 100% of all 5 suites in `spec/conformance/*.json` within float tolerance `0.01'f32`.
+4. **Universal Conformance Gate (`nimble conformance`)**: Passes 100% of all 18 suites in `spec/conformance/*.json` within float tolerance `0.01'f32`.
 5. **Extractor & Schema Gate** *(when HTML/CSS or extractor changes)*: `nimble extract` succeeds cleanly and `shapeshifter validate build/main.ssir.json` exits `0`.
 6. **Binary Budget Gate** *(at phase milestones)*: `nimble release` produces a stripped single binary **< 2.0 MB** (MVP budget).
 
@@ -88,6 +88,6 @@ Revisit only if a CodeGraph release announces Nim support; re-verify with `codeg
 ## 6. Regression & Bug-Fix Discipline
 
 1. Write a minimal failing headless test in `tests/` (or a new vector in `spec/conformance/` if it clarifies spec behavior) that reproduces the exact bug.
-2. Run `nimble check` and confirm the new test fails for the expected reason.
+2. Run `nimble gate` and confirm the new test fails for the expected reason.
 3. Fix the root cause cleanly without suppressing warnings or weakening constraints.
-4. Re-run `nimble check` and confirm 100% green across audit, unit tests, and conformance suites.
+4. Re-run `nimble gate` and confirm 100% green across audit, unit tests, and conformance suites.

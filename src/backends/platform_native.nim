@@ -150,4 +150,4 @@ proc destroy*(p: NativePlatform) =
   elif defined(linux) or defined(bsd):
     if p.useWayland and p.wl != nil: destroy(p.wl); p.wl = nil
     elif not p.useWayland and p.x11 != nil: destroy(p.x11); p.x11 = nil
-    gNativeUseWayland = false
+    if p.useWayland: gNativeUseWayland = false

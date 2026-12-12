@@ -35,11 +35,9 @@ type
     auxMouseX*, auxMouseY*, auxWheelDeltaY*: float32
     auxMouseDown*, auxMouseJustPressed*, auxMouseJustReleased*: bool
 
-var gClipOwnerPlatform {.threadvar.}: X11Platform
 
-proc x11ClipboardGet(): string {.gcsafe, raises: [].} =
+proc x11ClipboardGet(p: X11Platform): string {.gcsafe, raises: [].} =
   {.cast(gcsafe).}:
-    let p = gClipOwnerPlatform
     if p == nil or p.dpy == nil: return ""
     if xGetSelectionOwner(p.dpy, p.atomClipboard) == p.win:
       return p.clipOwnedText
@@ -47,17 +45,19 @@ proc x11ClipboardGet(): string {.gcsafe, raises: [].} =
     if utf8Res.ok: return utf8Res.text
     result = requestClipboardTarget(p.dpy, p.win, p.atomClipboard, XaString, p.atomXSelProp).text
 
-proc x11ClipboardSet(text: string) {.gcsafe, raises: [].} =
+proc x11ClipboardSet(p: X11Platform; text: string) {.gcsafe, raises: [].} =
   {.cast(gcsafe).}:
-    let p = gClipOwnerPlatform
     if p == nil or p.dpy == nil: return
     p.clipOwnedText = text
     discard xSetSelectionOwner(p.dpy, p.atomClipboard, p.win, 0'u64)
     discard xFlush(p.dpy)
 
 proc makeX11ClipboardOps*(p: X11Platform): ClipboardOps =
-  gClipOwnerPlatform = p
-  ClipboardOps(getText: x11ClipboardGet, setText: x11ClipboardSet)
+  # Closures capture the platform (no threadvar): constructing a second
+  # X11Platform must not rebind the first platform's clipboard ops.
+  ClipboardOps(
+    getText: proc (): string {.gcsafe, raises: [].} = x11ClipboardGet(p),
+    setText: proc (text: string) {.gcsafe, raises: [].} = x11ClipboardSet(p, text))
 
 proc detectX11DpiScale(dpy: XDisplay): float32 =
   for envKey in ["SHAPESHIFTER_SCALE", "GDK_SCALE", "QT_SCALE_FACTOR"]:
@@ -110,6 +110,9 @@ proc initX11Platform*(title: string; width, height, minW, minH: int32; hidden = 
                PointerMotionMask or StructureNotifyMask)
   let win = xCreateWindow(dpy, root, 0, 0, cuint(pixW), cuint(pixH), 0, vi.depth, InputOutput,
                           vi.visual, CwBorderPixel or CwBackPixel or CwColormap or CwEventMask, addr swa)
+  if win == 0'u64:
+    discard xFreeColormap(dpy, cmap); discard xFree(vi); discard xCloseDisplay(dpy)
+    raise newException(IOError, "XCreateWindow failed.")
   let savedVis = vi.visual; let savedDepth = vi.depth
   discard xFree(vi)
   var hints = XSizeHints(flags: 1'i64 shl 4, minWidth: cint(round(float32(minW) * dpi)),
@@ -267,8 +270,8 @@ proc dispatchX11Event(p: X11Platform; ev: var XEventRaw; input: var UiInputState
     elif ev.client.messageType == p.atomXdndEnter: p.xdndSourceWin = XWindow(ev.client.dataL[0])
     elif ev.client.messageType == p.atomXdndPosition:
       p.xdndSourceWin = XWindow(ev.client.dataL[0])
-      let rx = cint((ev.client.dataL[2] shr 16) and 0xFFFF'i64)
-      let ry = cint(ev.client.dataL[2] and 0xFFFF'i64)
+      let rx = cint(int16(uint16((ev.client.dataL[2] shr 16) and 0xFFFF'i64)))
+      let ry = cint(int16(uint16(ev.client.dataL[2] and 0xFFFF'i64)))
       var lx, ly: cint = 0; var chWin: XWindow = 0'u64
       if xTranslateCoordinates(p.dpy, p.rootWin, p.win, rx, ry, addr lx, addr ly, addr chWin) != 0:
         p.lastMouseX = float32(lx) * invS; p.lastMouseY = float32(ly) * invS
@@ -322,7 +325,6 @@ proc syncIme*(p: X11Platform; focusedId: string; nodes: openArray[InteractiveNod
 
 proc destroy*(p: X11Platform) =
   if p == nil or p.dpy == nil: return
-  if gClipOwnerPlatform == p: gClipOwnerPlatform = nil
   if p.xic != nil: xDestroyIc(p.xic); p.xic = nil
   if p.xim != nil: discard xCloseIm(p.xim); p.xim = nil
   discard xFreeCursor(p.dpy, p.curArrow); discard xFreeCursor(p.dpy, p.curHand); discard xFreeCursor(p.dpy, p.curIbeam)

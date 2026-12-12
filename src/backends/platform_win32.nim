@@ -30,8 +30,6 @@ when defined(windows):
       winW*, winH*: int32
       closedByUser*: bool
 
-  var gWinClipHwnd {.threadvar.}: HWND
-
   proc detectWinDpi(h: HWND): float32 =
     let u32 = loadLib(User32Lib)
     if u32 != nil:
@@ -143,6 +141,7 @@ when defined(windows):
       raise newException(IOError, "Win32 SetPixelFormat failed.")
     let tmpCtx = wglCreateContext(hdc)
     if tmpCtx == nil or wglMakeCurrent(hdc, tmpCtx) == 0:
+      if tmpCtx != nil: discard wglDeleteContext(tmpCtx)
       raise newException(IOError, "Win32 initial wglCreateContext failed.")
     let createArb = cast[WglCreateContextAttribsArbProc](wglGetProcAddress("wglCreateContextAttribsARB".cstring))
     if createArb != nil:
@@ -183,12 +182,16 @@ when defined(windows):
     discard winSetWindowLongPtr(hwnd, -21, cast[int64](p))
     winDragAcceptFiles(hwnd, 1)
     p.hdc = winGetDc(hwnd)
-    p.hglrc = setupWglCoreContext(p.hdc)
+    try:
+      p.hglrc = setupWglCoreContext(p.hdc)
+    except CatchableError:
+      discard winReleaseDc(hwnd, p.hdc)
+      discard winDestroyWindow(hwnd)
+      raise
     p.curArrow = winLoadCursorW(nil, cast[pointer](32512))
     p.curHand = winLoadCursorW(nil, cast[pointer](32649))
     p.curIbeam = winLoadCursorW(nil, cast[pointer](32513))
     if not hidden: discard winShowWindow(hwnd, 5)
-    gWinClipHwnd = hwnd
     result = p
 
   proc getSizes*(p: Win32Platform): tuple[logicalW, logicalH, drawableW, drawableH: int32] =
@@ -203,32 +206,38 @@ when defined(windows):
     var t = utf8ToUtf16Le(title); discard winSetWindowTextW(p.hwnd, addr t[0])
 
   proc makeWin32ClipboardOps*(p: Win32Platform): ClipboardOps =
-    gWinClipHwnd = p.hwnd
+    # Closure captures the platform (no threadvar): a second platform must
+    # not rebind the first platform's clipboard ops (auditor M6).
     ClipboardOps(
       getText: proc (): string {.gcsafe, raises: [].} =
         {.cast(gcsafe).}:
-          if winOpenClipboard(gWinClipHwnd) == 0: return ""
+          if winOpenClipboard(p.hwnd) == 0: return ""
           let h = winGetClipboardData(CfUnicodeText)
           if h != nil:
             let pMem = winGlobalLock(h)
             if pMem != nil:
               let uPtr = cast[ptr UncheckedArray[uint16]](pMem)
+              let maxUnits = min(int(winGlobalSize(h) div 2), 1048576)
               var units: seq[uint16] = @[]
               var idx = 0
-              while idx < 1048576 and uPtr[idx] != 0'u16: units.add(uPtr[idx]); inc idx
+              while idx < maxUnits and uPtr[idx] != 0'u16: units.add(uPtr[idx]); inc idx
               result = utf16LeToUtf8(units)
               discard winGlobalUnlock(h)
           discard winCloseClipboard(),
       setText: proc (t: string) {.gcsafe, raises: [].} =
         {.cast(gcsafe).}:
-          if winOpenClipboard(gWinClipHwnd) == 0: return
+          if winOpenClipboard(p.hwnd) == 0: return
           discard winEmptyClipboard()
           let units = utf8ToUtf16Le(t)
           let hMem = winGlobalAlloc(GmemMoveable, csize_t(units.len * 2))
           if hMem != nil:
             let dst = winGlobalLock(hMem)
-            if dst != nil: copyMem(dst, unsafeAddr units[0], units.len * 2); discard winGlobalUnlock(hMem)
-            discard winSetClipboardData(CfUnicodeText, hMem)
+            if dst != nil:
+              copyMem(dst, unsafeAddr units[0], units.len * 2); discard winGlobalUnlock(hMem)
+              discard winSetClipboardData(CfUnicodeText, hMem)
+            else:
+              # Never publish uninitialized heap contents on lock failure.
+              discard winGlobalFree(hMem)
           discard winCloseClipboard()
     )
 
@@ -265,7 +274,6 @@ when defined(windows):
   proc popDroppedFiles*(p: Win32Platform): seq[DropFileEvent] = (result = p.pendingDrops; p.pendingDrops.setLen(0))
   proc destroy*(p: Win32Platform) =
     if p == nil or p.hwnd == nil: return
-    if gWinClipHwnd == p.hwnd: gWinClipHwnd = nil
     discard wglMakeCurrent(nil, nil)
     if p.hglrc != nil: discard wglDeleteContext(p.hglrc)
     if p.hdc != nil: discard winReleaseDc(p.hwnd, p.hdc)

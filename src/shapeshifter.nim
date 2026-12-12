@@ -9,6 +9,11 @@
 ## Deeper core modules remain importable by full path (`shapeshifter/core/...`
 ## once installed); this umbrella is the curated common path only.
 
+## Naming note: both `contracts/widget_types` (Table/Form IR specs) and
+## `widgets/widget_types` (declarative Widget) are re-exported; their symbols
+## are disjoint, but qualify as `widget_types.TableSpec` vs
+## `widgets.widget_types.Widget` if ambiguity ever bites downstream.
+
 import contracts/[animation_types, draw_cmd, events, geometry, i18n_types,
                   layout_types, nodes, os_types, reactive_types, scene_types,
                   style, target_types, typography_types, widget_types]

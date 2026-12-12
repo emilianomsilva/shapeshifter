@@ -45,7 +45,7 @@ Empirical verification against **Nim 2.4.2** established three facts that every 
 
 Two rules cannot be enforced reliably by the Nim compiler alone (verified empirically on Nim 2.4.2): rejecting bare `except:` blocks and rejecting `else:` catch-all branches on core enums. In addition, layer boundaries, file length ceilings, and zero-Node/Python rules are repository-level invariants.
 
-Phase 0 MUST implement `tools/audit/audit.nim` (pure Nim stdlib, <= 250 LOC), invoked automatically by `nimble audit` and `nimble check`. It scans the repository and exits `1` with file + line number on ANY violation:
+Phase 0 MUST implement `tools/audit/audit.nim` (pure Nim stdlib, <= 250 LOC), invoked automatically by `nimble audit` and `nimble gate`. It scans the repository and exits `1` with file + line number on ANY violation:
 
 | Audit Check | Scope | Hard Failure Condition |
 |---|---|---|
@@ -88,7 +88,7 @@ nimble audit
 # 2. Strict headless unit tests (no GPU / display required)
 nimble test
 
-# 3. Universal language-agnostic JSON conformance suite (all 5 suites)
+# 3. Universal language-agnostic JSON conformance suite (all 18 suites)
 nimble conformance
 
 # 4. Unified CLI build & live HTML -> IR extraction + schema validation

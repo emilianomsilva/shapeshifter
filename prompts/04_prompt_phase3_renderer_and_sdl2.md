@@ -33,7 +33,7 @@ Implement the isolated C FFI backend layer inside `src/backends/` (communicating
 
 Verification Gate:
 - Compile all backend modules cleanly under `nim.cfg` (NEVER pass `--hints:off`) -> 0 warnings, 0 errors.
-- Run `nimble check` (`audit` + `test` + `conformance`) -> 100% green.
+- Run `nimble gate` (`audit` + `test` + `conformance`) -> 100% green.
 - Verify a minimal smoke entry opens a window, renders `ui/main.html` cleanly with UTF-8 accents (`ação`) and crisp rounded rects, and exits cleanly.
 - Update `PROGRESS.md` (< 80 lines) and report results in plain English.
 ```

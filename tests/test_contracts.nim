@@ -16,6 +16,9 @@ proc testFixedWidthNumerics() =
   doAssert I18nSchemaVersion == "1.0.0"
   doAssert CaretBlinkPeriod == 0.53'f32
   doAssert NoRow == -1'i32
+  doAssert DrawCmdSchemaVersionV2 == "2.0.0"
+  doAssert abs(BezierEase.x1 - 0.25'f32) < 0.001'f32 and abs(BezierEase.y1 - 0.1'f32) < 0.001'f32
+  doAssert abs(BezierEaseOut.x1 - 0.0'f32) < 0.001'f32 and abs(BezierEaseOut.y2 - 1.0'f32) < 0.001'f32
 
 proc testNamedConstructionAndVariants() =
   let r = Rect(x: 10.0'f32, y: 20.0'f32, w: 120.0'f32, h: 36.0'f32)
@@ -301,6 +304,20 @@ proc testAuditGateWithFixtures() =
   let umbrellaRep = auditRepo(driftRoot)
   doAssert "forbidden import in umbrella module src/shapeshifter.nim" in
     umbrellaRep.errors.join("\n"), umbrellaRep.errors.join("\n")
+  # 6. Layer-branch regressions (auditor C4): app->cli, cli->core beyond
+  #    ir_loader, wasm engine/serialize allowlists.
+  createDir(driftRoot / "src" / "app")
+  createDir(driftRoot / "tools" / "wasm")
+  writeFile(driftRoot / "src" / "app" / "badapp.nim", "import cli/shapeshifter_cli\n")
+  writeFile(driftRoot / "src" / "cli" / "badcore.nim", "import core/draw_builder\n")
+  writeFile(driftRoot / "tools" / "wasm" / "shapeshifter_wasm.nim", "import backends/render_gl\n")
+  writeFile(driftRoot / "tools" / "wasm" / "wasm_serialize.nim", "import std/os\n")
+  let branchRep = auditRepo(driftRoot)
+  let branchJoined = branchRep.errors.join("\n")
+  doAssert "forbidden import in src/app/" in branchJoined, branchJoined
+  doAssert "src/cli/ may import only src/core/ir_loader" in branchJoined, branchJoined
+  doAssert "forbidden import in WASM engine" in branchJoined, branchJoined
+  doAssert "forbidden import in WASM serialize" in branchJoined, branchJoined
   doAssert "anti-drift: missing widget kind `wkText`" in bypassJoined, bypassJoined
   doAssert "suite calls in main()" notin bypassJoined, bypassJoined
 

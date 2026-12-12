@@ -1,5 +1,5 @@
 ## UTF-8 font shaper/rasterizer and 1024x1024 lazy shelf-packed R8 glyph atlas.
-## Layer 3 (backends): imports contracts/i18n_types ONLY; embeds vendor/stb_truetype.h.
+## Layer 3 (backends): imports contracts/i18n_types ONLY; embeds src/vendor/stb_truetype.h.
 
 import std/[hashes, math, os, tables, unicode]
 import contracts/i18n_types
@@ -7,7 +7,7 @@ import ./font_ft_hinter
 
 const
   AtlasSize* = 2048'i32
-  VendorDir = parentDir(parentDir(parentDir(currentSourcePath()))) / "vendor"
+  VendorDir = parentDir(parentDir(currentSourcePath())) / "vendor"
 
 {.passc: "-I\"" & VendorDir & "\"".}
 {.emit: """
@@ -212,6 +212,8 @@ proc ensureGlyph*(eng: FontEngine; codepoint: int32; fontSize: float32;
                      isBold: wantBold, isItalic: italic, isMono: monospace)
   if key in eng.glyphs:
     return eng.glyphs[key]
+  if pxHeight > 1024'i32:
+    return GlyphEntry() ## reject absurd pixel heights before rasterizing
 
   let scale = float32(stbttScaleForPixelHeight(info, cfloat(pxHeight)))
   let scaleLogical = float32(stbttScaleForPixelHeight(info, cfloat(fontSize)))

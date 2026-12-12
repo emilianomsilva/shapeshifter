@@ -2,7 +2,7 @@
 // context records every call; no browser or wasm module required.
 'use strict';
 const assert = require('node:assert');
-const { cssColor, cmdsToOps, renderCmds } = require('./host.js');
+const { cssColor, cmdsToOps, renderCmds, sendText, readEngineCmds, readEngineEvents } = require('./host.js');
 
 function mockCtx(record) {
   const gradient = { addColorStop(off, color) { record.push(['addColorStop', off, color]); } };
@@ -46,6 +46,26 @@ function f32(kind, fill) {
 
 assert.strictEqual(cssColor([9, 1, 0.5, 0, 0.25], 1), 'rgba(255,128,0,0.25)');
 
+// sendText must marshal through malloc (never pass a Uint8Array as the i32
+// pointer argument — Number(typedarray) coercion silently corrupts it).
+{
+  const backing = new ArrayBuffer(64);
+  const calls = [];
+  const fakeEx = {
+    memory: { buffer: backing },
+    malloc(n) { calls.push(['malloc', n]); return 8; },
+    free(p) { calls.push(['free', p]); },
+    ss_text(ptr, len) { calls.push(['ss_text', ptr, len]); return 0; },
+  };
+  const rc = sendText(fakeEx, new TextEncoder().encode('hé'));
+  assert.strictEqual(rc, 0);
+  assert.deepStrictEqual(calls, [['malloc', 3], ['ss_text', 8, 3], ['free', 8]]);
+  assert.strictEqual(new TextDecoder().decode(new Uint8Array(backing).slice(8, 11)), 'hé');
+  assert.strictEqual(sendText(fakeEx, new Uint8Array(0)), 0);
+  const oomEx = { memory: { buffer: backing }, malloc() { return 0; }, free() {}, ss_text() { throw new Error('must not call'); } };
+  assert.strictEqual(sendText(oomEx, new Uint8Array([65])), -1);
+}
+
 const cmds = [
   { f: f32(6, { 7: 1 }), text: 'logo', points: [], grad: null }, // image tint alpha slot 8 = 0 here; set below
   { f: f32(2, { 1: 10, 2: 10, 3: 100, 4: 50 }), text: '', points: [], grad: null },
@@ -82,4 +102,63 @@ assert.ok(flat.includes('clip') && flat.includes('rect:10:10:100:50'), flat);
 const saves = record.filter((r) => r[0] === 'save').length;
 const restores = record.filter((r) => r[0] === 'restore').length;
 assert.strictEqual(saves, restores, 'save/restore imbalance: ' + saves + ' vs ' + restores);
+
+// Fake wasm exports object: exercise the un-guarded pure readers end-to-end.
+{
+  const backing = new ArrayBuffer(8192);
+  let bump = 1024;
+  const cmdFloats = [
+    f32(0, { 1: 1, 2: 2, 3: 30, 4: 40, 5: 0.5, 8: 1, 9: 4 }),
+    f32(5, { 1: 50, 2: 2, 3: 80, 4: 40 }),
+    f32(7, { 5: 0, 8: 1, 15: 2, 20: 1, 22: 1 }),
+  ];
+  const fake = {
+    memory: { buffer: backing },
+    malloc(n) { const p = bump; bump += n; return p; },
+    free() {},
+    ss_drawcmd_count() { return 3; },
+    ss_drawcmd_at(i, ptr, cap) {
+      const view = new Float32Array(backing, ptr, Math.min(cap, 28));
+      view.set(cmdFloats[i].slice(0, view.length));
+      return 28;
+    },
+    ss_drawcmd_text() { return 0; },
+    ss_drawcmd_path(i, ptr, cap) {
+      if (i !== 2) return -3;
+      if (ptr) new Float32Array(backing, ptr, Math.min(cap, 6)).set([0, 0, 10, 0, 5, 8]);
+      return 6;
+    },
+    ss_drawcmd_grad(i, ptr, cap) {
+      if (i !== 1) return -3;
+      const vals = [1, 90, 0.5, 0.5, 2, 0, 1, 0, 0, 1, 1, 0, 0, 1, 1];
+      if (ptr) new Float32Array(backing, ptr, Math.min(cap, vals.length)).set(vals);
+      return vals.length;
+    },
+    ss_event_count() { return 1; },
+    ss_event_at(i, ptr, cap) {
+      const view = new Float32Array(backing, ptr, Math.min(cap, 2));
+      if (view.length > 0) view[0] = 0;
+      if (view.length > 1) view[1] = -1;
+      return 2;
+    },
+    ss_event_target(i, ptr, cap) {
+      const bytes = new TextEncoder().encode('btnOk');
+      if (ptr) new Uint8Array(backing, ptr, Math.min(cap, bytes.length)).set(bytes);
+      return bytes.length;
+    },
+    ss_event_payload() { return 0; },
+  };
+  const cmds = readEngineCmds(fake);
+  assert.strictEqual(cmds.length, 3);
+  assert.deepStrictEqual(cmds[2].points, [0, 0, 10, 0, 5, 8]);
+  assert.strictEqual(cmds[1].grad.stops.length, 2);
+  const rec2 = [];
+  renderCmds(mockCtx(rec2), cmds, {});
+  const flat2 = rec2.map((r) => r.join(':')).join('|');
+  assert.ok(flat2.includes('createLinearGradient'), flat2);
+  assert.ok(flat2.includes('lineTo:5:8'), flat2);
+  const events = readEngineEvents(fake);
+  assert.deepStrictEqual(events, [{ kind: 0, rowIndex: -1, target: 'btnOk', payload: '' }]);
+}
+
 console.log('HOST TEST OK (' + record.length + ' mock calls)');

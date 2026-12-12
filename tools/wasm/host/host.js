@@ -162,12 +162,97 @@ function renderOps(ctx, ops, images) {
   }
 }
 
+
+// Marshal UTF-8 bytes into wasm memory and queue them via ss_text. The ABI
+// takes an i32 pointer, NOT a Uint8Array (JS Number() coercion of a typed
+// array joins its elements: [104,105] -> NaN -> 0). Returns ss_text rc.
+function sendText(ex, bytes) {
+  if (!bytes || bytes.length === 0) return 0;
+  const ptr = ex.malloc(bytes.length);
+  if (!ptr) return -1;
+  new Uint8Array(ex.memory.buffer).set(bytes, ptr);
+  const rc = ex.ss_text(ptr, bytes.length);
+  ex.free(ptr);
+  return rc;
+}
+
 function renderCmds(ctx, cmds, images) {
   renderOps(ctx, cmdsToOps(cmds), images);
 }
 
+function readEngineString(ex, fn, idx) {
+  const need = fn(idx, 0, 0);
+  if (need <= 0) return '';
+  const ptr = ex.malloc(need);
+  if (!ptr) return '';
+  fn(idx, ptr, need);
+  const s = new TextDecoder().decode(new Uint8Array(ex.memory.buffer).slice(ptr, ptr + need));
+  ex.free(ptr);
+  return s;
+}
+
+function readEngineCmds(ex) {
+  const count = ex.ss_drawcmd_count();
+  const buf = ex.malloc(28 * 4);
+  if (!buf) return [];
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    ex.ss_drawcmd_at(i, buf, 28);
+    const f = Array.from(new Float32Array(ex.memory.buffer, buf, 28));
+    const kind = Math.round(f[0]);
+    const cmd = { f, text: '', points: [], grad: null };
+    if (kind === 1 || kind === 6) cmd.text = readEngineString(ex, ex.ss_drawcmd_text, i);
+    if (kind === 7) {
+      const need = ex.ss_drawcmd_path(i, 0, 0);
+      if (need > 0) {
+        const ptr = ex.malloc(need * 4);
+        ex.ss_drawcmd_path(i, ptr, need);
+        cmd.points = Array.from(new Float32Array(ex.memory.buffer, ptr, need));
+        ex.free(ptr);
+      }
+    }
+    if (kind === 5) {
+      const need = ex.ss_drawcmd_grad(i, 0, 0);
+      if (need >= 5) {
+        const ptr = ex.malloc(need * 4);
+        ex.ss_drawcmd_grad(i, ptr, need);
+        const vals = Array.from(new Float32Array(ex.memory.buffer, ptr, need));
+        ex.free(ptr);
+        const stops = [];
+        for (let s = 5; s + 4 < vals.length; s += 5) {
+          stops.push({ offset: vals[s], color: cssColor(vals, s + 1) });
+        }
+        cmd.grad = { kind: Math.round(vals[0]), angle: vals[1], cx: vals[2], cy: vals[3], stops };
+      }
+    }
+    out.push(cmd);
+  }
+  ex.free(buf);
+  return out;
+}
+
+function readEngineEvents(ex) {
+  const count = ex.ss_event_count();
+  const out = [];
+  if (count <= 0) return out;
+  const buf = ex.malloc(8);
+  if (!buf) return out;
+  for (let i = 0; i < count; i++) {
+    ex.ss_event_at(i, buf, 2);
+    const vals = Array.from(new Float32Array(ex.memory.buffer, buf, 2));
+    out.push({
+      kind: Math.round(vals[0]),
+      rowIndex: Math.round(vals[1]),
+      target: readEngineString(ex, ex.ss_event_target, i),
+      payload: readEngineString(ex, ex.ss_event_payload, i),
+    });
+  }
+  ex.free(buf);
+  return out;
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { BLEND_MODES, cssColor, cmdToOp, cmdsToOps, renderOps, renderCmds };
+  module.exports = { BLEND_MODES, cssColor, cmdToOp, cmdsToOps, renderOps, renderCmds, sendText, readEngineString, readEngineCmds, readEngineEvents };
 }
 
 // ---------------- Browser-only glue ----------------
@@ -200,55 +285,6 @@ if (typeof document !== 'undefined') {
       },
       proc_exit(code) { throw new Error('wasm proc_exit(' + code + ')'); },
     };
-  }
-
-  function readEngineString(ex, fn, idx) {
-    const need = fn(idx, 0, 0);
-    if (need <= 0) return '';
-    const ptr = ex.malloc(need);
-    fn(idx, ptr, need);
-    const s = new TextDecoder().decode(new Uint8Array(ex.memory.buffer).slice(ptr, ptr + need));
-    ex.free(ptr);
-    return s;
-  }
-
-  function readEngineCmds(ex) {
-    const count = ex.ss_drawcmd_count();
-    const buf = ex.malloc(28 * 4);
-    const out = [];
-    for (let i = 0; i < count; i++) {
-      ex.ss_drawcmd_at(i, buf, 28);
-      const f = Array.from(new Float32Array(ex.memory.buffer, buf, 28));
-      const kind = Math.round(f[0]);
-      const cmd = { f, text: '', points: [], grad: null };
-      if (kind === 1 || kind === 6) cmd.text = readEngineString(ex, ex.ss_drawcmd_text, i);
-      if (kind === 7) {
-        const need = ex.ss_drawcmd_path(i, 0, 0);
-        if (need > 0) {
-          const ptr = ex.malloc(need * 4);
-          ex.ss_drawcmd_path(i, ptr, need);
-          cmd.points = Array.from(new Float32Array(ex.memory.buffer, ptr, need));
-          ex.free(ptr);
-        }
-      }
-      if (kind === 5) {
-        const need = ex.ss_drawcmd_grad(i, 0, 0);
-        if (need >= 5) {
-          const ptr = ex.malloc(need * 4);
-          ex.ss_drawcmd_grad(i, ptr, need);
-          const vals = Array.from(new Float32Array(ex.memory.buffer, ptr, need));
-          ex.free(ptr);
-          const stops = [];
-          for (let s = 5; s + 4 < vals.length; s += 5) {
-            stops.push({ offset: vals[s], color: cssColor(vals, s + 1) });
-          }
-          cmd.grad = { kind: Math.round(vals[0]), angle: vals[1], cx: vals[2], cy: vals[3], stops };
-        }
-      }
-      out.push(cmd);
-    }
-    ex.free(buf);
-    return out;
   }
 
   async function loadImages(ex) {
@@ -312,11 +348,11 @@ if (typeof document !== 'undefined') {
         return;
       }
       if (keyCodes[e.key] !== undefined) { e.preventDefault(); ex.ss_key(keyCodes[e.key], e.shiftKey ? 1 : 0, 0); }
-      else if ([...e.key].length === 1) { const bytes = new TextEncoder().encode(e.key); ex.ss_text(bytes, bytes.length); }
+      else if ([...e.key].length === 1) sendText(ex, new TextEncoder().encode(e.key));
     });
     window.addEventListener('paste', (e) => {
       const text = e.clipboardData && e.clipboardData.getData('text');
-      if (text) { const bytes = new TextEncoder().encode(text); ex.ss_text(bytes, bytes.length); }
+      if (text) sendText(ex, new TextEncoder().encode(text));
     });
 
     let last = performance.now();
@@ -326,6 +362,8 @@ if (typeof document !== 'undefined') {
       const dtMs = Math.min(100, Math.max(0, now - last));
       last = now;
       const count = ex.ss_frame(dtMs);
+      const frameEvents = readEngineEvents(ex);
+      window.__ssLastEvents = frameEvents;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
       ctx.fillStyle = '#1e2430';
@@ -335,7 +373,7 @@ if (typeof document !== 'undefined') {
       if (now - fpsWindowStart >= 500) {
         const fps = Math.round((frames * 1000) / (now - fpsWindowStart));
         window.__ssFps = fps;
-        status.textContent = 'cmds=' + count + ' fps=' + fps + ' (click a text field and type; Tab/arrows navigate)';
+        status.textContent = 'cmds=' + count + ' fps=' + fps + ' ev=' + frameEvents.length + ' (click a text field and type; Tab/arrows navigate)';
         frames = 0;
         fpsWindowStart = now;
       }

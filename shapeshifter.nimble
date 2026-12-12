@@ -66,9 +66,30 @@ task wasm_test, "Phase C (ADR-010): native ABI logic test + Node instantiation/d
   exec "nim c -r tests/test_wasm_api.nim"
   exec "nimble wasm_build"
   exec "node tools/wasm/test_wasm.js build/wasm/shapeshifter.wasm tests/fixtures/main.ssir.json"
+  exec "node tools/wasm/test_wasm.js build/wasm/shapeshifter.wasm tests/fixtures/wasm_coverage.ssir.json 10804299633670488745 800 600 rows"
+
+task golden_update, "Recompute golden-pixel hashes (reviewed rendering changes ONLY; passes --confirm)":
+  exec "nim c -r tools/golden_update.nim -- --confirm"
+
+task check_apps, "Compile-only check of all seven demo mains (runs extract first)":
+  exec "nimble extract"
+  mkDir("build/check-apps")
+  for app in ["main", "showcase_main", "pipeline_main", "vault_main", "studio_main", "desk_main", "hybrid_main"]:
+    exec "nim c -o:build/check-apps/" & app & " src/app/" & app & ".nim"
 
 task wasm_host_test, "Phase D (ADR-010): Node mock-canvas tests for the Canvas2D host translator":
   exec "node tools/wasm/host/test_host.js"
+
+task test_serve, "Loopback regression test for the WASM demo static server (tools/wasm/serve.nim)":
+  exec "nim c -r tests/test_serve.nim"
+
+task test_install, "Clean-room Nimble install smoke: isolated NIMBLE_DIR install + downstream consumer (umbrella + font_stb/vendor)":
+  exec "rm -rf /tmp/opencode/nimble-test && mkdir -p /tmp/opencode/nimble-test"
+  exec "NIMBLE_DIR=/tmp/opencode/nimble-test nimble install -y"
+  exec "test -f /tmp/opencode/nimble-test/pkgs2/shapeshifter-*/vendor/stb_truetype.h"
+  exec "test -f /tmp/opencode/nimble-test/pkgs2/shapeshifter-*/vendor/stb_image.h"
+  exec "nim c -o:/tmp/opencode/nimble-test/consumer --path:/tmp/opencode/nimble-test/pkgs2/shapeshifter-*/ tests/package_consumer.nim"
+  exec "/tmp/opencode/nimble-test/consumer assets/fonts/Inter-Regular.ttf"
 
 task wasm_demo, "Phase D (ADR-010): stage and serve the browser demo (blocks; Ctrl-C to stop)":
   exec "nimble wasm_build"
@@ -83,9 +104,10 @@ task gate, "Run full automated quality gate (static audit + unit tests + conform
   exec "nimble audit"
   exec "nimble test"
   exec "nimble conformance"
+  exec "nim c -r tests/test_wasm_api.nim"
 
-task check, "Alias for gate (note: built-in `nimble check` validates package; run `nimble gate` for tests)":
-  exec "nimble gate"
+# NOTE: there is deliberately no `check` task -- Nimble's builtin `nimble check`
+# only validates package metadata. The full quality gate is `nimble gate`.
 
 task dev, "Extract HTML/CSS, run full quality gate, and launch the native Nim app (debug)":
   exec "nimble extract"

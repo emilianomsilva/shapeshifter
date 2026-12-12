@@ -52,7 +52,8 @@ and uses a dedicated `--nimcache` so host objects can never be reused.
    `WasmEngineForbiddenPrefixes`). No Nim callbacks cross the boundary in v1.
 2. **Browser demo second (Phase D):** Canvas2D JS host under `tools/wasm/host/`
    (pure cmd→calls translator, Node-testable), served by a pure-Nim static
-   server (`tools/wasm/serve.nim`, stdlib only). WebGL only if measured FPS
+   server (`tools/wasm/serve.nim`, stdlib only); real-time browser evidence
+   via the committed CDP harness `tools/wasm/cdp_verify.js`. WebGL only if measured FPS
    on the hybrid scene proves Canvas2D insufficient (record the measurement
    in `docs/09` before any WebGL work).
 3. **JavaScript confinement:** `.js` files exist ONLY under `tools/wasm/`
