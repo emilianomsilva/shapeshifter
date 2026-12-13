@@ -1,7 +1,7 @@
 # PROGRESS.md - Session Handoff State
 
 - **Project**: `shapeshifter` (Only target: `-nim` per ADR-007)
-- **Current Phase**: implementing the `AUDIT.md` deep-audit backlog (`IMP-01…34`) one by one. **10 items landed** (IMP-01 partial, IMP-02…09, IMP-12) — see "Implementation pass" below. `nimble gate` green. **Not committed** — awaiting owner command.
+- **Current Phase**: implementing the `AUDIT.md` deep-audit backlog (`IMP-01…34`) one by one. **10 items landed** (IMP-01 partial, IMP-02…09, IMP-12) — see "Implementation pass" below. `nimble gate` green. **Committed** as `a73d452` (owner command, 2026-12-13).
 - **Last Verified Nim Version**: Nim 2.4.2 (Linux amd64)
 - **Last Updated**: 2026-12-13
 
@@ -15,7 +15,7 @@
 
 Landed, each with `nimble gate` green (audit 0 violations, `test_all` green, conformance **18/18**, WASM ABI green):
 
-- **IMP-01 (partial)**: `.gitignore` pattern-based (`/tests/test_*` + `!/tests/*.nim`); fonts de-duplicated to `src/vendor/fonts/` (Regular/Medium/SemiBold/Bold + `Inter-OFL.txt`), `assets/` removed, 23 `staticRead` sites + `nimble test_install` + `AGENTS.md` map updated. **Commit still pending owner command.**
+- **IMP-01 (partial)**: `.gitignore` pattern-based (`/tests/test_*` + `!/tests/*.nim`); fonts de-duplicated to `src/vendor/fonts/` (Regular/Medium/SemiBold/Bold + `Inter-OFL.txt`), `assets/` removed, 23 `staticRead` sites + `nimble test_install` + `AGENTS.md` map updated. **Committed in `a73d452`.**
 - **IMP-02**: audit gate is spelling-proof — `tools/audit/module_index.nim` (canonical module index + multi-line `import/from/export/include` parser) + `tools/audit/layer_rules.nim` (per-layer allowlists); unresolved imports are errors; fixtures in `tests/audit_fixtures.nim`.
 - **IMP-03**: `tools/audit/cfg_checks.nim` pins all 59 warning/hint promotions + core flags in `nim.cfg` and forbids `:off` demotions anywhere; `tools/wasm/wasm_build.nim` passes the strict flags + `--path:` roots explicitly and fails loudly without a repo root.
 - **IMP-04**: `tools/audit/enum_variants.nim` derives 378 enum variants from declarations (static list had 289) with a `case` stack (nested cases no longer hide an outer `else:`); docs/13 drift uses the derived `wk*` set; `testExhaustiveEnums` covers the icon/vector/stroke/fit enums.
@@ -53,9 +53,9 @@ Landed, each with `nimble gate` green (audit 0 violations, `test_all` green, con
 
 - [x] `nimble gate` exit 0 after the implementation pass: audit 0 violations (soft-line NOTEs only), test_all green incl. `test_audit_fixes` + `test_text_phases` + `test_ir_validator_strict` + `test_retained_state`, conformance **18/18**, wasm ABI green; `nim check --os:macosx --cpu:arm64 src/backends/platform_cocoa.nim` clean (IMP-09a)
 - [x] Cross-checks: `nim check --os:windows --cpu:amd64` and `--os:macosx --cpu:arm64` clean for `icon_system.nim`, `os_services.nim`, `platform_win32.nim`, `platform_cocoa.nim`
-- [x] NOT committed (per owner instruction) — working tree holds the full AUDIT pass on top of the pre-existing uncommitted tree
+- [x] Committed as `a73d452` "AUDIT visual pass + deep-audit implementation (IMP-01..09, IMP-12)" (215 files); working tree clean
 
 ## Capabilities
 
 Baked HTML/CSS + declarative widgets (forms/table catalog, events router+closures, wrap, text-wrap) → same `InteractiveNode`/`DrawCmd` engine; layered compositing (group opacity/backdrop blur), rounded clips, multi-shadow, Bezier icons (embedded + OS SVG), EM-consistent typography with light hinting; 2D blend modes, scenes with shadows/MSAA/PBR terms, PNG/JPEG/GIF decode, sprite image inlining, Wayland data-device clipboard + full cursor shapes. Nim-only (ADR-007).
-- **Next atomic task**: **IMP-13** (extractor always emits `2.0.0` + named warnings for shadow DOM/iframes/pseudo-content/canvas/hidden nodes/empty extraction — S/M), then IMP-14 (WS `sendAll` + absolute deadlines + browser profile/URL/signal hardening — M), per `AUDIT.md` §4. Owner decision still pending for the IMP-01 commit of the working tree.
+- **Next atomic task**: **IMP-13** (extractor always emits `2.0.0` + named warnings for shadow DOM/iframes/pseudo-content/canvas/hidden nodes/empty extraction — S/M), then IMP-14 (WS `sendAll` + absolute deadlines + browser profile/URL/signal hardening — M), per `AUDIT.md` §4. IMP-01 is now fully closed (commit `a73d452`).
