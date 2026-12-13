@@ -9,6 +9,9 @@ type
     translateY*: float32
     scaleX*: float32
     scaleY*: float32
+    rotationRad*: float32 ## ADR-015: clockwise rotation about (originX, originY)
+    originX*: float32 ## transform origin in the node's local rect coords (0 = center when w/h unknown at contract layer; core resolves)
+    originY*: float32
 
   CubicBezier* = object
     x1*: float32

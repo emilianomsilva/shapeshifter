@@ -2,7 +2,8 @@
 ## Layer 2.5 (widgets): imports contracts/*, ./[constraints, theme, widget_types] ONLY.
 
 import std/tables
-import contracts/[events, geometry, scene_types, style, typography_types, widget_types]
+import contracts/[events, geometry, nodes, scene_types, style, typography_types, widget_types]
+import core/document_view
 import ./[constraints, theme, widget_types]
 
 func padAll*(v: float32): EdgeInsets {.inline.} =
@@ -104,24 +105,27 @@ proc button*(id: string; text = ""; i18nKey = ""; variant = bvDefault;
              disabled = false; fixedW = -1.0'f32; fixedH = -1.0'f32;
              onPress: proc () {.closure.} = nil;
              onEvent: proc (ev: UiEvent) {.closure.} = nil;
-             theme = defaultDarkTheme()): Widget =
+             theme = defaultDarkTheme(); icon: seq[VectorPathOp] = @[]): Widget =
   requireWidgetId(id, "button")
   let (sn, sh, sa) = buttonThemeStyles(theme, variant)
+  var sf = sh
+  sf.borderWidth = 2.0'f32
+  sf.borderColor = theme.accent
   Widget(id: id, kind: wkButton, fixedW: fixedW, fixedH: fixedH,
-         styleNormal: sn, styleHover: sh, styleActive: sa, styleFocus: sh,
+         styleNormal: sn, styleHover: sh, styleActive: sa, styleFocus: sf,
          hasExplicitStyle: true, cursor: ckPointer, text: text, i18nKey: i18nKey,
          overflowPolicy: opEllipsis, minFontSize: 10.0'f32, disabled: disabled,
-         variant: variant, onPress: onPress, onEvent: onEvent, visible: true)
+         variant: variant, iconPaths: icon, onPress: onPress, onEvent: onEvent, visible: true)
 
 proc textInput*(id: string; text = ""; placeholder = ""; placeholderI18nKey = "";
-                fixedW = -1.0'f32; fixedH = 34.0'f32; disabled = false;
+                fixedW = -1.0'f32; fixedH = 40.0'f32; disabled = false;
                 onEvent: proc (ev: UiEvent) {.closure.} = nil;
                 theme = defaultDarkTheme()): Widget =
   requireWidgetId(id, "textInput")
-  let pad = EdgeInsets(top: 6.0'f32, right: 10.0'f32, bottom: 6.0'f32, left: 10.0'f32)
+  let pad = EdgeInsets(top: 8.0'f32, right: 12.0'f32, bottom: 8.0'f32, left: 12.0'f32)
   let sn = baseVisualStyle(theme, theme.bgSurface, theme.border, theme.textMain, 400'i32, 0.0'f32, 1.0'f32, theme.radiusMd, pad)
   let sh = baseVisualStyle(theme, theme.bgSurface, theme.textMuted, theme.textMain, 400'i32, 0.0'f32, 1.0'f32, theme.radiusMd, pad)
-  let sf = baseVisualStyle(theme, theme.bgElevated, theme.accent, theme.textMain, 400'i32, 0.0'f32, 1.5'f32, theme.radiusMd, pad)
+  let sf = baseVisualStyle(theme, theme.bgElevated, theme.accent, theme.textMain, 400'i32, 0.0'f32, 2.0'f32, theme.radiusMd, pad)
   Widget(id: id, kind: wkTextInput, fixedW: fixedW, fixedH: fixedH,
          styleNormal: sn, styleHover: sh, styleActive: sf, styleFocus: sf,
          hasExplicitStyle: true, cursor: ckText, text: text, placeholder: placeholder,
@@ -130,7 +134,7 @@ proc textInput*(id: string; text = ""; placeholder = ""; placeholderI18nKey = ""
          onEvent: onEvent, visible: true)
 
 proc checkbox*(id: string; checked = false; label = ""; i18nKey = "";
-               disabled = false; fixedW = -1.0'f32; fixedH = 28.0'f32;
+               disabled = false; fixedW = -1.0'f32; fixedH = 32.0'f32;
                onEvent: proc (ev: UiEvent) {.closure.} = nil;
                theme = defaultDarkTheme()): Widget =
   requireWidgetId(id, "checkbox")
@@ -204,16 +208,20 @@ proc table*(id: string; columns: seq[TableColSpec]; rows: seq[seq[string]] = @[]
 proc textArea*(id: string; text = ""; placeholder = ""; placeholderI18nKey = "";
                showLineNumbers = true; wordWrap = true;
                fixedW = -1.0'f32; fixedH = -1.0'f32; disabled = false;
+               monospace = false;
                onEvent: proc (ev: UiEvent) {.closure.} = nil;
-               theme = defaultDarkTheme()): Widget =
+               theme = defaultDarkTheme(); currentLineHighlight = false): Widget =
   requireWidgetId(id, "textArea")
-  let pad = EdgeInsets(top: 6.0'f32, right: 10.0'f32, bottom: 6.0'f32, left: 10.0'f32)
-  let sn = baseVisualStyle(theme, theme.bgSurface, theme.border, theme.textMain, 400'i32, 0.0'f32, 1.0'f32, theme.radiusMd, pad)
-  let sh = baseVisualStyle(theme, theme.bgSurface, theme.textMuted, theme.textMain, 400'i32, 0.0'f32, 1.0'f32, theme.radiusMd, pad)
-  let sf = baseVisualStyle(theme, theme.bgElevated, theme.accent, theme.textMain, 400'i32, 0.0'f32, 1.5'f32, theme.radiusMd, pad)
+  let pad = EdgeInsets(top: 8.0'f32, right: 12.0'f32, bottom: 8.0'f32, left: 12.0'f32)
+  ## `monospace` goes on all four styles (normal/hover/active/focus; active
+  ## and focus share `sf` below) so hover/focus never flips the face.
+  let sn = baseVisualStyle(theme, theme.bgSurface, theme.border, theme.textMain, 400'i32, 0.0'f32, 1.0'f32, theme.radiusMd, pad, taLeft, monospace)
+  let sh = baseVisualStyle(theme, theme.bgSurface, theme.textMuted, theme.textMain, 400'i32, 0.0'f32, 1.0'f32, theme.radiusMd, pad, taLeft, monospace)
+  let sf = baseVisualStyle(theme, theme.bgElevated, theme.accent, theme.textMain, 400'i32, 0.0'f32, 1.5'f32, theme.radiusMd, pad, taLeft, monospace)
   let spec = TextAreaSpec(showLineNumbers: showLineNumbers, wordWrap: wordWrap,
                           gutterWidth: if showLineNumbers: 36.0'f32 else: 0.0'f32,
-                          lineNumberBgColor: theme.bgElevated, lineNumberColor: theme.textMuted)
+                          lineNumberBgColor: theme.bgElevated, lineNumberColor: theme.textMuted,
+                          currentLineHighlight: currentLineHighlight)
   Widget(id: id, kind: wkTextArea, fixedW: fixedW, fixedH: fixedH,
          styleNormal: sn, styleHover: sh, styleActive: sf, styleFocus: sf,
          hasExplicitStyle: true, cursor: ckText, text: text,
@@ -228,6 +236,19 @@ proc richText*(id = ""; spans: seq[RichSpan] = @[];
   let sty = baseVisualStyle(theme, Color(), Color(), theme.textMain, 400'i32, 0.0'f32, 0.0'f32, 0.0'f32)
   Widget(id: id, kind: wkRichText, fixedW: fixedW, fixedH: fixedH,
          styleNormal: sty, hasExplicitStyle: true, spans: spans, visible: true)
+
+proc documentView*(id: string; blocks: seq[DocBlock]; styles = DocStyles();
+                   blocksVersion = 1'i32; styleKey = 0'i32;
+                   fixedW = -1.0'f32; fixedH = -1.0'f32; disabled = false;
+                   onEvent: proc (ev: UiEvent) {.closure.} = nil;
+                   theme = defaultDarkTheme()): Widget =
+  requireWidgetId(id, "documentView")
+  let sn = baseVisualStyle(theme, theme.bgSurface, theme.border, theme.textMain, 400'i32, 0.0'f32, 1.0'f32, theme.radiusMd)
+  Widget(id: id, kind: wkDocument, fixedW: fixedW, fixedH: fixedH,
+         styleNormal: sn, hasExplicitStyle: true, cursor: ckDefault,
+         overflowPolicy: opClip, minFontSize: theme.fontSizeBase, disabled: disabled,
+         docBlocks: blocks, docStyles: styles, docBlocksVersion: blocksVersion,
+         docStyleKey: styleKey, accentColor: theme.accent, onEvent: onEvent, visible: true)
 
 proc radio*(id: string; checked = false; label = ""; i18nKey = ""; group = "";
             disabled = false; fixedW = -1.0'f32; fixedH = -1.0'f32;
@@ -265,9 +286,17 @@ proc slider*(id: string; minValue = 0.0'f32; maxValue = 100.0'f32; step = 0.0'f3
               onEvent: proc (ev: UiEvent) {.closure.} = nil;
               theme = defaultDarkTheme()): Widget =
   requireWidgetId(id, "slider")
+  ## Hover/focus styles were missing (zero styles -> track vanished on hover
+  ## once transitions animated to the zero style). Fixed with proper states.
   let sn = baseVisualStyle(theme, theme.bgSurface, theme.border, theme.textMain, 400'i32, 0.0'f32, 1.0'f32, theme.radiusMd)
+  let sh = baseVisualStyle(theme, theme.bgElevated, theme.accent, theme.textMain, 400'i32, 0.0'f32, 1.0'f32, theme.radiusMd)
+  var sf = baseVisualStyle(theme, theme.bgElevated, theme.accent, theme.textMain, 400'i32, 0.0'f32, 2.0'f32, theme.radiusMd)
+  sf.outlineColor = theme.focusRing
+  sf.outlineWidth = 2.0'f32
+  sf.outlineOffset = 2.0'f32
   Widget(id: id, kind: wkSlider, fixedW: fixedW, fixedH: fixedH,
-         styleNormal: sn, hasExplicitStyle: true, cursor: ckPointer,
+         styleNormal: sn, styleHover: sh, styleActive: sh, styleFocus: sf,
+         hasExplicitStyle: true, cursor: ckPointer,
          overflowPolicy: opClip, minFontSize: theme.fontSizeBase, disabled: disabled,
          sliderMin: minValue, sliderMax: maxValue, sliderStep: max(0.0'f32, step),
          sliderValue: value, accentColor: theme.accent, onEvent: onEvent, visible: true)

@@ -284,6 +284,10 @@ proc nodeKindName(k: NodeKind): string =
   of nkRadio: "nkRadio"
   of nkSelect: "nkSelect"
   of nkSlider: "nkSlider"
+  of nkSwitch: "nkSwitch"
+  of nkProgress: "nkProgress"
+  of nkIcon: "nkIcon"
+  of nkDocument: "nkDocument"
 
 proc runWidgetFormsV1Suite*() =
   let rootDoc = parseJson(SuiteWidgetFormsJson)

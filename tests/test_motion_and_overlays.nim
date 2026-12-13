@@ -8,7 +8,7 @@ import backends/[font_stb, render_software]
 import ./mocks/mock_backends
 
 const
-  EmbeddedFont = staticRead("../assets/fonts/Inter-Regular.ttf")
+  EmbeddedFont = staticRead("../src/vendor/fonts/Inter-Regular.ttf")
 
 func makeBasicStyle(bg: Color; op = 1.0'f32; tr = IdentityTransform; hasTr = false): VisualStyle =
   VisualStyle(

@@ -5,7 +5,7 @@
 
 import std/[math, tables]
 import contracts/[geometry, i18n_types, nodes, style, widget_types]
-import core/[i18n, multiline_text]
+import core/[document_view, i18n, multiline_text]
 import ./[constraints, theme, widget_types]
 
 type
@@ -30,6 +30,28 @@ proc resolveWidgetPlaceholder*(w: Widget; store: I18nStore): string =
     return store.resolveText(w.placeholderI18nKey, mapArgs(w.i18nArgs), w.placeholder)
   w.placeholder
 
+var currentTextMetrics*: TextMetricsMeasurer = nil
+  ## Set by layoutWidgetTree for the duration of one layout pass (ADR-016);
+  ## nil => baselineOf falls back to Inter-like EM proportions.
+
+proc baselineOf*(w: Widget; childH: float32; store: I18nStore): float32 =
+  ## Distance from the child's top edge to its text baseline (AUDIT §7:
+  ## caaBaseline was silently top-aligned). Matches draw centering:
+  ## line box centered in the rect, baseline at (lh-(asc-desc))/2 + asc.
+  if w.kind == wkBaseline and w.children.len > 0:
+    return w.padding.top + baselineOf(w.children[0],
+               max(0.0'f32, childH - w.padding.top - w.padding.bottom), store)
+  let st = if w.hasExplicitStyle: w.styleNormal else: defaultFallbackVisualStyle()
+  let fs = if st.fontSize > 0.0'f32: st.fontSize else: 14.0'f32
+  let lh = if st.lineHeight > 0.0'f32: st.lineHeight else: fs * 1.25'f32
+  var asc = 0.97'f32 * fs
+  var desc = -0.24'f32 * fs
+  if currentTextMetrics != nil:
+    let m = currentTextMetrics(resolveWidgetLabel(w, store), fs, st.fontWeight, st.monospace)
+    if m.ascent > 0.01'f32:
+      asc = m.ascent; desc = m.descent
+  result = (childH - lh) * 0.5'f32 + (lh - (asc - desc)) * 0.5'f32 + asc
+
 proc layoutLeaf*(w: Widget; path: string; aid: string; ec: BoxConstraints; measure: TextMeasurer;
                  store: I18nStore; bakedScreens: Table[string, ScreenIR]): LaidOutNode =
   ## Intrinsic-size layout for leaf kinds (no child recursion). Caller handles
@@ -39,12 +61,12 @@ proc layoutLeaf*(w: Widget; path: string; aid: string; ec: BoxConstraints; measu
     let dw = if ec.isBoundedW(): ec.maxW else: 120.0'f32
     let sz = constrain(ec, Size(w: dw, h: max(1.0'f32, w.fixedH)))
     return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h))
-  of wkText, wkButton:
+  of wkText, wkButton, wkSelectableText:
     let txt = resolveWidgetLabel(w, store)
     let st = if w.hasExplicitStyle: w.styleNormal else: defaultFallbackVisualStyle()
-    let fs = if st.fontSize > 0.0'f32: st.fontSize else: 13.0'f32
+    let fs = if st.fontSize > 0.0'f32: st.fontSize else: 14.0'f32
     let lh = if st.lineHeight > 0.0'f32: st.lineHeight else: fs * 1.25'f32
-    if w.kind == wkText and w.wrapText and ec.isBoundedW() and txt.len > 0:
+    if w.kind in {wkText, wkSelectableText} and w.wrapText and ec.isBoundedW() and txt.len > 0:
       let padH = st.padding.left + st.padding.right
       let availW = max(8.0'f32, ec.maxW - padH)
       let lines = wrapTextLines(txt, availW, fs, st.fontWeight, true, measure)
@@ -52,9 +74,13 @@ proc layoutLeaf*(w: Widget; path: string; aid: string; ec: BoxConstraints; measu
       let sz = constrain(ec, Size(w: ec.maxW, h: natH))
       return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h), resolvedText: txt)
     let tw = if txt.len > 0: measure(txt, fs, st.fontWeight) else: 0.0'f32
-    let sz = constrain(ec, Size(w: tw + st.padding.left + st.padding.right, h: lh + st.padding.top + st.padding.bottom))
+    let natH = lh + st.padding.top + st.padding.bottom
+    var sz = constrain(ec, Size(w: tw + st.padding.left + st.padding.right, h: natH))
+    if w.kind == wkButton and w.iconPaths.len > 0 and txt.len > 0:
+      let iconBox = min(max(0.0'f32, sz.h * 0.62'f32), 20.0'f32)
+      sz = constrain(ec, Size(w: sz.w + iconBox + 6.0'f32, h: natH))
     return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h), resolvedText: txt)
-  of wkTextInput:
+  of wkTextInput, wkTextField, wkSearchBar:
     let ph = resolveWidgetPlaceholder(w, store)
     let sz = constrain(ec, Size(w: if w.hasExplicitWidth(): w.fixedW else: 180.0'f32,
                                 h: if w.hasExplicitHeight(): w.fixedH else: 34.0'f32))
@@ -62,7 +88,7 @@ proc layoutLeaf*(w: Widget; path: string; aid: string; ec: BoxConstraints; measu
   of wkCheckbox:
     let txt = resolveWidgetLabel(w, store)
     let st = if w.hasExplicitStyle: w.styleNormal else: defaultFallbackVisualStyle()
-    let fs = if st.fontSize > 0.0'f32: st.fontSize else: 13.0'f32
+    let fs = if st.fontSize > 0.0'f32: st.fontSize else: 14.0'f32
     let tw = if txt.len > 0: measure(txt, fs, st.fontWeight) else: 0.0'f32
     let lh = if st.lineHeight > 0.0'f32: st.lineHeight else: fs * 1.25'f32
     let sz = constrain(ec, Size(w: 28.0'f32 + tw + st.padding.left + st.padding.right,
@@ -89,7 +115,7 @@ proc layoutLeaf*(w: Widget; path: string; aid: string; ec: BoxConstraints; measu
   of wkRadio:
     let txt = resolveWidgetLabel(w, store)
     let st = if w.hasExplicitStyle: w.styleNormal else: defaultFallbackVisualStyle()
-    let fs = if st.fontSize > 0.0'f32: st.fontSize else: 13.0'f32
+    let fs = if st.fontSize > 0.0'f32: st.fontSize else: 14.0'f32
     let tw = if txt.len > 0: measure(txt, fs, st.fontWeight) else: 0.0'f32
     let lh = if st.lineHeight > 0.0'f32: st.lineHeight else: fs * 1.25'f32
     let sz = constrain(ec, Size(w: 28.0'f32 + tw + st.padding.left + st.padding.right,
@@ -97,7 +123,7 @@ proc layoutLeaf*(w: Widget; path: string; aid: string; ec: BoxConstraints; measu
     return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h), resolvedText: txt)
   of wkSelect:
     let st = if w.hasExplicitStyle: w.styleNormal else: defaultFallbackVisualStyle()
-    let fs = if st.fontSize > 0.0'f32: st.fontSize else: 13.0'f32
+    let fs = if st.fontSize > 0.0'f32: st.fontSize else: 14.0'f32
     var maxOpt = 0.0'f32
     for opt in w.options:
       maxOpt = max(maxOpt, measure(opt, fs, st.fontWeight))
@@ -115,19 +141,45 @@ proc layoutLeaf*(w: Widget; path: string; aid: string; ec: BoxConstraints; measu
     let sz = constrain(ec, Size(w: natW,
                                 h: if w.hasExplicitHeight(): w.fixedH else: 120.0'f32))
     return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h), resolvedText: w.text, resolvedPlaceholder: ph)
+  of wkDocument:
+    # Natural height from a throwaway layout at the natural width (dir has no
+    # retained host at layout time; ldLtr heights match for the block model).
+    let stD = if w.hasExplicitStyle: w.styleNormal else: defaultFallbackVisualStyle()
+    let natW = if ec.isBoundedW(): ec.maxW else: 320.0'f32
+    var natH = if w.hasExplicitHeight(): w.fixedH elif ec.isBoundedH(): ec.maxH else: 0.0'f32
+    if natH <= 0.0'f32 and w.docBlocks.len > 0:
+      var tmp = DocViewState()
+      let availW = max(16.0'f32, natW - stD.padding.left - stD.padding.right)
+      discard ensureDocLayout(tmp, w.docBlocks, availW, w.docStyles, ldLtr,
+                              w.docBlocksVersion, w.docStyleKey, measure)
+      natH = tmp.totalHeight + stD.padding.top + stD.padding.bottom
+    if natH <= 0.0'f32: natH = 120.0'f32
+    let sz = constrain(ec, Size(w: natW, h: natH))
+    return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h))
   of wkRichText:
     let st = if w.hasExplicitStyle: w.styleNormal else: defaultFallbackVisualStyle()
-    let fs = if st.fontSize > 0.0'f32: st.fontSize else: 13.0'f32
+    let fs = if st.fontSize > 0.0'f32: st.fontSize else: 14.0'f32
     let lh = if st.lineHeight > 0.0'f32: st.lineHeight else: fs * 1.25'f32
     var tw = 0.0'f32
+    var joined = ""
     for span in w.spans:
       let stxt = if span.i18nKey.len > 0 and store.catalogs.len > 0:
                    store.resolveText(span.i18nKey, [], span.text)
                  else: span.text
       let wt = if span.bold: 700'i32 else: st.fontWeight
       tw += measure(stxt, fs, wt)
-    let sz = constrain(ec, Size(w: tw + st.padding.left + st.padding.right,
-                                h: lh + st.padding.top + st.padding.bottom))
+      joined.add(stxt)
+    var natH = lh + st.padding.top + st.padding.bottom
+    var natW = tw + st.padding.left + st.padding.right
+    if ec.isBoundedW() and tw > 0.0'f32:
+      ## AUDIT §7: multi-line rich text wraps (was measured single-line only,
+      ## overflowing/clipping in bounded parents).
+      let availW = max(8.0'f32, ec.maxW - st.padding.left - st.padding.right)
+      if tw > availW:
+        let lines = wrapTextLines(joined, availW, fs, st.fontWeight, true, measure)
+        natH = float32(max(1, lines.len)) * lh + st.padding.top + st.padding.bottom
+        natW = ec.maxW
+    let sz = constrain(ec, Size(w: natW, h: natH))
     return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h), resolvedText: w.text)
   of wkTable:
     var sumW = 0.0'f32
@@ -139,8 +191,86 @@ proc layoutLeaf*(w: Widget; path: string; aid: string; ec: BoxConstraints; measu
     let natH = hdrH + float32(w.tableSpec.initialRows.len) * rh
     let sz = constrain(ec, Size(w: natW, h: natH))
     return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h))
+  of wkIcon:
+    let d = if w.iconSize > 0.0'f32: w.iconSize else: 24.0'f32
+    let sz = constrain(ec, Size(w: d, h: d))
+    return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h))
+  of wkIconButton:
+    let d0 = if w.iconSize > 0.0'f32: w.iconSize else: 24.0'f32
+    let d = max(48.0'f32, d0)
+    let sz = constrain(ec, Size(w: d, h: d))
+    return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h),
+                       resolvedText: resolveWidgetLabel(w, store))
+  of wkSwitch:
+    let txt = resolveWidgetLabel(w, store)
+    let st = if w.hasExplicitStyle: w.styleNormal else: defaultFallbackVisualStyle()
+    let fs = if st.fontSize > 0.0'f32: st.fontSize else: 14.0'f32
+    let lh = if st.lineHeight > 0.0'f32: st.lineHeight else: fs * 1.25'f32
+    let tw = if txt.len > 0: measure(txt, fs, st.fontWeight) else: 0.0'f32
+    ## +8 label gap: the renderer places the label at track(52) + 8px
+    ## (widgets_forms nkSwitch); omitting it ellipsized the label by 4px.
+    let sz = constrain(ec, Size(w: 52.0'f32 + 8.0'f32 + tw + st.padding.left + st.padding.right,
+                                h: max(28.0'f32, lh + st.padding.top + st.padding.bottom)))
+    return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h), resolvedText: txt)
+  of wkProgress:
+    let natW = if ec.isBoundedW(): ec.maxW else: 180.0'f32
+    let sz = constrain(ec, Size(w: natW, h: if w.hasExplicitHeight(): w.fixedH else: 16.0'f32))
+    return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h))
+  of wkRangeSlider:
+    let sz = constrain(ec, Size(w: if w.hasExplicitWidth(): w.fixedW else: 200.0'f32,
+                                h: if w.hasExplicitHeight(): w.fixedH else: 28.0'f32))
+    return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h))
+  of wkImage:
+    let natW = if w.hasExplicitWidth(): w.fixedW elif ec.isBoundedW(): min(ec.maxW, 240.0'f32) else: 240.0'f32
+    let natH = if w.hasExplicitHeight(): w.fixedH elif ec.isBoundedH(): min(ec.maxH, 180.0'f32) else: 180.0'f32
+    let sz = constrain(ec, Size(w: natW, h: natH))
+    return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h))
+  of wkAvatar:
+    let d = if w.hasExplicitWidth(): w.fixedW elif w.hasExplicitHeight(): w.fixedH else: 40.0'f32
+    let sz = constrain(ec, Size(w: d, h: d))
+    return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h),
+                       resolvedText: resolveWidgetLabel(w, store))
+  of wkBadge:
+    let txt = resolveWidgetLabel(w, store)
+    let st = if w.hasExplicitStyle: w.styleNormal else: defaultFallbackVisualStyle()
+    let fs = if st.fontSize > 0.0'f32: st.fontSize else: 14.0'f32
+    let tw = if txt.len > 0: measure(txt, fs, st.fontWeight) else: 0.0'f32
+    let sz = constrain(ec, Size(w: max(20.0'f32, tw + 12.0'f32), h: 20.0'f32))
+    return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h), resolvedText: txt)
+  of wkChip:
+    let txt = resolveWidgetLabel(w, store)
+    let st = if w.hasExplicitStyle: w.styleNormal else: defaultFallbackVisualStyle()
+    let fs = if st.fontSize > 0.0'f32: st.fontSize else: 14.0'f32
+    let lh = if st.lineHeight > 0.0'f32: st.lineHeight else: fs * 1.25'f32
+    let tw = if txt.len > 0: measure(txt, fs, st.fontWeight) else: 0.0'f32
+    let sz = constrain(ec, Size(w: tw + 24.0'f32 + st.padding.left + st.padding.right,
+                                h: max(32.0'f32, lh + st.padding.top + st.padding.bottom)))
+    return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h), resolvedText: txt)
+  of wkDatePicker:
+    let sz = constrain(ec, Size(w: if w.hasExplicitWidth(): w.fixedW else: 300.0'f32,
+                                h: if w.hasExplicitHeight(): w.fixedH else: 320.0'f32))
+    return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h))
+  of wkTimePicker:
+    let sz = constrain(ec, Size(w: if w.hasExplicitWidth(): w.fixedW else: 300.0'f32,
+                                h: if w.hasExplicitHeight(): w.fixedH else: 220.0'f32))
+    return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h))
+  of wkListView, wkGridView, wkPageView, wkCarousel:
+    let rh = max(16.0'f32, w.listRowHeight)
+    let natW = if ec.isBoundedW(): ec.maxW else: 320.0'f32
+    let natH = if ec.isBoundedH(): ec.maxH else: float32(max(1'i32, w.listItemCount)) * rh
+    let sz = constrain(ec, Size(w: natW, h: natH))
+    return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h))
   of wkRow, wkColumn, wkStack, wkExpanded, wkFlexible, wkPadding, wkAlign,
-     wkSizedBox, wkContainer, wkScaffold, wkWrap:
+     wkSizedBox, wkContainer, wkScaffold, wkWrap,
+     wkPositioned, wkConstrainedBox, wkAspectRatio, wkFittedBox,
+     wkFractionallySized, wkOverflowBox, wkIntrinsicWidth, wkIntrinsicHeight,
+     wkOffstage, wkBaseline, wkSingleChildScroll, wkGestureDetector,
+     wkAbsorbPointer, wkIgnorePointer, wkMouseRegion, wkFocusScope,
+     wkAnimatedBuilder, wkAnimatedContainer, wkAnimatedOpacity,
+     wkAnimatedSwitcher, wkNavigator, wkDialog, wkBottomSheet, wkPopupMenu,
+     wkTooltip, wkAppBar, wkNavigationBar, wkNavigationRail, wkTabBar,
+     wkTabView, wkListTile, wkCard, wkExpansionTile, wkSegmented, wkStepper,
+     wkSemantics, wkSnapshot:
     # Container kinds are laid out by flex_layout.layoutRel, never here.
     let sz = constrain(ec, Size())
     return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h))

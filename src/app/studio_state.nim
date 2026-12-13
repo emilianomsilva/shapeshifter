@@ -206,7 +206,7 @@ proc stepStudioFrame*(app: var StudioApp; keyEv: TextInputEvent; dt: float32): b
         if sIdx >= 0: app.lightPct = app.screen.nodes[sIdx].form.sliderValue
       result = true
     of evSubmit, evMouseEnter, evMouseLeave, evFocus, evBlur,
-       evListSelect, evOverlayOpen, evOverlayClose, evLinkClick:
+       evListSelect, evOverlayOpen, evOverlayClose, evLinkClick, evTap, evDoubleTap, evLongPress, evPanStart, evPanUpdate, evPanEnd, evScaleUpdate, evPointerMove, evPointerCancel:
       discard
 
   app.inspector.hoveredId = app.input.hoveredId

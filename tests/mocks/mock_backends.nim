@@ -9,8 +9,9 @@ type
     text*: string
 
 proc makeMockTextMeasurer*(): TextMeasurer =
-  result = proc (text: string; fontSize: float32; fontWeight: int32): float32 =
+  result = proc (text: string; fontSize: float32; fontWeight: int32; mono: bool): float32 =
     discard fontWeight
+    discard mono ## uniform advance already: mono and proportional agree
     result = float32(text.runeLen) * (fontSize * 0.5'f32)
 
 proc makeMockClipboard*(initial = ""): tuple[ops: ClipboardOps, state: MockClipboard] =

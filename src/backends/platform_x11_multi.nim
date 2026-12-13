@@ -71,6 +71,14 @@ proc syncDetachedCursor*(dw: DetachedX11Window; hoveredId: string; nodes: openAr
     of ckDefault: discard xDefineCursor(dw.parent.dpy, dw.win, dw.parent.curArrow)
     of ckPointer: discard xDefineCursor(dw.parent.dpy, dw.win, dw.parent.curHand)
     of ckText: discard xDefineCursor(dw.parent.dpy, dw.win, dw.parent.curIbeam)
+    of ckResizeEW: discard xDefineCursor(dw.parent.dpy, dw.win, xCreateFontCursor(dw.parent.dpy, 108.cuint))
+    of ckResizeNS: discard xDefineCursor(dw.parent.dpy, dw.win, xCreateFontCursor(dw.parent.dpy, 116.cuint))
+    of ckResizeNWSE: discard xDefineCursor(dw.parent.dpy, dw.win, xCreateFontCursor(dw.parent.dpy, 134.cuint))
+    of ckResizeNESW: discard xDefineCursor(dw.parent.dpy, dw.win, xCreateFontCursor(dw.parent.dpy, 136.cuint))
+    of ckGrab, ckGrabbing, ckMove: discard xDefineCursor(dw.parent.dpy, dw.win, xCreateFontCursor(dw.parent.dpy, 52.cuint))
+    of ckNotAllowed: discard xDefineCursor(dw.parent.dpy, dw.win, xCreateFontCursor(dw.parent.dpy, 92.cuint))
+    of ckWait: discard xDefineCursor(dw.parent.dpy, dw.win, xCreateFontCursor(dw.parent.dpy, 150.cuint))
+    of ckCrosshair: discard xDefineCursor(dw.parent.dpy, dw.win, xCreateFontCursor(dw.parent.dpy, 34.cuint))
 
 proc pumpDetachedEvents*(dw: DetachedX11Window): bool =
   ## Syncs resize/expose/close state forwarded from X11Platform's single event queue.
@@ -97,10 +105,16 @@ proc pumpDetachedInput*(dw: DetachedX11Window; auxInp: var UiInputState): bool =
   auxInp.mouseX = p.auxMouseX
   auxInp.mouseY = p.auxMouseY
   auxInp.wheelDeltaY = p.auxWheelDeltaY
+  auxInp.wheelDeltaX = p.auxWheelDeltaX
+  auxInp.rightMouseDown = p.auxRightMouseDown
+  auxInp.middleMouseDown = p.auxMiddleMouseDown
   auxInp.mouseDown = p.auxMouseDown
   auxInp.mouseJustPressed = p.auxMouseJustPressed
   auxInp.mouseJustReleased = p.auxMouseJustReleased
   p.auxWheelDeltaY = 0.0'f32
+  p.auxWheelDeltaX = 0.0'f32
+  p.auxRightMouseDown = false
+  p.auxMiddleMouseDown = false
   p.auxMouseJustPressed = false
   p.auxMouseJustReleased = false
 

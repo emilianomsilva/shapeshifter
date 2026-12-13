@@ -5,8 +5,8 @@
   "titleI18nKey": "",
   "direction": "ltr",
   "backgroundColor": {
-    "r": 7,
-    "g": 11,
+    "r": 9,
+    "g": 12,
     "b": 18,
     "a": 255
   },
@@ -31,21 +31,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 15,
+          "r": 17,
           "g": 23,
-          "b": 42,
+          "b": 33,
           "a": 255
         },
         "borderColor": {
           "r": 30,
-          "g": 41,
-          "b": 59,
+          "g": 40,
+          "b": 56,
           "a": 255
         },
         "textColor": {
-          "r": 241,
-          "g": 245,
-          "b": 249,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -55,7 +55,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 8,
+        "radius": 16,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 400,
@@ -66,7 +66,20 @@
           "bottom": 8,
           "left": 12
         },
-        "textAlign": "left"
+        "textAlign": "left",
+        "shadow": {
+          "offsetX": 0,
+          "offsetY": 2,
+          "blurRadius": 8,
+          "spreadRadius": 0,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0,
+            "a": 89
+          },
+          "inset": false
+        }
       },
       "text": "",
       "i18nKey": "",
@@ -116,21 +129,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 6,
-          "g": 95,
-          "b": 70,
+          "r": 37,
+          "g": 99,
+          "b": 235,
           "a": 255
         },
         "borderColor": {
-          "r": 16,
-          "g": 185,
-          "b": 129,
+          "r": 59,
+          "g": 130,
+          "b": 246,
           "a": 255
         },
         "textColor": {
-          "r": 236,
-          "g": 253,
-          "b": 245,
+          "r": 255,
+          "g": 255,
+          "b": 255,
           "a": 255
         },
         "selectionColor": {
@@ -140,7 +153,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 700,
@@ -204,21 +217,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 19,
-          "g": 28,
-          "b": 49,
+          "r": 27,
+          "g": 36,
+          "b": 51,
           "a": 255
         },
         "borderColor": {
-          "r": 41,
-          "g": 53,
-          "b": 72,
+          "r": 40,
+          "g": 52,
+          "b": 71,
           "a": 255
         },
         "textColor": {
-          "r": 203,
-          "g": 213,
-          "b": 225,
+          "r": 159,
+          "g": 176,
+          "b": 195,
           "a": 255
         },
         "selectionColor": {
@@ -228,7 +241,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -279,21 +292,21 @@
         {
           "className": "selected",
           "bgColor": {
-            "r": 6,
-            "g": 78,
-            "b": 59,
+            "r": 37,
+            "g": 99,
+            "b": 235,
             "a": 255
           },
           "borderColor": {
-            "r": 16,
-            "g": 185,
-            "b": 129,
+            "r": 59,
+            "g": 130,
+            "b": 246,
             "a": 255
           },
           "textColor": {
-            "r": 110,
-            "g": 231,
-            "b": 183,
+            "r": 255,
+            "g": 255,
+            "b": 255,
             "a": 255
           }
         }
@@ -301,20 +314,20 @@
       "styleHover": {
         "bgColor": {
           "r": 30,
-          "g": 41,
-          "b": 59,
+          "g": 40,
+          "b": 56,
           "a": 255
         },
         "borderColor": {
-          "r": 56,
-          "g": 189,
-          "b": 248,
+          "r": 96,
+          "g": 165,
+          "b": 250,
           "a": 255
         },
         "textColor": {
-          "r": 203,
-          "g": 213,
-          "b": 225,
+          "r": 159,
+          "g": 176,
+          "b": 195,
           "a": 255
         },
         "selectionColor": {
@@ -324,7 +337,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -340,20 +353,20 @@
       "styleActive": {
         "bgColor": {
           "r": 30,
-          "g": 41,
-          "b": 59,
+          "g": 40,
+          "b": 56,
           "a": 255
         },
         "borderColor": {
-          "r": 56,
-          "g": 189,
-          "b": 248,
+          "r": 96,
+          "g": 165,
+          "b": 250,
           "a": 255
         },
         "textColor": {
-          "r": 203,
-          "g": 213,
-          "b": 225,
+          "r": 159,
+          "g": 176,
+          "b": 195,
           "a": 255
         },
         "selectionColor": {
@@ -363,7 +376,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -378,21 +391,21 @@
       },
       "styleFocus": {
         "bgColor": {
-          "r": 19,
-          "g": 28,
-          "b": 49,
+          "r": 27,
+          "g": 36,
+          "b": 51,
           "a": 255
         },
         "borderColor": {
-          "r": 41,
-          "g": 53,
-          "b": 72,
+          "r": 40,
+          "g": 52,
+          "b": 71,
           "a": 255
         },
         "textColor": {
-          "r": 203,
-          "g": 213,
-          "b": 225,
+          "r": 159,
+          "g": 176,
+          "b": 195,
           "a": 255
         },
         "selectionColor": {
@@ -402,7 +415,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -437,21 +450,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 19,
-          "g": 28,
-          "b": 49,
+          "r": 27,
+          "g": 36,
+          "b": 51,
           "a": 255
         },
         "borderColor": {
-          "r": 41,
-          "g": 53,
-          "b": 72,
+          "r": 40,
+          "g": 52,
+          "b": 71,
           "a": 255
         },
         "textColor": {
-          "r": 203,
-          "g": 213,
-          "b": 225,
+          "r": 159,
+          "g": 176,
+          "b": 195,
           "a": 255
         },
         "selectionColor": {
@@ -461,7 +474,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -509,21 +522,21 @@
         {
           "className": "selected",
           "bgColor": {
-            "r": 6,
-            "g": 78,
-            "b": 59,
+            "r": 37,
+            "g": 99,
+            "b": 235,
             "a": 255
           },
           "borderColor": {
-            "r": 16,
-            "g": 185,
-            "b": 129,
+            "r": 59,
+            "g": 130,
+            "b": 246,
             "a": 255
           },
           "textColor": {
-            "r": 110,
-            "g": 231,
-            "b": 183,
+            "r": 255,
+            "g": 255,
+            "b": 255,
             "a": 255
           }
         }
@@ -531,20 +544,20 @@
       "styleHover": {
         "bgColor": {
           "r": 30,
-          "g": 41,
-          "b": 59,
+          "g": 40,
+          "b": 56,
           "a": 255
         },
         "borderColor": {
-          "r": 56,
-          "g": 189,
-          "b": 248,
+          "r": 96,
+          "g": 165,
+          "b": 250,
           "a": 255
         },
         "textColor": {
-          "r": 203,
-          "g": 213,
-          "b": 225,
+          "r": 159,
+          "g": 176,
+          "b": 195,
           "a": 255
         },
         "selectionColor": {
@@ -554,7 +567,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -570,20 +583,20 @@
       "styleActive": {
         "bgColor": {
           "r": 30,
-          "g": 41,
-          "b": 59,
+          "g": 40,
+          "b": 56,
           "a": 255
         },
         "borderColor": {
-          "r": 56,
-          "g": 189,
-          "b": 248,
+          "r": 96,
+          "g": 165,
+          "b": 250,
           "a": 255
         },
         "textColor": {
-          "r": 203,
-          "g": 213,
-          "b": 225,
+          "r": 159,
+          "g": 176,
+          "b": 195,
           "a": 255
         },
         "selectionColor": {
@@ -593,7 +606,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -608,21 +621,21 @@
       },
       "styleFocus": {
         "bgColor": {
-          "r": 19,
-          "g": 28,
-          "b": 49,
+          "r": 27,
+          "g": 36,
+          "b": 51,
           "a": 255
         },
         "borderColor": {
-          "r": 41,
-          "g": 53,
-          "b": 72,
+          "r": 40,
+          "g": 52,
+          "b": 71,
           "a": 255
         },
         "textColor": {
-          "r": 203,
-          "g": 213,
-          "b": 225,
+          "r": 159,
+          "g": 176,
+          "b": 195,
           "a": 255
         },
         "selectionColor": {
@@ -632,7 +645,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -667,21 +680,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 19,
-          "g": 28,
-          "b": 49,
+          "r": 27,
+          "g": 36,
+          "b": 51,
           "a": 255
         },
         "borderColor": {
-          "r": 41,
-          "g": 53,
-          "b": 72,
+          "r": 40,
+          "g": 52,
+          "b": 71,
           "a": 255
         },
         "textColor": {
-          "r": 203,
-          "g": 213,
-          "b": 225,
+          "r": 159,
+          "g": 176,
+          "b": 195,
           "a": 255
         },
         "selectionColor": {
@@ -691,7 +704,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -739,21 +752,21 @@
         {
           "className": "selected",
           "bgColor": {
-            "r": 6,
-            "g": 78,
-            "b": 59,
+            "r": 37,
+            "g": 99,
+            "b": 235,
             "a": 255
           },
           "borderColor": {
-            "r": 16,
-            "g": 185,
-            "b": 129,
+            "r": 59,
+            "g": 130,
+            "b": 246,
             "a": 255
           },
           "textColor": {
-            "r": 110,
-            "g": 231,
-            "b": 183,
+            "r": 255,
+            "g": 255,
+            "b": 255,
             "a": 255
           }
         }
@@ -761,20 +774,20 @@
       "styleHover": {
         "bgColor": {
           "r": 30,
-          "g": 41,
-          "b": 59,
+          "g": 40,
+          "b": 56,
           "a": 255
         },
         "borderColor": {
-          "r": 56,
-          "g": 189,
-          "b": 248,
+          "r": 96,
+          "g": 165,
+          "b": 250,
           "a": 255
         },
         "textColor": {
-          "r": 203,
-          "g": 213,
-          "b": 225,
+          "r": 159,
+          "g": 176,
+          "b": 195,
           "a": 255
         },
         "selectionColor": {
@@ -784,7 +797,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -800,20 +813,20 @@
       "styleActive": {
         "bgColor": {
           "r": 30,
-          "g": 41,
-          "b": 59,
+          "g": 40,
+          "b": 56,
           "a": 255
         },
         "borderColor": {
-          "r": 56,
-          "g": 189,
-          "b": 248,
+          "r": 96,
+          "g": 165,
+          "b": 250,
           "a": 255
         },
         "textColor": {
-          "r": 203,
-          "g": 213,
-          "b": 225,
+          "r": 159,
+          "g": 176,
+          "b": 195,
           "a": 255
         },
         "selectionColor": {
@@ -823,7 +836,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -838,21 +851,21 @@
       },
       "styleFocus": {
         "bgColor": {
-          "r": 19,
-          "g": 28,
-          "b": 49,
+          "r": 27,
+          "g": 36,
+          "b": 51,
           "a": 255
         },
         "borderColor": {
-          "r": 41,
-          "g": 53,
-          "b": 72,
+          "r": 40,
+          "g": 52,
+          "b": 71,
           "a": 255
         },
         "textColor": {
-          "r": 203,
-          "g": 213,
-          "b": 225,
+          "r": 159,
+          "g": 176,
+          "b": 195,
           "a": 255
         },
         "selectionColor": {
@@ -862,7 +875,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -897,21 +910,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 19,
-          "g": 28,
-          "b": 49,
+          "r": 27,
+          "g": 36,
+          "b": 51,
           "a": 255
         },
         "borderColor": {
-          "r": 51,
-          "g": 65,
-          "b": 85,
+          "r": 52,
+          "g": 66,
+          "b": 88,
           "a": 255
         },
         "textColor": {
-          "r": 226,
-          "g": 232,
-          "b": 240,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -921,7 +934,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 700,
@@ -1034,21 +1047,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 15,
-          "g": 41,
-          "b": 66,
+          "r": 27,
+          "g": 36,
+          "b": 51,
           "a": 255
         },
         "borderColor": {
-          "r": 14,
-          "g": 165,
-          "b": 233,
+          "r": 59,
+          "g": 130,
+          "b": 246,
           "a": 255
         },
         "textColor": {
-          "r": 186,
-          "g": 230,
-          "b": 253,
+          "r": 96,
+          "g": 165,
+          "b": 250,
           "a": 255
         },
         "selectionColor": {
@@ -1058,7 +1071,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 12,
         "lineHeight": 14.399999999999999,
         "fontWeight": 600,
@@ -1104,21 +1117,21 @@
       "a11yLabel": "Advance live tick",
       "styleHover": {
         "bgColor": {
-          "r": 15,
-          "g": 41,
-          "b": 66,
+          "r": 27,
+          "g": 36,
+          "b": 51,
           "a": 255
         },
         "borderColor": {
-          "r": 14,
-          "g": 165,
-          "b": 233,
+          "r": 59,
+          "g": 130,
+          "b": 246,
           "a": 255
         },
         "textColor": {
-          "r": 186,
-          "g": 230,
-          "b": 253,
+          "r": 96,
+          "g": 165,
+          "b": 250,
           "a": 255
         },
         "selectionColor": {
@@ -1128,7 +1141,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 12,
         "lineHeight": 14.399999999999999,
         "fontWeight": 600,
@@ -1143,21 +1156,21 @@
       },
       "styleActive": {
         "bgColor": {
-          "r": 15,
-          "g": 41,
-          "b": 66,
+          "r": 27,
+          "g": 36,
+          "b": 51,
           "a": 255
         },
         "borderColor": {
-          "r": 14,
-          "g": 165,
-          "b": 233,
+          "r": 59,
+          "g": 130,
+          "b": 246,
           "a": 255
         },
         "textColor": {
-          "r": 186,
-          "g": 230,
-          "b": 253,
+          "r": 96,
+          "g": 165,
+          "b": 250,
           "a": 255
         },
         "selectionColor": {
@@ -1167,7 +1180,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 12,
         "lineHeight": 14.399999999999999,
         "fontWeight": 600,
@@ -1182,21 +1195,21 @@
       },
       "styleFocus": {
         "bgColor": {
-          "r": 15,
-          "g": 41,
-          "b": 66,
+          "r": 27,
+          "g": 36,
+          "b": 51,
           "a": 255
         },
         "borderColor": {
-          "r": 14,
-          "g": 165,
-          "b": 233,
+          "r": 59,
+          "g": 130,
+          "b": 246,
           "a": 255
         },
         "textColor": {
-          "r": 186,
-          "g": 230,
-          "b": 253,
+          "r": 96,
+          "g": 165,
+          "b": 250,
           "a": 255
         },
         "selectionColor": {
@@ -1206,7 +1219,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 12,
         "lineHeight": 14.399999999999999,
         "fontWeight": 600,
@@ -1241,21 +1254,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 23,
-          "g": 32,
+          "r": 27,
+          "g": 36,
           "b": 51,
           "a": 255
         },
         "borderColor": {
-          "r": 51,
-          "g": 65,
-          "b": 85,
+          "r": 52,
+          "g": 66,
+          "b": 88,
           "a": 255
         },
         "textColor": {
-          "r": 241,
-          "g": 245,
-          "b": 249,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -1265,7 +1278,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 12,
         "lineHeight": 14.399999999999999,
         "fontWeight": 600,
@@ -1312,20 +1325,20 @@
       "styleHover": {
         "bgColor": {
           "r": 30,
-          "g": 41,
-          "b": 59,
+          "g": 40,
+          "b": 56,
           "a": 255
         },
         "borderColor": {
-          "r": 245,
-          "g": 158,
-          "b": 11,
+          "r": 251,
+          "g": 191,
+          "b": 36,
           "a": 255
         },
         "textColor": {
-          "r": 241,
-          "g": 245,
-          "b": 249,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -1335,7 +1348,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 12,
         "lineHeight": 14.399999999999999,
         "fontWeight": 600,
@@ -1351,20 +1364,20 @@
       "styleActive": {
         "bgColor": {
           "r": 30,
-          "g": 41,
-          "b": 59,
+          "g": 40,
+          "b": 56,
           "a": 255
         },
         "borderColor": {
-          "r": 245,
-          "g": 158,
-          "b": 11,
+          "r": 251,
+          "g": 191,
+          "b": 36,
           "a": 255
         },
         "textColor": {
-          "r": 241,
-          "g": 245,
-          "b": 249,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -1374,7 +1387,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 12,
         "lineHeight": 14.399999999999999,
         "fontWeight": 600,
@@ -1389,21 +1402,21 @@
       },
       "styleFocus": {
         "bgColor": {
-          "r": 23,
-          "g": 32,
+          "r": 27,
+          "g": 36,
           "b": 51,
           "a": 255
         },
         "borderColor": {
-          "r": 51,
-          "g": 65,
-          "b": 85,
+          "r": 52,
+          "g": 66,
+          "b": 88,
           "a": 255
         },
         "textColor": {
-          "r": 241,
-          "g": 245,
-          "b": 249,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -1413,7 +1426,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 12,
         "lineHeight": 14.399999999999999,
         "fontWeight": 600,
@@ -1448,21 +1461,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 59,
-          "g": 38,
-          "b": 6,
+          "r": 27,
+          "g": 36,
+          "b": 51,
           "a": 255
         },
         "borderColor": {
-          "r": 245,
-          "g": 158,
-          "b": 11,
+          "r": 251,
+          "g": 191,
+          "b": 36,
           "a": 255
         },
         "textColor": {
-          "r": 253,
-          "g": 230,
-          "b": 138,
+          "r": 252,
+          "g": 211,
+          "b": 77,
           "a": 255
         },
         "selectionColor": {
@@ -1472,7 +1485,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 12,
         "lineHeight": 14.399999999999999,
         "fontWeight": 600,
@@ -1520,42 +1533,30 @@
         {
           "className": "selected",
           "bgColor": {
-            "r": 120,
-            "g": 53,
-            "b": 15,
-            "a": 255
-          },
-          "borderColor": {
-            "r": 251,
-            "g": 191,
-            "b": 36,
-            "a": 255
-          },
-          "textColor": {
-            "r": 254,
-            "g": 243,
-            "b": 199,
+            "r": 40,
+            "g": 52,
+            "b": 71,
             "a": 255
           }
         }
       ],
       "styleHover": {
         "bgColor": {
-          "r": 59,
-          "g": 38,
-          "b": 6,
+          "r": 27,
+          "g": 36,
+          "b": 51,
           "a": 255
         },
         "borderColor": {
-          "r": 245,
-          "g": 158,
-          "b": 11,
+          "r": 251,
+          "g": 191,
+          "b": 36,
           "a": 255
         },
         "textColor": {
-          "r": 253,
-          "g": 230,
-          "b": 138,
+          "r": 252,
+          "g": 211,
+          "b": 77,
           "a": 255
         },
         "selectionColor": {
@@ -1565,7 +1566,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 12,
         "lineHeight": 14.399999999999999,
         "fontWeight": 600,
@@ -1580,21 +1581,21 @@
       },
       "styleActive": {
         "bgColor": {
-          "r": 59,
-          "g": 38,
-          "b": 6,
+          "r": 27,
+          "g": 36,
+          "b": 51,
           "a": 255
         },
         "borderColor": {
-          "r": 245,
-          "g": 158,
-          "b": 11,
+          "r": 251,
+          "g": 191,
+          "b": 36,
           "a": 255
         },
         "textColor": {
-          "r": 253,
-          "g": 230,
-          "b": 138,
+          "r": 252,
+          "g": 211,
+          "b": 77,
           "a": 255
         },
         "selectionColor": {
@@ -1604,7 +1605,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 12,
         "lineHeight": 14.399999999999999,
         "fontWeight": 600,
@@ -1619,21 +1620,21 @@
       },
       "styleFocus": {
         "bgColor": {
-          "r": 59,
-          "g": 38,
-          "b": 6,
+          "r": 27,
+          "g": 36,
+          "b": 51,
           "a": 255
         },
         "borderColor": {
-          "r": 245,
-          "g": 158,
-          "b": 11,
+          "r": 251,
+          "g": 191,
+          "b": 36,
           "a": 255
         },
         "textColor": {
-          "r": 253,
-          "g": 230,
-          "b": 138,
+          "r": 252,
+          "g": 211,
+          "b": 77,
           "a": 255
         },
         "selectionColor": {
@@ -1643,7 +1644,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 12,
         "lineHeight": 14.399999999999999,
         "fontWeight": 600,
@@ -1678,21 +1679,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 23,
-          "g": 32,
+          "r": 27,
+          "g": 36,
           "b": 51,
           "a": 255
         },
         "borderColor": {
-          "r": 51,
-          "g": 65,
-          "b": 85,
+          "r": 52,
+          "g": 66,
+          "b": 88,
           "a": 255
         },
         "textColor": {
-          "r": 241,
-          "g": 245,
-          "b": 249,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -1702,7 +1703,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 12,
         "lineHeight": 14.399999999999999,
         "fontWeight": 600,
@@ -1749,22 +1750,16 @@
       "classDeltas": [
         {
           "className": "selected",
-          "bgColor": {
-            "r": 8,
-            "g": 51,
-            "b": 68,
-            "a": 255
-          },
           "borderColor": {
-            "r": 34,
-            "g": 211,
-            "b": 238,
+            "r": 96,
+            "g": 165,
+            "b": 250,
             "a": 255
           },
           "textColor": {
-            "r": 165,
-            "g": 243,
-            "b": 252,
+            "r": 96,
+            "g": 165,
+            "b": 250,
             "a": 255
           }
         }
@@ -1772,20 +1767,20 @@
       "styleHover": {
         "bgColor": {
           "r": 30,
-          "g": 41,
-          "b": 59,
+          "g": 40,
+          "b": 56,
           "a": 255
         },
         "borderColor": {
-          "r": 245,
-          "g": 158,
-          "b": 11,
+          "r": 251,
+          "g": 191,
+          "b": 36,
           "a": 255
         },
         "textColor": {
-          "r": 241,
-          "g": 245,
-          "b": 249,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -1795,7 +1790,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 12,
         "lineHeight": 14.399999999999999,
         "fontWeight": 600,
@@ -1811,20 +1806,20 @@
       "styleActive": {
         "bgColor": {
           "r": 30,
-          "g": 41,
-          "b": 59,
+          "g": 40,
+          "b": 56,
           "a": 255
         },
         "borderColor": {
-          "r": 245,
-          "g": 158,
-          "b": 11,
+          "r": 251,
+          "g": 191,
+          "b": 36,
           "a": 255
         },
         "textColor": {
-          "r": 241,
-          "g": 245,
-          "b": 249,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -1834,7 +1829,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 12,
         "lineHeight": 14.399999999999999,
         "fontWeight": 600,
@@ -1849,21 +1844,21 @@
       },
       "styleFocus": {
         "bgColor": {
-          "r": 23,
-          "g": 32,
+          "r": 27,
+          "g": 36,
           "b": 51,
           "a": 255
         },
         "borderColor": {
-          "r": 51,
-          "g": 65,
-          "b": 85,
+          "r": 52,
+          "g": 66,
+          "b": 88,
           "a": 255
         },
         "textColor": {
-          "r": 241,
-          "g": 245,
-          "b": 249,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -1873,7 +1868,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 12,
         "lineHeight": 14.399999999999999,
         "fontWeight": 600,
@@ -1908,21 +1903,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 12,
-          "g": 19,
-          "b": 34,
+          "r": 17,
+          "g": 23,
+          "b": 33,
           "a": 255
         },
         "borderColor": {
           "r": 30,
-          "g": 41,
-          "b": 59,
+          "g": 40,
+          "b": 56,
           "a": 255
         },
         "textColor": {
-          "r": 241,
-          "g": 245,
-          "b": 249,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -1932,7 +1927,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 8,
+        "radius": 16,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 400,
@@ -1943,7 +1938,20 @@
           "bottom": 12,
           "left": 12
         },
-        "textAlign": "left"
+        "textAlign": "left",
+        "shadow": {
+          "offsetX": 0,
+          "offsetY": 2,
+          "blurRadius": 8,
+          "spreadRadius": 0,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0,
+            "a": 89
+          },
+          "inset": false
+        }
       },
       "text": "",
       "i18nKey": "",
@@ -2002,15 +2010,15 @@
           "a": 0
         },
         "borderColor": {
-          "r": 248,
-          "g": 250,
-          "b": 252,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "textColor": {
-          "r": 248,
-          "g": 250,
-          "b": 252,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -2085,21 +2093,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 7,
-          "g": 11,
+          "r": 9,
+          "g": 12,
           "b": 18,
           "a": 255
         },
         "borderColor": {
-          "r": 51,
-          "g": 65,
-          "b": 85,
+          "r": 52,
+          "g": 66,
+          "b": 88,
           "a": 255
         },
         "textColor": {
-          "r": 248,
-          "g": 250,
-          "b": 252,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -2109,7 +2117,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 400,
@@ -2154,21 +2162,21 @@
       "a11yLabel": "Filter market symbols",
       "styleHover": {
         "bgColor": {
-          "r": 7,
-          "g": 11,
+          "r": 9,
+          "g": 12,
           "b": 18,
           "a": 255
         },
         "borderColor": {
-          "r": 51,
-          "g": 65,
-          "b": 85,
+          "r": 52,
+          "g": 66,
+          "b": 88,
           "a": 255
         },
         "textColor": {
-          "r": 248,
-          "g": 250,
-          "b": 252,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -2178,7 +2186,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 400,
@@ -2193,21 +2201,21 @@
       },
       "styleFocus": {
         "bgColor": {
-          "r": 7,
-          "g": 11,
+          "r": 9,
+          "g": 12,
           "b": 18,
           "a": 255
         },
         "borderColor": {
-          "r": 51,
-          "g": 65,
-          "b": 85,
+          "r": 52,
+          "g": 66,
+          "b": 88,
           "a": 255
         },
         "textColor": {
-          "r": 248,
-          "g": 250,
-          "b": 252,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -2217,7 +2225,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 400,
@@ -2252,21 +2260,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 17,
+          "r": 20,
           "g": 27,
-          "b": 46,
+          "b": 39,
           "a": 255
         },
         "borderColor": {
-          "r": 36,
-          "g": 50,
-          "b": 74,
+          "r": 40,
+          "g": 52,
+          "b": 71,
           "a": 255
         },
         "textColor": {
-          "r": 148,
-          "g": 163,
-          "b": 184,
+          "r": 159,
+          "g": 176,
+          "b": 195,
           "a": 255
         },
         "selectionColor": {
@@ -2276,7 +2284,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 16,
         "fontSize": 13,
         "lineHeight": 19,
         "fontWeight": 400,
@@ -2287,7 +2295,20 @@
           "bottom": 8,
           "left": 10
         },
-        "textAlign": "left"
+        "textAlign": "left",
+        "shadow": {
+          "offsetX": 0,
+          "offsetY": 2,
+          "blurRadius": 8,
+          "spreadRadius": 0,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0,
+            "a": 89
+          },
+          "inset": false
+        }
       },
       "text": "3 Feeds | Tick #0 | Win: 1",
       "i18nKey": "",
@@ -2342,21 +2363,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 17,
+          "r": 20,
           "g": 27,
-          "b": 46,
+          "b": 39,
           "a": 255
         },
         "borderColor": {
-          "r": 36,
-          "g": 50,
-          "b": 74,
+          "r": 40,
+          "g": 52,
+          "b": 71,
           "a": 255
         },
         "textColor": {
-          "r": 226,
-          "g": 232,
-          "b": 240,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -2366,7 +2387,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 16,
         "fontSize": 13,
         "lineHeight": 19,
         "fontWeight": 400,
@@ -2377,7 +2398,20 @@
           "bottom": 8,
           "left": 10
         },
-        "textAlign": "left"
+        "textAlign": "left",
+        "shadow": {
+          "offsetX": 0,
+          "offsetY": 2,
+          "blurRadius": 8,
+          "spreadRadius": 0,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0,
+            "a": 89
+          },
+          "inset": false
+        }
       },
       "text": "",
       "i18nKey": "",
@@ -2404,9 +2438,9 @@
           "underline": false,
           "href": "",
           "color": {
-            "r": 226,
-            "g": 232,
-            "b": 240,
+            "r": 237,
+            "g": 242,
+            "b": 247,
             "a": 255
           }
         },
@@ -2418,15 +2452,15 @@
           "underline": false,
           "href": "",
           "color": {
-            "r": 226,
-            "g": 232,
-            "b": 240,
+            "r": 237,
+            "g": 242,
+            "b": 247,
             "a": 255
           },
           "bgColor": {
-            "r": 17,
+            "r": 20,
             "g": 27,
-            "b": 46,
+            "b": 39,
             "a": 255
           }
         },
@@ -2438,9 +2472,9 @@
           "underline": false,
           "href": "",
           "color": {
-            "r": 226,
-            "g": 232,
-            "b": 240,
+            "r": 237,
+            "g": 242,
+            "b": 247,
             "a": 255
           }
         },
@@ -2452,15 +2486,15 @@
           "underline": false,
           "href": "",
           "color": {
-            "r": 226,
-            "g": 232,
-            "b": 240,
+            "r": 237,
+            "g": 242,
+            "b": 247,
             "a": 255
           },
           "bgColor": {
-            "r": 17,
+            "r": 20,
             "g": 27,
-            "b": 46,
+            "b": 39,
             "a": 255
           }
         }
@@ -2500,21 +2534,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 17,
+          "r": 20,
           "g": 27,
-          "b": 46,
+          "b": 39,
           "a": 255
         },
         "borderColor": {
-          "r": 38,
-          "g": 53,
-          "b": 77,
+          "r": 40,
+          "g": 52,
+          "b": 71,
           "a": 255
         },
         "textColor": {
-          "r": 226,
-          "g": 232,
-          "b": 240,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -2524,7 +2558,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -2575,42 +2609,42 @@
         {
           "className": "selected",
           "bgColor": {
-            "r": 6,
-            "g": 78,
-            "b": 59,
+            "r": 37,
+            "g": 99,
+            "b": 235,
             "a": 255
           },
           "borderColor": {
-            "r": 16,
-            "g": 185,
-            "b": 129,
+            "r": 59,
+            "g": 130,
+            "b": 246,
             "a": 255
           },
           "textColor": {
-            "r": 167,
-            "g": 243,
-            "b": 208,
+            "r": 255,
+            "g": 255,
+            "b": 255,
             "a": 255
           }
         }
       ],
       "styleHover": {
         "bgColor": {
-          "r": 25,
+          "r": 30,
           "g": 40,
-          "b": 66,
+          "b": 56,
           "a": 255
         },
         "borderColor": {
-          "r": 16,
-          "g": 185,
-          "b": 129,
+          "r": 59,
+          "g": 130,
+          "b": 246,
           "a": 255
         },
         "textColor": {
-          "r": 226,
-          "g": 232,
-          "b": 240,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -2620,7 +2654,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -2635,21 +2669,21 @@
       },
       "styleActive": {
         "bgColor": {
-          "r": 25,
+          "r": 30,
           "g": 40,
-          "b": 66,
+          "b": 56,
           "a": 255
         },
         "borderColor": {
-          "r": 16,
-          "g": 185,
-          "b": 129,
+          "r": 59,
+          "g": 130,
+          "b": 246,
           "a": 255
         },
         "textColor": {
-          "r": 226,
-          "g": 232,
-          "b": 240,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -2659,7 +2693,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -2674,21 +2708,21 @@
       },
       "styleFocus": {
         "bgColor": {
-          "r": 17,
+          "r": 20,
           "g": 27,
-          "b": 46,
+          "b": 39,
           "a": 255
         },
         "borderColor": {
-          "r": 38,
-          "g": 53,
-          "b": 77,
+          "r": 40,
+          "g": 52,
+          "b": 71,
           "a": 255
         },
         "textColor": {
-          "r": 226,
-          "g": 232,
-          "b": 240,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -2698,7 +2732,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -2733,21 +2767,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 17,
+          "r": 20,
           "g": 27,
-          "b": 46,
+          "b": 39,
           "a": 255
         },
         "borderColor": {
-          "r": 38,
-          "g": 53,
-          "b": 77,
+          "r": 40,
+          "g": 52,
+          "b": 71,
           "a": 255
         },
         "textColor": {
-          "r": 226,
-          "g": 232,
-          "b": 240,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -2757,7 +2791,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -2805,42 +2839,42 @@
         {
           "className": "selected",
           "bgColor": {
-            "r": 6,
-            "g": 78,
-            "b": 59,
+            "r": 37,
+            "g": 99,
+            "b": 235,
             "a": 255
           },
           "borderColor": {
-            "r": 16,
-            "g": 185,
-            "b": 129,
+            "r": 59,
+            "g": 130,
+            "b": 246,
             "a": 255
           },
           "textColor": {
-            "r": 167,
-            "g": 243,
-            "b": 208,
+            "r": 255,
+            "g": 255,
+            "b": 255,
             "a": 255
           }
         }
       ],
       "styleHover": {
         "bgColor": {
-          "r": 25,
+          "r": 30,
           "g": 40,
-          "b": 66,
+          "b": 56,
           "a": 255
         },
         "borderColor": {
-          "r": 16,
-          "g": 185,
-          "b": 129,
+          "r": 59,
+          "g": 130,
+          "b": 246,
           "a": 255
         },
         "textColor": {
-          "r": 226,
-          "g": 232,
-          "b": 240,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -2850,7 +2884,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -2865,21 +2899,21 @@
       },
       "styleActive": {
         "bgColor": {
-          "r": 25,
+          "r": 30,
           "g": 40,
-          "b": 66,
+          "b": 56,
           "a": 255
         },
         "borderColor": {
-          "r": 16,
-          "g": 185,
-          "b": 129,
+          "r": 59,
+          "g": 130,
+          "b": 246,
           "a": 255
         },
         "textColor": {
-          "r": 226,
-          "g": 232,
-          "b": 240,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -2889,7 +2923,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -2904,21 +2938,21 @@
       },
       "styleFocus": {
         "bgColor": {
-          "r": 17,
+          "r": 20,
           "g": 27,
-          "b": 46,
+          "b": 39,
           "a": 255
         },
         "borderColor": {
-          "r": 38,
-          "g": 53,
-          "b": 77,
+          "r": 40,
+          "g": 52,
+          "b": 71,
           "a": 255
         },
         "textColor": {
-          "r": 226,
-          "g": 232,
-          "b": 240,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -2928,7 +2962,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -2963,21 +2997,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 17,
+          "r": 20,
           "g": 27,
-          "b": 46,
+          "b": 39,
           "a": 255
         },
         "borderColor": {
-          "r": 38,
-          "g": 53,
-          "b": 77,
+          "r": 40,
+          "g": 52,
+          "b": 71,
           "a": 255
         },
         "textColor": {
-          "r": 226,
-          "g": 232,
-          "b": 240,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -2987,7 +3021,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -3035,42 +3069,42 @@
         {
           "className": "selected",
           "bgColor": {
-            "r": 6,
-            "g": 78,
-            "b": 59,
+            "r": 37,
+            "g": 99,
+            "b": 235,
             "a": 255
           },
           "borderColor": {
-            "r": 16,
-            "g": 185,
-            "b": 129,
+            "r": 59,
+            "g": 130,
+            "b": 246,
             "a": 255
           },
           "textColor": {
-            "r": 167,
-            "g": 243,
-            "b": 208,
+            "r": 255,
+            "g": 255,
+            "b": 255,
             "a": 255
           }
         }
       ],
       "styleHover": {
         "bgColor": {
-          "r": 25,
+          "r": 30,
           "g": 40,
-          "b": 66,
+          "b": 56,
           "a": 255
         },
         "borderColor": {
-          "r": 16,
-          "g": 185,
-          "b": 129,
+          "r": 59,
+          "g": 130,
+          "b": 246,
           "a": 255
         },
         "textColor": {
-          "r": 226,
-          "g": 232,
-          "b": 240,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -3080,7 +3114,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -3095,21 +3129,21 @@
       },
       "styleActive": {
         "bgColor": {
-          "r": 25,
+          "r": 30,
           "g": 40,
-          "b": 66,
+          "b": 56,
           "a": 255
         },
         "borderColor": {
-          "r": 16,
-          "g": 185,
-          "b": 129,
+          "r": 59,
+          "g": 130,
+          "b": 246,
           "a": 255
         },
         "textColor": {
-          "r": 226,
-          "g": 232,
-          "b": 240,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -3119,7 +3153,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -3134,21 +3168,21 @@
       },
       "styleFocus": {
         "bgColor": {
-          "r": 17,
+          "r": 20,
           "g": 27,
-          "b": 46,
+          "b": 39,
           "a": 255
         },
         "borderColor": {
-          "r": 38,
-          "g": 53,
-          "b": 77,
+          "r": 40,
+          "g": 52,
+          "b": 71,
           "a": 255
         },
         "textColor": {
-          "r": 226,
-          "g": 232,
-          "b": 240,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -3158,7 +3192,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -3193,21 +3227,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 12,
-          "g": 19,
-          "b": 34,
+          "r": 17,
+          "g": 23,
+          "b": 33,
           "a": 255
         },
         "borderColor": {
           "r": 30,
-          "g": 41,
-          "b": 59,
+          "g": 40,
+          "b": 56,
           "a": 255
         },
         "textColor": {
-          "r": 241,
-          "g": 245,
-          "b": 249,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -3217,7 +3251,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 8,
+        "radius": 16,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 400,
@@ -3228,7 +3262,20 @@
           "bottom": 12,
           "left": 12
         },
-        "textAlign": "left"
+        "textAlign": "left",
+        "shadow": {
+          "offsetX": 0,
+          "offsetY": 2,
+          "blurRadius": 8,
+          "spreadRadius": 0,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0,
+            "a": 89
+          },
+          "inset": false
+        }
       },
       "text": "",
       "i18nKey": "",
@@ -3281,21 +3328,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 17,
+          "r": 20,
           "g": 27,
-          "b": 46,
+          "b": 39,
           "a": 255
         },
         "borderColor": {
-          "r": 38,
-          "g": 53,
-          "b": 77,
+          "r": 40,
+          "g": 52,
+          "b": 71,
           "a": 255
         },
         "textColor": {
-          "r": 248,
-          "g": 250,
-          "b": 252,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -3305,7 +3352,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 16,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 700,
@@ -3371,21 +3418,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 8,
-          "g": 13,
-          "b": 24,
+          "r": 9,
+          "g": 12,
+          "b": 18,
           "a": 255
         },
         "borderColor": {
           "r": 30,
-          "g": 41,
-          "b": 59,
+          "g": 40,
+          "b": 56,
           "a": 255
         },
         "textColor": {
-          "r": 241,
-          "g": 245,
-          "b": 249,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -3395,7 +3442,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 16,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 400,
@@ -3962,21 +4009,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 8,
-          "g": 13,
-          "b": 24,
+          "r": 9,
+          "g": 12,
+          "b": 18,
           "a": 255
         },
         "borderColor": {
-          "r": 36,
-          "g": 50,
-          "b": 74,
+          "r": 40,
+          "g": 52,
+          "b": 71,
           "a": 255
         },
         "textColor": {
-          "r": 226,
-          "g": 232,
-          "b": 240,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -3986,7 +4033,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 16,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 400,
@@ -4019,27 +4066,27 @@
         "rowHeight": 30,
         "rowPaddingX": 10,
         "rowHoverColor": {
-          "r": 23,
-          "g": 37,
-          "b": 54,
+          "r": 30,
+          "g": 40,
+          "b": 56,
           "a": 255
         },
         "rowSelectedColor": {
-          "r": 6,
-          "g": 78,
-          "b": 59,
-          "a": 255
+          "r": 59,
+          "g": 130,
+          "b": 246,
+          "a": 71
         },
         "scrollbarThumbColor": {
-          "r": 16,
-          "g": 185,
-          "b": 129,
-          "a": 255
+          "r": 159,
+          "g": 176,
+          "b": 195,
+          "a": 115
         },
         "scrollbarTrackColor": {
-          "r": 11,
-          "g": 17,
-          "b": 29,
+          "r": 9,
+          "g": 12,
+          "b": 18,
           "a": 255
         },
         "scrollbarWidth": 12,
@@ -4082,21 +4129,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 12,
-          "g": 19,
-          "b": 34,
+          "r": 17,
+          "g": 23,
+          "b": 33,
           "a": 255
         },
         "borderColor": {
           "r": 30,
-          "g": 41,
-          "b": 59,
+          "g": 40,
+          "b": 56,
           "a": 255
         },
         "textColor": {
-          "r": 241,
-          "g": 245,
-          "b": 249,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -4106,7 +4153,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 8,
+        "radius": 16,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 400,
@@ -4117,7 +4164,20 @@
           "bottom": 12,
           "left": 12
         },
-        "textAlign": "left"
+        "textAlign": "left",
+        "shadow": {
+          "offsetX": 0,
+          "offsetY": 2,
+          "blurRadius": 8,
+          "spreadRadius": 0,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0,
+            "a": 89
+          },
+          "inset": false
+        }
       },
       "text": "",
       "i18nKey": "",
@@ -4176,15 +4236,15 @@
           "a": 0
         },
         "borderColor": {
-          "r": 248,
-          "g": 250,
-          "b": 252,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "textColor": {
-          "r": 248,
-          "g": 250,
-          "b": 252,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -4259,21 +4319,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 19,
-          "g": 28,
-          "b": 49,
+          "r": 27,
+          "g": 36,
+          "b": 51,
           "a": 255
         },
         "borderColor": {
-          "r": 51,
-          "g": 65,
-          "b": 85,
+          "r": 52,
+          "g": 66,
+          "b": 88,
           "a": 255
         },
         "textColor": {
-          "r": 226,
-          "g": 232,
-          "b": 240,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -4283,7 +4343,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 16,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 700,
@@ -4396,21 +4456,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 17,
+          "r": 20,
           "g": 27,
-          "b": 46,
+          "b": 39,
           "a": 255
         },
         "borderColor": {
-          "r": 36,
-          "g": 50,
-          "b": 74,
+          "r": 40,
+          "g": 52,
+          "b": 71,
           "a": 255
         },
         "textColor": {
-          "r": 253,
-          "g": 230,
-          "b": 138,
+          "r": 252,
+          "g": 211,
+          "b": 77,
           "a": 255
         },
         "selectionColor": {
@@ -4420,7 +4480,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 16,
         "fontSize": 13,
         "lineHeight": 19,
         "fontWeight": 600,
@@ -4431,7 +4491,20 @@
           "bottom": 8,
           "left": 10
         },
-        "textAlign": "left"
+        "textAlign": "left",
+        "shadow": {
+          "offsetX": 0,
+          "offsetY": 2,
+          "blurRadius": 8,
+          "spreadRadius": 0,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0,
+            "a": 89
+          },
+          "inset": false
+        }
       },
       "text": "99% VaR (1d): $142,850",
       "i18nKey": "",
@@ -4486,21 +4559,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 17,
+          "r": 20,
           "g": 27,
-          "b": 46,
+          "b": 39,
           "a": 255
         },
         "borderColor": {
-          "r": 36,
-          "g": 50,
-          "b": 74,
+          "r": 40,
+          "g": 52,
+          "b": 71,
           "a": 255
         },
         "textColor": {
-          "r": 186,
-          "g": 230,
-          "b": 253,
+          "r": 96,
+          "g": 165,
+          "b": 250,
           "a": 255
         },
         "selectionColor": {
@@ -4510,7 +4583,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 16,
         "fontSize": 13,
         "lineHeight": 19,
         "fontWeight": 600,
@@ -4521,7 +4594,20 @@
           "bottom": 8,
           "left": 10
         },
-        "textAlign": "left"
+        "textAlign": "left",
+        "shadow": {
+          "offsetX": 0,
+          "offsetY": 2,
+          "blurRadius": 8,
+          "spreadRadius": 0,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0,
+            "a": 89
+          },
+          "inset": false
+        }
       },
       "text": "Sharpe 30d: 2.84 | MaxDD -1.4%",
       "i18nKey": "",
@@ -4576,21 +4662,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 17,
+          "r": 20,
           "g": 27,
-          "b": 46,
+          "b": 39,
           "a": 255
         },
         "borderColor": {
-          "r": 36,
-          "g": 50,
-          "b": 74,
+          "r": 40,
+          "g": 52,
+          "b": 71,
           "a": 255
         },
         "textColor": {
-          "r": 226,
-          "g": 232,
-          "b": 240,
+          "r": 237,
+          "g": 242,
+          "b": 247,
           "a": 255
         },
         "selectionColor": {
@@ -4600,7 +4686,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 16,
         "fontSize": 13,
         "lineHeight": 19,
         "fontWeight": 400,
@@ -4611,7 +4697,20 @@
           "bottom": 8,
           "left": 10
         },
-        "textAlign": "left"
+        "textAlign": "left",
+        "shadow": {
+          "offsetX": 0,
+          "offsetY": 2,
+          "blurRadius": 8,
+          "spreadRadius": 0,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0,
+            "a": 89
+          },
+          "inset": false
+        }
       },
       "text": "",
       "i18nKey": "",
@@ -4638,9 +4737,9 @@
           "underline": false,
           "href": "",
           "color": {
-            "r": 226,
-            "g": 232,
-            "b": 240,
+            "r": 237,
+            "g": 242,
+            "b": 247,
             "a": 255
           }
         },
@@ -4652,15 +4751,15 @@
           "underline": false,
           "href": "",
           "color": {
-            "r": 226,
-            "g": 232,
-            "b": 240,
+            "r": 237,
+            "g": 242,
+            "b": 247,
             "a": 255
           },
           "bgColor": {
-            "r": 17,
+            "r": 20,
             "g": 27,
-            "b": 46,
+            "b": 39,
             "a": 255
           }
         }
@@ -4700,21 +4799,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 6,
-          "g": 95,
-          "b": 70,
+          "r": 37,
+          "g": 99,
+          "b": 235,
           "a": 255
         },
         "borderColor": {
-          "r": 16,
-          "g": 185,
-          "b": 129,
+          "r": 59,
+          "g": 130,
+          "b": 246,
           "a": 255
         },
         "textColor": {
-          "r": 236,
-          "g": 253,
-          "b": 245,
+          "r": 255,
+          "g": 255,
+          "b": 255,
           "a": 255
         },
         "selectionColor": {
@@ -4724,7 +4823,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 700,
@@ -4793,21 +4892,21 @@
       ],
       "styleHover": {
         "bgColor": {
-          "r": 4,
-          "g": 120,
-          "b": 87,
+          "r": 96,
+          "g": 165,
+          "b": 250,
           "a": 255
         },
         "borderColor": {
-          "r": 16,
-          "g": 185,
-          "b": 129,
+          "r": 59,
+          "g": 130,
+          "b": 246,
           "a": 255
         },
         "textColor": {
-          "r": 236,
-          "g": 253,
-          "b": 245,
+          "r": 255,
+          "g": 255,
+          "b": 255,
           "a": 255
         },
         "selectionColor": {
@@ -4817,7 +4916,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 700,
@@ -4832,21 +4931,21 @@
       },
       "styleActive": {
         "bgColor": {
-          "r": 4,
-          "g": 120,
-          "b": 87,
+          "r": 96,
+          "g": 165,
+          "b": 250,
           "a": 255
         },
         "borderColor": {
-          "r": 16,
-          "g": 185,
-          "b": 129,
+          "r": 59,
+          "g": 130,
+          "b": 246,
           "a": 255
         },
         "textColor": {
-          "r": 236,
-          "g": 253,
-          "b": 245,
+          "r": 255,
+          "g": 255,
+          "b": 255,
           "a": 255
         },
         "selectionColor": {
@@ -4856,7 +4955,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 700,
@@ -4871,21 +4970,21 @@
       },
       "styleFocus": {
         "bgColor": {
-          "r": 6,
-          "g": 95,
-          "b": 70,
+          "r": 37,
+          "g": 99,
+          "b": 235,
           "a": 255
         },
         "borderColor": {
-          "r": 16,
-          "g": 185,
-          "b": 129,
+          "r": 59,
+          "g": 130,
+          "b": 246,
           "a": 255
         },
         "textColor": {
-          "r": 236,
-          "g": 253,
-          "b": 245,
+          "r": 255,
+          "g": 255,
+          "b": 255,
           "a": 255
         },
         "selectionColor": {
@@ -4895,7 +4994,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 700,
@@ -4930,21 +5029,21 @@
       },
       "styleNormal": {
         "bgColor": {
-          "r": 59,
-          "g": 38,
-          "b": 6,
+          "r": 27,
+          "g": 36,
+          "b": 51,
           "a": 255
         },
         "borderColor": {
-          "r": 245,
-          "g": 158,
-          "b": 11,
+          "r": 251,
+          "g": 191,
+          "b": 36,
           "a": 255
         },
         "textColor": {
-          "r": 253,
-          "g": 230,
-          "b": 138,
+          "r": 252,
+          "g": 211,
+          "b": 77,
           "a": 255
         },
         "selectionColor": {
@@ -4954,7 +5053,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -5002,21 +5101,21 @@
       "bindAttr": "text",
       "styleHover": {
         "bgColor": {
-          "r": 120,
-          "g": 53,
-          "b": 15,
+          "r": 40,
+          "g": 52,
+          "b": 71,
           "a": 255
         },
         "borderColor": {
-          "r": 245,
-          "g": 158,
-          "b": 11,
+          "r": 251,
+          "g": 191,
+          "b": 36,
           "a": 255
         },
         "textColor": {
-          "r": 253,
-          "g": 230,
-          "b": 138,
+          "r": 252,
+          "g": 211,
+          "b": 77,
           "a": 255
         },
         "selectionColor": {
@@ -5026,7 +5125,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -5041,21 +5140,21 @@
       },
       "styleActive": {
         "bgColor": {
-          "r": 120,
-          "g": 53,
-          "b": 15,
+          "r": 40,
+          "g": 52,
+          "b": 71,
           "a": 255
         },
         "borderColor": {
-          "r": 245,
-          "g": 158,
-          "b": 11,
+          "r": 251,
+          "g": 191,
+          "b": 36,
           "a": 255
         },
         "textColor": {
-          "r": 253,
-          "g": 230,
-          "b": 138,
+          "r": 252,
+          "g": 211,
+          "b": 77,
           "a": 255
         },
         "selectionColor": {
@@ -5065,7 +5164,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,
@@ -5080,21 +5179,21 @@
       },
       "styleFocus": {
         "bgColor": {
-          "r": 59,
-          "g": 38,
-          "b": 6,
+          "r": 27,
+          "g": 36,
+          "b": 51,
           "a": 255
         },
         "borderColor": {
-          "r": 245,
-          "g": 158,
-          "b": 11,
+          "r": 251,
+          "g": 191,
+          "b": 36,
           "a": 255
         },
         "textColor": {
-          "r": 253,
-          "g": 230,
-          "b": 138,
+          "r": 252,
+          "g": 211,
+          "b": 77,
           "a": 255
         },
         "selectionColor": {
@@ -5104,7 +5203,7 @@
           "a": 110
         },
         "borderWidth": 1,
-        "radius": 6,
+        "radius": 12,
         "fontSize": 13,
         "lineHeight": 15.6,
         "fontWeight": 600,

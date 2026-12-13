@@ -55,6 +55,16 @@ func parseCursorKind(s: string): CursorKind =
   of "default": ckDefault
   of "pointer": ckPointer
   of "text": ckText
+  of "resizeEW", "ew-resize": ckResizeEW
+  of "resizeNS", "ns-resize": ckResizeNS
+  of "resizeNWSE", "nwse-resize": ckResizeNWSE
+  of "resizeNESW", "nesw-resize": ckResizeNESW
+  of "grab": ckGrab
+  of "grabbing": ckGrabbing
+  of "notAllowed", "not-allowed": ckNotAllowed
+  of "wait": ckWait
+  of "crosshair": ckCrosshair
+  of "move": ckMove
   else: raise newException(ValueError, fmt"Unknown cursor: {s}")
 
 func parseNodeKind(s: string): NodeKind =
@@ -70,6 +80,7 @@ func parseNodeKind(s: string): NodeKind =
   of "radio": nkRadio
   of "select": nkSelect
   of "slider": nkSlider
+  of "document": nkDocument
   else: raise newException(ValueError, fmt"Unknown node kind: {s}")
 
 func parseLayoutDirection(s: string): LayoutDirection =

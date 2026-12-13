@@ -18,6 +18,22 @@ type
     cmdGradient
     cmdImage
     cmdPath
+    cmdLayerPush ## ADR-015: offscreen group layer (true group opacity/blur)
+    cmdLayerPop ## ADR-015: ends the matching cmdLayerPush
+
+  StrokeCapKind* = enum
+    scButt
+    scRound
+    scSquare
+
+  StrokeJoinKind* = enum
+    sjMiter
+    sjRound
+    sjBevel
+
+  FillRuleKind* = enum
+    frNonZero
+    frEvenOdd
 
   DrawCmd* = object
     ## `blend`: 0=normal alpha-over SRC_ALPHA/ONE_MINUS_SRC_ALPHA,
@@ -48,8 +64,12 @@ type
       color*: Color
       italic*: bool
       monospace*: bool
+      letterSpacing*: float32 ## extra px after each glyph (0 = normal)
+      fontRole*: int32 ## ADR-015: 0=primary family, 1=icon-font face (glyph icons)
     of cmdClipPush:
       clipRect*: Rect
+      clipRadii*: CornerRadii ## ADR-015 rounded-rect clip; zero radii = square clip
+      hasClipRadii*: bool
     of cmdClipPop:
       discard
     of cmdShadow:
@@ -72,9 +92,23 @@ type
       imageRadii*: CornerRadii
       imageId*: string
       tint*: Color
+      srcRect*: Rect ## ADR-015 BoxFit source crop in UV-normalized coords (0..1)
+      hasSrcRect*: bool ## false = whole image (legacy behavior)
+    of cmdLayerPush:
+      layerRect*: Rect
+      layerRadii*: CornerRadii
+      hasLayerRadii*: bool
+      layerOpacity*: float32 ## group opacity applied once at layer composite
+      backdropBlurRadius*: float32 ## 0 = plain group opacity, >0 = frosted backdrop
+    of cmdLayerPop:
+      discard
     of cmdPath:
-      points*: seq[float32] ## alternating x, y in logical px
+      points*: seq[float32] ## alternating x, y in logical px (flattened Beziers)
       closed*: bool
       pathFillColor*: Color
       strokeColor*: Color
       strokeWidth*: float32
+      strokeCap*: StrokeCapKind ## ADR-015
+      strokeJoin*: StrokeJoinKind ## ADR-015
+      dashArray*: seq[float32] ## ADR-015 dash lengths (empty = solid)
+      fillRule*: FillRuleKind ## ADR-015

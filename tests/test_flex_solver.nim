@@ -12,7 +12,7 @@ import ./mocks/mock_backends
 const
   PipelineIr = staticRead("./fixtures/cloud_pipeline_p10.ssir.json")
   LocaleEn = staticRead("../locales/en-US.json")
-  EmbeddedFont = staticRead("../assets/fonts/Inter-Regular.ttf")
+  EmbeddedFont = staticRead("../src/vendor/fonts/Inter-Regular.ttf")
 
 func near(a, b: float32; tol = 0.05'f32): bool {.inline.} =
   abs(a - b) <= tol

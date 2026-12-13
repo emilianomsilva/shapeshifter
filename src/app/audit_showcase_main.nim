@@ -1,0 +1,447 @@
+## AUDIT widget showcase (2026-12-13): one scrollable inspection page with
+## every declarative widget feature — buttons/icons, forms, text, data,
+## chrome, surfaces/pickers, motion + overlays, and layout primitives.
+## Layer 4 (app): pure-widget tree over the native GL platform; no baked IR.
+
+import std/[math, strutils, tables]
+import contracts/[draw_cmd, events, geometry, i18n_types, nodes, style,
+                  typography_types, widget_types]
+import core/[animator, draw_builder, frame_step, gesture_recognizers, icon_fallback, overlay]
+import backends/[font_config, font_stb, font_system, icon_system, platform_native, render_gl]
+import widgets/widgets
+import ./icon_setup
+
+const
+  InterRegular = staticRead("../vendor/fonts/Inter-Regular.ttf")
+  InterBold = staticRead("../vendor/fonts/Inter-Bold.otf")
+
+type
+  ShowcaseApp = ref object
+    screen: ScreenIR
+    retained: RetainedStateStore
+    input: UiInputState
+    events: seq[UiEvent]
+    cmds: seq[DrawCmd]
+    animator: AnimatorState
+    overlays: OverlayState
+    router: WidgetEventRouter
+    tracker: GestureTracker
+    layoutRects: Table[string, Rect]
+    currentTree: Widget
+    useLight: bool
+    counter: int32
+    statusText: string
+    animOn: bool
+    segIdx: int32
+    navIdx: int32
+    expanded: bool
+    showDialog: bool
+    showSheet: bool
+    showPopup: bool
+    snapKind: int32
+    animCtrl: AnimationController
+
+proc themeOf(app: ShowcaseApp): ThemeData =
+  if app.useLight: defaultLightTheme() else: defaultDarkTheme()
+
+proc section(app: ShowcaseApp; id, title: string; body: seq[Widget]): Widget =
+  let th = app.themeOf()
+  var colCh: seq[Widget] = @[]
+  var headW = text(id = id & ":head", text = title, theme = th)
+  headW.styleNormal.fontWeight = 700'i32
+  headW.styleNormal.fontSize = th.fontSizeBase + 2.0'f32
+  headW.styleNormal.lineHeight = (th.fontSizeBase + 2.0'f32) * 1.25'f32
+  colCh.add(headW)
+  for w in body: colCh.add(w)
+  container(id = id, bg = th.bgSurface, border = th.border, borderWidth = 1.0'f32,
+            radius = th.radiusLg, padding = padAll(12.0'f32), theme = th,
+            child = column(id = id & ":col", gap = 8.0'f32, children = colCh))
+
+proc buildTree(app: ShowcaseApp): Widget =
+  let th = app.themeOf()
+  let stext = proc (id, t: string): Widget = text(id = id, text = t, theme = th)
+  var page: seq[Widget] = @[]
+
+  # --- Buttons & icons ---
+  page.add(section(app, "secButtons", "Buttons & icons", @[
+    row(id = "btnRow", gap = 8.0'f32, children = @[
+      button(id = "btnDefault", text = "Default", theme = th,
+             onPress = proc () {.closure.} = inc app.counter; app.statusText = "Default clicked x" & $app.counter),
+      button(id = "btnPrimary", text = "Primary", variant = bvPrimary, theme = th),
+      button(id = "btnDanger", text = "Danger", variant = bvDanger, theme = th),
+      button(id = "btnGhost", text = "Ghost", variant = bvGhost, theme = th),
+      button(id = "btnNav", text = "Nav", variant = bvNav, theme = th)]),
+    row(id = "btnIconRow", gap = 8.0'f32, children = @[
+      buttonWithIcon(id = "btnWithIcon1", spec = resolveIcon(ikCheck), text = "Checked", variant = bvPrimary, theme = th),
+      buttonWithIcon(id = "btnWithIcon2", spec = resolveIcon(ikSearch), text = "Search", theme = th),
+      buttonWithIcon(id = "btnIconOnly", spec = fallbackIconSpec(ikSettings), theme = th),
+      iconButton(id = "btnTheme", spec = resolveIcon(ikSettings), semanticLabel = "Toggle theme",
+                 tooltip = "Toggle light/dark", theme = th,
+                 onPress = proc () {.closure.} = app.useLight = not app.useLight),
+      badgeOn(id = "badgedMail", child = fallbackIconButton(id = "mailBtn", kind = ikMail,
+                      semanticLabel = "Mail", theme = th), label = "3", theme = th)]),
+    row(id = "iconRow", gap = 12.0'f32, children = @[
+      fallbackIcon(id = "icFav", kind = ikFavorite, size = 28.0'f32, theme = th),
+      fallbackIcon(id = "icPhone", kind = ikPhone, size = 28.0'f32, theme = th),
+      fallbackIcon(id = "icRefresh", kind = ikRefresh, size = 28.0'f32, theme = th),
+      fallbackIcon(id = "icGear", kind = ikSettings, size = 32.0'f32, theme = th),
+      stext("iconNote", "embedded vectors (heart/phone/refresh fixed) · toolbar icons resolve OS-first")])
+  ]))
+
+  # --- Forms ---
+  page.add(section(app, "secForms", "Forms & progress (indeterminate animates!)", @[
+    row(id = "formRow", gap = 16.0'f32, children = @[
+      checkbox(id = "chk1", checked = true, label = "Checked ação", theme = th),
+      radio(id = "rad1", checked = true, label = "Radio A", group = "grp", theme = th),
+      radio(id = "rad2", label = "Radio B", group = "grp", theme = th),
+      switchCtl(id = "sw1", on = true, label = "Switch", theme = th)]),
+    slider(id = "sld1", minValue = 0.0'f32, maxValue = 100.0'f32, value = 40.0'f32,
+           fixedW = 300.0'f32, fixedH = 36.0'f32, theme = th),
+    sizedBox(w = 300.0'f32, h = 36.0'f32, child = rangeSlider(id = "rng1", minValue = 0.0'f32,
+                maxValue = 100.0'f32, lo = 20.0'f32, hi = 80.0'f32, theme = th)),
+    row(id = "selRow", gap = 12.0'f32, children = @[
+      select(id = "sel1", options = @["Alpha", "Beta €100", "Gamma", "Delta über"],
+             selectedIndex = 1'i32, fixedW = 220.0'f32, fixedH = 36.0'f32, theme = th),
+      stext("selNote", "open the dropdown: themed popup + shadow + checkmark")]),
+    row(id = "progRow", gap = 16.0'f32, children = @[
+      progressLinear(id = "pl1", value = 0.65'f32, fixedW = 220.0'f32, theme = th),
+      progressLinear(id = "plInd", value = 0.0'f32, indeterminate = true, fixedW = 220.0'f32, theme = th)]),
+    row(id = "progRow2", gap = 16.0'f32, children = @[
+      progressCircular(id = "pc1", value = 0.5'f32, size = 44.0'f32, theme = th),
+      progressCircular(id = "pcInd", value = 0.0'f32, indeterminate = true, size = 44.0'f32, theme = th),
+      stext("progNote", "determinate (left) vs spinning indeterminate (right)")])
+  ]))
+
+  # --- Text ---
+  page.add(section(app, "secText", "Text input, areas & rich text", @[
+    textField(id = "tf1", label = "Name (ação)", placeholder = "Type here…",
+              helper = "Helper text", fixedW = 420.0'f32, theme = th),
+    textField(id = "tf2", label = "Email", placeholder = "name@example.com",
+              errorText = "Bad value €100", fixedW = 420.0'f32, theme = th),
+    sizedBox(w = 420.0'f32, h = 40.0'f32,
+             child = searchBar(id = "sb1", hint = "Search widgets…", theme = th)),
+    textArea(id = "ta1",
+             text = "Linha um: ação, coração, über\nLinha dois: €100 日本語テスト\nLinha três: scroll me — there are enough lines in this editor to overflow the viewport and show the new slim scrollbars on the right edge.\nLinha quatro.",
+             placeholder = "Multi-line…", fixedW = 560.0'f32, fixedH = 120.0'f32,
+             currentLineHighlight = true, theme = th),
+    selectableText(id = "selTxt", text = "Selectable (read-only): drag to select, Ctrl+C copies, typing does nothing.", theme = th),
+    richText(id = "rich1", fixedW = 560.0'f32, theme = th, spans = @[
+      RichSpan(text: "Plain ", color: th.textMain, hasColor: true),
+      RichSpan(text: "bold ", bold: true, color: th.textMain, hasColor: true),
+      RichSpan(text: "italic ", italic: true, color: th.textMain, hasColor: true),
+      RichSpan(text: "code span here ", code: true, color: th.textMain, hasColor: true,
+               hasBgColor: true, bgColor: th.bgElevated),
+      RichSpan(text: "underlined link text runs on", underline: true, href: "https://example.com",
+               color: th.accentFg, hasColor: true)])
+  ]))
+
+  # --- Data ---
+  page.add(section(app, "secData", "Table, list, grid & paging (scroll/wheel)", @[
+    table(id = "tbl1", fixedW = 560.0'f32, fixedH = 170.0'f32, theme = th,
+          columns = @[
+            TableColSpec(title: "Name", width: 200.0'f32, align: taLeft, sortable: true),
+            TableColSpec(title: "Price", width: 140.0'f32, align: taRight, sortable: true),
+            TableColSpec(title: "Change", width: 140.0'f32, align: taRight, sortable: true)],
+          rows = @[@["Bitcoin", "97,400", "+2.1%"], @["Ação Corp", "1,250", "-0.4%"],
+                   @["Solana", "210", "+5.2%"], @["€uro Fund", "88", "+0.1%"],
+                   @["日本 ETF", "3,300", "-1.2%"]]),
+    row(id = "dataRow", gap = 12.0'f32, children = @[
+      listView(id = "lv1", itemCount = 40'i32, rowHeight = 28.0'f32,
+               fixedW = 260.0'f32, fixedH = 168.0'f32, theme = th),
+      gridView(id = "gv1", itemCount = 24'i32, crossCount = 4'i32,
+               fixedW = 300.0'f32, fixedH = 168.0'f32, theme = th)]),
+    stext("dataNote", "list (left, 40 rows) · grid 4 cols (right) — sort the table by clicking Price twice")
+  ]))
+
+  # --- Chrome ---
+  page.add(section(app, "secChrome", "Chrome: chips, tabs, segmented, bars", @[
+    row(id = "chipRow", gap = 10.0'f32, children = @[
+      chip(id = "chip1", label = "Selected", selected = true, theme = th),
+      chip(id = "chip2", label = "Unselected", theme = th,
+           onEvent = proc (ev: UiEvent) {.closure.} =
+             if ev.kind == evClick:
+               inc app.counter; app.statusText = "Chip x" & $app.counter),
+      badge(id = "bdg1", label = "9", theme = th),
+      avatar(id = "av1", initials = "AB", theme = th)]),
+    navigationBar(id = "nav", labels = @["Home", "Data", "Text"], selectedIndex = app.navIdx, theme = th),
+    tabBar(id = "tabs", labels = @["Alpha", "Beta", "Gamma"], selectedIndex = 0'i32, theme = th),
+    segmented(id = "seg", options = @["Day", "Week", "Month"], selectedIndex = app.segIdx, theme = th),
+    row(id = "railRow", gap = 12.0'f32, children = @[
+      sizedBox(w = 170.0'f32, h = 120.0'f32,
+               child = navigationRail(id = "rail", labels = @["One", "Two"], selectedIndex = 0'i32,
+                                      fixedW = 170.0'f32, theme = th)),
+      stext("railNote", "navigation rail (left) — tabBar above has the animated underline")])
+  ]))
+
+  # --- Surfaces & pickers ---
+  page.add(section(app, "secSurfaces", "Cards, tiles, stepper & pickers", @[
+    card(id = "card1", theme = th,
+         child = stext("cardTxt", "Elevated card with shadow (radiusLg)")),
+    listTile(id = "lt1", title = "List tile title", subtitle = "Muted subtitle text",
+             leading = fallbackIcon(id = "ltLead", kind = ikStar, size = 20.0'f32, theme = th),
+             trailing = stext("ltTrail", "›"), theme = th,
+             onPress = proc () {.closure.} = app.statusText = "ListTile tapped"),
+    expansionTile(id = "exp1", theme = th, initiallyExpanded = app.expanded,
+                  header = button(id = "expHdr", text = "Expansion header (click)", theme = th,
+                                  onPress = proc () {.closure.} = app.expanded = not app.expanded),
+                  body = stext("expBody", "Expansion body — toggles with the header button.")),
+    stepper(id = "stp1", stepTitles = @["One", "Two", "Three"], currentStep = 1'i32, theme = th),
+    row(id = "pickRow", gap = 16.0'f32, children = @[
+      datePicker(id = "dp1", year = 2026, month = 12, day = 13, theme = th),
+      timePicker(id = "tp1", hour = 9, minute = 41, theme = th)])
+  ]))
+
+  # --- Motion & overlays ---
+  var acW = animatedContainer(id = "acont",
+      child = stext("acontTxt", "Animated container"), opacity = 1.0'f32, duration = 0.4'f32)
+  acW.fixedW = if app.animOn: 240.0'f32 else: 130.0'f32
+  acW.fixedH = 44.0'f32
+  acW.styleNormal = baseVisualStyle(th, if app.animOn: th.accent else: th.bgElevated,
+                                    th.border, if app.animOn: th.onAccent else: th.textMain,
+                                    500'i32, 0.0'f32, 1.0'f32, th.radiusMd)
+  acW.hasExplicitStyle = true
+  page.add(section(app, "secMotion", "Motion, gestures, snapshots & overlays", @[
+    row(id = "motionBtnRow", gap = 8.0'f32, children = @[
+      button(id = "btnAnim", text = "Toggle animation", theme = th,
+             onPress = proc () {.closure.} = app.animOn = not app.animOn),
+      button(id = "btnDialog", text = "Dialog", variant = bvPrimary, theme = th,
+             onPress = proc () {.closure.} = app.showDialog = true),
+      button(id = "btnSheet", text = "Bottom sheet", theme = th,
+             onPress = proc () {.closure.} = app.showSheet = true),
+      button(id = "btnPopup", text = "Popup menu", theme = th,
+             onPress = proc () {.closure.} = app.showPopup = true),
+      button(id = "btnSnap", text = "Cycle snapshot", theme = th,
+             onPress = proc () {.closure.} = app.snapKind = (app.snapKind + 1'i32) mod 3'i32)]),
+    row(id = "animRow", gap = 16.0'f32, children = @[
+      animatedOpacity(id = "aop1", opacity = (if app.animOn: 1.0'f32 else: 0.25'f32),
+                      duration = 0.4'f32, child = stext("aopTxt", "Fading text")),
+      acW,
+      animatedSwitcher(id = "asw1", duration = 0.35'f32,
+                       child = stext("aswTxt", if app.animOn: "Alpha" else: "Beta"))]),
+    animatedBuilder(id = "ab1", controller = app.animCtrl,
+                    builder = proc (v: float32): Widget =
+                      text(id = "abTxt", text = "Builder: " & $int(v * 100.0'f32) & "%", theme = th)),
+    snapshotHost(id = "snap1", kind = app.snapKind,
+                 loading = progressCircular(id = "snapSpin", value = 0.0'f32, indeterminate = true,
+                                            size = 20.0'f32, theme = th),
+                 content = stext("snapData", "Loaded data ✓"),
+                 error = stext("snapErr", "Something failed")),
+    row(id = "gestureRow", gap = 12.0'f32, children = @[
+      mouseRegion(id = "mr1", cursor = ckCrosshair,
+                  child = container(id = "mrBox", bg = th.bgElevated, border = th.border,
+                                    borderWidth = 1.0'f32, radius = th.radiusMd, theme = th,
+                                    child = stext("mrTxt", "crosshair cursor"))),
+      gestureDetector(id = "gd1", onTap = proc () {.closure.} = app.statusText = "Gesture tap!",
+                      child = container(id = "gdBox", bg = th.bgElevated, border = th.border,
+                                        borderWidth = 1.0'f32, radius = th.radiusMd, theme = th,
+                                        child = stext("gdTxt", "tap me (gesture)"))),
+      toolTip(id = "tip1", text = "Tooltip label below the chip",
+              child = chip(id = "tipChip", label = "tooltip host", theme = th))]),
+    focusScope(id = "fs1", group = "demo",
+               child = row(id = "fsRow", gap = 8.0'f32, children = @[
+                 button(id = "fsBtn1", text = "Tab stop 1", theme = th),
+                 button(id = "fsBtn2", text = "Tab stop 2", theme = th)])),
+    semantics(id = "sem1", label = "Save button", hint = "Saves the document",
+              child = button(id = "semBtn", text = "Semantics button", theme = th))
+  ]))
+
+  # --- Layout primitives ---
+  let posBadge = Widget(id: "stkPos", kind: wkPositioned, posR: 8.0'f32, posT: 8.0'f32,
+                        visible: true, children: @[stext("stkTxt2", "positioned")])
+  var smallT = text(id = "baseSm", text = "Ag", theme = th)
+  smallT.styleNormal.fontSize = 11.0'f32
+  smallT.styleNormal.lineHeight = 13.75'f32
+  var bigT = text(id = "baseBg", text = "Ag", theme = th)
+  bigT.styleNormal.fontSize = 20.0'f32
+  bigT.styleNormal.lineHeight = 25.0'f32
+  page.add(section(app, "secLayout", "Layout primitives & baseline", @[
+    row(id = "baseRow", gap = 10.0'f32, crossAlign = caaBaseline, children = @[
+      stext("baseLbl", "Baseline:"), smallT, bigT,
+      fallbackIcon(id = "baseIc", kind = ikStar, size = 18.0'f32, theme = th)]),
+    wrap(id = "wrap1", gap = 6.0'f32, children = @[
+      chip(id = "wr1", label = "wrap", theme = th), chip(id = "wr2", label = "me", theme = th),
+      chip(id = "wr3", label = "around", theme = th), chip(id = "wr4", label = "the", theme = th),
+      chip(id = "wr5", label = "edge", theme = th)]),
+    row(id = "stackRow", gap = 12.0'f32, children = @[
+      stack(id = "stk1", fixedW = 240.0'f32, fixedH = 90.0'f32, children = @[
+        container(id = "stkBg", bg = th.accent, radius = th.radiusMd, theme = th,
+                  child = stext("stkTxt1", "stack background")),
+        posBadge]),
+      container(id = "alignBox", bg = th.bgElevated, border = th.border, borderWidth = 1.0'f32,
+                radius = th.radiusMd, fixedW = 240.0'f32, fixedH = 90.0'f32, theme = th,
+                child = align(0.5'f32, 0.5'f32, child = stext("alignTxt", "centered")))]),
+    divider(id = "div1", theme = th),
+    stext("layoutNote", "baseline row above: mixed sizes share one baseline")
+  ]))
+
+  let pageCol = column(id = "pageCol", gap = 12.0'f32, padding = padAll(12.0'f32), children = page)
+  let scroller = singleChildScroll(id = "pageScroll", child = pageCol, theme = th)
+  let scrollerFixed = Widget(id: "pageScrollF", kind: wkSingleChildScroll, fixedW: -1.0'f32,
+                             fixedH: -1.0'f32, visible: true, children: @[pageCol])
+  discard scroller
+  let scaffoldW = scaffold(id = "scaf", theme = th,
+    topBar = appBar(id = "appbar", title = "Shapeshifter AUDIT Showcase",
+                    actions = @[button(id = "btnThemeTop", text = "Toggle theme", theme = th,
+                                       onPress = proc () {.closure.} = app.useLight = not app.useLight)],
+                    theme = th),
+    body = scrollerFixed,
+    statusBar = container(id = "statusBar", bg = th.bgElevated, theme = th,
+                          child = stext("statusTxt", app.statusText)))
+
+  var rootCh: seq[Widget] = @[scaffoldW]
+  if app.showDialog:
+    rootCh.add(dialog(id = "dlg", theme = th, title = "Audit dialog (ação)",
+      child = column(id = "dlgCol", gap = 10.0'f32, children = @[
+        stext("dlgBody", "Modal dialog with scrim, focus trap and Esc/outside-click close."),
+        button(id = "dlgClose", text = "Close", variant = bvPrimary, theme = th,
+               onPress = proc () {.closure.} = app.showDialog = false)])))
+  if app.showSheet:
+    rootCh.add(bottomSheet(id = "sheet", theme = th,
+      child = column(id = "sheetCol", gap = 10.0'f32, children = @[
+        stext("sheetBody", "Bottom sheet with drag handle."),
+        button(id = "sheetClose", text = "Close sheet", theme = th,
+               onPress = proc () {.closure.} = app.showSheet = false)])))
+  if app.showPopup:
+    rootCh.add(popupMenu(id = "popm", items = @["Open", "Save", "Quit"], theme = th))
+  result = stack(id = "rootStack", alignX = 0.5'f32, alignY = 0.5'f32, children = rootCh)
+
+proc stepShowcaseFrame(app: var ShowcaseApp; keyEv: TextInputEvent; clip: ClipboardOps;
+                       dt: float32; measure: TextMeasurer; winH: float32): bool =
+  app.events.setLen(0)
+  let stepped = stepCoreFrame(app.screen.nodes, app.input, keyEv, clip, dt, measure, winH, app.events)
+  result = stepped.navHandled or stepped.formsChanged or stepped.viewportsChanged
+  syncRetainedState(app.screen.nodes, app.retained, app.input.hoveredId, dt)
+  stepAnimations(app.animator, app.screen, app.input, app.overlays.openIds, dt)
+  if hasActiveAnimations(app.animator):
+    result = true
+  if not app.animCtrl.playing:
+    startController(app.animCtrl, 2'i32)
+  discard stepController(app.animCtrl, dt)
+  result = result or app.animCtrl.playing
+  discard dispatchEvents(app.router, app.events)
+  discard dispatchGestures(app.currentTree, app.layoutRects, app.tracker, app.input,
+                           dt, app.router, app.events)
+  if keyEv.keyAction == kaEscape:
+    if app.showDialog or app.showSheet or app.showPopup:
+      app.showDialog = false; app.showSheet = false; app.showPopup = false
+      result = true
+  for ev in app.events:
+    case ev.kind
+    of evClick:
+      let tid = ev.targetId
+      if tid.startsWith("nav:tab:"):
+        try: app.navIdx = int32(parseInt(tid[8 .. ^1]))
+        except CatchableError: discard
+        result = true
+      elif tid.startsWith("seg:opt:"):
+        try: app.segIdx = int32(parseInt(tid[8 .. ^1]))
+        except CatchableError: discard
+        result = true
+      elif tid.startsWith("tabs:tab:"):
+        try:
+          let n = int32(parseInt(tid[9 .. ^1]))
+          if "tabs" in app.retained:
+            var st = app.retained["tabs"]
+            st.tabIndex = n
+            app.retained["tabs"] = st
+        except CatchableError: discard
+        result = true
+      elif tid.startsWith("popm:item:"):
+        app.statusText = "Popup item: " & tid[10 .. ^1]
+        app.showPopup = false
+        result = true
+    of evChange, evMouseEnter, evMouseLeave, evFocus, evBlur, evSubmit, evListSelect,
+       evOverlayOpen, evOverlayClose, evLinkClick, evTap, evDoubleTap, evLongPress,
+       evPanStart, evPanUpdate, evPanEnd, evScaleUpdate, evPointerMove, evPointerCancel:
+      discard
+  if app.events.len > 0:
+    result = true
+
+proc runShowcaseApp() =
+  let font = initFontEngine(InterRegular, InterBold)
+  discard registerEmbeddedInterWeights(font)
+  discard registerSystemFonts(font, preferredUiFamilies())
+  discard registerSystemIconFont(font)
+  ## Phase 2+4: HarfBuzz on; LCD follows fontconfig rgba (force via
+  ## SHAPESHIFTER_LCD=rgb|bgr|none; linear via SHAPESHIFTER_LINEAR=0|1).
+  discard enableHarfBuzz(font)
+  let fs = queryFontRenderSettings()
+  let sr = font.stemDarkeningReport()
+  echo "[font] hinting=", fs.hinting, " rgba=", fs.rgba, " gamma=", fs.gamma,
+       " filter=", fs.lcdFilter, " source=", fs.source, " lcd=", font.lcdMode, " hb=", font.hbOn,
+       " | stem verified=", sr.verified, " delta=", sr.delta, " hintLoad=", sr.hintLoad
+  let measure = font.makeTextMeasurer()
+  let metrics = font.makeTextMetricsMeasurer()
+
+  var app = ShowcaseApp(
+    screen: ScreenIR(schemaVersion: "1.0.0", screenId: "auditShowcase",
+                     title: "Shapeshifter AUDIT Widget Showcase",
+                     refW1: 1100.0'f32, refH1: 760.0'f32,
+                     backgroundColor: defaultDarkTheme().bgApp, nodes: @[]),
+    retained: initRetainedStore(), input: UiInputState(caretVisible: true),
+    events: newSeqOfCap[UiEvent](32), cmds: newSeqOfCap[DrawCmd](512),
+    router: initWidgetEventRouter(), tracker: initGestureTracker(),
+    layoutRects: initTable[string, Rect](), statusText: "Ready — scroll, type, Tab through controls, try the overlays",
+    animCtrl: initAnimationController(2.4'f32))
+  for iconKind in [ikSettings, ikHome, ikCheck, ikSearch, ikMail]:
+    discard ensureIconAsset(app.screen, resolveIcon(iconKind))
+
+  let plat = initNativePlatform(title = app.screen.title, width = 1100'i32, height = 760'i32,
+                                minW = 800'i32, minH = 560'i32, hidden = false)
+  defer: plat.destroy()
+  let clip = plat.makeClipboardOps()
+  let ren = initGlRenderer(nativeGlGetProcAddress, font)
+  echo "[gl] linear=", ren.linearOn, " encodeFinal=", ren.encodeFinal
+  defer: ren.destroy()
+  ren.registerImages(app.screen.images)
+
+  var keyEv = TextInputEvent()
+  var dt = 0.016'f32
+  var hadInput = false
+  var prevW = 0'i32; var prevH = 0'i32
+  var needsRedraw = true
+  var nodes: seq[InteractiveNode] = @[]
+  var scratch: seq[UiEvent] = @[]
+
+  while true:
+    let sz = plat.getSizes()
+    let resized = sz.logicalW != prevW or sz.logicalH != prevH
+    if resized:
+      prevW = sz.logicalW; prevH = sz.logicalH
+      needsRedraw = true
+
+    if needsRedraw:
+      let th = app.themeOf()
+      app.currentTree = app.buildTree()
+      rebuildWidgetClosures(app.currentTree, app.router)
+      scratch.setLen(0)
+      app.layoutRects.clear()
+      reconcileAndLayout(app.currentTree, float32(sz.logicalW), float32(sz.logicalH),
+                         app.retained, nodes, app.input, scratch, measure,
+                         theme = th, layoutRects = addr app.layoutRects, metrics = metrics)
+      app.screen.nodes = nodes
+      app.screen.backgroundColor = th.bgApp
+      app.screen.refW1 = float32(sz.logicalW)
+      app.screen.refH1 = float32(sz.logicalH)
+      app.overlays = initOverlays(app.screen)
+      if app.animator.tracks.len == 0:
+        app.animator = initAnimator(app.screen, app.overlays.openIds)
+      buildFrameDrawCmds(app.screen, app.input, initTable[string, seq[string]](),
+                         app.animator, app.overlays, measure, app.cmds,
+                         float32(sz.logicalW), float32(sz.logicalH))
+      ren.renderFrame(sz.logicalW, sz.logicalH, sz.drawableW, sz.drawableH, th.bgApp, app.cmds)
+      plat.swapBuffers()
+      needsRedraw = false
+
+    let timeoutMs = if hasActiveAnimations(app.animator) or app.animCtrl.playing or
+                       app.input.focusedId.len > 0: 16'i32
+                    else: 100'i32
+    if not plat.pollEvents(timeoutMs, app.input, keyEv, dt, hadInput):
+      break
+    if stepShowcaseFrame(app, keyEv, clip, dt, measure, float32(sz.logicalH)) or hadInput:
+      needsRedraw = true
+    plat.syncCursor(app.input.hoveredId, app.screen.nodes)
+    plat.syncIme(app.input.focusedId, app.screen.nodes)
+
+when isMainModule:
+  runShowcaseApp()

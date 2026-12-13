@@ -23,6 +23,16 @@ type
     ckDefault
     ckPointer
     ckText
+    ckResizeEW ## appended (ADR-015): resize cursors keep prior ordinals stable
+    ckResizeNS
+    ckResizeNWSE
+    ckResizeNESW
+    ckGrab
+    ckGrabbing
+    ckNotAllowed
+    ckWait
+    ckCrosshair
+    ckMove
 
   GradientKind* = enum
     gkNone
@@ -58,6 +68,8 @@ type
     fontSize*: float32    ## logical px
     lineHeight*: float32  ## logical px (CSS "normal" is baked as 1.2 * fontSize)
     fontWeight*: int32    ## CSS weight 100..900; MVP renders >= 600 as Bold
+    letterSpacing*: float32 ## extra px between glyphs (0 = normal)
+    monospace*: bool      ## zero-default false; selects the engine's monospace face
     opacity*: float32     ## 0.0 .. 1.0, multiplies every color alpha
     padding*: EdgeInsets
     textAlign*: TextAlign
@@ -68,6 +80,10 @@ type
     edgeColors*: EdgeColors
     hasEdgeBorders*: bool
     shadow*: BoxShadow
+    shadows*: seq[BoxShadow] ## ADR-015 multi-shadow (empty = use `shadow` only)
+    outlineColor*: Color ## ADR-015 exterior focus outline (non-layout-shifting)
+    outlineWidth*: float32 ## 0 = no outline
+    outlineOffset*: float32 ## gap between border box and outline, logical px
     gradient*: GradientSpec
     # ---- Phase 8 Motion & 2D Transforms (IR v2.0.0, optional defaults) ----
     hasTransform*: bool

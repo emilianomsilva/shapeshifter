@@ -93,12 +93,36 @@ proc ensureWlDataDevice*(wp: WaylandPlatform) =
 
 proc syncWaylandCursor*(wp: WaylandPlatform; kind: CursorKind) =
   ## Sets the wp_cursor_shape_device_v1 shape when the hover kind changes.
+  ## Window-edge hover overrides with the matching resize cursor (AUDIT T3).
   if wp == nil or wp.cursorDevice == nil or wp.enterSerial == 0'u32: return
+  var effKind = kind
+  if not wp.mouseDown and wp.winW > 0'i32 and wp.winH > 0'i32:
+    let m = 8.0'f32
+    let atTop = wp.lastY <= m
+    let atBottom = wp.lastY >= float32(wp.winH) - m
+    let atLeft = wp.lastX <= m
+    let atRight = wp.lastX >= float32(wp.winW) - m
+    if atTop and atLeft: effKind = ckResizeNWSE
+    elif atTop and atRight: effKind = ckResizeNESW
+    elif atBottom and atLeft: effKind = ckResizeNESW
+    elif atBottom and atRight: effKind = ckResizeNWSE
+    elif atLeft or atRight: effKind = ckResizeEW
+    elif atTop or atBottom: effKind = ckResizeNS
   let shape =
-    case kind
+    case effKind
     of ckText: WpCursorShapeText
     of ckPointer: WpCursorShapePointer
     of ckDefault: WpCursorShapeDefault
+    of ckResizeEW: WpCursorShapeEwResize
+    of ckResizeNS: WpCursorShapeNsResize
+    of ckResizeNWSE: WpCursorShapeNwseResize
+    of ckResizeNESW: WpCursorShapeNeswResize
+    of ckGrab: WpCursorShapeGrab
+    of ckGrabbing: WpCursorShapeGrabbing
+    of ckNotAllowed: WpCursorShapeNotAllowed
+    of ckWait: WpCursorShapeWait
+    of ckCrosshair: WpCursorShapeCrosshair
+    of ckMove: WpCursorShapeMove
   if shape == wp.lastCursorShape: return
   var args = [wlArgU(wp.enterSerial), wlArgU(shape)] # cursor-shape needs latest wl_pointer.enter serial
   discard wp.wlMarshal(wp.cursorDevice, WpCursorShapeDeviceSetShape,

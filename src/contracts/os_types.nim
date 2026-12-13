@@ -14,6 +14,11 @@ type
     arDialog
     arLink
     arHeading
+    arSlider
+    arSwitch
+    arProgress
+    arTab
+    arImage
 
   A11yNode* = object
     id*: string
@@ -28,12 +33,23 @@ type
     expanded*: bool
     hidden*: bool
     children*: seq[string]
+    hint*: string  ## semantics hint (Phase 11)
 
   A11yTree* = object
     rootTitle*: string
     focusedId*: string
     nodes*: seq[A11yNode]
     announcement*: string
+
+  OsAppearance* = object
+    ## Live OS appearance snapshot (ADR-017): queried by backends/os_services.
+    darkMode*: bool
+    accentColor*: Color
+    hasAccent*: bool ## false when the OS exposes no accent (Linux portals vary)
+    fontScale*: float32 ## text scaling factor (1.0 = default)
+    fontFamily*: string ## system UI font family when known ("" otherwise)
+    reducedMotion*: bool
+    highContrast*: bool
 
   FileDialogKind* = enum
     fdOpenFile

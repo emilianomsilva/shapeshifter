@@ -4,7 +4,7 @@
 
 import std/tables
 import contracts/[draw_cmd, events, nodes]
-import core/[i18n, mesh3d_forms]
+import core/[animator, i18n, mesh3d_forms, overlay]
 import widgets/[theme, widget_types]
 
 type
@@ -20,6 +20,8 @@ type
     lightTheme*: ThemeData
     useLight*: bool
     retained*: RetainedStateStore
+    animator*: AnimatorState ## AUDIT #15: real animator (was empty -> no transitions)
+    overlays*: OverlayState
     input*: UiInputState
     events*: seq[UiEvent]
     cmds*: seq[DrawCmd]

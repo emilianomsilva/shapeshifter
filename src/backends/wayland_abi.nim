@@ -17,7 +17,16 @@ const
   XdgSurfaceGetToplevel* = 1'u32
   XdgSurfaceAckConfigure* = 4'u32
   XdgToplevelSetTitle* = 2'u32
+  XdgToplevelSetAppId* = 3'u32
+  XdgToplevelShowWindowMenu* = 4'u32
+  XdgToplevelMove* = 5'u32
+  XdgToplevelResize* = 6'u32
   XdgToplevelSetMinSize* = 8'u32
+  XdgToplevelSetMaximized* = 9'u32
+  XdgToplevelUnsetMaximized* = 10'u32
+  XdgToplevelSetFullscreen* = 11'u32
+  XdgToplevelUnsetFullscreen* = 12'u32
+  XdgToplevelSetMinimized* = 13'u32
   WlSeatCapPointer* = 1'u32
   WlSeatCapKeyboard* = 2'u32
   WlDataDeviceManagerCreateDataSource* = 0'u32
@@ -31,6 +40,21 @@ const
   WpCursorShapeDefault* = 1'u32
   WpCursorShapeText* = 9'u32
   WpCursorShapePointer* = 4'u32
+  WpCursorShapeWait* = 6'u32 ## wp_cursor_shape_v1 (system cursor-shape-v1-enum.h)
+  WpCursorShapeCrosshair* = 8'u32
+  WpCursorShapeMove* = 13'u32
+  WpCursorShapeNotAllowed* = 15'u32
+  WpCursorShapeGrab* = 16'u32
+  WpCursorShapeGrabbing* = 17'u32
+  WpCursorShapeEwResize* = 26'u32
+  WpCursorShapeNsResize* = 27'u32
+  WpFractionalScaleManagerGetScale* = 1'u32 ## wp_fractional_scale_manager_v1.get_fractional_scale
+  WpViewporterGetViewport* = 1'u32 ## wp_viewporter.get_viewport
+  WpViewportSetDestination* = 2'u32 ## wp_viewport.set_destination
+  ZxdgDecorationManagerGetDecoration* = 1'u32 ## zxdg_decoration_manager_v1.get_toplevel_decoration
+  ZxdgDecorationSetMode* = 1'u32 ## zxdg_toplevel_decoration_v1.set_mode (1=client, 2=server)
+  WpCursorShapeNeswResize* = 28'u32
+  WpCursorShapeNwseResize* = 29'u32
   EglOpenglApi* = 0x30A2'u32
   EglOpenglBit* = 0x0008'i32
   EglRedSize* = 0x3024'i32
@@ -41,11 +65,14 @@ const
   EglRenderableType* = 0x3040'i32
   EglSurfaceType* = 0x3033'i32
   EglWindowBit* = 0x0004'i32
+  EglSamples* = 0x3031'i32 ## EGL_SAMPLES (MSAA sample count; system egl.h)
   EglContextMajorVersion* = 0x3098'i32
   EglContextMinorVersion* = 0x30FB'i32
   EglContextOpenGlProfileMask* = 0x30FD'i32
   EglContextCoreProfileBit* = 0x00000001'i32
   EglNone* = 0x3038'i32
+  EglGlColorSpace* = 0x309D'i32 ## EGL_GL_COLORSPACE (Phase 3 sRGB default FB)
+  EglGlColorSpaceSrgb* = 0x3089'i32 ## EGL_GL_COLORSPACE_SRGB
 
 type
   WlInterfacePtr* = ptr WlInterfaceObj
@@ -98,6 +125,12 @@ type
     key*: proc (data, k: pointer; serial, time, key, state: uint32) {.cdecl.}
     modifiers*: proc (data, k: pointer; serial, dep, lat, lock, grp: uint32) {.cdecl.}
     repeatInfo*: proc (data, k: pointer; rate, delay: int32) {.cdecl.}
+
+  WlOutputListener* {.bycopy.} = object
+    geometry*, mode*, done*, scale*, name*, description*: pointer
+
+  WpFractionalScaleListener* {.bycopy.} = object
+    preferredScale*: proc (data, obj: pointer; scale: uint32) {.cdecl.}
 
   WlDataDeviceListener* {.bycopy.} = object
     dataOffer*: proc (data, dev, offer: pointer) {.cdecl.}
@@ -166,6 +199,7 @@ type
   WlCoreLibs* = ref object
     hWl*: LibHandle
     ifaceRegistry*, ifaceCompositor*, ifaceSurface*, ifaceSeat*, ifacePointer*, ifaceKeyboard*: WlInterfacePtr
+    ifaceOutput*: WlInterfacePtr
     ifaceDataDeviceManager*, ifaceDataDevice*, ifaceDataOffer*, ifaceDataSource*: WlInterfacePtr
     wlConnect*: WlDisplayConnectProc
     wlDisconnect*: WlDisplayDisconnectProc
@@ -195,6 +229,21 @@ type
     cursorGetTypes*: array[2, WlInterfacePtr]
     cursorTabletTypes*: array[2, WlInterfacePtr]
     cursorMgrReq*, cursorDevReq*: seq[WlMessageObj]
+
+  FractionalLibs* = ref object
+    ## Hand-built descriptors: wp_fractional_scale_manager_v1,
+    ## wp_fractional_scale_v1, wp_viewporter, wp_viewport,
+    ## zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1.
+    ifaceFracManagerObj*, ifaceFracScaleObj*: WlInterfaceObj
+    ifaceViewporterObj*, ifaceViewportObj*: WlInterfaceObj
+    ifaceDecorationMgrObj*, ifaceDecorObj*: WlInterfaceObj
+    ifaceFracManager*, ifaceFracScale*: WlInterfacePtr
+    ifaceViewporter*, ifaceViewport*: WlInterfacePtr
+    ifaceDecorationMgr*, ifaceDecor*: WlInterfacePtr
+    fracGetTypes*, vpGetTypes*, decorGetTypes*: array[2, WlInterfacePtr]
+    fracMgrReq*, fracScaleReq*, fracScaleEv*: seq[WlMessageObj]
+    viewporterReq*, viewportReq*, viewportEv*: seq[WlMessageObj]
+    decorMgrReq*, decorReq*, decorEv*: seq[WlMessageObj]
 
   EglLibs* = ref object
     hWlEgl*, hEgl*: LibHandle
@@ -231,6 +280,7 @@ type
     wl*: WlCoreLibs
     xdg*: XdgLibs
     cursor*: CursorLibs
+    frac*: FractionalLibs
     egl*: EglLibs
     xkb*: XkbLibs
 
@@ -251,12 +301,21 @@ type
     winW*, winH*: int32
     dpiScale*: float32
     configured*, closed*, f12Pressed*: bool
-    lastX*, lastY*, pendWheelY*: float32
+    lastX*, lastY*, pendWheelY*, pendWheelX*: float32
     mouseDown*, pendPress*, pendRelease*, redrawn*, ctrlHeld*, shiftHeld*: bool
+    pendRightPress*, pendMiddlePress*: bool
     keyQueue*: seq[TextInputEvent]
     clipText*: string
     dataManager*, dataDevice*, clipSource*, selectionOffer*, pendingOffer*: pointer
     cursorManager*, cursorDevice*: pointer
+    fracManager*, fracScaleObj*, viewporter*, viewportObj*: pointer
+    decorationMgr*, decorationObj*, outputObj*: pointer
+    fracScale120*: uint32
+    outputScaleF*: float32
+    envScaleSet*, moveStarted*, resizing*, envDebugScale*: bool
+    chosenSamples*: int32
+    outL*: WlOutputListener
+    fracL*: WpFractionalScaleListener
     offeredMimes*: seq[string]
     lastSerial*, lastCursorShape*, enterSerial*: uint32
     dataDevL*: WlDataDeviceListener
@@ -315,7 +374,12 @@ proc initXdgProtocolDescriptors*(libs: WaylandLibs) =
     WlMessageObj(name: "move", signature: "ou", types: n0),
     WlMessageObj(name: "resize", signature: "ouu", types: n0),
     WlMessageObj(name: "set_max_size", signature: "ii", types: n0),
-    WlMessageObj(name: "set_min_size", signature: "ii", types: n0)
+    WlMessageObj(name: "set_min_size", signature: "ii", types: n0),
+    WlMessageObj(name: "set_maximized", signature: "", types: n0),
+    WlMessageObj(name: "unset_maximized", signature: "", types: n0),
+    WlMessageObj(name: "set_fullscreen", signature: "", types: n0),
+    WlMessageObj(name: "unset_fullscreen", signature: "", types: n0),
+    WlMessageObj(name: "set_minimized", signature: "", types: n0)
   ]
   libs.xdg.xdgTopEv = @[
     WlMessageObj(name: "configure", signature: "iia", types: n0),

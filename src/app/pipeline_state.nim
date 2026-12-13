@@ -28,9 +28,9 @@ const
     "chipProd", "chipCanary", "chipRust", "chipGpu",
     "chipE2e", "chipCache", "chipZeroDt", "chipHelmSync"
   ]
-  ChipActiveFill = Color(r: 14'u8, g: 165'u8, b: 233'u8, a: 255'u8)
-  ChipActiveBorder = Color(r: 56'u8, g: 189'u8, b: 248'u8, a: 255'u8)
-  ChipActiveText = Color(r: 8'u8, g: 47'u8, b: 73'u8, a: 255'u8)
+  ChipActiveFill = Color(r: 37'u8, g: 99'u8, b: 235'u8, a: 255'u8)
+  ChipActiveBorder = Color(r: 59'u8, g: 130'u8, b: 246'u8, a: 255'u8)
+  ChipActiveText = Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8)
 
 proc buildPodCatalog(): tuple[items, lower: seq[string]] =
   const
@@ -215,7 +215,7 @@ proc stepPipelineFrame*(app: var PipelineApp; keyEv: TextInputEvent; clipboard: 
       let prevBarHov = app.screen.nodes[vpIdx].list.scrollbarHovered
       let prevDrag = app.screen.nodes[vpIdx].list.draggingScrollbar
       let prevScroll = app.screen.nodes[vpIdx].list.scrollY
-      updateVirtualList(app.screen.nodes[vpIdx], app.input, app.events)
+      updateVirtualList(app.screen.nodes[vpIdx], app.input, app.events, dt)
       if app.screen.nodes[vpIdx].list.hoveredIndex != prevHover or
          app.screen.nodes[vpIdx].list.scrollbarHovered != prevBarHov or
          app.screen.nodes[vpIdx].list.draggingScrollbar != prevDrag or
@@ -254,7 +254,7 @@ proc stepPipelineFrame*(app: var PipelineApp; keyEv: TextInputEvent; clipboard: 
     of evChange:
       if ev.targetId == "pipelineSearch":
         app.applyPodFilter(resetScroll = true)
-    of evSubmit, evMouseEnter, evMouseLeave, evFocus, evBlur, evListSelect, evOverlayOpen, evOverlayClose, evLinkClick:
+    of evSubmit, evMouseEnter, evMouseLeave, evFocus, evBlur, evListSelect, evOverlayOpen, evOverlayClose, evLinkClick, evTap, evDoubleTap, evLongPress, evPanStart, evPanUpdate, evPanEnd, evScaleUpdate, evPointerMove, evPointerCancel:
       discard
 
   if app.layoutDirty:

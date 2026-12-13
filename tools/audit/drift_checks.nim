@@ -1,7 +1,7 @@
 ## Anti-drift checks + shared text helpers for the static audit (Phase 15.3/20).
 ## Extracted from audit.nim to stay under the 350-line file cap.
 
-import std/[os, strutils]
+import std/[os, strutils, sets, algorithm]
 
 const
   CoreEnumVariants* = [
@@ -39,7 +39,91 @@ const
   "wkRadio", "wkSelect", "wkSlider", "wkWrap", "maaStart", "maaCenter",
   "maaEnd", "maaSpaceBetween", "maaSpaceAround", "maaSpaceEvenly", "caaStart", "caaCenter",
   "caaEnd", "caaStretch", "bvDefault", "bvPrimary", "bvNav", "bvGhost",
-  "bvDanger"
+  "bvDanger",
+  "wkPositioned",
+  "wkConstrainedBox",
+  "wkAspectRatio",
+  "wkFittedBox",
+  "wkFractionallySized",
+  "wkOverflowBox",
+  "wkIntrinsicWidth",
+  "wkIntrinsicHeight",
+  "wkOffstage",
+  "wkBaseline",
+  "wkListView",
+  "wkGridView",
+  "wkPageView",
+  "wkSingleChildScroll",
+  "wkGestureDetector",
+  "wkAbsorbPointer",
+  "wkIgnorePointer",
+  "wkMouseRegion",
+  "wkFocusScope",
+  "wkAnimatedBuilder",
+  "wkAnimatedContainer",
+  "wkAnimatedOpacity",
+  "wkAnimatedSwitcher",
+  "wkNavigator",
+  "wkDialog",
+  "wkBottomSheet",
+  "wkPopupMenu",
+  "wkTooltip",
+  "wkAppBar",
+  "wkNavigationBar",
+  "wkNavigationRail",
+  "wkTabBar",
+  "wkTabView",
+  "wkSwitch",
+  "wkChip",
+  "wkProgress",
+  "wkListTile",
+  "wkCard",
+  "wkExpansionTile",
+  "wkAvatar",
+  "wkSearchBar",
+  "wkSegmented",
+  "wkRangeSlider",
+  "wkBadge",
+  "wkStepper",
+  "wkCarousel",
+  "wkDatePicker",
+  "wkTimePicker",
+  "wkSelectableText",
+  "wkTextField",
+  "wkImage",
+  "wkSemantics",
+  "wkSnapshot",
+  "bfFill",
+  "bfContain",
+  "bfCover",
+  "bfFitWidth",
+  "bfFitHeight",
+  "bfNoneFit",
+  "bfScaleDown",
+  "spClamping",
+  "spBouncing",
+  "spNeverScroll",
+  "axVertical",
+  "axHorizontal",
+  "arSlider",
+  "arSwitch",
+  "arProgress",
+  "arTab",
+  "arImage",
+  "caaBaseline",
+  "evTap",
+  "evDoubleTap",
+  "evLongPress",
+  "evPanStart",
+  "evPanUpdate",
+  "evPanEnd",
+  "evScaleUpdate",
+  "evPointerMove",
+  "evPointerCancel",
+  "nkSwitch",
+  "nkProgress",
+  "nkDocument",
+  "wkDocument"
   ]
   CoreForbiddenModules* = [
     "backends", "widgets", "app", "cli",
@@ -123,13 +207,18 @@ func fracPairs(line: string): seq[tuple[a, b: int]] =
     else:
       inc i
 
-proc auditDriftChecks*(rootDir: string; confCount: int; errors: var seq[string]) =
+proc auditDriftChecks*(rootDir: string; confCount: int; widgetKinds: HashSet[string];
+                       errors: var seq[string]) =
   let doc13 = rootDir / "docs" / "13_FLUTTER_STYLE_WIDGET_SPEC.md"
   if fileExists(doc13):
     let text = readFile(doc13)
     let docToks = tokenizeIdents(text)
-    for v in CoreEnumVariants:
-      if v.startsWith("wk") and v notin docToks:
+    var sortedKinds: seq[string] = @[]
+    for v in widgetKinds:
+      if v.startsWith("wk"): sortedKinds.add(v)
+    sortedKinds.sort()
+    for v in sortedKinds:
+      if v notin docToks:
         errors.add("docs/13_FLUTTER_STYLE_WIDGET_SPEC.md: anti-drift: missing widget kind `" & v & "`")
   let readme = rootDir / "README.md"
   if fileExists(readme):

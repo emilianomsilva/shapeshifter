@@ -45,6 +45,15 @@ proc eventKindStr(k: UiEventKind): string =
   of evOverlayOpen: "overlayOpen"
   of evOverlayClose: "overlayClose"
   of evLinkClick: "linkClick"
+  of evTap: "tap"
+  of evDoubleTap: "doubleTap"
+  of evLongPress: "longPress"
+  of evPanStart: "panStart"
+  of evPanUpdate: "panUpdate"
+  of evPanEnd: "panEnd"
+  of evScaleUpdate: "scaleUpdate"
+  of evPointerMove: "pointerMove"
+  of evPointerCancel: "pointerCancel"
 
 proc assertEventsMatch(got: openArray[UiEvent]; expArr: JsonNode; ctx: string) =
   doAssert got.len == expArr.len, ctx & " event count mismatch: got " & $got.len & " exp " & $expArr.len
@@ -341,6 +350,10 @@ proc runVirtualListAndDrawSuite() =
       doAssert ec["kind"].getStr() == "image", ctx
     of cmdPath:
       doAssert ec["kind"].getStr() == "path", ctx
+    of cmdLayerPush:
+      doAssert ec["kind"].getStr() == "layerPush", ctx
+    of cmdLayerPop:
+      doAssert ec["kind"].getStr() == "layerPop", ctx
   echo "  virtual_list_and_draw_v1 passed"
 
 proc main() =

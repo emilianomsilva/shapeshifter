@@ -51,3 +51,9 @@ type
     accentColor*: Color
     open*: bool
     draggingSlider*: bool
+    progressValue*: float32 ## nkProgress determinate value 0..1
+    indeterminate*: bool ## nkProgress animated indeterminate mode
+    rangeMin*: float32 ## wkRangeSlider low thumb; == rangeMax for single slider
+    rangeMax*: float32 ## wkRangeSlider high thumb
+    isRange*: bool ## nkSlider dual-thumb range mode (wkRangeSlider)
+    circular*: bool ## nkProgress circular arc mode (wkProgress)

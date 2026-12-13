@@ -82,6 +82,7 @@ proc ftLoadGlyph(face: FtFace; glyphIdx: cuint; flags: int32): cint {.importc: "
 proc ftRenderGlyph(slot: pointer; mode: cint): cint {.importc: "FT_Render_Glyph", dynlib: FtLibName.}
 
 proc hbFtFontCreate(ftFace: FtFace; destroyCb: pointer): HbFont {.importc: "hb_ft_font_create", dynlib: HbLibName.}
+proc hbFtFontSetLoadFlags(font: HbFont; flags: cint): void {.importc: "hb_ft_font_set_load_flags", dynlib: HbLibName.}
 proc hbFontDestroy(font: HbFont) {.importc: "hb_font_destroy", dynlib: HbLibName.}
 proc hbBufferCreate(): HbBuffer {.importc: "hb_buffer_create", dynlib: HbLibName.}
 proc hbBufferDestroy(buf: HbBuffer) {.importc: "hb_buffer_destroy", dynlib: HbLibName.}
@@ -114,6 +115,10 @@ proc addMemFace(eng: HbFontEngine; bytes: string): int =
     return -1
   discard ftSetPixelSizes(slot.ftFace, 0'u32, 16'u32)
   slot.hbFont = hbFtFontCreate(slot.ftFace, nil)
+  ## Unhinted advances: our rasterizer light-hints glyphs (fractional
+  ## bearings), so hinted FT advances would drift against glyph widths.
+  if slot.hbFont != nil:
+    hbFtFontSetLoadFlags(slot.hbFont, 2.cint) ## FT_LOAD_NO_HINTING
   eng.faces.add(slot)
   result = eng.faces.high
 
@@ -124,6 +129,8 @@ proc addFileFace(eng: HbFontEngine; path: string): int =
     return -1
   discard ftSetPixelSizes(slot.ftFace, 0'u32, 16'u32)
   slot.hbFont = hbFtFontCreate(slot.ftFace, nil)
+  if slot.hbFont != nil:
+    hbFtFontSetLoadFlags(slot.hbFont, 2.cint) ## FT_LOAD_NO_HINTING
   eng.faces.add(slot)
   result = eng.faces.high
 
@@ -151,6 +158,9 @@ proc initHbFontEngine*(regFontBytes: string; boldFontBytes = ""; monoFontBytes =
     raise newException(IOError, "Failed to initialize FreeType.")
   var eng = HbFontEngine(ftLib: lib, faces: @[], boldFaceIdx: -1, monoFaceIdx: -1)
   if eng.addMemFace(regFontBytes) < 0:
+    ## AUDIT IMP-09b: clear eng.ftLib before the manual done, otherwise the
+    ## `=destroy` that runs while the exception unwinds frees the library twice.
+    eng.ftLib = nil
     discard ftDoneFreeType(lib)
     raise newException(IOError, "Failed to load Regular TTF via FreeType.")
   if boldFontBytes.len > 0:
@@ -246,11 +256,11 @@ proc rasterizeHbGlyph*(eng: HbFontEngine; faceIdx: int; glyphId: uint32; fontSiz
   result = (bw, bh, left, top, alpha)
 
 proc makeTextMeasurer*(eng: HbFontEngine): TextMeasurer =
-  result = proc (text: string; fontSize: float32; fontWeight: int32): float32 {.gcsafe, raises: [].} =
+  result = proc (text: string; fontSize: float32; fontWeight: int32; mono: bool): float32 {.gcsafe, raises: [].} =
     if text.len == 0: return 0.0'f32
     try:
       var w = 0.0'f32
-      for g in eng.shapeText(text, fontSize, fontWeight):
+      for g in eng.shapeText(text, fontSize, fontWeight, mono):
         w += g.xAdvance
       result = w
     except CatchableError:

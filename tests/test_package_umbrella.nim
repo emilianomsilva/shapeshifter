@@ -8,8 +8,10 @@ import shapeshifter
 
 const MainScreenJson = staticRead("./fixtures/main.ssir.json")
 
-proc umbrellaMeasurer(text: string; fontSize: float32; fontWeight: int32): float32 =
+proc umbrellaMeasurer(text: string; fontSize: float32; fontWeight: int32;
+                      mono: bool): float32 =
   discard fontWeight
+  discard mono
   result = float32(text.runeLen) * (fontSize * 0.5'f32)
 
 proc testUmbrellaWidgetTree() =

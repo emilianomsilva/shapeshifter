@@ -26,6 +26,8 @@ func drawCmdTag(k: DrawCmdKind): string =
   of cmdGradient: "gradient"
   of cmdImage: "image"
   of cmdPath: "path"
+  of cmdLayerPush: "layerPush"
+  of cmdLayerPop: "layerPop"
 
 proc runPhase7VisualsV2Suite*() =
   let suite = parseJson(readFile("spec/conformance/test_phase7_visuals_v2.json"))
@@ -53,29 +55,29 @@ proc runPhase7VisualsV2Suite*() =
   let c0 = cmds[0]
   case c0.kind
   of cmdShadow: doAssert near(c0.blurRadius, jF(a["shadowBlurRadius"]))
-  of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdGradient, cmdImage, cmdPath: doAssert false
+  of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdGradient, cmdImage, cmdPath, cmdLayerPush, cmdLayerPop: doAssert false
   let c1 = cmds[1]
   case c1.kind
   of cmdGradient:
     doAssert c1.gradient.stops.len == a["gradientStops"].getInt()
     doAssert near(c1.gradient.angleDeg, jF(a["gradientAngleDeg"]))
-  of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdImage, cmdPath: doAssert false
+  of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdImage, cmdPath, cmdLayerPush, cmdLayerPop: doAssert false
   let c4 = cmds[4]
   case c4.kind
   of cmdPath:
     doAssert near(c4.points[0], jF(a["svgPoint0X"]))
     doAssert near(c4.points[1], jF(a["svgPoint0Y"]))
-  of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage: doAssert false
+  of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdLayerPush, cmdLayerPop: doAssert false
   let c10 = cmds[10]
   case c10.kind
   of cmdRect:
     doAssert near(c10.rect.x, jF(a["scrollbarTrackX"]))
     doAssert near(c10.rect.w, jF(a["scrollbarTrackW"]))
-  of cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath: doAssert false
+  of cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath, cmdLayerPush, cmdLayerPop: doAssert false
   let c11 = cmds[11]
   case c11.kind
   of cmdRect: doAssert near(c11.radius, jF(a["scrollbarThumbRadius"]))
-  of cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath: doAssert false
+  of cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath, cmdLayerPush, cmdLayerPop: doAssert false
   echo "  phase7_visuals_v2 passed"
 
 proc runPhase8MotionAndOverlayV2Suite*() =
@@ -145,7 +147,7 @@ proc runPhase8MotionAndOverlayV2Suite*() =
     of cmdRect:
       if near(c.rect.w, 1000.0'f32) and c.fillColor.a == uint8(a["modalBackdropAlpha"].getInt()):
         sawBackdrop = true
-    of cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath: discard
+    of cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath, cmdLayerPush, cmdLayerPop: discard
   doAssert sawBackdrop
 
   # Outside click consumes & closes modal, restoring focus to bgBtn
@@ -195,7 +197,7 @@ proc runPhase9TypographyBidiV2Suite*() =
       if c.monospace: sawMono = true
     of cmdRect:
       if near(c.rect.h, 1.0'f32): sawUnderline = true
-    of cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath: discard
+    of cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath, cmdLayerPush, cmdLayerPop: discard
   doAssert sawItalic and sawMono and sawUnderline
   let linkUrl = hitTestRichLink(screen.nodes[0], screen.nodes[0].styleNormal, ldLtr, measure, 180.0'f32, 36.0'f32)
   doAssert linkUrl == "https://shapeshifter.dev/docs"

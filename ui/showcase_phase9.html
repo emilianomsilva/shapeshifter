@@ -5,25 +5,25 @@
   <title data-i18n="app.title">Shapeshifter Studio — Phase 9 Showcase</title>
   <style>
     :root {
-      --bg-app: #0c1018;
-      --bg-surface: #141a26;
-      --bg-elevated: #1c2435;
-      --border: #2a3548;
-      --text-main: #e6ecf5;
-      --text-muted: #8c99b0;
+      --bg-app: #090c12;
+      --bg-surface: #111721;
+      --bg-elevated: #1b2433;
+      --border: #344258;
+      --text-main: #edf2f7;
+      --text-muted: #9fb0c3;
       --accent: #3b82f6;
-      --ss-selection-color: rgba(59, 130, 246, 0.42);
+      --ss-selection-color: rgba(59, 130, 246, 0.35);
       --ss-row-height: 34px;
       --ss-row-padding-x: 12px;
-      --ss-row-hover: #1e273a;
-      --ss-row-selected: #25385c;
-      --ss-scrollbar-thumb: rgba(140, 153, 176, 0.48);
-      --ss-scrollbar-track: rgba(20, 26, 38, 0.65);
+      --ss-row-hover: #1e2838;
+      --ss-row-selected: rgba(59, 130, 246, 0.28);
+      --ss-scrollbar-thumb: rgba(159, 176, 195, 0.45);
+      --ss-scrollbar-track: rgba(9, 12, 18, 0.65);
       --ss-scrollbar-width: 8px;
       --ss-scrollbar-radius: 4px;
       --ss-gutter-width: 38px;
-      --ss-gutter-bg: #101521;
-      --ss-gutter-color: #64748b;
+      --ss-gutter-bg: #0d121a;
+      --ss-gutter-color: #9fb0c3;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Inter", sans-serif; }
     html, body {
@@ -42,19 +42,19 @@
     .brand-group { display: flex; align-items: center; gap: 10px; }
     .logo-box {
       width: 32px; height: 32px; border-radius: 8px;
-      background-image: linear-gradient(135deg, #3b82f6, #8b5cf6);
+      background-image: linear-gradient(135deg, #3b82f6, #60a5fa);
       display: flex; align-items: center; justify-content: center;
     }
     .brand-title { font-size: 16px; font-weight: 700; color: var(--text-main); min-width: 220px; }
     .actions { display: flex; gap: 8px; align-items: center; }
     .btn {
-      height: 34px; min-width: 68px; padding: 0 12px; border-radius: 6px;
+      height: 34px; min-width: 68px; padding: 0 12px; border-radius: 12px;
       border: 1px solid var(--border); background-color: var(--bg-elevated);
       color: var(--text-main); font-size: 13px; font-weight: 500; cursor: pointer;
       transition: background-color 140ms cubic-bezier(0.2, 0.8, 0.2, 1), transform 140ms ease-out;
     }
-    .btn:hover { background-color: #29344b; transform: translateY(-1px) scale(1.02); }
-    .btn:active { background-color: #1a2232; transform: scale(0.98); }
+    .btn:hover { background-color: #283447; transform: translateY(-1px) scale(1.02); }
+    .btn:active { background-color: #1b2433; transform: scale(0.98); }
     .btn-primary {
       background-image: linear-gradient(135deg, #2563eb, #3b82f6);
       border-color: #3b82f6; color: #ffffff; font-weight: 600;
@@ -78,37 +78,37 @@
     }
     .card {
       background-color: var(--bg-surface); border: 1px solid var(--border);
-      border-radius: 10px; padding: 14px;
-      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+      border-radius: 16px; padding: 14px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
     }
     .rich-box {
       min-height: 82px; font-size: 14px; line-height: 22px; color: var(--text-main);
     }
     .rich-box code {
-      background-color: #222c40; color: #93c5fd;
+      background-color: #1e2838; color: #60a5fa;
     }
     .rich-box a {
       color: #60a5fa; text-decoration: underline;
     }
     .ta-wrap { flex: 1; min-height: 180px; }
     .editor-ta {
-      width: 100%; height: 100%; padding: 10px 12px; border-radius: 10px;
-      border: 1px solid var(--border); background-color: #121722; color: var(--text-main);
+      width: 100%; height: 100%; padding: 10px 12px; border-radius: 12px;
+      border: 1px solid var(--border); background-color: #0d121a; color: var(--text-main);
       font-size: 14px; line-height: 21px; resize: none; outline: none;
       transition: border-color 140ms ease;
     }
-    .editor-ta:hover { border-color: #475569; }
+    .editor-ta:hover { border-color: #344258; }
     .editor-ta:focus { border-color: var(--accent); }
     .search-row { display: flex; gap: 8px; align-items: center; }
     .text-input {
-      flex: 1; height: 36px; padding: 0 12px; border-radius: 6px;
+      flex: 1; height: 36px; padding: 0 12px; border-radius: 12px;
       border: 1px solid var(--border); background-color: var(--bg-surface);
       color: var(--text-main); font-size: 13px; outline: none;
       transition: border-color 140ms ease;
     }
     .text-input:focus { border-color: var(--accent); }
     .list-vp {
-      flex: 1; min-height: 180px; border-radius: 10px;
+      flex: 1; min-height: 180px; border-radius: 16px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
       border: 1px solid var(--border); background-color: var(--bg-surface); overflow: hidden;
     }
     .statusbar {
@@ -118,9 +118,9 @@
     .status-label { font-size: 12px; color: var(--text-muted); min-width: 360px; }
     .modal {
       position: fixed; left: 290px; top: 150px; width: 420px; height: 220px;
-      background-color: #171e2c; border: 1px solid #3b82f6; border-radius: 12px; padding: 20px;
-      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
-      --ss-backdrop-color: rgba(6, 9, 15, 0.72);
+      background-color: var(--bg-elevated); border: 1px solid var(--accent); border-radius: 16px; padding: 20px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      --ss-backdrop-color: rgba(9, 12, 18, 0.72);
       transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 180ms ease;
     }
     .modal[data-overlay-state="closed"] { transform: scale(0.92); }
@@ -129,8 +129,8 @@
     .modal-title { position: absolute; left: 20px; top: 22px; font-size: 16px; font-weight: 700; }
     .tooltip {
       position: fixed; right: 20px; top: 62px; width: 220px; height: 30px;
-      background-color: #090d14; border: 1px solid #334155; border-radius: 6px;
-      color: #f8fafc; font-size: 12px; padding: 6px 10px;
+      background-color: #090c12; border: 1px solid #344258; border-radius: 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+      color: #edf2f7; font-size: 12px; padding: 6px 10px;
       transition: opacity 120ms ease;
     }
   </style>

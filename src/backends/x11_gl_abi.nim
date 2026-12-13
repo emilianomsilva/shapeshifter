@@ -82,6 +82,9 @@ const
   GlxCtxCoreProfileBitArb* = 1.cint
   GlxTrue* = 1.cint
   GlxNone* = 0.cint
+  GlxSampleBuffers* = 0x186a0.cint ## GLX_SAMPLE_BUFFERS (system glx.h)
+  GlxSamples* = 0x186a1.cint ## GLX_SAMPLES
+  GlxFramebufferSrgbCapableArb* = 0x20B2.cint ## GLX_FRAMEBUFFER_SRGB_CAPABLE_ARB (Phase 3)
 
 type
   XDisplay* = pointer
@@ -231,6 +234,7 @@ proc xCreateWindow*(dpy: XDisplay; parent: XWindow; x, y: cint; w, h, bw: cuint;
                     class: cuint; vis: pointer; mask: uint64; attrs: ptr XSetWindowAttributes): XWindow {.importc: "XCreateWindow", dynlib: X11Lib.}
 proc xDestroyWindow*(dpy: XDisplay; w: XWindow): cint {.importc: "XDestroyWindow", dynlib: X11Lib.}
 proc xMapWindow*(dpy: XDisplay; w: XWindow): cint {.importc: "XMapWindow", dynlib: X11Lib.}
+proc xMoveResizeWindow*(dpy: XDisplay; w: XWindow; x, y: cint; width, height: cuint): cint {.importc: "XMoveResizeWindow", dynlib: X11Lib.}
 proc xStoreName*(dpy: XDisplay; w: XWindow; name: cstring): cint {.importc: "XStoreName", dynlib: X11Lib.}
 proc xInternAtom*(dpy: XDisplay; name: cstring; onlyIfExists: cint): XAtom {.importc: "XInternAtom", dynlib: X11Lib.}
 proc xSetWmProtocols*(dpy: XDisplay; w: XWindow; protos: ptr XAtom; count: cint): cint {.importc: "XSetWMProtocols", dynlib: X11Lib.}

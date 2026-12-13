@@ -6,8 +6,8 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background: #090e1a;
-      color: #e2e8f0;
+      background: #090c12;
+      color: #edf2f7;
       font-family: Inter, system-ui, sans-serif;
       font-size: 13px;
       overflow: hidden;
@@ -24,20 +24,20 @@
       align-items: center;
       gap: 10px;
       padding: 8px 14px;
-      background: #0f172a;
-      border: 1px solid #1e293b;
-      border-radius: 10px;
+      background: #111721;
+      border: 1px solid #1e2838;
+      border-radius: 16px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
     }
 
     #brandPill {
       width: 170px;
       height: 34px;
       padding: 7px 12px;
-      background: linear-gradient(135deg, #0ea5e9, #06b6d4);
-      color: #082f49;
+      background: linear-gradient(135deg, #3b82f6, #60a5fa);
+      color: #ffffff;
       font-size: 13px;
       font-weight: 700;
-      border-radius: 7px;
+      border-radius: 12px;
       flex: 0 0 170px;
     }
 
@@ -50,41 +50,41 @@
       color: #6ee7b7;
       font-size: 12px;
       font-weight: 600;
-      border-radius: 7px;
+      border-radius: 12px;
       flex: 0 0 196px;
     }
 
     #pipelineSearch {
       height: 34px;
       padding: 6px 12px;
-      background: #090e1a;
-      border: 1px solid #334155;
-      color: #f8fafc;
+      background: #090c12;
+      border: 1px solid #344258;
+      color: #edf2f7;
       font-size: 13px;
-      border-radius: 7px;
+      border-radius: 12px;
       flex: 1 1 160px;
     }
 
     .hdr-btn {
       height: 34px;
       padding: 0 12px;
-      background: #1e293b;
-      border: 1px solid #334155;
-      color: #e2e8f0;
+      background: #1b2433;
+      border: 1px solid #344258;
+      color: #edf2f7;
       font-size: 12px;
       font-weight: 600;
-      border-radius: 7px;
+      border-radius: 12px;
       cursor: pointer;
     }
-    .hdr-btn:hover { background: #334155; border-color: #38bdf8; }
+    .hdr-btn:hover { background: #283447; border-color: #60a5fa; }
     .hdr-btn-accent {
-      background: #0369a1;
-      border-color: #0ea5e9;
-      color: #f0f9ff;
+      background: #2563eb;
+      border-color: #3b82f6;
+      color: #ffffff;
       width: 92px;
       flex: 0 0 92px;
     }
-    .hdr-btn-accent:hover { background: #0284c7; }
+    .hdr-btn-accent:hover { background: #60a5fa; }
     #btnCompact { width: 118px; flex: 0 0 118px; }
     #btnResetLayout { width: 76px; flex: 0 0 76px; }
 
@@ -113,19 +113,19 @@
       grid-template-columns: 1fr 1.2fr 1fr;
       gap: 10px;
       padding: 12px;
-      background: #0f172a;
-      border: 1px solid #1e293b;
-      border-radius: 10px;
+      background: #111721;
+      border: 1px solid #1e2838;
+      border-radius: 16px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
     }
 
     .kpi-card {
       height: 58px;
       min-height: 58px;
       padding: 10px 12px;
-      background: #162033;
-      border: 1px solid #263449;
-      border-radius: 8px;
-      color: #cbd5e1;
+      background: #1b2433;
+      border: 1px solid #283447;
+      border-radius: 16px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+      color: #9fb0c3;
       font-size: 12px;
       line-height: 18px;
     }
@@ -134,10 +134,10 @@
       height: 44px;
       min-height: 44px;
       padding: 11px 14px;
-      background: linear-gradient(90deg, #0c2438, #112e2e);
-      border: 1px solid #0ea5e9;
-      border-radius: 8px;
-      color: #e0f2fe;
+      background: linear-gradient(90deg, #1b2433, #141b27);
+      border: 1px solid #3b82f6;
+      border-radius: 16px;
+      color: #edf2f7;
       font-size: 12px;
       line-height: 20px;
       grid-column: span 2;
@@ -149,7 +149,7 @@
       padding: 11px 12px;
       background: #0b2922;
       border: 1px solid #059669;
-      border-radius: 8px;
+      border-radius: 16px;
       color: #a7f3d0;
       font-size: 12px;
       font-weight: 600;
@@ -163,9 +163,9 @@
       align-items: flex-start;
       gap: 8px;
       padding: 10px 12px;
-      background: #0f172a;
-      border: 1px solid #1e293b;
-      border-radius: 10px;
+      background: #111721;
+      border: 1px solid #1e2838;
+      border-radius: 16px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
     }
 
     .tag-chip {
@@ -173,15 +173,15 @@
       width: 116px;
       flex: 0 0 116px;
       padding: 0 10px;
-      background: #172554;
+      background: #1b2433;
       border: 1px solid #3b82f6;
-      color: #bfdbfe;
+      color: #60a5fa;
       font-size: 12px;
       font-weight: 600;
       border-radius: 15px;
       cursor: pointer;
     }
-    .tag-chip:hover { background: #1d4ed8; color: #ffffff; }
+    .tag-chip:hover { background: #2563eb; color: #ffffff; }
 
     #stagesStack {
       display: flex;
@@ -194,32 +194,32 @@
       flex-direction: column;
       gap: 6px;
       padding: 10px 12px;
-      background: #0f172a;
-      border: 1px solid #1e293b;
-      border-radius: 10px;
+      background: #111721;
+      border: 1px solid #1e2838;
+      border-radius: 16px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
     }
 
     .stage-header {
       height: 36px;
       padding: 0 12px;
-      background: #162033;
-      border: 1px solid #334155;
-      color: #f1f5f9;
+      background: #1b2433;
+      border: 1px solid #344258;
+      color: #edf2f7;
       font-size: 13px;
       font-weight: 600;
       text-align: left;
-      border-radius: 7px;
+      border-radius: 12px;
       cursor: pointer;
     }
-    .stage-header:hover { background: #1e293b; border-color: #22d3ee; }
+    .stage-header:hover { background: #1e2838; border-color: #60a5fa; }
 
     .stage-body {
       height: 54px;
       padding: 9px 12px;
-      background: #090e1a;
-      border: 1px solid #1e293b;
-      border-radius: 7px;
-      color: #94a3b8;
+      background: #090c12;
+      border: 1px solid #1e2838;
+      border-radius: 12px;
+      color: #9fb0c3;
       font-size: 12px;
       line-height: 18px;
     }
@@ -227,10 +227,10 @@
     #stageSummary {
       height: 44px;
       padding: 12px 14px;
-      background: #111827;
-      border: 1px solid #334155;
-      border-radius: 9px;
-      color: #94a3b8;
+      background: #141b27;
+      border: 1px solid #344258;
+      border-radius: 16px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+      color: #9fb0c3;
       font-size: 12px;
       line-height: 20px;
     }
@@ -242,18 +242,18 @@
       flex-direction: column;
       gap: 10px;
       padding: 12px;
-      background: #0f172a;
-      border: 1px solid #1e293b;
-      border-radius: 10px;
+      background: #111721;
+      border: 1px solid #1e2838;
+      border-radius: 16px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
     }
 
     #asideTitle {
       height: 34px;
       padding: 8px 10px;
-      background: #162033;
-      border: 1px solid #263449;
-      border-radius: 7px;
-      color: #38bdf8;
+      background: #1b2433;
+      border: 1px solid #283447;
+      border-radius: 12px;
+      color: #60a5fa;
       font-size: 12px;
       font-weight: 700;
     }
@@ -261,15 +261,15 @@
     #podEventList {
       flex: 1 1 0;
       min-height: 180px;
-      background: #090e1a;
-      border: 1px solid #1e293b;
-      border-radius: 8px;
+      background: #090c12;
+      border: 1px solid #1e2838;
+      border-radius: 16px;
       overflow-y: auto;
       --ss-row-height: 30px;
       --ss-row-padding-x: 10px;
-      --ss-row-hover: #172033;
-      --ss-row-selected: #0c4a6e;
-      --ss-scrollbar-thumb: #334155;
+      --ss-row-hover: #1e2838;
+      --ss-row-selected: rgba(59, 130, 246, 0.28);
+      --ss-scrollbar-thumb: rgba(159, 176, 195, 0.45);
     }
 
     @media (max-width: 820px) {

@@ -7,6 +7,8 @@ import contracts/events
 import ./wayland_abi
 import ./wayland_clipboard
 import ./wayland_load
+import ./platform_wayland_win
+import ./gl_loader
 
 
 
@@ -26,19 +28,70 @@ proc onPtrMotion(data, pr: pointer; tm: uint32; fx, fy: int32) {.cdecl.} =
   let wp = cast[WaylandPlatform](data)
   wp.lastX = float32(fx) / 256.0'f32; wp.lastY = float32(fy) / 256.0'f32; wp.redrawn = true
 
+proc onOutputScale(data, o: pointer; factor: int32) {.cdecl.} =
+  discard o
+  let wp = cast[WaylandPlatform](data)
+  if wp == nil: return
+  wp.outputScaleF = float32(factor)
+  if not wp.envScaleSet and wp.fracScale120 == 0'u32 and factor > 0'i32:
+    wp.dpiScale = float32(factor)
+    applyWlScale(wp)
+
+proc onFracPreferred(data, obj: pointer; scale: uint32) {.cdecl.} =
+  discard obj
+  let wp = cast[WaylandPlatform](data)
+  if wp == nil: return
+  wp.fracScale120 = scale
+  if wp.envDebugScale:
+    echo "[sscale] preferred_scale=", scale, " (120ths)"
+  if not wp.envScaleSet and scale > 0'u32:
+    wp.dpiScale = float32(scale) / 120.0'f32
+    applyWlScale(wp)
+
+proc onOutputNoop(data, o: pointer) {.cdecl.} = discard data; discard o
+
+proc wlEdgeAt(wp: WaylandPlatform): uint32 =
+  ## xdg resize-edge bits for the current pointer position (8px margins).
+  if wp.winW <= 0'i32 or wp.winH <= 0'i32: return 0'u32
+  let m = 8.0'f32
+  result = 0'u32
+  if wp.lastY <= m: result = result or 1'u32
+  if wp.lastY >= float32(wp.winH) - m: result = result or 2'u32
+  if wp.lastX <= m: result = result or 4'u32
+  if wp.lastX >= float32(wp.winW) - m: result = result or 8'u32
+
 proc onPtrButton(data, pr: pointer; ser, tm, btn, st: uint32) {.cdecl.} =
   discard pr; discard tm
   let wp = cast[WaylandPlatform](data)
   wp.lastSerial = ser
-  if btn == 0x110'u32:
+  if st == 0'u32:
+    wp.moveStarted = false; wp.resizing = false
+  if btn == 0x110'u32 and st == 1'u32 and not wp.resizing:
+    ## AUDIT Tier 3: press on a window edge starts compositor resize
+    ## (the press is consumed, never delivered to widgets).
+    let edges = wlEdgeAt(wp)
+    if edges != 0'u32:
+      wp.resizing = true
+      discard startWindowResizeWl(wp, edges)
+      wp.redrawn = true
+      return
+  if wp.resizing: return
+  if btn == 0x110'u32: ## BTN_LEFT
     if st == 1'u32: wp.mouseDown = true; wp.pendPress = true else: wp.mouseDown = false; wp.pendRelease = true
     wp.redrawn = true
+  elif btn == 0x111'u32 and st == 1'u32: ## BTN_RIGHT (context menus)
+    wp.pendRightPress = true; wp.redrawn = true
+  elif btn == 0x112'u32 and st == 1'u32: ## BTN_MIDDLE
+    wp.pendMiddlePress = true; wp.redrawn = true
 
 proc onPtrAxis(data, pr: pointer; tm, axis: uint32; val: int32) {.cdecl.} =
   discard pr; discard tm
   if axis == 0'u32:
     let wp = cast[WaylandPlatform](data)
     wp.pendWheelY -= (float32(val) / 256.0'f32) / 10.0'f32; wp.redrawn = true
+  elif axis == 1'u32: ## WL_POINTER_AXIS_HORIZONTAL_SCROLL
+    let wp = cast[WaylandPlatform](data)
+    wp.pendWheelX -= (float32(val) / 256.0'f32) / 10.0'f32; wp.redrawn = true
 
 proc onPtrFrame(data, pr: pointer) {.cdecl.} = (discard data; discard pr)
 proc onPtrAxisSrc(data, pr: pointer; src: uint32) {.cdecl.} = (discard data; discard pr; discard src)
@@ -149,8 +202,9 @@ proc onToplevelCfg(data, top: pointer; w, h: int32; states: ptr WlArrayObj) {.cd
   if w > 0'i32 and h > 0'i32 and (w != wp.winW or h != wp.winH):
     wp.winW = w; wp.winH = h
     if wp.eglWin != nil:
-      let s = max(1'i32, int32(round(wp.dpiScale)))
-      wp.libs.egl.eglWinResize(wp.eglWin, cint(w * s), cint(h * s), 0, 0)
+      wp.libs.egl.eglWinResize(wp.eglWin, cint(physDim(wp, w)), cint(physDim(wp, h)), 0, 0)
+    if wp.viewportObj != nil:
+      setViewportDest(wp)
     wp.redrawn = true
 
 proc onToplevelClose(data, top: pointer) {.cdecl.} =
@@ -174,6 +228,22 @@ proc onRegGlobal(data, reg: pointer; name: uint32; iface: cstring; ver: uint32) 
     wlBindDataManager(wp, name, ver)
   elif s == "wp_cursor_shape_manager_v1":
     wlBindCursorManager(wp, name, ver)
+  elif s == "wl_output" and wp.outputObj == nil and wp.libs.wl.ifaceOutput != nil:
+    let v = min(ver, 4'u32); var args = [wlArgU(name), wlArgS(wp.libs.wl.ifaceOutput.name), wlArgU(v), wlArgP(nil)]
+    wp.outputObj = wp.wlMarshal(reg, WlRegistryBind, wp.libs.wl.ifaceOutput, v, 0'u32, addr args[0])
+    if wp.outputObj != nil: discard wp.libs.wl.wlAddListener(wp.outputObj, addr wp.outL, cast[pointer](wp))
+  elif s == "wp_fractional_scale_manager_v1" and wp.fracManager == nil:
+    let v = min(ver, 1'u32)
+    var args = [wlArgU(name), wlArgS(wp.libs.frac.ifaceFracManagerObj.name), wlArgU(v), wlArgP(nil)]
+    wp.fracManager = wp.wlMarshal(reg, WlRegistryBind, wp.libs.frac.ifaceFracManager, v, 0'u32, addr args[0])
+  elif s == "wp_viewporter" and wp.viewporter == nil:
+    let v = min(ver, 1'u32)
+    var args = [wlArgU(name), wlArgS(wp.libs.frac.ifaceViewporterObj.name), wlArgU(v), wlArgP(nil)]
+    wp.viewporter = wp.wlMarshal(reg, WlRegistryBind, wp.libs.frac.ifaceViewporter, v, 0'u32, addr args[0])
+  elif s == "zxdg_decoration_manager_v1" and wp.decorationMgr == nil:
+    let v = min(ver, 1'u32)
+    var args = [wlArgU(name), wlArgS(wp.libs.frac.ifaceDecorationMgrObj.name), wlArgU(v), wlArgP(nil)]
+    wp.decorationMgr = wp.wlMarshal(reg, WlRegistryBind, wp.libs.frac.ifaceDecorationMgr, v, 0'u32, addr args[0])
 
 proc onRegRemove(data, reg: pointer; name: uint32) {.cdecl.} = (discard data; discard reg; discard name)
 
@@ -185,10 +255,14 @@ proc initWaylandPlatform*(title: string; width, height, minW, minH: int32; hidde
   let dpy = libs.wl.wlConnect(nil)
   if dpy == nil: raise newException(IOError, "wl_display_connect failed.")
   var scale = 1.0'f32
+  var envScaleSet = false
   for ek in ["SHAPESHIFTER_SCALE", "GDK_SCALE", "QT_SCALE_FACTOR"]:
     let ev = getEnv(ek).strip()
     if ev.len > 0:
-      try: scale = clamp(float32(parseFloat(ev)), 1.0'f32, 4.0'f32); break
+      try:
+        scale = clamp(float32(parseFloat(ev)), 1.0'f32, 4.0'f32)
+        envScaleSet = true
+        break
       except ValueError: discard
   let wp = WaylandPlatform(libs: libs, dpy: dpy, winW: max(1'i32, width), winH: max(1'i32, height), dpiScale: scale,
     lastNs: int64(epochTime() * 1e9), regL: WlRegistryListener(global: onRegGlobal, globalRemove: onRegRemove),
@@ -200,7 +274,13 @@ proc initWaylandPlatform*(title: string; width, height, minW, minH: int32; hidde
       frame: cast[pointer](onPtrFrame), axisSource: cast[pointer](onPtrAxisSrc),
       axisStop: cast[pointer](onPtrAxisStop), axisDiscrete: cast[pointer](onPtrAxisDisc)),
     kbdL: WlKeyboardListener(keymap: onKbdKeymap, enter: onKbdEnter, leave: onKbdLeave, key: onKbdKey,
-      modifiers: onKbdMods, repeatInfo: onKbdRepeat))
+      modifiers: onKbdMods, repeatInfo: onKbdRepeat),
+    envScaleSet: envScaleSet, outputScaleF: 1.0'f32,
+    envDebugScale: getEnv("SHAPESHIFTER_DEBUG_SCALE").len > 0,
+    outL: WlOutputListener(geometry: cast[pointer](onOutputNoop), mode: cast[pointer](onOutputNoop),
+      done: cast[pointer](onOutputNoop), scale: cast[pointer](onOutputScale),
+      name: cast[pointer](onOutputNoop), description: cast[pointer](onOutputNoop)),
+    fracL: WpFractionalScaleListener(preferredScale: onFracPreferred))
   var regArgs = [wlArgP(nil)]
   wp.reg = wp.wlMarshal(dpy, 1'u32, libs.wl.ifaceRegistry, 1'u32, 0'u32, addr regArgs[0])
   discard libs.wl.wlAddListener(wp.reg, addr wp.regL, cast[pointer](wp))
@@ -212,10 +292,28 @@ proc initWaylandPlatform*(title: string; width, height, minW, minH: int32; hidde
   wp.wlSurf = wp.wlMarshal(wp.compositor, WlCompositorCreateSurface, libs.wl.ifaceSurface, libs.wl.wlProxyVersion(wp.compositor), 0'u32, addr surfArgs[0])
   if wp.wlSurf == nil:
     wp.destroy(); raise newException(IOError, "wl_compositor create_surface failed.")
-  let intS = max(1'i32, int32(round(scale)))
-  if intS > 1'i32 and libs.wl.wlProxyVersion(wp.wlSurf) >= 3'u32:
-    var scArgs = [wlArgI(intS)]
-    discard wp.wlMarshal(wp.wlSurf, WlSurfaceSetBufferScale, nil, 3'u32, 0'u32, addr scArgs[0])
+  ## Fractional scaling (AUDIT Tier 3): ask the compositor for its preferred
+  ## scale (120ths) and set up the viewporter so buffers render at physical
+  ## resolution instead of being upscaled blurry by the compositor.
+  if wp.fracManager != nil:
+    var fa = [wlArgP(nil), wlArgP(wp.wlSurf)]
+    wp.fracScaleObj = wp.wlMarshal(wp.fracManager, WpFractionalScaleManagerGetScale,
+                                   libs.frac.ifaceFracScale,
+                                   libs.wl.wlProxyVersion(wp.fracManager), 0'u32, addr fa[0])
+    if wp.fracScaleObj != nil:
+      discard libs.wl.wlAddListener(wp.fracScaleObj, addr wp.fracL, cast[pointer](wp))
+  if wp.viewporter != nil:
+    var va = [wlArgP(nil), wlArgP(wp.wlSurf)]
+    wp.viewportObj = wp.wlMarshal(wp.viewporter, WpViewporterGetViewport,
+                                  libs.frac.ifaceViewport,
+                                  libs.wl.wlProxyVersion(wp.viewporter), 0'u32, addr va[0])
+    if wp.viewportObj != nil:
+      setViewportDest(wp)
+  if wp.viewportObj == nil:
+    let intS = max(1'i32, int32(round(scale)))
+    if intS > 1'i32 and libs.wl.wlProxyVersion(wp.wlSurf) >= 3'u32:
+      var scArgs = [wlArgI(intS)]
+      discard wp.wlMarshal(wp.wlSurf, WlSurfaceSetBufferScale, nil, 3'u32, 0'u32, addr scArgs[0])
   var xArgs = [wlArgP(nil), wlArgP(wp.wlSurf)]
   wp.xdgSurf = wp.wlMarshal(wp.wmBase, XdgWmBaseGetXdgSurface, libs.xdg.ifaceXdgSurface, libs.wl.wlProxyVersion(wp.wmBase), 0'u32, addr xArgs[0])
   if wp.xdgSurf == nil:
@@ -230,18 +328,46 @@ proc initWaylandPlatform*(title: string; width, height, minW, minH: int32; hidde
   discard wp.wlMarshal(wp.xdgTop, XdgToplevelSetTitle, nil, libs.wl.wlProxyVersion(wp.xdgTop), 0'u32, addr tArg[0])
   var mArgs = [wlArgI(minW), wlArgI(minH)]
   discard wp.wlMarshal(wp.xdgTop, XdgToplevelSetMinSize, nil, libs.wl.wlProxyVersion(wp.xdgTop), 0'u32, addr mArgs[0])
+  ## Prefer client-side decorations where the compositor offers the choice
+  ## (our app draws its own app bar; move/resize go through xdg_toplevel).
+  if wp.decorationMgr != nil:
+    var da = [wlArgP(nil), wlArgP(wp.xdgTop)]
+    wp.decorationObj = wp.wlMarshal(wp.decorationMgr, ZxdgDecorationManagerGetDecoration,
+                                    libs.frac.ifaceDecor,
+                                    libs.wl.wlProxyVersion(wp.decorationMgr), 0'u32, addr da[0])
+    if wp.decorationObj != nil:
+      var ma = [wlArgU(1'u32)] ## ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT
+      discard wp.wlMarshal(wp.decorationObj, ZxdgDecorationSetMode, nil,
+                           libs.wl.wlProxyVersion(wp.decorationObj), 0'u32, addr ma[0])
   discard wp.wlMarshal(wp.wlSurf, WlSurfaceCommit, nil, libs.wl.wlProxyVersion(wp.wlSurf), 0'u32, nil)
   discard libs.wl.wlRoundtrip(dpy)
-  wp.eglWin = libs.egl.eglWinCreate(wp.wlSurf, cint(wp.winW * intS), cint(wp.winH * intS))
+  wp.eglWin = libs.egl.eglWinCreate(wp.wlSurf, cint(physDim(wp, wp.winW)), cint(physDim(wp, wp.winH)))
   wp.eglDpy = libs.egl.eglGetDisplay(dpy)
   var maj, minV: cint = 0
   if wp.eglWin == nil or wp.eglDpy == nil or libs.egl.eglInit(wp.eglDpy, addr maj, addr minV) == 0:
     wp.destroy(); raise newException(IOError, "Wayland EGL initialization failed.")
   discard libs.egl.eglBindApi(EglOpenglApi)
-  var cfgAttrs = [EglSurfaceType, EglWindowBit, EglRenderableType, EglOpenglBit,
-    EglRedSize, 8, EglGreenSize, 8, EglBlueSize, 8, EglAlphaSize, 8, EglDepthSize, 16, EglNone]
+  ## MSAA first (crisp vector/text edges on the default framebuffer),
+  ## falling back to a plain config when the driver offers no multisample.
   var cfg: pointer = nil; var nCfg: cint = 0
-  if libs.egl.eglChooseCfg(wp.eglDpy, addr cfgAttrs[0], addr cfg, 1, addr nCfg) == 0 or nCfg <= 0:
+  ## Phase 3: first pass requests an sRGB default framebuffer (linear-light
+  ## blending); the second pass is the legacy config when unavailable.
+  for srgbPass in 0 .. 1:
+    if cfg != nil: break
+    for samples in [4'i32, 2'i32, 0'i32]:
+      var cfgAttrs: seq[int32] = @[EglSurfaceType, EglWindowBit, EglRenderableType, EglOpenglBit,
+        EglRedSize, 8, EglGreenSize, 8, EglBlueSize, 8, EglAlphaSize, 8, EglDepthSize, 16]
+      if srgbPass == 0:
+        cfgAttrs.add(EglGlColorSpace); cfgAttrs.add(EglGlColorSpaceSrgb)
+      if samples > 0'i32:
+        cfgAttrs.add(EglSamples); cfgAttrs.add(samples)
+      cfgAttrs.add(EglNone)
+      if libs.egl.eglChooseCfg(wp.eglDpy, addr cfgAttrs[0], addr cfg, 1, addr nCfg) != 0 and nCfg > 0:
+        wp.chosenSamples = samples
+        defaultFramebufferSrgbCapable = srgbPass == 0
+        break
+      cfg = nil
+  if cfg == nil:
     wp.destroy(); raise newException(IOError, "eglChooseConfig failed on Wayland.")
   var ctxAttrs = [EglContextMajorVersion, 3, EglContextMinorVersion, 3, EglContextOpenGlProfileMask, EglContextCoreProfileBit, EglNone]
   wp.eglCtx = libs.egl.eglCreateCtx(wp.eglDpy, cfg, nil, addr ctxAttrs[0])
@@ -249,12 +375,16 @@ proc initWaylandPlatform*(title: string; width, height, minW, minH: int32; hidde
   if wp.eglCtx == nil or wp.eglSurf == nil or libs.egl.eglMakeCurrent(wp.eglDpy, wp.eglSurf, wp.eglSurf, wp.eglCtx) == 0:
     wp.destroy(); raise newException(IOError, "Wayland EGL 3.3 Core context creation failed.")
   discard libs.egl.eglSwapInterval(wp.eglDpy, 1)
+  if wp.envDebugScale:
+    echo "[sscale] dpi=", wp.dpiScale, " frac120=", wp.fracScale120,
+         " output=", wp.outputScaleF, " samples=", wp.chosenSamples,
+         " viewport=", wp.viewportObj != nil, " envScale=", wp.envScaleSet,
+         " srgbFB=", defaultFramebufferSrgbCapable
   if not hidden: discard libs.wl.wlFlush(dpy)
   result = wp
 
 proc getSizes*(wp: WaylandPlatform): tuple[logicalW, logicalH, drawableW, drawableH: int32] =
-  let intS = max(1'i32, int32(round(wp.dpiScale)))
-  (wp.winW, wp.winH, wp.winW * intS, wp.winH * intS)
+  (wp.winW, wp.winH, physDim(wp, wp.winW), physDim(wp, wp.winH))
 
 proc swapBuffers*(wp: WaylandPlatform) = discard wp.libs.egl.eglSwapBuffers(wp.eglDpy, wp.eglSurf)
 proc setSwapInterval*(wp: WaylandPlatform; interval: int32) = discard wp.libs.egl.eglSwapInterval(wp.eglDpy, cint(interval))
@@ -268,6 +398,7 @@ proc popF12Pressed*(wp: WaylandPlatform): bool = (result = wp.f12Pressed; wp.f12
 proc pollEvents*(wp: WaylandPlatform; timeoutMs: int32; input: var UiInputState;
                  keyEv: var TextInputEvent; dt: var float32; hadInput: var bool): bool =
   input.mouseJustPressed = false; input.mouseJustReleased = false; input.wheelDeltaY = 0.0'f32
+  input.wheelDeltaX = 0.0'f32; input.rightMouseDown = false; input.middleMouseDown = false
   keyEv = TextInputEvent(); wp.redrawn = false
   discard wp.libs.wl.wlFlush(wp.dpy)
   if wp.keyQueue.len == 0 and wp.libs.wl.wlPrepareRead(wp.dpy) == 0:
@@ -278,7 +409,11 @@ proc pollEvents*(wp: WaylandPlatform; timeoutMs: int32; input: var UiInputState;
   input.mouseX = wp.lastX; input.mouseY = wp.lastY; input.mouseDown = wp.mouseDown
   input.mouseJustPressed = wp.pendPress; input.mouseJustReleased = wp.pendRelease
   input.wheelDeltaY = wp.pendWheelY
+  input.wheelDeltaX = wp.pendWheelX
+  input.rightMouseDown = wp.pendRightPress
+  input.middleMouseDown = wp.pendMiddlePress
   wp.pendPress = false; wp.pendRelease = false; wp.pendWheelY = 0.0'f32
+  wp.pendWheelX = 0.0'f32; wp.pendRightPress = false; wp.pendMiddlePress = false
   if wp.keyQueue.len > 0: keyEv = wp.keyQueue[0]; wp.keyQueue.delete(0); wp.redrawn = true
   hadInput = wp.redrawn or input.mouseJustPressed or input.mouseJustReleased or abs(input.wheelDeltaY) > 0.001'f32
   let nowNs = int64(epochTime() * 1e9)
@@ -295,7 +430,7 @@ proc destroy*(wp: WaylandPlatform) =
     if wp.eglCtx != nil: discard L.egl.eglDestroyCtx(wp.eglDpy, wp.eglCtx)
     discard L.egl.eglTerminate(wp.eglDpy)
   if wp.eglWin != nil: L.egl.eglWinDestroy(wp.eglWin)
-  for p in [wp.clipSource, wp.selectionOffer, wp.dataDevice, wp.dataManager, wp.cursorDevice, wp.cursorManager, wp.xdgTop, wp.xdgSurf, wp.wlSurf, wp.pointerObj, wp.kbdObj, wp.seat, wp.wmBase, wp.compositor, wp.reg]:
+  for p in [wp.clipSource, wp.selectionOffer, wp.dataDevice, wp.dataManager, wp.cursorDevice, wp.cursorManager, wp.decorationObj, wp.viewportObj, wp.fracScaleObj, wp.fracManager, wp.viewporter, wp.decorationMgr, wp.outputObj, wp.xdgTop, wp.xdgSurf, wp.wlSurf, wp.pointerObj, wp.kbdObj, wp.seat, wp.wmBase, wp.compositor, wp.reg]:
     if p != nil: L.wl.wlProxyDestroy(p)
   if wp.xkbState != nil: L.xkb.xkbStateUnref(wp.xkbState)
   if wp.xkbKeymap != nil: L.xkb.xkbKeymapUnref(wp.xkbKeymap)

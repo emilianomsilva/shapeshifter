@@ -28,7 +28,52 @@ proc emitViewport*(node: InteractiveNode; style: VisualStyle;
   let effText = scaleAlpha(style.textColor, effOpacity)
 
   cmds.add(DrawCmd(kind: cmdClipPush, clipRect: node.rect))
-  if metrics.lastIdx >= metrics.firstIdx:
+  if node.list.crossCount > 1'i32 and not node.list.axisHorizontal:
+    ## AUDIT §5.2: wkGridView renders a real grid (was a 1-column string list
+    ## because crossCount was never read here).
+    let cols = int(node.list.crossCount)
+    let cellW = max(1.0'f32, (node.rect.w - barReserve) / float32(cols))
+    let cellH = max(1.0'f32, vp.rowHeight)
+    let rowCount = if safeCount <= 0'i32: 0'i32 else: (safeCount + int32(cols) - 1'i32) div int32(cols)
+    let gm = computeVirtualListMetrics(node.rect, cellH, rowCount, node.list.scrollY, barW)
+    if gm.lastIdx >= gm.firstIdx:
+      for rIdx in gm.firstIdx .. gm.lastIdx:
+        let rowY = node.rect.y + float32(rIdx) * cellH - node.list.scrollY
+        for cIdx in 0 ..< cols:
+          let idx = rIdx * int32(cols) + int32(cIdx)
+          if idx >= safeCount: break
+          let cellX = node.rect.x + float32(cIdx) * cellW
+          let cellRect = Rect(x: cellX, y: rowY, w: cellW, h: cellH)
+          if idx == node.list.selectedIndex:
+            emitFlatRect(cellRect, scaleAlpha(vp.rowSelectedColor, effOpacity), 0.0'f32, cmds)
+          elif idx == node.list.hoveredIndex:
+            emitFlatRect(cellRect, scaleAlpha(vp.rowHoverColor, effOpacity), 0.0'f32, cmds)
+          let (fitted, fittedSize, _) = fitTextToWidth(
+            rows[idx], max(1.0'f32, cellW - vp.rowPaddingX * 2.0'f32), style.fontSize,
+            style.fontWeight, opEllipsis, node.minFontSize, measure)
+          if fitted.len > 0:
+            emitTextLine(cellX + vp.rowPaddingX, rowY + (cellH - style.lineHeight) * 0.5'f32,
+                         style, fitted, fittedSize, effText, cmds)
+  elif node.list.axisHorizontal:
+    ## AUDIT §5.2: horizontal lists/pages lay items along X with scrollX.
+    let itemW = max(1.0'f32, vp.rowHeight)
+    let firstX = max(0'i32, int32(floor(node.list.scrollX / itemW)))
+    let lastX = min(safeCount - 1'i32, firstX + int32(ceil(node.rect.w / itemW)) + 1'i32)
+    if safeCount > 0'i32:
+      for idx in firstX .. lastX:
+        let itemX = node.rect.x + float32(idx) * itemW - node.list.scrollX
+        let itemRect = Rect(x: itemX, y: node.rect.y, w: itemW, h: node.rect.h)
+        if idx == node.list.selectedIndex:
+          emitFlatRect(itemRect, scaleAlpha(vp.rowSelectedColor, effOpacity), 0.0'f32, cmds)
+        elif idx == node.list.hoveredIndex:
+          emitFlatRect(itemRect, scaleAlpha(vp.rowHoverColor, effOpacity), 0.0'f32, cmds)
+        let (fitted, fittedSize, _) = fitTextToWidth(
+          rows[idx], max(1.0'f32, itemW - vp.rowPaddingX * 2.0'f32), style.fontSize,
+          style.fontWeight, opEllipsis, node.minFontSize, measure)
+        if fitted.len > 0:
+          emitTextLine(itemX + vp.rowPaddingX, node.rect.y + (node.rect.h - style.lineHeight) * 0.5'f32,
+                       style, fitted, fittedSize, effText, cmds)
+  elif metrics.lastIdx >= metrics.firstIdx:
     for idx in metrics.firstIdx .. metrics.lastIdx:
       let rowY = node.rect.y + float32(idx) * vp.rowHeight - node.list.scrollY
       let rowRect = Rect(x: node.rect.x, y: rowY, w: node.rect.w, h: vp.rowHeight)

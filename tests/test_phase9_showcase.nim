@@ -14,7 +14,7 @@ const
   LocaleEn = staticRead("../locales/en-US.json")
   LocalePt = staticRead("../locales/pt-BR.json")
   LocaleAr = staticRead("../locales/ar-SA.json")
-  EmbeddedFont = staticRead("../assets/fonts/Inter-Regular.ttf")
+  EmbeddedFont = staticRead("../src/vendor/fonts/Inter-Regular.ttf")
 
 proc clickUiNode(app: var ShowcaseApp; id: string; measure = makeMockTextMeasurer();
                  clipboard = makeMockClipboard().ops) =

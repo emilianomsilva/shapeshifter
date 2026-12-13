@@ -15,11 +15,15 @@ const
   SdlWindowHidden* = 0x00000008'u32
   SdlWindowResizable* = 0x00000020'u32
   SdlWindowAllowHighDpi* = 0x00002000'u32
+  SdlWindowBorderless* = 0x00000010'u32
+  SdlWindowMinimized* = 0x00000040'u32
+  SdlWindowMaximized* = 0x00000080'u32
   SdlGlDoubleBuffer* = 5.cint
   SdlGlContextMajorVersion* = 17.cint
   SdlGlContextMinorVersion* = 18.cint
   SdlGlContextProfileMask* = 21.cint
   SdlGlContextProfileCore* = 0x0001.cint
+  SdlGlFramebufferSrgbCapable* = 23.cint ## SDL_GL_FRAMEBUFFER_SRGB_CAPABLE (Phase 3)
 
   SdlQuit* = 0x100'u32
   SdlWindowEvent* = 0x200'u32
@@ -33,6 +37,8 @@ const
   SdlWindowEvResized* = 5'u8
   SdlWindowEvSizeChanged* = 6'u8
   SdlButtonLeft* = 1'u8
+  SdlButtonMiddle* = 2'u8
+  SdlButtonRight* = 3'u8
 
   SdlkBackspace* = 8'i32
   SdlkTab* = 9'i32
@@ -54,6 +60,14 @@ const
   KmodShift* = 0x0003'u16
   SdlSysCursorArrow* = 0.cint
   SdlSysCursorIbeam* = 1.cint
+  SdlSysCursorWait* = 2.cint ## SDL_SYSTEM_CURSOR_WAIT
+  SdlSysCursorCrosshair* = 3.cint
+  SdlSysCursorSizeNWSE* = 5.cint
+  SdlSysCursorSizeNESW* = 6.cint
+  SdlSysCursorSizeWE* = 7.cint
+  SdlSysCursorSizeNS* = 8.cint
+  SdlSysCursorSizeAll* = 9.cint
+  SdlSysCursorNo* = 10.cint
   SdlSysCursorHand* = 11.cint
 
 when defined(macosx):
@@ -123,10 +137,28 @@ proc sdlDestroyWindow*(w: SdlWindow) {.importc: "SDL_DestroyWindow", dynlib: Sdl
 proc sdlSetWindowTitle*(w: SdlWindow; title: cstring) {.importc: "SDL_SetWindowTitle", dynlib: SdlLib.}
 # void SDL_SetWindowMinimumSize(SDL_Window* window, int min_w, int min_h);
 proc sdlSetWindowMinimumSize*(w: SdlWindow; minW, minH: cint) {.importc: "SDL_SetWindowMinimumSize", dynlib: SdlLib.}
+# Uint32 SDL_GetWindowFlags(SDL_Window* window); (SDL 2.0.5+)
+proc sdlGetWindowFlags*(w: SdlWindow): uint32 {.importc: "SDL_GetWindowFlags", dynlib: SdlLib.}
+# void SDL_SetWindowBordered(SDL_Window* window, SDL_bool bordered); (SDL 2.0.5+)
+proc sdlSetWindowBordered*(w: SdlWindow; bordered: cint) {.importc: "SDL_SetWindowBordered", dynlib: SdlLib.}
+# int SDL_MinimizeWindow(SDL_Window* window); (SDL 2.0.5+)
+proc sdlMinimizeWindow*(w: SdlWindow): cint {.importc: "SDL_MinimizeWindow", dynlib: SdlLib.}
+# int SDL_MaximizeWindow(SDL_Window* window); (SDL 2.0.5+)
+proc sdlMaximizeWindow*(w: SdlWindow): cint {.importc: "SDL_MaximizeWindow", dynlib: SdlLib.}
+# int SDL_RestoreWindow(SDL_Window* window); (SDL 2.0.5+)
+proc sdlRestoreWindow*(w: SdlWindow): cint {.importc: "SDL_RestoreWindow", dynlib: SdlLib.}
+# void SDL_SetWindowPosition(SDL_Window* window, int x, int y);
+proc sdlSetWindowPosition*(w: SdlWindow; x, y: cint) {.importc: "SDL_SetWindowPosition", dynlib: SdlLib.}
+# void SDL_GetWindowPosition(SDL_Window* window, int* x, int* y);
+proc sdlGetWindowPosition*(w: SdlWindow; x, y: ptr cint) {.importc: "SDL_GetWindowPosition", dynlib: SdlLib.}
+# void SDL_ShowWindow(SDL_Window* window);
+proc sdlShowWindow*(w: SdlWindow) {.importc: "SDL_ShowWindow", dynlib: SdlLib.}
 # void SDL_GetWindowSize(SDL_Window* window, int* w, int* h);
 proc sdlGetWindowSize*(w: SdlWindow; lw, lh: ptr cint) {.importc: "SDL_GetWindowSize", dynlib: SdlLib.}
 # SDL_GLContext SDL_GL_CreateContext(SDL_Window* window);
 proc sdlGlCreateContext*(w: SdlWindow): SdlGlContext {.importc: "SDL_GL_CreateContext", dynlib: SdlLib.}
+# int SDL_GL_GetAttribute(SDL_GLattr attr, int *value);
+proc sdlGlGetAttribute*(attr: cint; value: ptr cint): cint {.importc: "SDL_GL_GetAttribute", dynlib: SdlLib.}
 # void SDL_GL_DeleteContext(SDL_GLContext context);
 proc sdlGlDeleteContext*(ctx: SdlGlContext) {.importc: "SDL_GL_DeleteContext", dynlib: SdlLib.}
 # int SDL_GL_SetSwapInterval(int interval);

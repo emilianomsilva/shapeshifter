@@ -3,10 +3,11 @@
 
 import std/[os, strutils]
 import contracts/[events, i18n_types, nodes, os_types, style]
-import ./[platform_cocoa, platform_wayland, platform_win32, wayland_clipboard, wayland_probe]
+import ./[platform_cocoa, platform_wayland, platform_wayland_win, platform_win32,
+  wayland_clipboard, wayland_probe]
 
 when defined(linux) or defined(bsd):
-  import ./[platform_x11, platform_x11_multi, wayland_abi, x11_gl_abi]
+  import ./[platform_x11, platform_x11_multi, platform_x11_win, wayland_abi, x11_gl_abi]
 elif defined(windows):
   import ./win32_abi
 
@@ -54,7 +55,11 @@ proc initNativePlatform*(title: string; width, height, minW, minH: int32;
   elif defined(linux) or defined(bsd):
     let wl = probeWaylandSupport()
     let envBackend = getEnv("SHAPESHIFTER_BACKEND").toLowerAscii()
-    let wantWl = envBackend == "wayland" or (envBackend != "x11" and wl.available and getEnv("DISPLAY").len == 0)
+    # Prefer native Wayland whenever the compositor socket is actually
+    # connectable (probeWaylandSupport verifies it). DISPLAY is set in
+    # virtually every Wayland session (XWayland), so gating on it being
+    # empty silently forced blurry XWayland windows on GNOME.
+    let wantWl = envBackend == "wayland" or (envBackend != "x11" and wl.available)
     if wantWl and wl.available and wl.hasWaylandEgl and wl.hasEgl:
       let wlPlat = initWaylandPlatform(title, width, height, minW, minH, hidden)
       gNativeUseWayland = true
@@ -72,6 +77,72 @@ proc setWindowTitle*(p: NativePlatform; title: string) =
   elif defined(macosx): setWindowTitle(p.cocoa, title)
   elif defined(linux) or defined(bsd):
     if p.useWayland: setWindowTitle(p.wl, title) else: setWindowTitle(p.x11, title)
+
+const
+  winEdgeTop* = 1'u32
+  winEdgeBottom* = 2'u32
+  winEdgeLeft* = 4'u32
+  winEdgeRight* = 8'u32
+
+proc setWindowMaximized*(p: NativePlatform; on: bool) =
+  ## Requests maximize/unmaximize (xdg_toplevel or _NET_WM_STATE).
+  if p == nil: return
+  when defined(linux) or defined(bsd):
+    if p.useWayland: setWindowMaximizedWl(p.wl, on)
+    else: setWindowMaximizedX11(p.x11, on)
+  else: discard on
+
+proc setWindowFullscreen*(p: NativePlatform; on: bool) =
+  if p == nil: return
+  when defined(linux) or defined(bsd):
+    if p.useWayland: setWindowFullscreenWl(p.wl, on)
+    else: setWindowFullscreenX11(p.x11, on)
+  else: discard on
+
+proc minimizeWindow*(p: NativePlatform) =
+  if p == nil: return
+  when defined(linux) or defined(bsd):
+    if p.useWayland: minimizeWindowWl(p.wl)
+    else: minimizeWindowX11(p.x11)
+
+proc setWindowAppId*(p: NativePlatform; appId: string) =
+  ## Wayland: sets the xdg app_id (desktop-entry id). Other backends: no-op.
+  if p == nil: return
+  when defined(linux) or defined(bsd):
+    if p.useWayland: setWindowAppIdWl(p.wl, appId)
+  else: discard appId
+
+proc startWindowMove*(p: NativePlatform): bool =
+  ## Wayland: starts a compositor interactive move (needs a preceding
+  ## pointer press). X11: pointer-tracked moves are the app's job; false.
+  if p == nil: return false
+  when defined(linux) or defined(bsd):
+    if p.useWayland: result = startWindowMoveWl(p.wl)
+  else: result = false
+
+proc startWindowResize*(p: NativePlatform; edges: uint32): bool =
+  ## Wayland: starts a compositor interactive resize along `edges`
+  ## (winEdge* bits). X11: false (see startWindowMove).
+  if p == nil: return false
+  when defined(linux) or defined(bsd):
+    if p.useWayland: result = startWindowResizeWl(p.wl, edges)
+  else: discard edges
+
+proc showWindowMenu*(p: NativePlatform; x, y: int32): bool =
+  ## Wayland: asks the compositor for its window menu at surface coords.
+  if p == nil: return false
+  when defined(linux) or defined(bsd):
+    if p.useWayland:
+      showWindowMenuWl(p.wl, x, y); result = true
+  else: discard (x, y)
+
+proc moveResizeWindow*(p: NativePlatform; x, y, w, h: int32): bool =
+  ## X11: absolute placement via XMoveResizeWindow (WM may adjust).
+  ## Wayland: false — the compositor owns placement.
+  if p == nil: return false
+  when defined(linux) or defined(bsd):
+    if not p.useWayland: result = moveResizeWindowX11(p.x11, x, y, w, h)
+  else: discard (x, y, w, h)
 
 proc getSizes*(p: NativePlatform): tuple[logicalW, logicalH, drawableW, drawableH: int32] =
   when defined(windows): getSizes(p.win32)
@@ -134,6 +205,7 @@ proc syncCursor*(p: NativePlatform; hoveredId: string; nodes: openArray[Interact
         for i in 0 .. nodes.high:
           if nodes[i].id == hoveredId: wantKind = nodes[i].cursor; break
       syncWaylandCursor(p.wl, wantKind)
+      syncWaylandWindowControls(p.wl, hoveredId, nodes)
 
 proc syncIme*(p: NativePlatform; focusedId: string; nodes: openArray[InteractiveNode]) =
   when defined(linux) or defined(bsd):

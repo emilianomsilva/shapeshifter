@@ -210,4 +210,4 @@ Documented transparently in [docs/13_FLUTTER_STYLE_WIDGET_SPEC.md](docs/13_FLUTT
 - **Showcase UIs (`ui/`)**: `main.html`, `showcase_phase9.html`, `cloud_pipeline_p10.html`, `media_vault_p11.html`, `quant_desk_p12.html`, `studio_3d_table_p13.html`, `hybrid_widgets_p14.html`.
 
 ### Repository Governance
-- [AGENTS.md](AGENTS.md) · [CONTRIBUTING_LLM.md](CONTRIBUTING_LLM.md) · [PROGRESS.md](PROGRESS.md) · [nim.cfg](nim.cfg) · [shapeshifter.nimble](shapeshifter.nimble) · `adr/ADR-001`..`ADR-010` (ADR-007 supersedes ADR-003: Nim-only) · [`LICENSE`](LICENSE) (MIT; Inter font OFL-1.1, stb headers public domain)
+- [AGENTS.md](AGENTS.md) · [CONTRIBUTING_LLM.md](CONTRIBUTING_LLM.md) · [PROGRESS.md](PROGRESS.md) · [nim.cfg](nim.cfg) · [shapeshifter.nimble](shapeshifter.nimble) · `adr/ADR-001`..`ADR-011` (ADR-007 supersedes ADR-003: Nim-only) · [`LICENSE`](LICENSE) (MIT; Inter font OFL-1.1, stb headers public domain)

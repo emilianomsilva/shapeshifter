@@ -2,8 +2,8 @@
 ## Layer 4 (app): runs via Wayland/X11/Win32/Cocoa OpenGL 3.3 Core.
 
 import contracts/events
-import core/scene3d
-import backends/[font_stb, platform_native, render_gl, render_gl_3d]
+import core/[animator, scene3d]
+import backends/[font_stb, font_system, icon_system, platform_native, render_gl, render_gl_3d]
 import ./hybrid_state
 
 const
@@ -11,10 +11,15 @@ const
   MainCardIr = staticRead("../../build/main.ssir.json")
   EnCat = staticRead("../../locales/en-US.json")
   PtCat = staticRead("../../locales/pt-BR.json")
-  InterRegular = staticRead("../../assets/fonts/Inter-Regular.ttf")
+  InterRegular = staticRead("../vendor/fonts/Inter-Regular.ttf")
+  InterBold = staticRead("../vendor/fonts/Inter-Bold.otf")
 
 proc runHybridApp() =
-  let font = initFontEngine(InterRegular)
+  let font = initFontEngine(InterRegular, InterBold)
+  # Embedded weights first (no primary), then system fonts may become primary; icon font fallback.
+  discard registerEmbeddedInterWeights(font)
+  discard registerSystemFonts(font, preferredUiFamilies())
+  discard registerSystemIconFont(font)
   let measure = font.makeTextMeasurer()
   var app = initHybridApp(HybridIr, MainCardIr, EnCat, PtCat, measure)
 
@@ -54,7 +59,11 @@ proc runHybridApp() =
       plat.swapBuffers()
       needsRedraw = false
 
-    let timeoutMs = 16'i32
+    ## AUDIT #15: sleep in the platform poll when idle (no animations, no
+    ## caret blink pending) instead of a fixed 16ms busy-spin.
+    let timeoutMs = if hasActiveAnimations(app.animator) or
+                       (app.input.focusedId.len > 0 and app.input.caretVisible): 16'i32
+                    else: 250'i32
     if not plat.pollEvents(timeoutMs, app.input, keyEv, dt, hadInput):
       break
     let szNow = plat.getSizes()

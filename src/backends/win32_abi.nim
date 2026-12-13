@@ -68,6 +68,8 @@ when defined(windows):
     Gl32Lib* = "opengl32.dll"
     Shell32Lib* = "shell32.dll"
     Kernel32Lib* = "kernel32.dll"
+    AdvapiLib* = "advapi32.dll"
+    DwmApiLib* = "dwmapi.dll"
     WmSize* = 0x0005'u32
     WmClose* = 0x0010'u32
     WmQuit* = 0x0012'u32
@@ -78,7 +80,12 @@ when defined(windows):
     WmMouseMove* = 0x0200'u32
     WmLButtonDown* = 0x0201'u32
     WmLButtonUp* = 0x0202'u32
+    WmRButtonDown* = 0x0204'u32
+    WmRButtonUp* = 0x0205'u32
+    WmMButtonDown* = 0x0207'u32
+    WmMButtonUp* = 0x0208'u32
     WmMouseWheel* = 0x020A'u32
+    WmMouseHWheel* = 0x020E'u32
     WmDropFiles* = 0x0233'u32
     WmDpiChanged* = 0x02E0'u32
     WsOverlappedWindow* = 0x00CF0000'u32
@@ -173,6 +180,12 @@ when defined(windows):
   proc winDispatchMsgW*(msg: ptr MSG): int64 {.importc: "DispatchMessageW", stdcall, dynlib: User32Lib.}
   proc winGetKeyState*(vk: cint): int16 {.importc: "GetKeyState", stdcall, dynlib: User32Lib.}
   proc winLoadCursorW*(inst: HINSTANCE; name: pointer): HCURSOR {.importc: "LoadCursorW", stdcall, dynlib: User32Lib.}
+  proc winDwmSetWindowAttribute*(h: HWND; attr: uint32; value: pointer; size: uint32): cint {.importc: "DwmSetWindowAttribute", stdcall, dynlib: DwmApiLib.}
+  proc winDwmGetColorizationColor*(color: ptr uint32; opaque: ptr int32): cint {.importc: "DwmGetColorizationColor", stdcall, dynlib: DwmApiLib.}
+  proc winSystemParametersInfoW*(action: uint32; param: uint32; data: pointer; winini: uint32): cint {.importc: "SystemParametersInfoW", stdcall, dynlib: User32Lib.}
+  proc winRegOpenKeyExW*(key: pointer; sub: ptr uint16; opts: uint32; access: uint32; outKey: ptr pointer): cint {.importc: "RegOpenKeyExW", stdcall, dynlib: AdvapiLib.}
+  proc winRegQueryValueExW*(key: pointer; name: ptr uint16; reserved: pointer; typ: ptr uint32; data: ptr uint8; size: ptr uint32): cint {.importc: "RegQueryValueExW", stdcall, dynlib: AdvapiLib.}
+  proc winRegCloseKey*(key: pointer): cint {.importc: "RegCloseKey", stdcall, dynlib: AdvapiLib.}
   proc winSetCursor*(c: HCURSOR): HCURSOR {.importc: "SetCursor", stdcall, dynlib: User32Lib.}
   proc winSetWindowLongPtr*(h: HWND; idx: cint; val: int64): int64 {.importc: "SetWindowLongPtrW", stdcall, dynlib: User32Lib.}
   proc winGetWindowLongPtr*(h: HWND; idx: cint): int64 {.importc: "GetWindowLongPtrW", stdcall, dynlib: User32Lib.}

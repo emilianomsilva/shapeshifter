@@ -1,6 +1,8 @@
 ## Minimal OpenGL 3.3 Core dynamic symbol loader and GLSL 330 shader sources.
 ## Layer 3 (backends): zero imports of src/core/ or OS dev headers required.
 
+import std/strutils
+
 type
   GlEnum* = uint32
   GlInt* = int32
@@ -24,6 +26,9 @@ const
   GlFillMode* = 0x1B02'u32
   GlSrcAlpha* = 0x0302'u32
   GlOneMinusSrcAlpha* = 0x0303'u32
+  GlSrc1ColorExt* = 0x88F9'u32 ## GL_EXT_blend_func_extended dual-source factors
+  GlOneMinusSrc1ColorExt* = 0x88FA'u32
+  GlExtensions* = 0x1F03'u32
   GlOne* = 0x0001'u32
   GlNone* = 0x0000'u32
   GlDstColor* = 0x0306'u32
@@ -53,6 +58,9 @@ const
   GlRgba* = 0x1908'u32
   GlR8* = 0x8229'i32
   GlRgba8* = 0x8058'i32
+  GlSrgb8Alpha8* = 0x8C43'i32 ## GL_SRGB8_ALPHA8 (Phase 3 linear-light)
+  GlFramebufferSrgb* = 0x8DB9'u32 ## GL_FRAMEBUFFER_SRGB enable cap
+  GlNumExtensions* = 0x821D'u32 ## GL_NUM_EXTENSIONS (glGetStringi path)
   GlUnsignedByte* = 0x1401'u32
   GlUnsignedInt* = 0x1405'u32
   GlFloatType* = 0x1406'u32
@@ -72,6 +80,11 @@ type
     enable*: proc (cap: GlEnum) {.cdecl, gcsafe, raises: [].}
     disable*: proc (cap: GlEnum) {.cdecl, gcsafe, raises: [].}
     blendFunc*: proc (sfactor, dfactor: GlEnum) {.cdecl, gcsafe, raises: [].}
+    getString*: proc (name: GlEnum): cstring {.cdecl, gcsafe, raises: [].}
+    getStringi*: proc (name: GlEnum; index: GlUint): cstring {.cdecl, gcsafe, raises: [].}
+    getIntegerv*: proc (pname: GlEnum; params: ptr GlInt) {.cdecl, gcsafe, raises: [].}
+    readPixels*: proc (x, y: GlInt; w, h: GlSizei; format, kind: GlEnum;
+                       pixels: pointer) {.cdecl, gcsafe, raises: [].}
     clearColor*: proc (r, g, b, a: GlFloat) {.cdecl, gcsafe, raises: [].}
     clear*: proc (mask: GlBitfield) {.cdecl, gcsafe, raises: [].}
     pixelStorei*: proc (pname: GlEnum; param: GlInt) {.cdecl, gcsafe, raises: [].}
@@ -159,6 +172,10 @@ proc loadGlProcs*(getProc: GlGetProc): GlProcs =
   loadSym(getProc, "glEnable", result.enable)
   loadSym(getProc, "glDisable", result.disable)
   loadSym(getProc, "glBlendFunc", result.blendFunc)
+  loadSym(getProc, "glGetString", result.getString)
+  loadSym(getProc, "glGetStringi", result.getStringi)
+  loadSym(getProc, "glGetIntegerv", result.getIntegerv)
+  loadSym(getProc, "glReadPixels", result.readPixels)
   loadSym(getProc, "glClearColor", result.clearColor)
   loadSym(getProc, "glClear", result.clear)
   loadSym(getProc, "glPixelStorei", result.pixelStorei)
@@ -270,4 +287,30 @@ proc linkPrograms*(gl: GlProcs; specs: openArray[tuple[vs, fs: string]]): seq[Gl
   except CatchableError as e:
     gl.deletePrograms(result)
     raise e
+
+var defaultFramebufferSrgbCapable* = false
+## Phase 3: set by platform backends (Wayland EGL / X11 GLX / SDL) when the
+## chosen default-framebuffer config is sRGB-capable. The GL renderer reads
+## it once at init to enable linear-light blending + GL_FRAMEBUFFER_SRGB.
+## Platforms that cannot request an sRGB default FB (Win32/Cocoa today)
+## leave it false and keep the legacy encoded-space pipeline.
+
+proc hasGlExtension*(gl: GlProcs; name: string): bool {.gcsafe, raises: [].} =
+  ## Extension query that works in GL 3.3 Core contexts, where the legacy
+  ## glGetString(GL_EXTENSIONS) returns NULL (Phase 1 LCD used it and would
+  ## have wrongly disabled dual-source blending on core profiles).
+  if gl.getStringi != nil and gl.getIntegerv != nil:
+    var count: GlInt = 0
+    gl.getIntegerv(GlNumExtensions, addr count)
+    for i in 0 ..< int(count):
+      let ext = gl.getStringi(GlExtensions, GlUint(i))
+      if ext != nil and $ext == name:
+        return true
+    return false
+  if gl.getString != nil:
+    let all = gl.getString(GlExtensions)
+    if all == nil: return false
+    for tok in ($all).splitWhitespace():
+      if tok == name: return true
+  result = false
 

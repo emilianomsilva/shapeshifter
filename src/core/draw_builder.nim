@@ -3,9 +3,9 @@
 
 import std/[math, tables]
 import contracts/[animation_types, draw_cmd, events, geometry, i18n_types, nodes, style]
-import ./[animator, i18n, interaction, multiline_text, overlay, rich_text,
+import ./[animator, document_view, i18n, interaction, multiline_text, overlay, rich_text,
           text_input, text_utf8, widgets_forms, widgets_table]
-import ./[draw_primitives, draw_viewport]
+import ./[draw_primitives, draw_viewport, icon_draw]
 export draw_primitives ## canonical emit helpers (single home: draw_primitives.nim)
 
 proc scaleGradient(g: GradientSpec; effOpacity: float32): GradientSpec =
@@ -23,13 +23,9 @@ proc emitPanelOrButton(node: InteractiveNode; style: VisualStyle;
   let ew = effEdgeWidths(style)
   let ec = effEdgeColors(style, effOpacity)
 
-  if style.shadow.color.a > 0'u8:
-    let sc = scaleAlpha(style.shadow.color, effOpacity)
-    if sc.a > 0'u8:
-      cmds.add(DrawCmd(kind: cmdShadow, shadowRect: node.rect, shadowRadii: radii,
-        offsetX: style.shadow.offsetX, offsetY: style.shadow.offsetY,
-        blurRadius: style.shadow.blurRadius, spreadRadius: style.shadow.spreadRadius,
-        shadowColor: sc, inset: style.shadow.inset))
+  ## Legacy + multi shadows and the exterior outline (ADR-015); emitted by the
+  ## shared helper so panels/buttons/text inputs share one code path.
+  emitStyleShadowAndOutline(node.rect, style, effOpacity, cmds)
 
   if style.gradient.kind != gkNone and style.gradient.stops.len >= 2:
     cmds.add(DrawCmd(kind: cmdGradient, gradRect: node.rect, gradRadii: radii,
@@ -39,56 +35,109 @@ proc emitPanelOrButton(node: InteractiveNode; style: VisualStyle;
     emitBoxRect(node.rect, style, effOpacity, cmds)
 
   if node.imageId.len > 0:
+    ## AUDIT bug #6: photos keep their true colors — tint is white × opacity,
+    ## never the (dark) text color keyed off a11yRole="image". Monochrome
+    ## icon images go through nkIcon/icon_draw instead.
     let tintAlpha = uint8(clamp(int(round(255.0'f32 * clamp(effOpacity, 0.0'f32, 1.0'f32))), 0, 255))
+    let imgTint = Color(r: 255'u8, g: 255'u8, b: 255'u8, a: tintAlpha)
     cmds.add(DrawCmd(kind: cmdImage, imageRect: node.rect, imageRadii: radii, imageId: node.imageId,
-      tint: Color(r: 255'u8, g: 255'u8, b: 255'u8, a: tintAlpha)))
-
-  for op in node.svgPaths:
-    if op.points.len >= 4:
-      var worldPts = newSeqOfCap[float32](op.points.len)
-      var pi = 0
-      while pi + 1 < op.points.len:
-        worldPts.add(node.rect.x + op.points[pi] * node.rect.w)
-        worldPts.add(node.rect.y + op.points[pi + 1] * node.rect.h)
-        pi += 2
-      cmds.add(DrawCmd(kind: cmdPath, points: worldPts, closed: op.closed,
-        pathFillColor: scaleAlpha(op.fillColor, effOpacity),
-        strokeColor: scaleAlpha(op.strokeColor, effOpacity), strokeWidth: op.strokeWidth))
+      tint: imgTint))
 
   let label = if node.displayText.len > 0: node.displayText else: node.text
+  ## nkButton icon slot (ADR-014 + AUDIT #4/#12): svgPaths, else the nkButton
+  ## `icon` IconSpec vector payload. Other kinds keep full-rect scaling.
+  let fromIconSpec = node.kind == nkButton and node.svgPaths.len == 0 and
+                     node.icon.source == iksVector and node.icon.paths.len > 0
+  let buttonPaths: seq[VectorPathOp] = if node.svgPaths.len > 0: node.svgPaths
+                    elif fromIconSpec: node.icon.paths
+                    else: @[]
+  let hasButtonIcon = node.kind == nkButton and buttonPaths.len > 0
+  let buttonIconBox = if hasButtonIcon:
+                        min(max(0.0'f32, node.rect.h * 0.62'f32), 20.0'f32)
+                      else: 0.0'f32
+  let contentX = node.rect.x + style.padding.left
+  let contentW = max(0.0'f32, node.rect.w - style.padding.left - style.padding.right)
+  ## Icon + gap reserve applies for every alignment (AUDIT #12): on taRight
+  ## the label is fitted into the space remaining after the icon so the two
+  ## never overlap; on taCenter the [icon+gap+label] unit is centered.
+  let buttonLabelShift = if hasButtonIcon: buttonIconBox + 6.0'f32 else: 0.0'f32
+  let availTextW = max(0.0'f32, contentW - buttonLabelShift)
+
+  let fittedLabel = if label.len > 0 and not node.wrappedText:
+                      fitTextToWidth(label, availTextW, style.fontSize, style.fontWeight,
+                                     node.overflowPolicy, node.minFontSize, measure)
+                    else: (fittedText: "", fittedFontSize: style.fontSize, needsClip: false)
+  let unitTextW = if fittedLabel.fittedText.len > 0:
+                    measure(fittedLabel.fittedText, fittedLabel.fittedFontSize,
+                            style.fontWeight, style.monospace)
+                  else: 0.0'f32
+  var buttonIconX = node.rect.x
+  if hasButtonIcon:
+    if label.len == 0:
+      buttonIconX = node.rect.x + max(0.0'f32, (node.rect.w - buttonIconBox) * 0.5'f32)
+    elif style.textAlign == taCenter and not node.wrappedText:
+      buttonIconX = contentX + max(0.0'f32, (contentW - buttonLabelShift - unitTextW) * 0.5'f32)
+    else:
+      buttonIconX = contentX
+  let buttonIconY = if hasButtonIcon:
+                      node.rect.y + max(0.0'f32, (node.rect.h - buttonIconBox) * 0.5'f32)
+                    else: node.rect.y
+  let pathW = if hasButtonIcon: buttonIconBox else: node.rect.w
+  let pathH = if hasButtonIcon: buttonIconBox else: node.rect.h
+  for op in buttonPaths:
+    let flatPts = flattenVectorOp(int32(op.opKind), op.points, op.closed)
+    if flatPts.len >= 4:
+      var worldPts = newSeqOfCap[float32](flatPts.len)
+      var pi = 0
+      while pi + 1 < flatPts.len:
+        worldPts.add(buttonIconX + flatPts[pi] * pathW)
+        worldPts.add(buttonIconY + flatPts[pi + 1] * pathH)
+        pi += 2
+      ## AUDIT #4: normalized stroke fractions (<=0.5, e.g. icon_vec 0.075)
+      ## scale by the icon box; baked absolute widths (>0.5) pass through.
+      let effStrokeW = if hasButtonIcon and op.strokeWidth <= 0.5'f32 and op.strokeWidth > 0.0'f32:
+                         op.strokeWidth * buttonIconBox
+                       else: op.strokeWidth
+      let fillC = if fromIconSpec and node.icon.useCurrentColor and op.fillColor.a > 0'u8:
+                    scaleAlpha(style.textColor, effOpacity)
+                  else: scaleAlpha(op.fillColor, effOpacity)
+      let strokeC = if fromIconSpec and node.icon.useCurrentColor and op.strokeColor.a > 0'u8:
+                      scaleAlpha(style.textColor, effOpacity)
+                    else: scaleAlpha(op.strokeColor, effOpacity)
+      cmds.add(DrawCmd(kind: cmdPath, points: worldPts, closed: op.closed,
+        pathFillColor: fillC, strokeColor: strokeC, strokeWidth: effStrokeW,
+        strokeCap: strokeCapOf(op.strokeCap),
+        strokeJoin: strokeJoinOf(op.strokeJoin)))
   if label.len == 0:
     return
 
-  let contentX = node.rect.x + style.padding.left
-  let contentW = max(0.0'f32, node.rect.w - style.padding.left - style.padding.right)
   if node.wrappedText:
     # Phase 17: word-wrap the label across the rect width, one cmdText per line.
-    let wLines = wrapTextLines(label, max(8.0'f32, contentW), style.fontSize, style.fontWeight, true, measure)
+    let wLines = wrapTextLines(label, max(8.0'f32, availTextW), style.fontSize, style.fontWeight, true, measure)
     let baseY = node.rect.y + style.padding.top
     for li, wline in wLines:
-      let lw = measure(wline.text, style.fontSize, style.fontWeight)
-      var lx = contentX
+      let lw = measure(wline.text, style.fontSize, style.fontWeight, style.monospace)
+      var lx = contentX + buttonLabelShift
       case style.textAlign
-      of taLeft: lx = contentX
-      of taCenter: lx = contentX + max(0.0'f32, (contentW - lw) * 0.5'f32)
-      of taRight: lx = contentX + max(0.0'f32, contentW - lw)
+      of taLeft: lx = contentX + buttonLabelShift
+      of taCenter: lx = contentX + buttonLabelShift + max(0.0'f32, (availTextW - lw) * 0.5'f32)
+      of taRight: lx = contentX + buttonLabelShift + max(0.0'f32, availTextW - lw)
       if wline.text.len > 0:
         emitTextLine(lx, baseY + float32(li) * style.lineHeight, style, wline.text,
                      style.fontSize, scaleAlpha(style.textColor, effOpacity), cmds)
     return
-  let (fitted, fittedSize, needsClip) = fitTextToWidth(
-    label, contentW, style.fontSize, style.fontWeight,
-    node.overflowPolicy, node.minFontSize, measure
-  )
-  let measuredW = measure(fitted, fittedSize, style.fontWeight)
-  var textX = contentX
+  let fitted = fittedLabel.fittedText
+  let fittedSize = fittedLabel.fittedFontSize
+  let needsClip = fittedLabel.needsClip
+  let measuredW = unitTextW
+  var textX = contentX + buttonLabelShift
   case style.textAlign
   of taLeft:
-    textX = contentX
+    textX = contentX + buttonLabelShift
   of taCenter:
-    textX = contentX + max(0.0'f32, (contentW - measuredW) * 0.5'f32)
+    textX = contentX + buttonLabelShift + max(0.0'f32, (availTextW - measuredW) * 0.5'f32)
   of taRight:
-    textX = contentX + max(0.0'f32, contentW - measuredW)
+    textX = contentX + buttonLabelShift + max(0.0'f32, availTextW - measuredW)
 
   var textY = node.rect.y
   case node.textVAlign
@@ -99,7 +148,8 @@ proc emitPanelOrButton(node: InteractiveNode; style: VisualStyle;
 
   if needsClip:
     cmds.add(DrawCmd(kind: cmdClipPush, clipRect: Rect(
-      x: contentX, y: node.rect.y, w: contentW, h: node.rect.h
+      x: contentX + buttonLabelShift, y: node.rect.y,
+      w: max(0.0'f32, contentW - buttonLabelShift), h: node.rect.h
     )))
   if fitted.len > 0:
     emitTextLine(textX, textY, style, fitted, fittedSize, scaleAlpha(style.textColor, effOpacity), cmds)
@@ -109,36 +159,41 @@ proc emitPanelOrButton(node: InteractiveNode; style: VisualStyle;
 proc emitTextInput(node: var InteractiveNode; state: UiInputState;
                    style: VisualStyle; effOpacity: float32;
                    measure: TextMeasurer; cmds: var seq[DrawCmd]) =
+  emitStyleShadowAndOutline(node.rect, style, effOpacity, cmds)
   emitBoxRect(node.rect, style, effOpacity, cmds)
   let effText = scaleAlpha(style.textColor, effOpacity)
 
   let contentX = node.rect.x + style.padding.left
   let contentW = max(0.0'f32, node.rect.w - style.padding.left - style.padding.right)
+  ## AUDIT #11: caret/selection measurement honors style.monospace, and the
+  ## scrollback keeps the 1.5px caret (plus 0.5px slack) inside the clip.
   let caretPrefix = runeSlice(node.text, 0'i32, node.caretRuneIdx)
-  let caretPx = measure(caretPrefix, style.fontSize, style.fontWeight)
-  if caretPx - node.scrollOffsetX > contentW:
-    node.scrollOffsetX = caretPx - contentW
+  let caretPx = measure(caretPrefix, style.fontSize, style.fontWeight, style.monospace)
+  let caretSlack = 2.0'f32
+  if caretPx - node.scrollOffsetX > contentW - caretSlack:
+    node.scrollOffsetX = caretPx - (contentW - caretSlack)
   elif caretPx - node.scrollOffsetX < 0.0'f32:
     node.scrollOffsetX = caretPx
   node.scrollOffsetX = max(0.0'f32, node.scrollOffsetX)
 
   cmds.add(DrawCmd(kind: cmdClipPush, clipRect: Rect(
-    x: contentX, y: node.rect.y, w: contentW, h: node.rect.h
+    x: contentX, y: node.rect.y, w: contentW + caretSlack, h: node.rect.h
   )))
-
-  let isFocused = (state.focusedId == node.id) and not node.disabled
-  if isFocused and node.hasSelection():
-    let (sRune, eRune) = node.selectionRange()
-    let startPx = measure(runeSlice(node.text, 0'i32, sRune), style.fontSize, style.fontWeight)
-    let endPx = measure(runeSlice(node.text, 0'i32, eRune), style.fontSize, style.fontWeight)
-    emitFlatRect(Rect(x: contentX + startPx - node.scrollOffsetX, y: node.rect.y + 5.0'f32,
-                      w: max(2.0'f32, endPx - startPx), h: max(2.0'f32, node.rect.h - 10.0'f32)),
-                 scaleAlpha(style.selectionColor, effOpacity), 2.0'f32, cmds)
 
   let textY =
     case node.textVAlign
     of tvCenter: node.rect.y + (node.rect.h - style.lineHeight) * 0.5'f32
     of tvTop: node.rect.y + style.padding.top
+  let bandH = max(2.0'f32, style.lineHeight - 4.0'f32)
+
+  let isFocused = (state.focusedId == node.id) and not node.disabled
+  if isFocused and node.hasSelection():
+    let (sRune, eRune) = node.selectionRange()
+    let startPx = measure(runeSlice(node.text, 0'i32, sRune), style.fontSize, style.fontWeight, style.monospace)
+    let endPx = measure(runeSlice(node.text, 0'i32, eRune), style.fontSize, style.fontWeight, style.monospace)
+    emitFlatRect(Rect(x: contentX + startPx - node.scrollOffsetX, y: textY + 2.0'f32,
+                      w: max(2.0'f32, endPx - startPx), h: bandH),
+                 scaleAlpha(style.selectionColor, effOpacity), 2.0'f32, cmds)
 
   if node.text.len > 0:
     emitTextLine(contentX - node.scrollOffsetX, textY, style, node.text, style.fontSize, effText, cmds)
@@ -147,16 +202,17 @@ proc emitTextInput(node: var InteractiveNode; state: UiInputState;
     if ph.len > 0:
       emitTextLine(contentX, textY, style, ph, style.fontSize, scaleAlpha(node.placeholderColor, effOpacity), cmds)
 
-  if isFocused and state.caretVisible:
-    emitFlatRect(Rect(x: contentX + caretPx - node.scrollOffsetX, y: node.rect.y + 6.0'f32,
-                      w: 1.5'f32, h: max(2.0'f32, node.rect.h - 12.0'f32)),
+  if isFocused and state.caretVisible and not node.readOnly:
+    emitFlatRect(Rect(x: contentX + caretPx - node.scrollOffsetX, y: textY + 2.0'f32,
+                      w: 1.5'f32, h: bandH),
                  effText, 0.0'f32, cmds)
 
   cmds.add(DrawCmd(kind: cmdClipPop))
 
 
 proc emitSingleNode(screen: var ScreenIR; i: int; state: UiInputState;
-                    listRows: Table[string, seq[string]]; animator: AnimatorState;
+                    listRows: Table[string, seq[string]];
+                    docHosts: Table[string, DocViewHost]; animator: AnimatorState;
                     measure: TextMeasurer; cmds: var seq[DrawCmd]) =
   if not isAncestorTreeVisible(screen.nodes, i):
     return
@@ -198,8 +254,36 @@ proc emitSingleNode(screen: var ScreenIR; i: int; state: UiInputState;
     emitRichTextDrawCmds(screen.nodes[i], rm.style, screen.direction, rm.effOpacity, measure, cmds)
   of nkTable:
     emitTableDrawCmds(screen.nodes[i], rm.style, rm.effOpacity, measure, cmds)
-  of nkCheckbox, nkRadio, nkSelect, nkSlider:
-    emitFormWidgetDrawCmds(screen.nodes[i], rm.style, state, rm.effOpacity, measure, cmds)
+  of nkIcon:
+    emitIconDrawCmds(screen.nodes[i], rm.style, rm.effOpacity, screen.direction == ldRtl, cmds)
+  of nkCheckbox, nkRadio, nkSelect, nkSlider, nkSwitch, nkProgress:
+    emitFormWidgetDrawCmds(screen.nodes[i], rm.style, state, rm.effOpacity, measure, cmds, animator.elapsed)
+  of nkDocument:
+    emitBoxRect(screen.nodes[i].rect, rm.style, rm.effOpacity, cmds)
+    if screen.nodes[i].id in docHosts:
+      var host = docHosts[screen.nodes[i].id]
+      let pad = rm.style.padding
+      let originX = screen.nodes[i].rect.x + pad.left
+      let originY = screen.nodes[i].rect.y + pad.top
+      let contentW = max(16.0'f32, screen.nodes[i].rect.w - pad.left - pad.right)
+      let contentH = max(0.0'f32, screen.nodes[i].rect.h - pad.top - pad.bottom)
+      discard ensureDocLayout(host.view, host.blocks, contentW, host.styles,
+                              screen.direction, host.blocksVersion, host.styleKey, measure)
+      host.scrollY = clampDocScrollY(host.view, host.scrollY, contentH)
+      emitDocumentDrawCmds(host.view, originX, originY, host.scrollY, contentH, rm.effOpacity, cmds)
+      if host.view.totalHeight > contentH and contentH > 6.0'f32:
+        let barW = if screen.nodes[i].viewport.scrollbarWidth > 0.0'f32: screen.nodes[i].viewport.scrollbarWidth else: 8.0'f32
+        let barRad = if screen.nodes[i].viewport.scrollbarRadius > 0.0'f32: screen.nodes[i].viewport.scrollbarRadius else: 4.0'f32
+        let trackH = contentH - 6.0'f32
+        let maxScroll = host.view.totalHeight - contentH
+        let thumbH = clamp(trackH * (contentH / host.view.totalHeight), min(24.0'f32, trackH), trackH)
+        let ratio = if maxScroll > 0.0'f32: host.scrollY / maxScroll else: 0.0'f32
+        let trackX = screen.nodes[i].rect.x + screen.nodes[i].rect.w - barW - 3.0'f32
+        let trackY = screen.nodes[i].rect.y + 3.0'f32
+        if screen.nodes[i].viewport.scrollbarTrackColor.a > 0'u8:
+          emitFlatRect(Rect(x: trackX, y: trackY, w: barW, h: trackH), scaleAlpha(screen.nodes[i].viewport.scrollbarTrackColor, rm.effOpacity), barRad, cmds)
+        let thumbCol = if screen.nodes[i].viewport.scrollbarThumbColor.a > 0'u8: screen.nodes[i].viewport.scrollbarThumbColor else: rm.style.textColor
+        emitFlatRect(Rect(x: trackX, y: trackY + ratio * (trackH - thumbH), w: barW, h: thumbH), scaleAlpha(thumbCol, rm.effOpacity), barRad, cmds)
   screen.nodes[i].rect = savedRect
   for _ in 0 ..< clipIds.len:
     cmds.add(DrawCmd(kind: cmdClipPop))
@@ -217,18 +301,22 @@ proc buildFrameDrawCmds*(screen: var ScreenIR; state: UiInputState;
                          listRows: Table[string, seq[string]];
                          animator: AnimatorState; overlays: OverlayState;
                          measure: TextMeasurer; cmds: var seq[DrawCmd];
-                         viewportW = 0.0'f32; viewportH = 0.0'f32) =
+                         viewportW = 0.0'f32; viewportH = 0.0'f32;
+                         docHosts: Table[string, DocViewHost] = initTable[string, DocViewHost]()) =
   ## Rebuilds painter's-order DrawCmds with transitions, @keyframes, transforms, and overlays.
+  ## `docHosts` carries nkDocument host snapshots keyed by node id (nkViewport
+  ## listRows precedent); nodes without a host emit only their box.
   cmds.setLen(0)
   for i in 0 .. screen.nodes.high:
     if rootOverlayForNode(screen.nodes, i).len == 0:
-      emitSingleNode(screen, i, state, listRows, animator, measure, cmds)
+      emitSingleNode(screen, i, state, listRows, docHosts, animator, measure, cmds)
 
   var drawOverlays = overlays.openIds
   for i in 0 .. screen.nodes.high:
     let n = screen.nodes[i]
     if n.overlay.kind != okNone and n.id notin drawOverlays:
-      if i < animator.tracks.len and animator.tracks[i].overlayProg.curVal > 0.002'f32:
+      let trk = findMotionTrackIdx(animator, n.id)
+      if trk >= 0 and animator.tracks[trk].overlayProg.curVal > 0.002'f32:
         drawOverlays.add(n.id)
 
   let (bdW, bdH) = backdropSize(screen, viewportW, viewportH)
@@ -236,15 +324,16 @@ proc buildFrameDrawCmds*(screen: var ScreenIR; state: UiInputState;
     let ovIdx = findNodeIndex(screen.nodes, ovId)
     if ovIdx < 0: continue
     let ov = screen.nodes[ovIdx].overlay
+    let ovTrk = findMotionTrackIdx(animator, screen.nodes[ovIdx].id)
     let prog =
-      if ovIdx < animator.tracks.len: animator.tracks[ovIdx].overlayProg.curVal
+      if ovTrk >= 0: animator.tracks[ovTrk].overlayProg.curVal
       else: 1.0'f32
     if ov.backdropColor.a > 0'u8 and prog > 0.002'f32:
       cmds.add(DrawCmd(kind: cmdRect, rect: Rect(x: 0.0'f32, y: 0.0'f32, w: bdW, h: bdH),
         fillColor: scaleAlpha(ov.backdropColor, prog), borderColor: TransparentColor, borderWidth: 0.0'f32, radius: 0.0'f32))
     for i in 0 .. screen.nodes.high:
       if rootOverlayForNode(screen.nodes, i) == ovId:
-        emitSingleNode(screen, i, state, listRows, animator, measure, cmds)
+        emitSingleNode(screen, i, state, listRows, docHosts, animator, measure, cmds)
   let effWinH = if viewportH > 0.0'f32: viewportH else: screen.refH1
   for i in 0 .. screen.nodes.high:
     if screen.nodes[i].kind == nkSelect and screen.nodes[i].form.open and isAncestorTreeVisible(screen.nodes, i):
@@ -255,8 +344,9 @@ proc buildFrameDrawCmds*(screen: var ScreenIR; state: UiInputState;
 proc buildFrameDrawCmds*(screen: var ScreenIR; state: UiInputState;
                          listRows: Table[string, seq[string]];
                          measure: TextMeasurer; cmds: var seq[DrawCmd];
-                         viewportW = 0.0'f32; viewportH = 0.0'f32) =
+                         viewportW = 0.0'f32; viewportH = 0.0'f32;
+                         docHosts: Table[string, DocViewHost] = initTable[string, DocViewHost]()) =
   ## Rebuilds painter's-order DrawCmds into reusable buffer cmds (backward-compatible entrypoint).
   let emptyAnim = AnimatorState()
   let ov = initOverlays(screen)
-  buildFrameDrawCmds(screen, state, listRows, emptyAnim, ov, measure, cmds, viewportW, viewportH)
+  buildFrameDrawCmds(screen, state, listRows, emptyAnim, ov, measure, cmds, viewportW, viewportH, docHosts)

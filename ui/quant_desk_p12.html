@@ -6,8 +6,8 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background: #070b12;
-      color: #f1f5f9;
+      background: #090c12;
+      color: #edf2f7;
       font-family: Inter, system-ui, sans-serif;
       font-size: 13px;
       overflow: hidden;
@@ -24,21 +24,21 @@
       align-items: center;
       gap: 8px;
       padding: 8px 12px;
-      background: #0f172a;
-      border: 1px solid #1e293b;
-      border-radius: 8px;
+      background: #111721;
+      border: 1px solid #1e2838;
+      border-radius: 16px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
     }
 
     #brandBadge {
       width: 126px;
       height: 34px;
       padding: 7px 10px;
-      background: #065f46;
-      border: 1px solid #10b981;
-      color: #ecfdf5;
+      background: #2563eb;
+      border: 1px solid #3b82f6;
+      color: #ffffff;
       font-size: 13px;
       font-weight: 700;
-      border-radius: 6px;
+      border-radius: 12px;
       flex: 0 0 126px;
       display: flex;
       align-items: center;
@@ -47,31 +47,31 @@
     .sym-tab {
       width: 56px;
       height: 34px;
-      background: #131c31;
-      border: 1px solid #293548;
-      color: #cbd5e1;
+      background: #1b2433;
+      border: 1px solid #283447;
+      color: #9fb0c3;
       font-size: 13px;
       font-weight: 600;
-      border-radius: 6px;
+      border-radius: 12px;
       cursor: pointer;
       flex: 0 0 56px;
     }
-    .sym-tab:hover { background: #1e293b; border-color: #38bdf8; }
+    .sym-tab:hover { background: #1e2838; border-color: #60a5fa; }
     .sym-tab.selected {
-      background: #064e3b;
-      border-color: #10b981;
-      color: #6ee7b7;
+      background: #2563eb;
+      border-color: #3b82f6;
+      color: #ffffff;
     }
 
     #livePricePill {
       height: 34px;
       padding: 6px 12px;
-      background: #131c31;
-      border: 1px solid #334155;
-      color: #e2e8f0;
+      background: #1b2433;
+      border: 1px solid #344258;
+      color: #edf2f7;
       font-size: 13px;
       font-weight: 700;
-      border-radius: 6px;
+      border-radius: 12px;
       flex: 1 1 170px;
       display: flex;
       align-items: center;
@@ -90,30 +90,30 @@
     .top-btn {
       height: 34px;
       padding: 0 11px;
-      background: #172033;
-      border: 1px solid #334155;
-      color: #f1f5f9;
+      background: #1b2433;
+      border: 1px solid #344258;
+      color: #edf2f7;
       font-size: 12px;
       font-weight: 600;
-      border-radius: 6px;
+      border-radius: 12px;
       cursor: pointer;
     }
-    .top-btn:hover { background: #1e293b; border-color: #f59e0b; }
+    .top-btn:hover { background: #1e2838; border-color: #fbbf24; }
 
-    #btnTickStream { width: 96px; flex: 0 0 96px; background: #0f2942; border-color: #0ea5e9; color: #bae6fd; }
+    #btnTickStream { width: 96px; flex: 0 0 96px; background: #1b2433; border-color: #3b82f6; color: #60a5fa; }
     #btnToggleRisk { width: 96px; flex: 0 0 96px; }
-    #btnDetachRisk { width: 112px; flex: 0 0 112px; background: #3b2606; border-color: #f59e0b; color: #fde68a; }
-    #btnDetachRisk.selected { background: #78350f; border-color: #fbbf24; color: #fef3c7; }
+    #btnDetachRisk { width: 112px; flex: 0 0 112px; background: #1b2433; border-color: #fbbf24; color: #fcd34d; }
+    #btnDetachRisk.selected { background: #283447; border-color: #fbbf24; color: #fcd34d; }
     #btnToggleInspector { width: 102px; flex: 0 0 102px; }
-    #btnToggleInspector.selected { background: #083344; border-color: #22d3ee; color: #a5f3fc; }
+    #btnToggleInspector.selected { background: #1b2433; border-color: #60a5fa; color: #60a5fa; }
 
     .dock-pane {
       position: fixed;
       top: 76px;
       bottom: 16px;
-      background: #0c1322;
-      border: 1px solid #1e293b;
-      border-radius: 8px;
+      background: #111721;
+      border: 1px solid #1e2838;
+      border-radius: 16px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
       padding: 12px;
       display: flex;
       flex-direction: column;
@@ -129,64 +129,64 @@
       height: 24px;
       font-size: 14px;
       font-weight: 700;
-      color: #f8fafc;
+      color: #edf2f7;
       flex: 0 0 24px;
     }
 
     #filterInput {
       height: 36px;
       padding: 7px 10px;
-      background: #070b12;
-      border: 1px solid #334155;
-      color: #f8fafc;
+      background: #090c12;
+      border: 1px solid #344258;
+      color: #edf2f7;
       font-size: 13px;
-      border-radius: 6px;
+      border-radius: 12px;
       flex: 0 0 36px;
     }
 
     .stat-card {
       padding: 8px 10px;
-      background: #111b2e;
-      border: 1px solid #24324a;
-      border-radius: 6px;
+      background: #141b27;
+      border: 1px solid #283447;
+      border-radius: 16px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
       font-size: 13px;
       line-height: 19px;
-      color: #cbd5e1;
+      color: #9fb0c3;
       flex: 0 0 auto;
     }
 
-    #watchlistStats { height: 38px; color: #94a3b8; }
-    #watchlistRich { height: 56px; color: #e2e8f0; }
+    #watchlistStats { height: 38px; color: #9fb0c3; }
+    #watchlistRich { height: 56px; color: #edf2f7; }
 
     .watch-btn {
       height: 44px;
       padding: 8px 10px;
-      background: #111b2e;
-      border: 1px solid #26354d;
-      color: #e2e8f0;
+      background: #141b27;
+      border: 1px solid #283447;
+      color: #edf2f7;
       font-size: 13px;
       font-weight: 600;
-      border-radius: 6px;
+      border-radius: 12px;
       text-align: left;
       cursor: pointer;
       flex: 0 0 44px;
     }
-    .watch-btn:hover { background: #192842; border-color: #10b981; }
+    .watch-btn:hover { background: #1e2838; border-color: #3b82f6; }
     .watch-btn.selected {
-      background: #064e3b;
-      border-color: #10b981;
-      color: #a7f3d0;
+      background: #2563eb;
+      border-color: #3b82f6;
+      color: #ffffff;
     }
 
     #centerHeaderBar {
       height: 34px;
       padding: 6px 10px;
-      background: #111b2e;
-      border: 1px solid #26354d;
-      border-radius: 6px;
+      background: #141b27;
+      border: 1px solid #283447;
+      border-radius: 16px;
       font-size: 13px;
       font-weight: 700;
-      color: #f8fafc;
+      color: #edf2f7;
       flex: 0 0 34px;
       display: flex;
       align-items: center;
@@ -195,39 +195,39 @@
     #sparkCard {
       height: 136px;
       padding: 8px;
-      background: #080d18;
-      border: 1px solid #1e293b;
-      border-radius: 6px;
+      background: #090c12;
+      border: 1px solid #1e2838;
+      border-radius: 16px;
       flex: 0 0 136px;
     }
 
     #orderBookList {
       flex: 1 1 200px;
       min-height: 180px;
-      background: #080d18;
-      border: 1px solid #24324a;
-      border-radius: 6px;
+      background: #090c12;
+      border: 1px solid #283447;
+      border-radius: 16px;
       font-size: 13px;
-      color: #e2e8f0;
+      color: #edf2f7;
       --ss-row-height: 30px;
       --ss-row-padding-x: 10px;
-      --ss-row-hover: #172536;
-      --ss-row-selected: #064e3b;
+      --ss-row-hover: #1e2838;
+      --ss-row-selected: rgba(59, 130, 246, 0.28);
       --ss-scrollbar-width: 12px;
       --ss-scrollbar-radius: 6px;
-      --ss-scrollbar-thumb: #10b981;
-      --ss-scrollbar-track: #0b111d;
+      --ss-scrollbar-thumb: rgba(159, 176, 195, 0.45);
+      --ss-scrollbar-track: #090c12;
     }
 
     #riskAlertBanner {
       height: 46px;
       padding: 10px 12px;
-      background: #131c31;
-      border: 1px solid #334155;
-      color: #e2e8f0;
+      background: #1b2433;
+      border: 1px solid #344258;
+      color: #edf2f7;
       font-size: 13px;
       font-weight: 700;
-      border-radius: 6px;
+      border-radius: 16px;
       flex: 0 0 46px;
       display: flex;
       align-items: center;
@@ -243,22 +243,22 @@
       color: #fecaca;
     }
 
-    #riskVarCard { height: 42px; color: #fde68a; font-weight: 600; }
-    #riskSharpeCard { height: 42px; color: #bae6fd; font-weight: 600; }
-    #riskLatencyCard { height: 78px; color: #e2e8f0; }
+    #riskVarCard { height: 42px; color: #fcd34d; font-weight: 600; }
+    #riskSharpeCard { height: 42px; color: #60a5fa; font-weight: 600; }
+    #riskLatencyCard { height: 78px; color: #edf2f7; }
 
     #riskExecBtn {
       height: 38px;
-      background: #065f46;
-      border: 1px solid #10b981;
-      color: #ecfdf5;
+      background: #2563eb;
+      border: 1px solid #3b82f6;
+      color: #ffffff;
       font-size: 13px;
       font-weight: 700;
-      border-radius: 6px;
+      border-radius: 12px;
       cursor: pointer;
       flex: 0 0 38px;
     }
-    #riskExecBtn:hover { background: #047857; }
+    #riskExecBtn:hover { background: #60a5fa; }
     #riskExecBtn.alert {
       background: #991b1b;
       border-color: #f87171;
@@ -267,16 +267,16 @@
 
     #btnDockBack {
       height: 38px;
-      background: #3b2606;
-      border: 1px solid #f59e0b;
-      color: #fde68a;
+      background: #1b2433;
+      border: 1px solid #fbbf24;
+      color: #fcd34d;
       font-size: 13px;
       font-weight: 600;
-      border-radius: 6px;
+      border-radius: 12px;
       cursor: pointer;
       flex: 0 0 38px;
     }
-    #btnDockBack:hover { background: #78350f; }
+    #btnDockBack:hover { background: #283447; }
   </style>
 </head>
 <body data-screen="quant_desk_p12">

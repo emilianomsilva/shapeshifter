@@ -4,6 +4,7 @@
 import std/[json, os, sets, strformat]
 import contracts/nodes
 import ./ir_validator_widgets
+import ./ir_validator_strict_nodes
 
 func isValidIdent(s: string): bool =
   if s.len == 0:
@@ -320,6 +321,9 @@ proc validateIrJson*(root: JsonNode): seq[string] =
   var seenIds = initHashSet[string]()
   for i in 0 ..< nodes.len:
     checkNode(nodes[i], i, prevZ, seenIds, result)
+  # Strict pass (AUDIT IMP-05): unknown keys, version consistency,
+  # cross-references, empty node lists and non-finite numbers.
+  checkRootStrict(root, result)
 
 proc validateIrFile*(path: string): seq[string] =
   ## Parses and validates a *.ssir.json file, returning plain-English errors.

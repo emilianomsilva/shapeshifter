@@ -1,7 +1,7 @@
 ## Pure deterministic Accessibility Tree & keyboard navigation engine (Phase 11).
 ## Layer 2 (core): imports contracts/* and core/* ONLY; zero OS/C FFI imports.
 
-import std/[strutils, tables]
+import std/[math, strutils, tables]
 import contracts/[animation_types, events, nodes, os_types]
 import ./[interaction, overlay]
 
@@ -16,6 +16,11 @@ func roleLabel*(r: A11yRole): string {.inline.} =
   of arDialog: "dialog"
   of arLink: "link"
   of arHeading: "heading"
+  of arSlider: "slider"
+  of arSwitch: "switch"
+  of arProgress: "progressbar"
+  of arTab: "tab"
+  of arImage: "image"
 
 func parseExplicitRole(s: string; fallback: A11yRole): A11yRole =
   case s.toLowerAscii()
@@ -36,7 +41,12 @@ func inferA11yRole*(node: InteractiveNode): A11yRole =
     of nkButton: arButton
     of nkTextInput, nkTextArea: arTextBox
     of nkViewport, nkTable: arList
-    of nkCheckbox, nkRadio, nkSelect, nkSlider: arButton
+    of nkCheckbox, nkRadio, nkSelect: arButton
+    of nkSlider: arSlider
+    of nkSwitch: arSwitch
+    of nkProgress: arProgress
+    of nkIcon: arImage
+    of nkDocument: arGroup
     of nkRichText:
       var hasHref = false
       for sp in node.spans:
@@ -53,8 +63,8 @@ func inferA11yRole*(node: InteractiveNode): A11yRole =
 func isA11yFocusable*(node: InteractiveNode; role: A11yRole): bool {.inline.} =
   if node.disabled: return false
   case role
-  of arButton, arTextBox, arList, arLink: true
-  of arWindow, arGroup, arListItem, arDialog, arHeading: false
+  of arButton, arTextBox, arList, arLink, arSlider, arSwitch, arTab: true
+  of arWindow, arGroup, arListItem, arDialog, arHeading, arProgress, arImage: false
 
 func accessibleName(node: InteractiveNode): string =
   if node.a11yLabel.len > 0: return node.a11yLabel
@@ -88,7 +98,7 @@ proc buildA11yTree*(screen: ScreenIR; input: UiInputState; overlays: OverlayStat
       continue
     let role = inferA11yRole(n)
     let focusable = isA11yFocusable(n, role)
-    var val = ""
+    var val = n.a11yValue
     if n.kind == nkTextInput or n.kind == nkTextArea:
       val = n.text
     elif n.kind == nkViewport and n.id in listRows:
@@ -97,6 +107,28 @@ proc buildA11yTree*(screen: ScreenIR; input: UiInputState; overlays: OverlayStat
         val = rows[int(n.list.selectedIndex)]
       else:
         val = $rows.len & " items"
+    if val.len == 0:
+      # Form-state values (Phase 11): only when no explicit a11yValue/text
+      # override won above, so `a11yValue` keeps precedence.
+      case n.kind
+      of nkSwitch:
+        val = if n.form.checked: "on" else: "off"
+      of nkCheckbox, nkRadio:
+        val = if n.form.checked: "checked" else: "not checked"
+      of nkSlider:
+        let span = max(0.0001'f32, n.form.sliderMax - n.form.sliderMin)
+        let pct = int32(round(clamp((n.form.sliderValue - n.form.sliderMin) / span,
+                                    0.0'f32, 1.0'f32) * 100.0'f32))
+        val = $pct & "%"
+      of nkProgress:
+        if n.form.indeterminate:
+          val = "indeterminate"
+        else:
+          let pct = int32(round(clamp(n.form.progressValue, 0.0'f32, 1.0'f32) * 100.0'f32))
+          val = $pct & "%"
+      of nkPanel, nkButton, nkTextInput, nkViewport, nkTextArea, nkRichText,
+         nkTable, nkSelect, nkDocument, nkIcon:
+        discard
 
     let pId = if n.parentId.len > 0: n.parentId else: "__root__"
     if pId == "__root__": rootKids.add(n.id)
@@ -108,7 +140,7 @@ proc buildA11yTree*(screen: ScreenIR; input: UiInputState; overlays: OverlayStat
       id: n.id, parentId: pId, role: role, name: accessibleName(n), value: val,
       rect: n.rect, focusable: focusable, focused: input.focusedId == n.id,
       disabled: n.disabled, expanded: n.visible and n.overlay.kind != okNone,
-      hidden: false, children: @[]
+      hidden: false, children: @[], hint: n.a11yHint
     ))
 
   for i in 0 .. a11yNodes.high:
@@ -136,6 +168,7 @@ func describeFocusedA11y*(tree: A11yTree): string =
     if n.id == tree.focusedId:
       result = n.name & ", " & roleLabel(n.role)
       if n.value.len > 0: result.add(": " & n.value)
+      if n.hint.len > 0: result.add(", " & n.hint)
       if n.disabled: result.add(" (disabled)")
       return
   result = tree.rootTitle & ", window"
@@ -185,7 +218,9 @@ proc handleA11yKeyActivation*(screen: var ScreenIR; overlays: var OverlayState;
     return false
   let role = inferA11yRole(screen.nodes[fIdx])
   case role
-  of arButton, arLink:
+  of arButton, arLink, arSwitch, arTab:
+    # Switch/tab Enter/Space emit evClick; the app must then run
+    # updateFormWidgets so the forms machinery toggles the switch on evClick.
     if keyEv.keyAction == kaEnter or keyEv.textInput == " ":
       events.add(UiEvent(kind: evClick, targetId: input.focusedId, rowIndex: NoRow))
       for n in screen.nodes:
@@ -210,6 +245,27 @@ proc handleA11yKeyActivation*(screen: var ScreenIR; overlays: var OverlayState;
         screen.nodes[fIdx].list.scrollY = topY + rowH - viewH
       events.add(UiEvent(kind: evListSelect, targetId: input.focusedId, rowIndex: cur))
       return true
-  of arWindow, arGroup, arTextBox, arListItem, arDialog, arHeading:
+  of arSlider:
+    if keyEv.keyAction in {kaLeft, kaRight}:
+      let f = screen.nodes[fIdx].form
+      let sMin = f.sliderMin
+      let sMax = max(sMin + 0.0001'f32, f.sliderMax)
+      let span = max(0.0001'f32, sMax - sMin)
+      let step = if f.sliderStep > 0.0001'f32: f.sliderStep else: span * 0.05'f32
+      var newVal = clamp(f.sliderValue + (if keyEv.keyAction == kaRight: step else: -step),
+                         sMin, sMax)
+      if f.sliderStep > 0.0001'f32:
+        # Snap to the explicit step grid relative to min (mirrors
+        # quantizeSliderValue in core/widgets_forms), then clamp again.
+        newVal = clamp(sMin + round((newVal - sMin) / f.sliderStep) * f.sliderStep,
+                       sMin, sMax)
+      if abs(newVal - f.sliderValue) > 0.0001'f32:
+        screen.nodes[fIdx].form.sliderValue = newVal
+        let ratio = clamp((newVal - sMin) / span, 0.0'f32, 1.0'f32)
+        # Payload mirrors widgets_forms: round(sliderRatio * 1000).
+        events.add(UiEvent(kind: evChange, targetId: input.focusedId,
+                           rowIndex: int32(round(ratio * 1000.0'f32))))
+        return true
+  of arWindow, arGroup, arTextBox, arListItem, arDialog, arHeading, arProgress, arImage:
     discard
   result = false

@@ -168,7 +168,7 @@ proc updateTable*(node: var InteractiveNode; state: UiInputState; events: var se
 
 proc emitAlignedCell(text: string; x, y, w, h, padX, fontSize, lineHeight: float32;
                      fontWeight: int32; align: TextAlign; col: Color;
-                     measure: TextMeasurer; cmds: var seq[DrawCmd]) =
+                     measure: TextMeasurer; cmds: var seq[DrawCmd]; letterSpacing = 0.0'f32) =
   if text.len == 0 or w <= padX * 2.0'f32: return
   let avail = max(1.0'f32, w - padX * 2.0'f32)
   let fitted = fitTextToWidth(text, avail, fontSize, fontWeight, opEllipsis, fontSize, measure)
@@ -181,7 +181,8 @@ proc emitAlignedCell(text: string; x, y, w, h, padX, fontSize, lineHeight: float
     of taRight: x + max(padX, w - padX - tw)
   let ty = y + max(0.0'f32, (h - lineHeight) * 0.5'f32)
   cmds.add(DrawCmd(kind: cmdText, x: tx, y: ty, lineHeight: lineHeight, text: fitted.fittedText,
-                   fontSize: fitted.fittedFontSize, fontWeight: fontWeight, color: col))
+                   fontSize: fitted.fittedFontSize, fontWeight: fontWeight, color: col,
+                   letterSpacing: letterSpacing))
 
 proc emitTableDrawCmds*(node: InteractiveNode; style: VisualStyle; effOpacity: float32;
                         measure: TextMeasurer; cmds: var seq[DrawCmd]) =
@@ -212,13 +213,24 @@ proc emitTableDrawCmds*(node: InteractiveNode; style: VisualStyle; effOpacity: f
     if ci >= colBounds.len: break
     let cb = colBounds[ci]
     var label = col.title
-    if node.tableState.sortCol == int32(ci):
-      let caret = if node.tableState.sortDescending: " v" else: " ^"
-      let caretW = measure(caret, hdrFontSz, 700'i32)
-      let titleAvail = max(1.0'f32, cb.w - ts.cellPaddingX * 2.0'f32 - caretW)
-      label = fitTextToWidth(col.title, titleAvail, hdrFontSz, 700'i32, opEllipsis, hdrFontSz, measure).fittedText & caret
+    let isSortedCol = node.tableState.sortCol == int32(ci)
+    if isSortedCol:
+      ## AUDIT §5.1: reserve room for the vector sort chevron (below) instead
+      ## of appending ASCII " v"/" ^" to the title text.
+      let titleAvail = max(1.0'f32, cb.w - ts.cellPaddingX * 2.0'f32 - 14.0'f32)
+      label = fitTextToWidth(col.title, titleAvail, hdrFontSz, 700'i32, opEllipsis, hdrFontSz, measure).fittedText
     emitAlignedCell(label, cb.x0, node.rect.y, cb.w, hdrH, ts.cellPaddingX,
-                    hdrFontSz, hdrLineH, 700'i32, col.align, hdrTextCol, measure, cmds)
+                    hdrFontSz, hdrLineH, 700'i32, col.align, hdrTextCol, measure, cmds, style.letterSpacing)
+    if isSortedCol:
+      let chX = cb.x0 + cb.w - ts.cellPaddingX - 10.0'f32
+      let chMidY = node.rect.y + hdrH * 0.5'f32
+      let chPts = if node.tableState.sortDescending:
+                    @[chX, chMidY - 2.5'f32, chX + 5.0'f32, chMidY + 2.5'f32, chX + 10.0'f32, chMidY - 2.5'f32]
+                  else:
+                    @[chX, chMidY + 2.5'f32, chX + 5.0'f32, chMidY - 2.5'f32, chX + 10.0'f32, chMidY + 2.5'f32]
+      cmds.add(DrawCmd(kind: cmdPath, points: chPts, closed: false,
+                       pathFillColor: TransparentColor, strokeColor: hdrTextCol, strokeWidth: 1.8'f32,
+                       strokeCap: scRound, strokeJoin: sjRound))
     if ci > 0 and gridCol.a > 0'u8:
       cmds.add(DrawCmd(kind: cmdRect, rect: Rect(x: cb.x0, y: node.rect.y, w: 1.0'f32, h: hdrH),
                        fillColor: gridCol, borderColor: TransparentColor, borderWidth: 0.0'f32, radius: 0.0'f32))
@@ -251,7 +263,8 @@ proc emitTableDrawCmds*(node: InteractiveNode; style: VisualStyle; effOpacity: f
         for ci, col in ts.columns:
           if ci >= colBounds.len or ci >= rowCells.len: break
           emitAlignedCell(rowCells[ci], colBounds[ci].x0, ry, colBounds[ci].w, rowH, ts.cellPaddingX,
-                          style.fontSize, style.lineHeight, style.fontWeight, col.align, textCol, measure, cmds)
+                          style.fontSize, style.lineHeight, style.fontWeight, col.align, textCol, measure, cmds,
+                          style.letterSpacing)
     if gridCol.a > 0'u8:
       for ci in 1 ..< colBounds.len:
         cmds.add(DrawCmd(kind: cmdRect, rect: Rect(x: colBounds[ci].x0, y: bodyRect.y, w: 1.0'f32, h: bodyRect.h),

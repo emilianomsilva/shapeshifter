@@ -6,21 +6,24 @@ import contracts/geometry
 import backends/[font_stb, gl_loader, render_gl]
 
 const
-  EmbeddedInterRegular = staticRead("../assets/fonts/Inter-Regular.ttf")
+  EmbeddedInterRegular = staticRead("../src/vendor/fonts/Inter-Regular.ttf")
 
 proc testFontStbHeadless() =
   var uploads = 0
   var clears = 0
+  var expectedBpp = 1 ## Phase 1/4: LCD engines upload RGBA (4ch) glyphs
   let onUpload: GlyphUploadProc = proc (x, y, w, h: int32;
                                         pixels: openArray[uint8]) {.gcsafe, raises: [].} =
     discard x; discard y
     doAssert w > 0'i32 and h > 0'i32
-    doAssert pixels.len == int(w * h)
+    doAssert pixels.len == int(w * h) * expectedBpp
     inc uploads
-  let onClear: AtlasClearProc = proc () {.gcsafe, raises: [].} =
+  let onClear: AtlasClearProc = proc (y, h: int32) {.gcsafe, raises: [].} =
+    discard y; discard h
     inc clears
 
   let eng = initFontEngine(EmbeddedInterRegular, "", onUpload, onClear)
+  expectedBpp = if eng.lcdMode: 4 else: 1
   let measure = eng.makeTextMeasurer()
 
   doAssert measure("", 16.0'f32, 400'i32) == 0.0'f32
@@ -51,6 +54,27 @@ proc testFontStbHeadless() =
     for code in 0x0041'i32 .. 0x007A'i32:
       discard eng.ensureGlyph(code, px, 700'i32, 1.0'f32)
   doAssert clears >= 1, "Expected atlas reset on shelf overflow"
+
+proc testFontMonoMeasurerFallback() =
+  ## Mono plumbing (ADR-013): with no mono bytes loaded, mono=true measures
+  ## through the regular face (graceful fallback) and never adds the
+  ## synthetic-bold extra, mirroring ensureGlyph's mono synth-bold suppression.
+  let engNoMono = initFontEngine(EmbeddedInterRegular, "", nil, nil)
+  doAssert not engNoMono.hasMono
+  let m = engNoMono.makeTextMeasurer()
+  doAssert m("", 16.0'f32, 400'i32, mono = true) == 0.0'f32
+  doAssert m("ill", 16.0'f32, 400'i32, mono = true) == m("ill", 16.0'f32, 400'i32)
+  doAssert m("ação", 16.0'f32, 400'i32, mono = true) == m("ação", 16.0'f32, 400'i32)
+  doAssert m("ill", 16.0'f32, 700'i32, mono = true) == m("ill", 16.0'f32, 400'i32)
+  doAssert m("ill", 16.0'f32, 700'i32) > m("ill", 16.0'f32, 400'i32)
+  ## With mono bytes loaded (same face bytes here), the mono branch is taken
+  ## and agrees with that face's advances; bold+mono stays that face (no synth).
+  let engMono = initFontEngine(EmbeddedInterRegular, "", nil, nil,
+                               monoFontBytes = EmbeddedInterRegular)
+  doAssert engMono.hasMono
+  let mm = engMono.makeTextMeasurer()
+  doAssert mm("ill", 16.0'f32, 400'i32, mono = true) == mm("ill", 16.0'f32, 400'i32)
+  doAssert mm("ill", 16.0'f32, 700'i32, mono = true) == mm("ill", 16.0'f32, 400'i32)
 
 proc testIntersectRect() =
   let a = Rect(x: 10.0'f32, y: 20.0'f32, w: 100.0'f32, h: 80.0'f32)
@@ -122,6 +146,7 @@ proc testLinkProgramsCleanupOnFailure() =
 
 proc runBackendsUnitTests*() =
   testFontStbHeadless()
+  testFontMonoMeasurerFallback()
   testIntersectRect()
   testLinkProgramsCleanupOnFailure()
   echo "test_backends_unit.nim passed (font_stb UTF-8 + atlas eviction + intersectRect)."

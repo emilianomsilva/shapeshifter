@@ -19,7 +19,7 @@ const
   MainScreenJson = staticRead("./fixtures/main.ssir.json")
   EnCatalogJson = staticRead("../locales/en-US.json")
   PtCatalogJson = staticRead("../locales/pt-BR.json")
-  EmbeddedFont = staticRead("../assets/fonts/Inter-Regular.ttf")
+  EmbeddedFont = staticRead("../src/vendor/fonts/Inter-Regular.ttf")
 
 proc testConstraintsAndFlexLayout() =
   let c = loose(300.0'f32, 200.0'f32)
@@ -250,6 +250,10 @@ proc testHybridAppEndToEnd() =
   doAssert findNodeIndex(app.screen.nodes, "hybrid2dArt") >= 0
   doAssert findNodeIndex(app.screen.nodes, "hybrid3dShowcase") >= 0
 
+  ## AUDIT #15: the hybrid app now runs a real AnimatorState, so the theme
+  ## switch transitions over ~160ms instead of snapping; settle frames first.
+  for _ in 0 ..< 30:
+    discard stepHybridFrame(app, 1100.0'f32, 720.0'f32, TextInputEvent(), clip, 0.016'f32, meas)
   app.buildHybridDrawCmds(meas)
   doAssert app.cmds.len > 25
   let font = initFontEngine(EmbeddedFont)
@@ -388,9 +392,9 @@ proc testWidgetEventClosuresAndSpacer() =
     text(id = "tA", text = "A"), spacer(id = "spFill"), text(id = "tB", text = "B")])
   reconcileAndLayout(spTree, 300.0'f32, 40.0'f32, retained, ns, input, evs, meas,
                      layoutRects = addr rects)
-  doAssert abs(rects["tA"].w - 6.5'f32) < 0.01'f32
-  doAssert abs(rects["spFill"].w - 287.0'f32) < 0.01'f32
-  doAssert abs(rects["tB"].x - 293.5'f32) < 0.01'f32
+  doAssert abs(rects["tA"].w - 7.0'f32) < 0.01'f32
+  doAssert abs(rects["spFill"].w - 286.0'f32) < 0.01'f32
+  doAssert abs(rects["tB"].x - 293.0'f32) < 0.01'f32
 
 ## Phase 17: wkText word-wrap height + per-line draw commands.
 proc testWidgetTextWrap() =
@@ -406,11 +410,11 @@ proc testWidgetTextWrap() =
   var rects = initTable[string, Rect]()
   reconcileAndLayout(buildTree(false), 400.0'f32, 300.0'f32, retained, ns, input, evs, meas,
                      layoutRects = addr rects)
-  doAssert abs(rects["wWrapTxt"].h - 16.25'f32) < 0.01'f32 # unwrapped single line
+  doAssert abs(rects["wWrapTxt"].h - 17.5'f32) < 0.01'f32 # unwrapped single line
   reconcileAndLayout(buildTree(true), 400.0'f32, 300.0'f32, retained, ns, input, evs, meas,
                      layoutRects = addr rects)
   doAssert abs(rects["wWrapTxt"].w - 100.0'f32) < 0.01'f32
-  doAssert abs(rects["wWrapTxt"].h - 32.5'f32) < 0.01'f32 # two wrapped lines
+  doAssert abs(rects["wWrapTxt"].h - 35.0'f32) < 0.01'f32 # two wrapped lines
   let txtIdx = findNodeIndex(ns, "wWrapTxt")
   doAssert txtIdx >= 0 and ns[txtIdx].wrappedText
   var scr = ScreenIR(refW1: 400.0'f32, refH1: 300.0'f32, nodes: ns)
@@ -424,7 +428,7 @@ proc testWidgetTextWrap() =
       if c.text.contains("coração"): sawCora = true
       if c.text.contains("€100"): sawEuro = true
       if c.text.len > 0: ys.add(c.y)
-    of cmdRect, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath:
+    of cmdRect, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath, cmdLayerPush, cmdLayerPop:
       discard
   doAssert sawCora and sawEuro
   doAssert ys.len >= 2 and abs(ys[0] - ys[1]) > 1.0'f32

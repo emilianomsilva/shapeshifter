@@ -1,0 +1,143 @@
+## Phase 3/4/5 text-rendering regression suite: linear-light blending,
+## fontconfig/env settings, stem-darkening probe (Phases 1-2 live in test_audit_fixes).
+
+import std/[math, os]
+import contracts/[draw_cmd, geometry]
+import backends/[font_config, font_ft_hinter, font_stb, render_software]
+
+const
+  EmbeddedInterRegular = staticRead("../src/vendor/fonts/Inter-Regular.ttf")
+  EmbeddedInterBoldOtf = staticRead("../src/vendor/fonts/Inter-Bold.otf")
+  InkCol = Color(r: 15'u8, g: 23'u8, b: 42'u8, a: 255'u8)
+  PaperCol = Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8)
+
+proc testLinearBlending() =
+  ## Phase 3: blending happens in linear light (exact sRGB EOTF), alpha is
+  ## not gamma coded, and opaque draws round-trip to their exact bytes.
+  var px = @[255'u8, 255'u8, 255'u8, 255'u8]
+  blendPxMode(px, 1'i32, 0'i32, 0'i32, 0.0'f32, 0.0'f32, 0.0'f32, 0.5'f32, 0'i32)
+  ## encode(0.5 linear) = 187.5 -> 188 (gamma-space mixing would give 128).
+  doAssert px[0] >= 186'u8 and px[0] <= 190'u8, "linear 50% black/white = " & $px[0]
+  var px2 = @[12'u8, 128'u8, 250'u8, 255'u8]
+  blendPxMode(px2, 1'i32, 0'i32, 0'i32, 200.0'f32, 30.0'f32, 99.0'f32, 1.0'f32, 0'i32)
+  doAssert px2[0] == 200'u8 and px2[1] == 30'u8 and px2[2] == 99'u8,
+    "opaque round-trip must be exact: " & $px2[0] & "," & $px2[1] & "," & $px2[2]
+  var px3 = @[128'u8, 128'u8, 128'u8, 255'u8]
+  blendPxMode(px3, 1'i32, 0'i32, 0'i32, 255.0'f32, 255.0'f32, 255.0'f32, 1.0'f32, 2'i32)
+  doAssert abs(int(px3[0]) - 128) <= 1, "multiply-by-white is identity: " & $px3[0]
+  var px4 = @[200'u8, 200'u8, 200'u8, 255'u8]
+  blendPxMode(px4, 1'i32, 0'i32, 0'i32, 0.0'f32, 0.0'f32, 0.0'f32, 1.0'f32, 2'i32)
+  doAssert px4[0] == 0'u8 and px4[3] == 255'u8, "multiply-by-black zeroes rgb, keeps dst alpha"
+
+proc testFontRenderSettings() =
+  ## Phase 4: fontconfig XML parsing + env override precedence.
+  var s = DefaultFontSettings
+  s.applyFontconfigXml("<fontconfig><match>" &
+    "<edit name=\"rgba\" mode=\"append\"><const>bgr</const></edit>" &
+    "<edit name=\"hintstyle\" mode=\"assign\"><const>hintfull</const></edit>" &
+    "<edit name=\"antialias\" mode=\"assign\"><bool>false</bool></edit>" &
+    "<edit name=\"lcdfilter\" mode=\"append\"><const>lcdlight</const></edit>" &
+    "<edit name=\"gamma\" mode=\"assign\"><double>1.4</double></edit>" &
+    "</match></fontconfig>")
+  doAssert s.rgba == "bgr" and s.hinting == "full" and not s.antialias
+  doAssert s.lcdFilter == "light" and abs(s.gamma - 1.4'f32) < 0.01'f32
+  putEnv("SHAPESHIFTER_LCD", "rgb")
+  let envRgba = queryFontRenderSettings().rgba
+  putEnv("SHAPESHIFTER_LCD", "")
+  doAssert envRgba == "rgb", "env must override fontconfig: " & envRgba
+  let live = queryFontRenderSettings()
+  doAssert live.hinting.len > 0 and live.source.len > 0
+  let eng = initFontEngine(EmbeddedInterRegular, "", nil, nil)
+  doAssert eng.fontSettings.source.len > 0
+  doAssert eng.textGamma > 0.0'f32
+
+proc testStemDarkeningProbe() =
+  ## Phase 5: empirical probe — TTF native hinting legitimately reports 0
+  ## (FreeType has no truetype stem-darkening; Cairo behaves the same),
+  ## while a CFF/OTF face measurably gains ink at small sizes.
+  let eng = initFontEngine(EmbeddedInterRegular, "", nil, nil)
+  let rep = eng.stemDarkeningReport()
+  doAssert rep.delta >= 0'i32
+  doAssert rep.hintLoad in [0'i32, 0x10000'i32, 0x2'i32]
+  var otfBytes = EmbeddedInterBoldOtf
+  let h = initFtHinter()
+  if h != nil:
+    let idx = addMemoryFace(h, otfBytes)
+    if idx >= 0:
+      let probe = probeStemDarkening(h, idx)
+      doAssert probe.delta > 0,
+        "CFF stem darkening must add ink at 12px (delta=" & $probe.delta & ")"
+
+proc testSubpixelPhaseGlyphs() =
+  ## WebView-parity text: quarter-pixel phases are distinct cache entries
+  ## (FreeType path) with identical advances.
+  let eng = initFontEngine(EmbeddedInterRegular, "", nil, nil)
+  let g0 = eng.ensureGlyph(int32(ord('A')), 20.0'f32, 400'i32, 1.0'f32, false, false, 0'i32)
+  doAssert g0.bmpW > 0'i32 and g0.advanceLogical > 0.0'f32
+  let g2 = eng.ensureGlyph(int32(ord('A')), 20.0'f32, 400'i32, 1.0'f32, false, false, 2'i32)
+  doAssert g2.bmpW > 0'i32
+  doAssert abs(g0.advanceLogical - g2.advanceLogical) < 0.01'f32
+  ## LCD mode (fontconfig rgb on this host, or forced): phases must engage
+  ## there too — distinct atlas entries, not collapsed phase-0 snapping.
+  eng.lcdMode = true
+  let l0 = eng.ensureGlyph(int32(ord('H')), 20.0'f32, 400'i32, 1.0'f32, false, false, 0'i32)
+  let l2 = eng.ensureGlyph(int32(ord('H')), 20.0'f32, 400'i32, 1.0'f32, false, false, 2'i32)
+  doAssert l0.bmpW > 0'i32 and l2.bmpW > 0'i32
+  doAssert l0.u0 != l2.u0, "LCD phase glyphs must be distinct atlas entries"
+
+proc testLcdAtlasUpload() =
+  ## Phase 1 (LCD): with lcdMode on, glyph uploads are RGBA (4ch) and the
+  ## software renderer blends subpixel coverage without crashing.
+  var sawRgba = false
+  let eng = initFontEngine(EmbeddedInterRegular, "",
+    proc (x, y, w, h: int32; pixels: openArray[uint8]) {.gcsafe, raises: [].} =
+      if pixels.len == int(w) * int(h) * 4:
+        sawRgba = true,
+    nil)
+  eng.lcdMode = true
+  let g = eng.ensureGlyph(int32(ord('H')), 20.0'f32, 400'i32, 1.0'f32)
+  doAssert g.bmpW > 0'i32 and sawRgba, "LCD atlas must upload RGBA texels"
+  let cmds = @[DrawCmd(kind: cmdText, x: 2.0'f32, y: 2.0'f32, lineHeight: 24.0'f32,
+                       text: "Hamburg", fontSize: 20.0'f32, fontWeight: 400'i32,
+                       color: InkCol)]
+  let surf = renderToRgba(120'i32, 32'i32, PaperCol, cmds, eng, [])
+  var darkPx = 0
+  for i in 0 ..< surf.rgba.len div 4:
+    if int(surf.rgba[i * 4]) < 200:
+      inc darkPx
+  doAssert darkPx > 20, "LCD text must rasterize dark pixels"
+
+proc testHarfBuzzShaping() =
+  ## Phase 2: HarfBuzz shaping feeds the measurer (GPOS kern on "AV").
+  let eng = initFontEngine(EmbeddedInterRegular, "", nil, nil)
+  if not eng.enableHarfBuzz():
+    return ## libharfbuzz unavailable on this host: stb path remains
+  let shaped = eng.shapeRun("AV", 20.0'f32, 400'i32, false)
+  doAssert shaped.len == 2
+  var shapedW = 0.0'f32
+  for sg in shaped:
+    shapedW += sg.xAdvance
+  let stbW = eng.makeTextMeasurer()("AV", 20.0'f32, 400'i32)
+  doAssert shapedW > 0.0'f32 and shapedW <= stbW + 0.01'f32,
+    "GPOS kern should not widen AV: shaped=" & $shapedW & " stb=" & $stbW
+  let lig = eng.shapeRun("fi", 20.0'f32, 400'i32, false)
+  doAssert lig.len >= 1 and lig.len <= 2
+  ## Face-consistency guard: once the rasterizer resolves a run to a NAMED
+  ## face (which HarfBuzz does not know), shaped advances must be refused
+  ## (different font than the glyphs -> drifting letter spacing).
+  discard eng.registerNamedFont("testface", 700'i32, EmbeddedInterRegular)
+  doAssert eng.shapeRun("AV", 20.0'f32, 700'i32, false).len == 0,
+    "named-face run must not use slot-face HarfBuzz advances"
+
+
+proc runTextPhaseTests*() =
+  testSubpixelPhaseGlyphs()
+  testLcdAtlasUpload()
+  testHarfBuzzShaping()
+  testLinearBlending()
+  testFontRenderSettings()
+  testStemDarkeningProbe()
+  echo "test_text_phases.nim passed (linear blending, fontconfig/env settings, stem-darkening probe)."
+
+when isMainModule:
+  runTextPhaseTests()

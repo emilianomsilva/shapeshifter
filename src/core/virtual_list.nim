@@ -2,7 +2,7 @@
 ## Specification: docs/05_INTERACTION_AND_TEXT_ENGINE.md Section 3.
 
 import std/math
-import contracts/[events, geometry, nodes]
+import contracts/[events, geometry, layout_ext_types, nodes]
 
 const
   WheelLinesPerNotch* = 3.0'f32
@@ -61,8 +61,15 @@ func computeVirtualListMetrics*(rect: Rect; rowHeight: float32;
     thumbRect: thumb
   )
 
+func decayOverscroll*(offset: float32; maxScroll: float32; dt: float32): float32
+
 func updateVirtualList*(node: var InteractiveNode; state: UiInputState;
-                        events: var seq[UiEvent]) =
+                        events: var seq[UiEvent]; dt = 0.0'f32; scrollHover = false) =
+  ## `scrollHover`: wheel targeting this viewport as the innermost ancestor
+  ## of the hovered node (singleChildScroll pages) without faking row hover.
+  ## AUDIT §6.2: with dt > 0 the wheel chases a target offset with an
+  ## exponential glide (~150ms settle) + overscroll decay; dt <= 0 keeps the
+  ## legacy instantaneous snap (headless callers/tests).
   ## Applies mouse wheel scroll, scrollbar thumb drag/track click, row hover, and row selection.
   if node.kind != nkViewport or node.disabled or not node.visible:
     node.list.draggingScrollbar = false
@@ -89,6 +96,7 @@ func updateVirtualList*(node: var InteractiveNode; state: UiInputState;
         let targetThumbY = state.mouseY - node.list.dragGrabOffsetY
         let ratio = clamp((targetThumbY - metrics.trackRect.y) / travel, 0.0'f32, 1.0'f32)
         node.list.scrollY = ratio * maxScroll
+        node.list.hasScrollTarget = false
       node.list.scrollbarHovered = true
       node.list.hoveredIndex = NoRow
       return
@@ -110,15 +118,43 @@ func updateVirtualList*(node: var InteractiveNode; state: UiInputState;
         let targetThumbY = state.mouseY - node.list.dragGrabOffsetY
         let ratio = clamp((targetThumbY - metrics.trackRect.y) / travel, 0.0'f32, 1.0'f32)
         node.list.scrollY = ratio * maxScroll
+        node.list.hasScrollTarget = false
     node.list.draggingScrollbar = true
     node.list.hoveredIndex = NoRow
     return
 
-  if state.hoveredId == node.id and state.wheelDeltaY != 0.0'f32:
-    node.list.scrollY = clamp(
-      node.list.scrollY - state.wheelDeltaY * safeRowH * WheelLinesPerNotch,
-      0.0'f32, maxScroll
-    )
+  if (state.hoveredId == node.id or scrollHover) and state.wheelDeltaY != 0.0'f32:
+    if not node.list.hasScrollTarget:
+      node.list.scrollTargetY = node.list.scrollY
+      node.list.scrollTargetX = node.list.scrollX
+    node.list.scrollTargetY = clamp(
+      node.list.scrollTargetY - state.wheelDeltaY * safeRowH * WheelLinesPerNotch,
+      0.0'f32, maxScroll)
+    node.list.hasScrollTarget = true
+  if (state.hoveredId == node.id or scrollHover) and state.wheelDeltaX != 0.0'f32:
+    if not node.list.hasScrollTarget:
+      node.list.scrollTargetY = node.list.scrollY
+      node.list.scrollTargetX = node.list.scrollX
+    let maxScrollX = max(0.0'f32, float32(node.list.itemCount) * safeRowH - node.rect.w)
+    node.list.scrollTargetX = clamp(
+      node.list.scrollTargetX - state.wheelDeltaX * safeRowH * WheelLinesPerNotch,
+      0.0'f32, maxScrollX)
+    node.list.hasScrollTarget = true
+  if node.list.hasScrollTarget:
+    if dt > 0.0'f32:
+      let chase = clamp(dt * 18.0'f32, 0.0'f32, 1.0'f32)
+      node.list.scrollY += (node.list.scrollTargetY - node.list.scrollY) * chase
+      node.list.scrollX += (node.list.scrollTargetX - node.list.scrollX) * chase
+      node.list.scrollY = decayOverscroll(node.list.scrollY, maxScroll, dt)
+      if abs(node.list.scrollTargetY - node.list.scrollY) < 0.05'f32 and
+         abs(node.list.scrollTargetX - node.list.scrollX) < 0.05'f32:
+        node.list.scrollY = node.list.scrollTargetY
+        node.list.scrollX = node.list.scrollTargetX
+        node.list.hasScrollTarget = false
+    else:
+      node.list.scrollY = clamp(node.list.scrollTargetY, 0.0'f32, maxScroll)
+      node.list.scrollX = node.list.scrollTargetX
+      node.list.hasScrollTarget = false
   else:
     node.list.scrollY = clamp(node.list.scrollY, 0.0'f32, maxScroll)
 
@@ -133,3 +169,83 @@ func updateVirtualList*(node: var InteractiveNode; state: UiInputState;
       node.list.hoveredIndex = NoRow
   else:
     node.list.hoveredIndex = NoRow
+
+proc updateVirtualListInContext*(nodes: var openArray[InteractiveNode]; idx: int;
+                                state: UiInputState; events: var seq[UiEvent];
+                                dt = 0.0'f32) =
+  ## Context-aware update (AUDIT showcase report): wheel over descendant
+  ## widgets — or over panels/empty areas inside the page (hit-test yields
+  ## no node there) — scrolls the innermost viewport under the pointer.
+  var scrollHover = false
+  let inRect = state.mouseX >= nodes[idx].rect.x and
+               state.mouseX <= nodes[idx].rect.x + nodes[idx].rect.w and
+               state.mouseY >= nodes[idx].rect.y and
+               state.mouseY <= nodes[idx].rect.y + nodes[idx].rect.h
+  if inRect and state.hoveredId != nodes[idx].id:
+    # Innermost viewport under the pointer = highest-zOrder viewport whose
+    # rect contains it (pages contain nested scrollers correctly).
+    var innermost = -1
+    var bestZ = -1'i32
+    for j in 0 .. nodes.high:
+      if nodes[j].kind == nkViewport and
+         state.mouseX >= nodes[j].rect.x and state.mouseX <= nodes[j].rect.x + nodes[j].rect.w and
+         state.mouseY >= nodes[j].rect.y and state.mouseY <= nodes[j].rect.y + nodes[j].rect.h and
+         nodes[j].zOrder > bestZ:
+        bestZ = nodes[j].zOrder
+        innermost = j
+    if innermost == idx:
+      if state.hoveredId.len == 0:
+        scrollHover = true
+      else:
+        var hIdx = -1
+        for j in 0 .. nodes.high:
+          if nodes[j].id == state.hoveredId:
+            hIdx = j; break
+        if hIdx >= 0:
+          var anc = nodes[hIdx].parentId
+          var steps = 0
+          while anc.len > 0 and steps <= nodes.len:
+            var aIdx = -1
+            for j in 0 .. nodes.high:
+              if nodes[j].id == anc:
+                aIdx = j; break
+            if aIdx < 0: break
+            if nodes[aIdx].kind == nkViewport:
+              scrollHover = aIdx == idx
+              break
+            anc = nodes[aIdx].parentId
+            inc steps
+  updateVirtualList(nodes[idx], state, events, dt, scrollHover)
+
+const BounceOverscroll* = 64.0'f32 ## px of elastic overscroll allowed by spBouncing
+
+func clampScrollOffset*(offset: float32; maxScroll: float32; physics: ScrollPhysics): float32 =
+  ## Clamps a scroll offset per physics policy (deterministic, dt-free).
+  let safeMax = max(0.0'f32, maxScroll)
+  case physics
+  of spClamping:
+    result = clamp(offset, 0.0'f32, safeMax)
+  of spBouncing:
+    result = clamp(offset, -BounceOverscroll, safeMax + BounceOverscroll)
+  of spNeverScroll:
+    result = offset
+
+func applyWheelScroll*(offset: float32; wheelDelta: float32; maxScroll: float32;
+                       physics: ScrollPhysics; notchStep = 28.0'f32): tuple[offset: float32, consumed: bool] =
+  ## Applies one wheel delta. Sign matches `updateVirtualList`: wheelDeltaY +1
+  ## per notch away from the user scrolls UP (offset decreases).
+  if physics == spNeverScroll:
+    return (offset: offset, consumed: false)
+  let newOff = clampScrollOffset(offset - wheelDelta * notchStep, maxScroll, physics)
+  result = (offset: newOff, consumed: newOff != offset)
+
+func decayOverscroll*(offset: float32; maxScroll: float32; dt: float32): float32 =
+  ## Springs an overscrolled offset back toward [0, maxScroll]; deterministic in dt.
+  let safeMax = max(0.0'f32, maxScroll)
+  let factor = clamp(dt * 10.0'f32, 0.0'f32, 1.0'f32)
+  if offset < 0.0'f32:
+    result = offset + (0.0'f32 - offset) * factor
+  elif offset > safeMax:
+    result = offset + (safeMax - offset) * factor
+  else:
+    result = offset

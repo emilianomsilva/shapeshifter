@@ -30,6 +30,7 @@ type
     caaCenter
     caaEnd
     caaStretch
+    caaBaseline
 
 func tight*(w, h: float32): BoxConstraints {.inline.} =
   let sw = max(0.0'f32, w)

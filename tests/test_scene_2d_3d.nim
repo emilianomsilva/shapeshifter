@@ -237,7 +237,7 @@ proc testPixelVectorAndAnime2DEngine() =
           for k in countup(1, c.points.high, 2):
             mnY = min(mnY, c.points[k]); mxY = max(mxY, c.points[k])
           result += (mxY - mnY)
-      of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage:
+      of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdLayerPush, cmdLayerPop:
         discard
   doAssert cmdsOpen.len > 15 and sumPathSpanY(cmdsBlink) < sumPathSpanY(cmdsOpen) - 10.0'f32
 
@@ -280,14 +280,15 @@ proc testScene2DBlendModes() =
     case c.kind
     of cmdRect:
       if c.blend == 1'i32: sawAddBlend = true
-    of cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath:
+    of cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath, cmdLayerPush, cmdLayerPop:
       discard
   doAssert sawAddBlend
   let addSurf = renderToRgba(100'i32, 60'i32, addScene.clearColor, addCmds)
   let ap = pxAt(addSurf, 75'i32, 30'i32)
-  doAssert ap.r >= 120 and ap.r <= 136, "additive r: " & $ap.r
+  ## Phase 3 linear: src.r=255 (lin 1.0) * a=0.502 -> encode(0.502) = 188.
+  doAssert ap.r >= 182 and ap.r <= 194, "additive r: " & $ap.r
   doAssert ap.b >= 95, "additive b must keep dst (normal blending would halve it): " & $ap.b
-  # Multiply: dst * src / 255 (alpha-composited).
+  # Multiply: dst * src in linear space (alpha-composited); r ~= 99-100.
   var mulScene = Scene2D(
     width: 100.0'f32, height: 60.0'f32, cameraX: 50.0'f32, cameraY: 30.0'f32, cameraZoom: 1.0'f32,
     clearColor: Color(r: 200'u8, g: 200'u8, b: 200'u8, a: 255'u8),

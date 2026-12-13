@@ -1,0 +1,151 @@
+## Pure deterministic gesture recognizers (tap/double-tap/long-press/pan/pinch).
+## Layer 2 (core): imports contracts/events + std/math ONLY; frame dt is explicit.
+
+import std/math
+import contracts/events
+
+const
+  TapSlop* = 12.0'f32 ## px of movement tolerated before a press becomes a pan
+  DoubleTapWindow* = 0.30'f32 ## seconds between tap releases for a double-tap
+  LongPressHold* = 0.50'f32 ## seconds held (within slop) before a long-press
+  ScaleEpsilon* = 0.0001'f32 ## pinch factor deadband around 1.0
+
+type
+  GestureTracker* = object
+    pressId*: string ## hit id captured at press; pan/scale keep targeting it
+    isDown*: bool
+    pressX*: float32
+    pressY*: float32
+    lastX*: float32
+    lastY*: float32
+    hasLast*: bool
+    holdTime*: float32 ## accumulated dt while down (press frame excluded)
+    longFired*: bool
+    panActive*: bool
+    prevDist*: float32 ## previous two-pointer distance (pinch baseline)
+    hasPrevDist*: bool
+    lastTapId*: string
+    lastTapAgo*: float32 ## seconds since last tap release (dt-accumulated)
+    hasLastTap*: bool
+
+proc initGestureTracker*(): GestureTracker =
+  GestureTracker(pressId: "", isDown: false, pressX: 0.0'f32, pressY: 0.0'f32,
+                 lastX: 0.0'f32, lastY: 0.0'f32, hasLast: false, holdTime: 0.0'f32,
+                 longFired: false, panActive: false, prevDist: 0.0'f32,
+                 hasPrevDist: false, lastTapId: "", lastTapAgo: 0.0'f32,
+                 hasLastTap: false)
+
+proc resetGestureTracker*(t: var GestureTracker) =
+  t = initGestureTracker()
+
+proc makeGestureEvent(kind: UiEventKind; targetId: string; x, y: float32;
+                      deltaX, deltaY: float32; scaleFactor: float32;
+                      pointerKind: int32): UiEvent {.inline.} =
+  UiEvent(kind: kind, targetId: targetId, rowIndex: NoRow, payload: "",
+          px: x, py: y, deltaX: deltaX, deltaY: deltaY,
+          scaleFactor: scaleFactor, pointerId: 0'i32, pointerKind: pointerKind)
+
+proc clearPress(t: var GestureTracker) =
+  ## Ends the current press; the double-tap memory survives until its window lapses.
+  t.pressId = ""
+  t.isDown = false
+  t.holdTime = 0.0'f32
+  t.longFired = false
+  t.panActive = false
+  t.prevDist = 0.0'f32
+  t.hasPrevDist = false
+
+proc dist2(x1, y1, x2, y2: float32): float32 {.inline.} =
+  let dx = x1 - x2
+  let dy = y1 - y2
+  sqrt(dx * dx + dy * dy)
+
+proc updateGestures*(t: var GestureTracker; input: UiInputState; dt: float32;
+                     hitId: string; events: var seq[UiEvent]) =
+  ## Advances every recognizer by one frame. `hitId` is the widget under the
+  ## primary pointer this frame ("" = none); pan/scale keep the press hit id.
+  if t.hasLastTap:
+    t.lastTapAgo += dt
+
+  if input.pointerCancelled:
+    events.add(makeGestureEvent(evPointerCancel, t.pressId, input.mouseX, input.mouseY,
+                                0.0'f32, 0.0'f32, 0.0'f32, input.pointerKind))
+    clearPress(t)
+    t.lastX = input.mouseX
+    t.lastY = input.mouseY
+    t.hasLast = true
+    return
+
+  if input.mouseJustPressed and not t.isDown:
+    t.pressId = hitId
+    t.isDown = true
+    t.pressX = input.mouseX
+    t.pressY = input.mouseY
+    t.holdTime = 0.0'f32
+    t.longFired = false
+    t.panActive = false
+    t.prevDist = 0.0'f32
+    t.hasPrevDist = false
+
+  let deltaX = if t.hasLast: input.mouseX - t.lastX else: input.mouseX - input.prevMouseX
+  let deltaY = if t.hasLast: input.mouseY - t.lastY else: input.mouseY - input.prevMouseY
+
+  if t.isDown and not input.mouseJustPressed and not input.mouseJustReleased:
+    t.holdTime += dt
+    let moveDist = dist2(input.mouseX, input.mouseY, t.pressX, t.pressY)
+    if moveDist <= TapSlop:
+      if t.holdTime >= LongPressHold and not t.longFired and not t.panActive and
+          t.pressId.len > 0:
+        t.longFired = true
+        events.add(makeGestureEvent(evLongPress, t.pressId, input.mouseX, input.mouseY,
+                                    0.0'f32, 0.0'f32, 0.0'f32, input.pointerKind))
+    else:
+      if t.pressId.len > 0:
+        if not t.panActive:
+          t.panActive = true
+          events.add(makeGestureEvent(evPanStart, t.pressId, input.mouseX, input.mouseY,
+                                      deltaX, deltaY, 0.0'f32, input.pointerKind))
+        events.add(makeGestureEvent(evPanUpdate, t.pressId, input.mouseX, input.mouseY,
+                                    deltaX, deltaY, 0.0'f32, input.pointerKind))
+
+  if input.pointerCount >= 2'i32:
+    let pinchDist = dist2(input.secondX, input.secondY, input.mouseX, input.mouseY)
+    if t.hasPrevDist and t.prevDist > 0.001'f32:
+      let factor = pinchDist / t.prevDist
+      let target = if t.isDown and t.pressId.len > 0: t.pressId else: hitId
+      if target.len > 0 and abs(factor - 1.0'f32) > ScaleEpsilon:
+        events.add(makeGestureEvent(evScaleUpdate, target, input.mouseX, input.mouseY,
+                                    0.0'f32, 0.0'f32, factor, input.pointerKind))
+    t.prevDist = pinchDist
+    t.hasPrevDist = true
+  else:
+    t.prevDist = 0.0'f32
+    t.hasPrevDist = false
+
+  if input.mouseJustReleased and t.isDown:
+    if t.panActive:
+      if t.pressId.len > 0:
+        events.add(makeGestureEvent(evPanEnd, t.pressId, input.mouseX, input.mouseY,
+                                    deltaX, deltaY, 0.0'f32, input.pointerKind))
+    elif t.pressId.len > 0 and hitId == t.pressId and not t.longFired:
+      let moveDist = dist2(input.mouseX, input.mouseY, t.pressX, t.pressY)
+      if moveDist <= TapSlop and t.holdTime < LongPressHold:
+        events.add(makeGestureEvent(evTap, t.pressId, input.mouseX, input.mouseY,
+                                    0.0'f32, 0.0'f32, 0.0'f32, input.pointerKind))
+        if t.hasLastTap and t.lastTapId == t.pressId and t.lastTapAgo <= DoubleTapWindow:
+          events.add(makeGestureEvent(evDoubleTap, t.pressId, input.mouseX, input.mouseY,
+                                      0.0'f32, 0.0'f32, 0.0'f32, input.pointerKind))
+        t.lastTapId = t.pressId
+        t.lastTapAgo = 0.0'f32
+        t.hasLastTap = true
+    clearPress(t)
+
+  if hitId.len > 0 and (input.mouseX != input.prevMouseX or input.mouseY != input.prevMouseY):
+    events.add(makeGestureEvent(evPointerMove, hitId, input.mouseX, input.mouseY,
+                                input.mouseX - input.prevMouseX,
+                                input.mouseY - input.prevMouseY,
+                                0.0'f32, input.pointerKind))
+
+  t.lastX = input.mouseX
+  t.lastY = input.mouseY
+  t.hasLast = true

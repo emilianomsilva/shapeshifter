@@ -34,9 +34,9 @@ type
 
 const
   DemoRowCount* = 10_000
-  ActiveTabFill = Color(r: 43'u8, g: 59'u8, b: 86'u8, a: 255'u8)
+  ActiveTabFill = Color(r: 40'u8, g: 52'u8, b: 71'u8, a: 255'u8)
   ActiveTabBorder = Color(r: 59'u8, g: 130'u8, b: 246'u8, a: 255'u8)
-  ActiveTextColor = Color(r: 230'u8, g: 236'u8, b: 245'u8, a: 255'u8)
+  ActiveTextColor = Color(r: 237'u8, g: 242'u8, b: 247'u8, a: 255'u8)
   SampleTemplates = [
     "Ação #$1 - Coração & Configuração (€100)",
     "Über Module #$1 - München / São Paulo",
@@ -231,7 +231,7 @@ proc stepAppFrame*(app: var DemoApp; keyEv: TextInputEvent; clipboard: Clipboard
   let vpIdx = findNodeIndex(app.screen.nodes, "itemList")
   let prevHoverRow = if vpIdx >= 0: app.screen.nodes[vpIdx].list.hoveredIndex else: NoRow
   if vpIdx >= 0 and not ovRes.consumedClick:
-    updateVirtualList(app.screen.nodes[vpIdx], app.input, app.events)
+    updateVirtualList(app.screen.nodes[vpIdx], app.input, app.events, dt)
     if app.screen.nodes[vpIdx].list.hoveredIndex != prevHoverRow:
       result.needsRedraw = true
 
@@ -315,5 +315,5 @@ proc stepAppFrame*(app: var DemoApp; keyEv: TextInputEvent; clipboard: Clipboard
         app.screen.nodes[vpIdx].list.selectedIndex = 0'i32
         app.statusOverride = ""
         app.refreshStatusLabel()
-    of evMouseEnter, evMouseLeave, evFocus, evBlur, evOverlayOpen, evOverlayClose, evLinkClick:
+    of evMouseEnter, evMouseLeave, evFocus, evBlur, evOverlayOpen, evOverlayClose, evLinkClick, evTap, evDoubleTap, evLongPress, evPanStart, evPanUpdate, evPanEnd, evScaleUpdate, evPointerMove, evPointerCancel:
       discard

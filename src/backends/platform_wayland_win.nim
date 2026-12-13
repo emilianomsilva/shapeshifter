@@ -1,0 +1,129 @@
+## Wayland xdg_toplevel window controls (maximize, fullscreen, minimize,
+## interactive move/resize) for client-side decorations.
+## Layer 3 (backends): imports wayland_abi ONLY.
+## Split out of platform_wayland so the audit line cap holds; the facade in
+## platform_native dispatches here. All requests are no-ops until the
+## toplevel exists, and interactive requests reuse the last pointer serial
+## (the compositor requires them to follow a user gesture).
+
+import std/math
+import contracts/nodes
+import ./wayland_abi
+
+proc wlFlushTop*(wp: WaylandPlatform) =
+  if wp != nil and wp.dpy != nil:
+    discard wp.libs.wl.wlFlush(wp.dpy)
+
+proc setWindowMaximizedWl*(wp: WaylandPlatform; on: bool) =
+  if wp == nil or wp.xdgTop == nil: return
+  let op = if on: XdgToplevelSetMaximized else: XdgToplevelUnsetMaximized
+  discard wp.wlMarshal(wp.xdgTop, op, nil, wp.libs.wl.wlProxyVersion(wp.xdgTop), 0'u32, nil)
+  wlFlushTop(wp)
+
+proc setWindowFullscreenWl*(wp: WaylandPlatform; on: bool) =
+  if wp == nil or wp.xdgTop == nil: return
+  let op = if on: XdgToplevelSetFullscreen else: XdgToplevelUnsetFullscreen
+  discard wp.wlMarshal(wp.xdgTop, op, nil, wp.libs.wl.wlProxyVersion(wp.xdgTop), 0'u32, nil)
+  wlFlushTop(wp)
+
+proc minimizeWindowWl*(wp: WaylandPlatform) =
+  if wp == nil or wp.xdgTop == nil: return
+  discard wp.wlMarshal(wp.xdgTop, XdgToplevelSetMinimized, nil,
+    wp.libs.wl.wlProxyVersion(wp.xdgTop), 0'u32, nil)
+  wlFlushTop(wp)
+
+proc setWindowAppIdWl*(wp: WaylandPlatform; appId: string) =
+  ## Sets the xdg app_id (desktop-entry id) for icon/compositor matching.
+  if wp == nil or wp.xdgTop == nil or appId.len == 0: return
+  var args = [wlArgS(appId.cstring)]
+  discard wp.wlMarshal(wp.xdgTop, XdgToplevelSetAppId, nil,
+    wp.libs.wl.wlProxyVersion(wp.xdgTop), 0'u32, addr args[0])
+  wlFlushTop(wp)
+
+proc startWindowMoveWl*(wp: WaylandPlatform): bool =
+  ## Starts a compositor-driven interactive move. Must follow the pointer
+  ## press that raised the drag (serial-checked by the compositor).
+  if wp == nil or wp.xdgTop == nil or wp.seat == nil: return false
+  var args = [wlArgP(wp.seat), wlArgU(wp.lastSerial)]
+  discard wp.wlMarshal(wp.xdgTop, XdgToplevelMove, nil,
+    wp.libs.wl.wlProxyVersion(wp.xdgTop), 0'u32, addr args[0])
+  wlFlushTop(wp)
+  result = true
+
+proc startWindowResizeWl*(wp: WaylandPlatform; edges: uint32): bool =
+  ## Starts a compositor-driven interactive resize along `edges`
+  ## (xdg_resize_edge bits: top=1, bottom=2, left=4, right=8).
+  if wp == nil or wp.xdgTop == nil or wp.seat == nil or edges == 0'u32: return false
+  var args = [wlArgP(wp.seat), wlArgU(wp.lastSerial), wlArgU(edges)]
+  discard wp.wlMarshal(wp.xdgTop, XdgToplevelResize, nil,
+    wp.libs.wl.wlProxyVersion(wp.xdgTop), 0'u32, addr args[0])
+  wlFlushTop(wp)
+  result = true
+
+proc showWindowMenuWl*(wp: WaylandPlatform; x, y: int32) =
+  ## Asks the compositor for its window menu (CSD titlebar right-click).
+  if wp == nil or wp.xdgTop == nil or wp.seat == nil: return
+  var args = [wlArgP(wp.seat), wlArgU(wp.lastSerial), wlArgI(x), wlArgI(y)]
+  discard wp.wlMarshal(wp.xdgTop, XdgToplevelShowWindowMenu, nil,
+    wp.libs.wl.wlProxyVersion(wp.xdgTop), 0'u32, addr args[0])
+  wlFlushTop(wp)
+
+proc physDim*(wp: WaylandPlatform; logical: int32): int32 {.inline.} =
+  ## Physical px for a logical size at the current (possibly fractional) scale.
+  max(1'i32, int32(round(float32(logical) * wp.dpiScale)))
+
+proc setViewportDest*(wp: WaylandPlatform) =
+  if wp.viewportObj == nil: return
+  var args = [wlArgI(wp.winW), wlArgI(wp.winH)]
+  discard wp.wlMarshal(wp.viewportObj, WpViewportSetDestination, nil,
+                       wp.libs.wl.wlProxyVersion(wp.viewportObj), 0'u32, addr args[0])
+
+proc applyWlScale*(wp: WaylandPlatform) =
+  ## Re-apply buffer sizing after a scale change (AUDIT Tier 3): EGL window
+  ## at physical px; viewport destination = logical size when available,
+  ## else integer buffer_scale fallback.
+  if wp.eglWin != nil:
+    wp.libs.egl.eglWinResize(wp.eglWin, cint(physDim(wp, wp.winW)), cint(physDim(wp, wp.winH)), 0, 0)
+  if wp.viewportObj != nil:
+    setViewportDest(wp)
+  elif wp.wlSurf != nil and wp.libs.wl.wlProxyVersion(wp.wlSurf) >= 3'u32:
+    var scArgs = [wlArgI(max(1'i32, int32(round(wp.dpiScale))))]
+    discard wp.wlMarshal(wp.wlSurf, WlSurfaceSetBufferScale, nil, 3'u32, 0'u32, addr scArgs[0])
+  if wp.wlSurf != nil:
+    discard wp.wlMarshal(wp.wlSurf, WlSurfaceCommit, nil,
+                         wp.libs.wl.wlProxyVersion(wp.wlSurf), 0'u32, nil)
+  wp.redrawn = true
+
+
+proc syncWaylandWindowControls*(wp: WaylandPlatform; hoveredId: string;
+                                nodes: openArray[InteractiveNode]) =
+  ## AUDIT Tier 3: pressing on a dragRegion (app bar) starts a compositor
+  ## move with the press serial. Interactive descendants keep their clicks.
+  if wp == nil or wp.xdgTop == nil or not wp.mouseDown or wp.moveStarted or wp.resizing:
+    return
+  for i in 0 .. nodes.high:
+    let n = nodes[i]
+    if not n.dragRegion: continue
+    if wp.lastX < n.rect.x or wp.lastX > n.rect.x + n.rect.w or
+       wp.lastY < n.rect.y or wp.lastY > n.rect.y + n.rect.h:
+      continue
+    # Interactive (non-panel) descendant under the pointer keeps the press.
+    var hitIdx = -1
+    for j in 0 .. nodes.high:
+      if nodes[j].id == hoveredId:
+        hitIdx = j; break
+    if hitIdx >= 0 and nodes[hitIdx].kind != nkPanel:
+      var anc = nodes[hitIdx].parentId
+      var steps = 0
+      while anc.len > 0 and steps <= nodes.len:
+        if anc == n.id:
+          return
+        var found = false
+        for j in 0 .. nodes.high:
+          if nodes[j].id == anc:
+            anc = nodes[j].parentId; found = true; break
+        if not found: break
+        inc steps
+    if startWindowMoveWl(wp):
+      wp.moveStarted = true
+    return

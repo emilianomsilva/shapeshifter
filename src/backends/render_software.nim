@@ -3,51 +3,8 @@
 
 import std/[math, tables, unicode]
 import contracts/[draw_cmd, geometry, nodes, style]
-import ./[font_stb, image_stb, visual_math]
-
-type
-  SoftwareSurface* = object
-    width*: int32
-    height*: int32
-    rgba*: seq[uint8]
-
-func blendPxMode(dst: var seq[uint8]; w, x, y: int32; r, g, b, alpha: float32; mode: int32) {.inline.} =
-  ## mode mirrors DrawCmd.blend / GL blendFunc triples (Phase 18.1):
-  ## 0 normal SRC_ALPHA/ONE_MINUS_SRC_ALPHA, 1 additive SRC_ALPHA/ONE,
-  ## 2 multiply DST_COLOR/ZERO alpha-composited over the destination.
-  if alpha <= 0.001'f32: return
-  let a = clamp(alpha, 0.0'f32, 1.0'f32)
-  let off = (int(y) * int(w) + int(x)) * 4
-  let inv = 1.0'f32 - a
-  let d0 = float32(dst[off + 0]); let d1 = float32(dst[off + 1]); let d2 = float32(dst[off + 2])
-  var o0 = r * a + d0 * inv
-  var o1 = g * a + d1 * inv
-  var o2 = b * a + d2 * inv
-  var outA = 255.0'f32 * (a * a + (float32(dst[off + 3]) / 255.0'f32) * inv)
-  if mode == 1'i32:
-    o0 = r * a + d0; o1 = g * a + d1; o2 = b * a + d2
-    outA = 255.0'f32 * a * a + float32(dst[off + 3])
-  elif mode == 2'i32:
-    # GL DST_COLOR/ZERO: rgb = src*dst (src alpha ignored), a = srcA*dstA.
-    o0 = d0 * r / 255.0'f32
-    o1 = d1 * g / 255.0'f32
-    o2 = d2 * b / 255.0'f32
-    outA = a * float32(dst[off + 3])
-  dst[off + 0] = uint8(clamp(int(round(o0)), 0, 255))
-  dst[off + 1] = uint8(clamp(int(round(o1)), 0, 255))
-  dst[off + 2] = uint8(clamp(int(round(o2)), 0, 255))
-  dst[off + 3] = uint8(clamp(int(round(outA)), 0, 255))
-
-func blendPx(dst: var seq[uint8]; w, x, y: int32; r, g, b, alpha: float32) {.inline.} =
-  blendPxMode(dst, w, x, y, r, g, b, alpha, 0'i32)
-
-func smoothstep01(e0, e1, x: float32): float32 {.inline.} =
-  let t = clamp((x - e0) / max(0.0001'f32, e1 - e0), 0.0'f32, 1.0'f32)
-  t * t * (3.0'f32 - 2.0'f32 * t)
-
-func clipBounds(clipRect: Rect; surfW, surfH: int32): tuple[x0, y0, x1, y1: int32] =
-  (max(0'i32, int32(floor(clipRect.x))), max(0'i32, int32(floor(clipRect.y))),
-   min(surfW, int32(ceil(clipRect.x + clipRect.w))), min(surfH, int32(ceil(clipRect.y + clipRect.h))))
+import ./[font_stb, image_stb, render_software_layer, visual_math]
+export render_software_layer
 
 func pickEdgeColor(px, py, hw, hh: float32; ew: EdgeInsets; ec: EdgeColors): Color {.inline.} =
   var bestD = 1e9'f32
@@ -65,18 +22,20 @@ func pickEdgeColor(px, py, hw, hh: float32; ew: EdgeInsets; ec: EdgeColors): Col
     let d = (px + hw) / ew.left
     if d < bestD: result = ec.left
 
-proc rasterRect(surf: var SoftwareSurface; clip: Rect; rect: Rect; radii: CornerRadii;
+proc rasterRect(surf: var SoftwareSurface; clip: SoftClip; rect: Rect; radii: CornerRadii;
                 edges: EdgeInsets; fill: Color; ec: EdgeColors; blend: int32 = 0'i32) =
   let hw = rect.w * 0.5'f32; let hh = rect.h * 0.5'f32
   if hw <= 0.0'f32 or hh <= 0.0'f32: return
   let hasBorder = edges.top > 0.0'f32 or edges.right > 0.0'f32 or edges.bottom > 0.0'f32 or edges.left > 0.0'f32
-  let maxB = max(max(edges.top, edges.right), max(edges.bottom, edges.left))
   let innerHalfW = max(0.0'f32, hw - (edges.left + edges.right) * 0.5'f32)
   let innerHalfH = max(0.0'f32, hh - (edges.top + edges.bottom) * 0.5'f32)
   let shiftX = (edges.left - edges.right) * 0.5'f32; let shiftY = (edges.top - edges.bottom) * 0.5'f32
+  ## AUDIT §2.2: per-corner inner radius from the corner's two adjacent edges.
   let inRad = CornerRadii(
-    topLeft: max(0.0'f32, radii.topLeft - maxB), topRight: max(0.0'f32, radii.topRight - maxB),
-    bottomRight: max(0.0'f32, radii.bottomRight - maxB), bottomLeft: max(0.0'f32, radii.bottomLeft - maxB)
+    topLeft: max(0.0'f32, radii.topLeft - max(edges.top, edges.left)),
+    topRight: max(0.0'f32, radii.topRight - max(edges.top, edges.right)),
+    bottomRight: max(0.0'f32, radii.bottomRight - max(edges.bottom, edges.right)),
+    bottomLeft: max(0.0'f32, radii.bottomLeft - max(edges.bottom, edges.left))
   )
   let cb = clipBounds(clip, surf.width, surf.height)
   let x0 = max(cb.x0, int32(floor(rect.x - 1.0'f32))); let x1 = min(cb.x1, int32(ceil(rect.x + rect.w + 1.0'f32)))
@@ -87,7 +46,8 @@ proc rasterRect(surf: var SoftwareSurface; clip: Rect; rect: Rect; radii: Corner
     for x in x0 ..< x1:
       let px = (float32(x) + 0.5'f32) - cx
       let d = sdBox4(px, py, hw, hh, radii)
-      let outerA = 1.0'f32 - smoothstep01(-0.5'f32, 0.5'f32, d)
+      var outerA = 1.0'f32 - smoothstep01(-0.5'f32, 0.5'f32, d)
+      outerA *= clipMaskAt(clip, float32(x) + 0.5'f32, float32(y) + 0.5'f32)
       if outerA <= 0.001'f32: continue
       var colR = float32(fill.r); var colG = float32(fill.g); var colB = float32(fill.b)
       var colA = float32(fill.a) / 255.0'f32
@@ -95,18 +55,26 @@ proc rasterRect(surf: var SoftwareSurface; clip: Rect; rect: Rect; radii: Corner
         let dIn = sdBox4(px - shiftX, py - shiftY, innerHalfW, innerHalfH, inRad)
         let inMask = 1.0'f32 - smoothstep01(-0.5'f32, 0.5'f32, dIn)
         let bc = pickEdgeColor(px, py, hw, hh, edges, ec)
-        colR = float32(bc.r) * (1.0'f32 - inMask) + colR * inMask
-        colG = float32(bc.g) * (1.0'f32 - inMask) + colG * inMask
-        colB = float32(bc.b) * (1.0'f32 - inMask) + colB * inMask
-        colA = (float32(bc.a) / 255.0'f32) * (1.0'f32 - inMask) + colA * inMask
+        ## AUDIT §2.2: premultiplied border-over-fill composite.
+        let bMask = 1.0'f32 - inMask
+        let bA01 = float32(bc.a) / 255.0'f32
+        let outA = bA01 * bMask + colA * inMask
+        if outA > 0.0001'f32:
+          colR = (float32(bc.r) * bA01 * bMask + colR * colA * inMask) / outA
+          colG = (float32(bc.g) * bA01 * bMask + colG * colA * inMask) / outA
+          colB = (float32(bc.b) * bA01 * bMask + colB * colA * inMask) / outA
+        colA = outA
       surf.rgba.blendPxMode(surf.width, x, y, colR, colG, colB, colA * outerA, blend)
 
-proc rasterShadow(surf: var SoftwareSurface; clip: Rect; shadowRect: Rect; rad: CornerRadii;
-                  offX, offY, blurRadius, spreadRadius: float32; col: Color) =
+proc rasterShadow(surf: var SoftwareSurface; clip: SoftClip; shadowRect: Rect; rad: CornerRadii;
+                  offX, offY, blurRadius, spreadRadius: float32; col: Color; inset = false) =
   if shadowRect.w <= 0.0'f32 or shadowRect.h <= 0.0'f32: return
   let bw = max(1.0'f32, shadowRect.w + spreadRadius * 2.0'f32)
   let bh = max(1.0'f32, shadowRect.h + spreadRadius * 2.0'f32)
   let hw = bw * 0.5'f32; let hh = bh * 0.5'f32
+  let growRad = CornerRadii(
+    topLeft: max(0.0'f32, rad.topLeft + spreadRadius), topRight: max(0.0'f32, rad.topRight + spreadRadius),
+    bottomRight: max(0.0'f32, rad.bottomRight + spreadRadius), bottomLeft: max(0.0'f32, rad.bottomLeft + spreadRadius))
   let pad = ceil(max(1.5'f32, blurRadius * 1.6'f32))
   let cx = shadowRect.x + shadowRect.w * 0.5'f32 + offX
   let cy = shadowRect.y + shadowRect.h * 0.5'f32 + offY
@@ -118,7 +86,8 @@ proc rasterShadow(surf: var SoftwareSurface; clip: Rect; shadowRect: Rect; rad: 
     let ly = (float32(y) + 0.5'f32) - cy
     for x in x0 ..< x1:
       let lx = (float32(x) + 0.5'f32) - cx
-      let cov = boxShadowCoverage(lx, ly, hw, hh, rad.topLeft, blurRadius)
+      var cov = boxShadowCoverage2(lx, ly, offX, offY, hw, hh, growRad, blurRadius, inset)
+      cov *= clipMaskAt(clip, float32(x) + 0.5'f32, float32(y) + 0.5'f32)
       if cov > 0.002'f32:
         surf.rgba.blendPx(surf.width, x, y, float32(col.r), float32(col.g), float32(col.b), sa * cov)
 
@@ -138,7 +107,7 @@ proc sampleGradientColor(g: GradientSpec; t: float32): Color =
       )
   result = g.stops[^1].color
 
-proc rasterGradient(surf: var SoftwareSurface; clip, rc: Rect; rad: CornerRadii;
+proc rasterGradient(surf: var SoftwareSurface; clip: SoftClip; rc: Rect; rad: CornerRadii;
                     grad: GradientSpec; ew: EdgeInsets; ec: EdgeColors) =
   if rc.w <= 0.0'f32 or rc.h <= 0.0'f32: return
   let hw = rc.w * 0.5'f32; let hh = rc.h * 0.5'f32
@@ -154,45 +123,76 @@ proc rasterGradient(surf: var SoftwareSurface; clip, rc: Rect; rad: CornerRadii;
     for x in x0 ..< x1:
       let px = (float32(x) + 0.5'f32) - cx
       let d = sdBox4(px, py, hw, hh, rad)
-      let mask = 1.0'f32 - smoothstep01(-0.5'f32, 0.5'f32, d)
+      var mask = 1.0'f32 - smoothstep01(-0.5'f32, 0.5'f32, d)
+      mask *= clipMaskAt(clip, float32(x) + 0.5'f32, float32(y) + 0.5'f32)
       if mask <= 0.001'f32: continue
       let t =
         if grad.kind == gkLinear: clamp((px * dirX + py * dirY) / span + 0.5'f32, 0.0'f32, 1.0'f32)
         else:
           let u = px / rc.w + 0.5'f32; let v = py / rc.h + 0.5'f32
           clamp(sqrt((u - grad.cx) * (u - grad.cx) + (v - grad.cy) * (v - grad.cy)) * 2.0'f32, 0.0'f32, 1.0'f32)
-      let col = sampleGradientColor(grad, t)
+      var col = sampleGradientColor(grad, t)
+      ## AUDIT §2.5: hash dither (matches GL intent; kills dark banding).
+      let hashV = sin(float64(x) * 12.9898 + float64(y) * 78.233) * 43758.5453
+      let dith = float32(hashV - floor(hashV) - 0.5)
+      col.r = uint8(clamp(int(col.r) + int(round(dith)), 0, 255))
+      col.g = uint8(clamp(int(col.g) + int(round(dith)), 0, 255))
+      col.b = uint8(clamp(int(col.b) + int(round(dith)), 0, 255))
       surf.rgba.blendPx(surf.width, x, y, float32(col.r), float32(col.g), float32(col.b),
                         (float32(col.a) / 255.0'f32) * mask)
   if ew.top > 0.0'f32 or ew.right > 0.0'f32 or ew.bottom > 0.0'f32 or ew.left > 0.0'f32:
     surf.rasterRect(clip, rc, rad, ew, Color(), ec)
 
-proc rasterImage(surf: var SoftwareSurface; clip, rc: Rect; rad: CornerRadii;
-                 imgId: string; tint: Color; imgs: Table[string, DecodedImage]; blend: int32 = 0'i32) =
+proc rasterImage(surf: var SoftwareSurface; clip: SoftClip; rc: Rect; rad: CornerRadii;
+                 imgId: string; tint: Color; imgs: Table[string, DecodedImage]; blend: int32 = 0'i32;
+                 srcRect: Rect = Rect(); hasSrcRect = false) =
   if imgId notin imgs or rc.w <= 0.0'f32 or rc.h <= 0.0'f32: return
   let img = imgs[imgId]; let hw = rc.w * 0.5'f32; let hh = rc.h * 0.5'f32
   let cb = clipBounds(clip, surf.width, surf.height)
   let x0 = max(cb.x0, int32(floor(rc.x))); let x1 = min(cb.x1, int32(ceil(rc.x + rc.w)))
   let y0 = max(cb.y0, int32(floor(rc.y))); let y1 = min(cb.y1, int32(ceil(rc.y + rc.h)))
   let cx = rc.x + hw; let cy = rc.y + hh; let tintA = float32(tint.a) / 255.0'f32
+  let su0 = if hasSrcRect: srcRect.x else: 0.0'f32
+  let sv0 = if hasSrcRect: srcRect.y else: 0.0'f32
+  let suW = if hasSrcRect: srcRect.w else: 1.0'f32
+  let svH = if hasSrcRect: srcRect.h else: 1.0'f32
+  let iw = max(1, int(img.width)); let ih = max(1, int(img.height))
+  proc sampleBilinear(uu, vv: float32): tuple[r, g, b, a: float32] =
+    ## AUDIT §3.2: bilinear sampling (was nearest-only) in UV space.
+    ## Standard texel-center mapping: texel i center sits at (i+0.5)/size.
+    let fx = clamp(clamp(uu, 0.0'f32, 1.0'f32) * float32(iw) - 0.5'f32,
+                   0.0'f32, float32(max(0, iw - 1)))
+    let fy = clamp(clamp(vv, 0.0'f32, 1.0'f32) * float32(ih) - 0.5'f32,
+                   0.0'f32, float32(max(0, ih - 1)))
+    let xA = int(floor(fx)); let yA = int(floor(fy))
+    let xB = min(iw - 1, xA + 1); let yB = min(ih - 1, yA + 1)
+    let tx = fx - float32(xA); let ty = fy - float32(yA)
+    var acc: array[4, float32]
+    for (xx, yy, ww) in [(xA, yA, (1.0'f32 - tx) * (1.0'f32 - ty)), (xB, yA, tx * (1.0'f32 - ty)),
+                         (xA, yB, (1.0'f32 - tx) * ty), (xB, yB, tx * ty)]:
+      let off = (yy * iw + xx) * 4
+      for ch in 0 .. 3:
+        acc[ch] += float32(img.rgba[off + ch]) * ww
+    result = (acc[0], acc[1], acc[2], acc[3])
   for y in y0 ..< y1:
     let v = ((float32(y) + 0.5'f32) - rc.y) / rc.h
-    let sy = clamp(int(floor(v * float32(img.height))), 0, int(img.height) - 1)
+    let vv = sv0 + v * svH
     let py = (float32(y) + 0.5'f32) - cy
     for x in x0 ..< x1:
       let px = (float32(x) + 0.5'f32) - cx
-      let mask = 1.0'f32 - smoothstep01(-0.5'f32, 0.5'f32, sdBox4(px, py, hw, hh, rad))
+      var mask = 1.0'f32 - smoothstep01(-0.5'f32, 0.5'f32, sdBox4(px, py, hw, hh, rad))
+      mask *= clipMaskAt(clip, float32(x) + 0.5'f32, float32(y) + 0.5'f32)
       if mask <= 0.001'f32: continue
       let u = ((float32(x) + 0.5'f32) - rc.x) / rc.w
-      let sx = clamp(int(floor(u * float32(img.width))), 0, int(img.width) - 1)
-      let pOff = (sy * int(img.width) + sx) * 4
+      let uu = su0 + u * suW
+      let smp = sampleBilinear(uu, vv)
       surf.rgba.blendPxMode(surf.width, x, y,
-        float32(img.rgba[pOff + 0]) * (float32(tint.r) / 255.0'f32),
-        float32(img.rgba[pOff + 1]) * (float32(tint.g) / 255.0'f32),
-        float32(img.rgba[pOff + 2]) * (float32(tint.b) / 255.0'f32),
-        (float32(img.rgba[pOff + 3]) / 255.0'f32) * tintA * mask, blend)
+        smp.r * (float32(tint.r) / 255.0'f32),
+        smp.g * (float32(tint.g) / 255.0'f32),
+        smp.b * (float32(tint.b) / 255.0'f32),
+        (smp.a / 255.0'f32) * tintA * mask, blend)
 
-proc rasterTris(surf: var SoftwareSurface; clip: Rect; tris: openArray[float32]; col: Color; blend: int32 = 0'i32) =
+proc rasterTris(surf: var SoftwareSurface; clip: SoftClip; tris: openArray[float32]; col: Color; blend: int32 = 0'i32) =
   if col.a == 0'u8 or tris.len < 6: return
   let cb = clipBounds(clip, surf.width, surf.height)
   let fa = float32(col.a) / 255.0'f32
@@ -204,35 +204,59 @@ proc rasterTris(surf: var SoftwareSurface; clip: Rect; tris: openArray[float32];
     let maxX = min(cb.x1, int32(ceil(max(ax, max(bx, cx)))))
     let minY = max(cb.y0, int32(floor(min(ay, min(by, cy)))))
     let maxY = min(cb.y1, int32(ceil(max(ay, max(by, cy)))))
+    ## Analytic edge AA: coverage from signed distance to the nearest edge
+    ## (AUDIT SVG perfection pass; GL relies on MSAA for the same effect).
+    let area2 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+    let edgeSign = if area2 >= 0.0'f32: 1.0'f32 else: -1.0'f32
+    let len0 = max(0.0001'f32, sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay)))
+    let len1 = max(0.0001'f32, sqrt((cx - bx) * (cx - bx) + (cy - by) * (cy - by)))
+    let len2 = max(0.0001'f32, sqrt((ax - cx) * (ax - cx) + (ay - cy) * (ay - cy)))
     for y in minY ..< maxY:
       let py = float32(y) + 0.5'f32
       for x in minX ..< maxX:
         let px = float32(x) + 0.5'f32
-        let w0 = (bx - ax) * (py - ay) - (by - ay) * (px - ax)
-        let w1 = (cx - bx) * (py - by) - (cy - by) * (px - bx)
-        let w2 = (ax - cx) * (py - cy) - (ay - cy) * (px - cx)
-        if (w0 >= 0.0'f32 and w1 >= 0.0'f32 and w2 >= 0.0'f32) or
-           (w0 <= 0.0'f32 and w1 <= 0.0'f32 and w2 <= 0.0'f32):
-          surf.rgba.blendPxMode(surf.width, x, y, float32(col.r), float32(col.g), float32(col.b), fa, blend)
+        let d0 = edgeSign * ((bx - ax) * (py - ay) - (by - ay) * (px - ax)) / len0
+        let d1 = edgeSign * ((cx - bx) * (py - by) - (cy - by) * (px - bx)) / len1
+        let d2 = edgeSign * ((ax - cx) * (py - cy) - (ay - cy) * (px - cx)) / len2
+        let minD = min(d0, min(d1, d2))
+        if minD > -0.5'f32:
+          let cov = clamp(minD + 0.5'f32, 0.0'f32, 1.0'f32)
+          if cov > 0.001'f32:
+            let cm = clipMaskAt(clip, px, py) * cov
+            if cm > 0.001'f32:
+              surf.rgba.blendPxMode(surf.width, x, y, float32(col.r), float32(col.g), float32(col.b), fa * cm, blend)
     i += 6
 
-proc rasterText(surf: var SoftwareSurface; clip: Rect; atlas: seq[uint8]; font: FontEngine;
+proc rasterText(surf: var SoftwareSurface; clip: SoftClip; atlas: seq[uint8]; font: FontEngine;
                 tx, ty, lineHeight: float32; text: string; fontSize: float32; fontWeight: int32;
-                color: Color; italic = false; monospace = false) =
+                color: Color; italic = false; monospace = false; letterSpacing = 0.0'f32) =
   if text.len == 0 or font == nil: return
   let (asc, desc) = font.getVerticalMetrics(fontSize, fontWeight, monospace)
   let baselineY = round(ty + (lineHeight - (asc - desc)) * 0.5'f32 + asc)
   let cb = clipBounds(clip, surf.width, surf.height)
   let fa = float32(color.a) / 255.0'f32
+  let lum = (0.2126'f32 * float32(color.r) + 0.7152'f32 * float32(color.g) +
+             0.0722'f32 * float32(color.b)) / 255.0'f32
+  ## Phase 4: fontconfig/env display gamma scales the coverage exponent.
+  let expo = (0.82'f32 + (1.08'f32 - 0.82'f32) * clamp(lum, 0.0'f32, 1.0'f32)) *
+             clamp(font.textGamma, 0.1'f32, 10.0'f32)
+  let atlasBpp = if font.lcdMode: 4 else: 1
+  let shaped = font.shapeRun(text, fontSize, fontWeight, monospace)
+  let useShaped = shaped.len > 0 and shaped.len == text.runeLen
   var penX = tx; var prevCp = 0'i32; var hasPrev = false
+  var ri = 0
   for rune in runes(text):
     let cp = int32(rune)
-    if hasPrev: penX += font.getKernLogical(prevCp, cp, fontSize, fontWeight, monospace)
-    let g = font.ensureGlyph(cp, fontSize, fontWeight, 1.0'f32, italic, monospace)
+    if hasPrev and not useShaped:
+      penX += font.getKernLogical(prevCp, cp, fontSize, fontWeight, monospace)
+    let glyphPenX = if useShaped: penX + shaped[ri].xOffset else: penX
+    let fractPart = glyphPenX - floor(glyphPenX)
+    let phase = clamp(int32(floor(fractPart * 4.0'f32)), 0'i32, 3'i32)
+    let g = font.ensureGlyph(cp, fontSize, fontWeight, 1.0'f32, italic, monospace, phase)
     if g.bmpW > 0'i32 and g.bmpH > 0'i32:
       let ax0 = int(round(g.u0 * float32(AtlasSize)))
       let ay0 = int(round(g.v0 * float32(AtlasSize)))
-      let gx = int32(round(penX)) + g.offX
+      let gx = int32(floor(glyphPenX)) + g.offX
       let gy = int32(baselineY) + g.offY
       for row in 0'i32 ..< g.bmpH:
         let py = gy + row
@@ -240,12 +264,34 @@ proc rasterText(surf: var SoftwareSurface; clip: Rect; atlas: seq[uint8]; font: 
         for colIdx in 0'i32 ..< g.bmpW:
           let px = gx + colIdx
           if px < cb.x0 or px >= cb.x1: continue
-          let rawCov = float32(atlas[(ay0 + int(row)) * int(AtlasSize) + (ax0 + int(colIdx))]) / 255.0'f32
-          if rawCov > 0.002'f32:
-            let cov = pow(rawCov, 0.96'f32)
-            surf.rgba.blendPx(surf.width, px, py, float32(color.r),
-                              float32(color.g), float32(color.b), fa * cov)
-    penX += g.advanceLogical; prevCp = cp; hasPrev = true
+          let cmBase = clipMaskAt(clip, float32(px) + 0.5'f32, float32(py) + 0.5'f32)
+          if atlasBpp == 4:
+            ## LCD subpixel blend: independent coverage per channel.
+            let aBase = ((ay0 + int(row)) * int(AtlasSize) + (ax0 + int(colIdx))) * 4
+            let covR = float32(atlas[aBase + 0]) / 255.0'f32
+            let covG = float32(atlas[aBase + 1]) / 255.0'f32
+            let covB = float32(atlas[aBase + 2]) / 255.0'f32
+            if max(covR, max(covG, covB)) > 0.002'f32:
+              let dOff = (int(py) * int(surf.width) + int(px)) * 4
+              let fgC = [float32(color.r), float32(color.g), float32(color.b)]
+              for ch in 0 .. 2:
+                let cov = pow([covR, covG, covB][ch], expo) * fa * cmBase
+                if cov > 0.001'f32:
+                  ## Phase 3: per-channel LCD blend in linear light.
+                  let dOffC = dOff + ch
+                  let outLin = srgbToLinear01(fgC[ch]) * cov +
+                    srgbToLinear01(float32(surf.rgba[dOffC])) * (1.0'f32 - cov)
+                  surf.rgba[dOffC] = uint8(clamp(int(round(linearToSrgb255(outLin))), 0, 255))
+          else:
+            let rawCov = float32(atlas[(ay0 + int(row)) * int(AtlasSize) + (ax0 + int(colIdx))]) / 255.0'f32
+            if rawCov > 0.002'f32:
+              ## AUDIT §1.3: luminance-aware gamma (mirrors TextFragGraySrc).
+              let cov = pow(rawCov, expo) * cmBase
+              surf.rgba.blendPx(surf.width, px, py, float32(color.r),
+                                float32(color.g), float32(color.b), fa * cov)
+    penX += (if useShaped: shaped[ri].xAdvance else: g.advanceLogical) + letterSpacing
+    prevCp = cp; hasPrev = true
+    inc ri
 
 proc renderToRgba*(logicalW, logicalH: int32; clearColor: Color; cmds: openArray[DrawCmd];
                    font: FontEngine = nil;
@@ -263,7 +309,8 @@ proc renderToRgba*(logicalW, logicalH: int32; clearColor: Color; cmds: openArray
     if a.dataBase64.len > 0:
       images[a.id] = decodeBase64Image(a.dataBase64)
 
-  var atlas = newSeq[uint8](int(AtlasSize * AtlasSize))
+  let atlasBpp = if font != nil and font.lcdMode: 4 else: 1
+  var atlas = newSeq[uint8](int(AtlasSize * AtlasSize) * atlasBpp)
   var savedUpload: GlyphUploadProc = nil
   var savedClear: AtlasClearProc = nil
   if font != nil:
@@ -271,18 +318,27 @@ proc renderToRgba*(logicalW, logicalH: int32; clearColor: Color; cmds: openArray
     savedClear = font.onClear
     font.setAtlasCallbacks(
       proc (x, y, w, h: int32; pixels: openArray[uint8]) {.gcsafe, raises: [].} =
+        ## Stride-aware copy (1ch grayscale or 4ch LCD RGBA uploads).
+        let rowBytes = if h > 0'i32: pixels.len div int(h) else: 0
         for row in 0 ..< int(h):
-          for colIdx in 0 ..< int(w):
-            atlas[(int(y) + row) * int(AtlasSize) + (int(x) + colIdx)] = pixels[row * int(w) + colIdx],
-      proc () {.gcsafe, raises: [].} =
-        for i in 0 ..< atlas.len: atlas[i] = 0'u8
+          for i in 0 ..< rowBytes:
+            atlas[((int(y) + row) * int(AtlasSize) + int(x)) * atlasBpp + i] =
+              pixels[row * rowBytes + i],
+      proc (y, h: int32) {.gcsafe, raises: [].} =
+        ## ADR-016 band eviction: zero only the evicted band's rows.
+        for row in int(y) ..< int(y + h):
+          for i in 0 ..< int(AtlasSize) * atlasBpp:
+            atlas[row * int(AtlasSize) * atlasBpp + i] = 0'u8
     )
   defer:
     if font != nil:
       font.setAtlasCallbacks(savedUpload, savedClear)
 
-  let fullClip = Rect(x: 0.0'f32, y: 0.0'f32, w: float32(logicalW), h: float32(logicalH))
-  var clipStack: seq[Rect] = @[]
+  let fullClip = SoftClip(rect: Rect(x: 0.0'f32, y: 0.0'f32, w: float32(logicalW), h: float32(logicalH)),
+                          radii: CornerRadii(), hasRadii: false)
+  var clipStack: seq[SoftClip] = @[]
+  var layerStack: seq[SoftLayer] = @[]
+
   for cmd in cmds:
     let curClip = if clipStack.len == 0: fullClip else: clipStack[^1]
     case cmd.kind
@@ -291,21 +347,45 @@ proc renderToRgba*(logicalW, logicalH: int32; clearColor: Color; cmds: openArray
       let ew = if cmd.hasEdgeBorders: cmd.edgeWidths else: EdgeInsets(top: cmd.borderWidth, right: cmd.borderWidth, bottom: cmd.borderWidth, left: cmd.borderWidth)
       let ec = if cmd.hasEdgeBorders: cmd.edgeColors else: EdgeColors(top: cmd.borderColor, right: cmd.borderColor, bottom: cmd.borderColor, left: cmd.borderColor)
       surf.rasterRect(curClip, cmd.rect, rad, ew, cmd.fillColor, ec, cmd.blend)
-    of cmdShadow: surf.rasterShadow(curClip, cmd.shadowRect, cmd.shadowRadii, cmd.offsetX, cmd.offsetY, cmd.blurRadius, cmd.spreadRadius, cmd.shadowColor)
+    of cmdShadow: surf.rasterShadow(curClip, cmd.shadowRect, cmd.shadowRadii, cmd.offsetX, cmd.offsetY, cmd.blurRadius, cmd.spreadRadius, cmd.shadowColor, cmd.inset)
     of cmdGradient: surf.rasterGradient(curClip, cmd.gradRect, cmd.gradRadii, cmd.gradient, cmd.gradEdgeWidths, cmd.gradEdgeColors)
-    of cmdImage: surf.rasterImage(curClip, cmd.imageRect, cmd.imageRadii, cmd.imageId, cmd.tint, images, cmd.blend)
+    of cmdImage: surf.rasterImage(curClip, cmd.imageRect, cmd.imageRadii, cmd.imageId, cmd.tint, images, cmd.blend, cmd.srcRect, cmd.hasSrcRect)
     of cmdPath:
       if cmd.closed and cmd.pathFillColor.a > 0'u8:
-        surf.rasterTris(curClip, triangulatePolygon(cmd.points), cmd.pathFillColor, cmd.blend)
+        if cmd.fillRule == frEvenOdd:
+          surf.rasterPathEvenOdd(curClip, cmd.points, cmd.pathFillColor, cmd.blend)
+        else:
+          surf.rasterTris(curClip, triangulatePolygon(cmd.points), cmd.pathFillColor, cmd.blend)
       if cmd.strokeWidth > 0.0'f32 and cmd.strokeColor.a > 0'u8:
-        surf.rasterTris(curClip, buildStrokeQuads(cmd.points, cmd.closed, cmd.strokeWidth), cmd.strokeColor, cmd.blend)
-    of cmdText: surf.rasterText(curClip, atlas, font, cmd.x, cmd.y, cmd.lineHeight, cmd.text, cmd.fontSize, cmd.fontWeight, cmd.color, cmd.italic, cmd.monospace)
+        surf.rasterTris(curClip, buildStrokeQuads(cmd.points, cmd.closed, cmd.strokeWidth,
+                                                  int32(cmd.strokeCap), int32(cmd.strokeJoin),
+                                                  cmd.dashArray), cmd.strokeColor, cmd.blend)
+    of cmdText: surf.rasterText(curClip, atlas, font, cmd.x, cmd.y, cmd.lineHeight, cmd.text, cmd.fontSize, cmd.fontWeight, cmd.color, cmd.italic, cmd.monospace, cmd.letterSpacing)
     of cmdClipPush:
       let base = if clipStack.len == 0: fullClip else: clipStack[^1]
-      let ix0 = max(base.x, cmd.clipRect.x); let iy0 = max(base.y, cmd.clipRect.y)
-      let ix1 = min(base.x + base.w, cmd.clipRect.x + cmd.clipRect.w)
-      let iy1 = min(base.y + base.h, cmd.clipRect.y + cmd.clipRect.h)
-      clipStack.add(Rect(x: ix0, y: iy0, w: max(0.0'f32, ix1 - ix0), h: max(0.0'f32, iy1 - iy0)))
+      let ix0 = max(base.rect.x, cmd.clipRect.x); let iy0 = max(base.rect.y, cmd.clipRect.y)
+      let ix1 = min(base.rect.x + base.rect.w, cmd.clipRect.x + cmd.clipRect.w)
+      let iy1 = min(base.rect.y + base.rect.h, cmd.clipRect.y + cmd.clipRect.h)
+      let radii = if cmd.hasClipRadii: cmd.clipRadii else: base.radii
+      let hasR = cmd.hasClipRadii or base.hasRadii
+      clipStack.add(SoftClip(rect: Rect(x: ix0, y: iy0, w: max(0.0'f32, ix1 - ix0), h: max(0.0'f32, iy1 - iy0)),
+                             radii: radii, hasRadii: hasR))
     of cmdClipPop:
       if clipStack.len > 0: discard clipStack.pop()
+    of cmdLayerPush:
+      layerStack.add(SoftLayer(savedRgba: surf.rgba, rect: cmd.layerRect, radii: cmd.layerRadii,
+                               hasRadii: cmd.hasLayerRadii, opacity: cmd.layerOpacity,
+                               blurRadius: cmd.backdropBlurRadius))
+      let base = if clipStack.len == 0: fullClip else: clipStack[^1]
+      let lr = if cmd.layerRect.w > 0.0'f32 and cmd.layerRect.h > 0.0'f32: cmd.layerRect else: base.rect
+      let ix0 = max(base.rect.x, lr.x); let iy0 = max(base.rect.y, lr.y)
+      let ix1 = min(base.rect.x + base.rect.w, lr.x + lr.w)
+      let iy1 = min(base.rect.y + base.rect.h, lr.y + lr.h)
+      clipStack.add(SoftClip(rect: Rect(x: ix0, y: iy0, w: max(0.0'f32, ix1 - ix0), h: max(0.0'f32, iy1 - iy0)),
+                             radii: (if cmd.hasLayerRadii: cmd.layerRadii else: base.radii),
+                             hasRadii: cmd.hasLayerRadii or base.hasRadii))
+    of cmdLayerPop:
+      popOneSoftwareLayer(surf, layerStack, clipStack, logicalW, logicalH)
+  while layerStack.len > 0:
+    popOneSoftwareLayer(surf, layerStack, clipStack, logicalW, logicalH)
   result = surf

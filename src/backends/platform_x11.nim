@@ -3,13 +3,13 @@
 
 import std/[math, os, posix, strutils, times]
 import contracts/[events, i18n_types, nodes, os_types, style]
-import ./[os_services, x11_clipboard_dnd, x11_gl_abi]
+import ./[gl_loader, os_services, x11_clipboard_dnd, x11_gl_abi]
 
 type
   X11Platform* = ref object
     dpy*: XDisplay
     win*: XWindow
-    rootWin: XWindow
+    rootWin*: XWindow
     cmap*: XColormap
     glxCtx*: GlxContext
     visualPtr*: pointer
@@ -32,8 +32,9 @@ type
     auxWin*: XWindow
     auxW*, auxH*: int32
     auxDirty*, auxClosed*, f12Pressed*: bool
-    auxMouseX*, auxMouseY*, auxWheelDeltaY*: float32
+    auxMouseX*, auxMouseY*, auxWheelDeltaY*, auxWheelDeltaX*: float32
     auxMouseDown*, auxMouseJustPressed*, auxMouseJustReleased*: bool
+    auxRightMouseDown*, auxMiddleMouseDown*: bool
 
 
 proc x11ClipboardGet(p: X11Platform): string {.gcsafe, raises: [].} =
@@ -93,11 +94,27 @@ proc initX11Platform*(title: string; width, height, minW, minH: int32; hidden = 
   let pixW = max(1'i32, int32(round(float32(width) * dpi)))
   let pixH = max(1'i32, int32(round(float32(height) * dpi)))
 
-  var fbAttrs = [GlxXRenderable, GlxTrue, GlxDrawableType, GlxWindowBit, GlxRenderType, GlxRgbaBit,
-                 GlxDoublebuffer, GlxTrue, GlxRedSize, 8, GlxGreenSize, 8, GlxBlueSize, 8,
-                 GlxAlphaSize, 8, GlxDepthSize, 16, GlxNone]
+  ## MSAA first (sample buffers), plain fallback — crisp path/text edges.
+  var fbs: ptr GlxFbConfig = nil
   var fbCount: cint = 0
-  let fbs = glXChooseFbConfig(dpy, scr, addr fbAttrs[0], addr fbCount)
+  ## Phase 3: first pass requires an sRGB-capable framebuffer config.
+  for srgbPass in 0 .. 1:
+    if fbs != nil: break
+    for samples in [4.cint, 0.cint]:
+      var fbAttrs: seq[cint] = @[GlxXRenderable, GlxTrue, GlxDrawableType, GlxWindowBit, GlxRenderType, GlxRgbaBit,
+                     GlxDoublebuffer, GlxTrue, GlxRedSize, 8, GlxGreenSize, 8, GlxBlueSize, 8,
+                     GlxAlphaSize, 8, GlxDepthSize, 16]
+      if srgbPass == 0:
+        fbAttrs.add(GlxFramebufferSrgbCapableArb); fbAttrs.add(GlxTrue)
+      if samples > 0.cint:
+        fbAttrs.add(GlxSampleBuffers); fbAttrs.add(1.cint)
+        fbAttrs.add(GlxSamples); fbAttrs.add(samples)
+      fbAttrs.add(GlxNone)
+      fbs = glXChooseFbConfig(dpy, scr, addr fbAttrs[0], addr fbCount)
+      if fbs != nil and fbCount > 0:
+        defaultFramebufferSrgbCapable = srgbPass == 0
+        break
+      fbs = nil
   if fbs == nil or fbCount <= 0:
     discard xCloseDisplay(dpy); raise newException(IOError, "glXChooseFBConfig failed.")
   let fb = fbs[]; let vi = glXGetVisualFromFbConfig(dpy, fb); discard xFree(fbs)
@@ -217,8 +234,12 @@ proc dispatchX11Event(p: X11Platform; ev: var XEventRaw; input: var UiInputState
     of ButtonPressEv:
       p.auxMouseX = float32(ev.button.x) * invS; p.auxMouseY = float32(ev.button.y) * invS
       if ev.button.button == 1'u32: p.auxMouseDown = true; p.auxMouseJustPressed = true
+      elif ev.button.button == 2'u32: p.auxMiddleMouseDown = true
+      elif ev.button.button == 3'u32: p.auxRightMouseDown = true
       elif ev.button.button == 4'u32: p.auxWheelDeltaY += 1.0'f32
       elif ev.button.button == 5'u32: p.auxWheelDeltaY -= 1.0'f32
+      elif ev.button.button == 6'u32: p.auxWheelDeltaX -= 1.0'f32
+      elif ev.button.button == 7'u32: p.auxWheelDeltaX += 1.0'f32
       p.auxDirty = true
     of ButtonReleaseEv:
       p.auxMouseX = float32(ev.button.x) * invS; p.auxMouseY = float32(ev.button.y) * invS
@@ -244,8 +265,12 @@ proc dispatchX11Event(p: X11Platform; ev: var XEventRaw; input: var UiInputState
     p.lastMouseX = float32(ev.button.x) * invS; p.lastMouseY = float32(ev.button.y) * invS
     input.mouseX = p.lastMouseX; input.mouseY = p.lastMouseY
     if ev.button.button == 1'u32: input.mouseDown = true; input.mouseJustPressed = true
+    elif ev.button.button == 2'u32: input.middleMouseDown = true
+    elif ev.button.button == 3'u32: input.rightMouseDown = true
     elif ev.button.button == 4'u32: input.wheelDeltaY += 1.0'f32
     elif ev.button.button == 5'u32: input.wheelDeltaY -= 1.0'f32
+    elif ev.button.button == 6'u32: input.wheelDeltaX -= 1.0'f32
+    elif ev.button.button == 7'u32: input.wheelDeltaX += 1.0'f32
     redrawn = true
   of ButtonReleaseEv:
     p.lastMouseX = float32(ev.button.x) * invS; p.lastMouseY = float32(ev.button.y) * invS
@@ -287,6 +312,7 @@ proc pollEvents*(p: X11Platform; timeoutMs: int32; input: var UiInputState; keyE
                  dt: var float32; hadInput: var bool): bool =
   ## Event-driven 0% idle sleep over POSIX poll(); delivers queued keystrokes reliably one-by-one.
   input.mouseJustPressed = false; input.mouseJustReleased = false; input.wheelDeltaY = 0.0'f32
+  input.wheelDeltaX = 0.0'f32; input.rightMouseDown = false; input.middleMouseDown = false
   keyEv = TextInputEvent(); hadInput = false
   if p.keyQueue.len == 0 and xPending(p.dpy) == 0:
     var pfd = TPollfd(fd: xConnectionNumber(p.dpy), events: POLLIN)
@@ -319,6 +345,15 @@ proc syncCursor*(p: X11Platform; hoveredId: string; nodes: openArray[Interactive
     of ckDefault: discard xDefineCursor(p.dpy, p.win, p.curArrow)
     of ckPointer: discard xDefineCursor(p.dpy, p.win, p.curHand)
     of ckText: discard xDefineCursor(p.dpy, p.win, p.curIbeam)
+    of ckResizeEW: discard xDefineCursor(p.dpy, p.win, xCreateFontCursor(p.dpy, 108.cuint)) ## XC_sb_h_double_arrow
+    of ckResizeNS: discard xDefineCursor(p.dpy, p.win, xCreateFontCursor(p.dpy, 116.cuint)) ## XC_sb_v_double_arrow
+    of ckResizeNWSE: discard xDefineCursor(p.dpy, p.win, xCreateFontCursor(p.dpy, 134.cuint)) ## XC_top_left_corner
+    of ckResizeNESW: discard xDefineCursor(p.dpy, p.win, xCreateFontCursor(p.dpy, 136.cuint)) ## XC_top_right_corner
+    of ckGrab, ckGrabbing: discard xDefineCursor(p.dpy, p.win, xCreateFontCursor(p.dpy, 52.cuint)) ## XC_fleur
+    of ckNotAllowed: discard xDefineCursor(p.dpy, p.win, xCreateFontCursor(p.dpy, 92.cuint)) ## XC_question_arrow
+    of ckWait: discard xDefineCursor(p.dpy, p.win, xCreateFontCursor(p.dpy, 150.cuint)) ## XC_watch
+    of ckCrosshair: discard xDefineCursor(p.dpy, p.win, xCreateFontCursor(p.dpy, 34.cuint)) ## XC_crosshair
+    of ckMove: discard xDefineCursor(p.dpy, p.win, xCreateFontCursor(p.dpy, 52.cuint)) ## XC_fleur
 
 proc syncIme*(p: X11Platform; focusedId: string; nodes: openArray[InteractiveNode]) =
   discard p; discard focusedId; discard nodes

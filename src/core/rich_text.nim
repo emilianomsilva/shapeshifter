@@ -74,7 +74,7 @@ proc layoutRichSpans*(spans: openArray[RichSpan]; box: Rect; style: VisualStyle;
       continue
     let fw = if tk.span.bold: max(700'i32, style.fontWeight) else: style.fontWeight
     let padCode = if tk.span.code: 6.0'f32 else: 0.0'f32
-    let w = measure(tk.text, style.fontSize, fw) + padCode
+    let w = measure(tk.text, style.fontSize, fw, tk.span.code) + padCode
     if lines[^1].len > 0 and not tk.isSpace and lineWidths[^1] + w > maxW:
       lines.add(@[])
       lineWidths.add(0.0'f32)
@@ -203,24 +203,44 @@ proc emitRichTextDrawCmds*(node: InteractiveNode; style: VisualStyle; dir: Layou
     ))
   let frags = layoutRichSpans(node.spans, node.rect, style, dir, measure)
   cmds.add(DrawCmd(kind: cmdClipPush, clipRect: node.rect))
+  ## AUDIT §5.1: merge contiguous same-color bg pills and underline runs
+  ## across word fragments (was a disconnected pill/gap per word).
+  var bgRuns: seq[tuple[rect: Rect, color: Color]] = @[]
+  var ulRuns: seq[tuple[rect: Rect, color: Color]] = @[]
   for f in frags:
     if f.hasBgColor and f.text.strip().len > 0:
       let pill = Rect(x: f.rect.x + 1.0'f32, y: f.rect.y + 1.0'f32,
                       w: max(2.0'f32, f.rect.w - 2.0'f32), h: max(2.0'f32, f.rect.h - 2.0'f32))
-      cmds.add(DrawCmd(kind: cmdRect, rect: pill, fillColor: scaleAlpha(f.bgColor, effOpacity),
-                       borderColor: Trans, borderWidth: 0.0'f32, radius: 4.0'f32))
+      if bgRuns.len > 0 and bgRuns[^1].color == f.bgColor and
+         abs(pill.y - bgRuns[^1].rect.y) < 0.5'f32 and
+         abs(pill.x - (bgRuns[^1].rect.x + bgRuns[^1].rect.w)) < 3.0'f32:
+        bgRuns[^1].rect.w = (pill.x + pill.w) - bgRuns[^1].rect.x
+      else:
+        bgRuns.add((pill, f.bgColor))
+    if f.underline and f.text.strip().len > 0:
+      let ulRect = Rect(x: f.rect.x, y: f.rect.y + style.lineHeight - 2.0'f32, w: f.rect.w, h: 1.0'f32)
+      if ulRuns.len > 0 and ulRuns[^1].color == f.color and
+         abs(ulRect.y - ulRuns[^1].rect.y) < 0.5'f32 and
+         abs(ulRect.x - (ulRuns[^1].rect.x + ulRuns[^1].rect.w)) < 3.0'f32:
+        ulRuns[^1].rect.w = (ulRect.x + ulRect.w) - ulRuns[^1].rect.x
+      else:
+        ulRuns.add((ulRect, f.color))
+  for (r, col) in bgRuns:
+    cmds.add(DrawCmd(kind: cmdRect, rect: r, fillColor: scaleAlpha(col, effOpacity),
+                     borderColor: Trans, borderWidth: 0.0'f32, radius: 4.0'f32))
+  for f in frags:
     let fw = if f.bold: max(700'i32, style.fontWeight) else: style.fontWeight
     let textX = if f.code: f.rect.x + 3.0'f32 else: f.rect.x
     cmds.add(DrawCmd(
       kind: cmdText, x: textX, y: f.rect.y, lineHeight: style.lineHeight,
       text: f.text, fontSize: f.fontSize, fontWeight: fw,
-      color: scaleAlpha(f.color, effOpacity), italic: f.italic, monospace: f.code
+      color: scaleAlpha(f.color, effOpacity), italic: f.italic, monospace: f.code,
+      letterSpacing: style.letterSpacing
     ))
-    if f.underline and f.text.strip().len > 0:
-      cmds.add(DrawCmd(
-        kind: cmdRect,
-        rect: Rect(x: f.rect.x, y: f.rect.y + style.lineHeight - 2.0'f32, w: f.rect.w, h: 1.0'f32),
-        fillColor: scaleAlpha(f.color, effOpacity),
-        borderColor: Trans, borderWidth: 0.0'f32, radius: 0.0'f32
-      ))
+  for (r, col) in ulRuns:
+    cmds.add(DrawCmd(
+      kind: cmdRect, rect: r,
+      fillColor: scaleAlpha(col, effOpacity),
+      borderColor: Trans, borderWidth: 0.0'f32, radius: 0.0'f32
+    ))
   cmds.add(DrawCmd(kind: cmdClipPop))

@@ -1,6 +1,7 @@
 ## Deterministic per-node CSS transition retargeting, @keyframes stepping, and ancestor cascading.
 ## Specification: docs/09_WEBVIEW_PARITY_VISION.md Phase 8 & spec/ir_schema_v2.json.
 
+import std/math
 import contracts/[animation_types, geometry, events, nodes, style]
 import ./[easing, interaction]
 
@@ -9,6 +10,7 @@ export easing.solveCubicBezier, easing.lerpF32, easing.lerpColor, easing.lerpTra
 
 type
   NodeMotionState* = object
+    nodeId*: string ## AUDIT §6.1: tracks keyed by stable node id, not index
     bg*, border*, text*: ColorTrack
     opacity*, radius*: F32Track
     shadow*: ShadowTrack
@@ -19,6 +21,8 @@ type
 
   AnimatorState* = object
     tracks*: seq[NodeMotionState]
+    elapsed*: float32 ## deterministic accumulated animation time (s); drives
+                      ## indeterminate progress shimmer/spinner phase
 
   ResolvedNode* = object
     visible*: bool
@@ -29,7 +33,8 @@ type
 
 func sameTransform(a, b: Transform2D): bool {.inline.} =
   abs(a.translateX - b.translateX) < 0.001'f32 and abs(a.translateY - b.translateY) < 0.001'f32 and
-    abs(a.scaleX - b.scaleX) < 0.0005'f32 and abs(a.scaleY - b.scaleY) < 0.0005'f32
+    abs(a.scaleX - b.scaleX) < 0.0005'f32 and abs(a.scaleY - b.scaleY) < 0.0005'f32 and
+    abs(a.rotationRad - b.rotationRad) < 0.0005'f32
 
 func eqCol(a, b: Color): bool {.inline.} = a == b
 func eqF32(a, b: float32): bool {.inline.} = abs(a - b) < 0.0005'f32
@@ -108,6 +113,7 @@ proc initAnimator*(screen: ScreenIR; openOverlayIds: openArray[string] = @[]): A
     let initOp = if isOpen: st.opacity else: 0.0'f32
     let prog = if isOpen: 1.0'f32 else: 0.0'f32
     result.tracks[i] = NodeMotionState(
+      nodeId: n.id,
       bg: ColorTrack(fromVal: st.bgColor, curVal: st.bgColor, targetVal: st.bgColor),
       border: ColorTrack(fromVal: st.borderColor, curVal: st.borderColor, targetVal: st.borderColor),
       text: ColorTrack(fromVal: st.textColor, curVal: st.textColor, targetVal: st.textColor),
@@ -121,10 +127,39 @@ proc initAnimator*(screen: ScreenIR; openOverlayIds: openArray[string] = @[]): A
         not n.animation.paused and n.animation.iterationCount != 0.0'f32
     )
 
+func findMotionTrackIdx*(animator: AnimatorState; nodeId: string): int =
+  ## Index of the motion track for `nodeId`, or -1 (AUDIT §6.1 id keying).
+  for i in 0 .. animator.tracks.high:
+    if animator.tracks[i].nodeId == nodeId:
+      return i
+  result = -1
+
+proc rebuildTracksById(animator: var AnimatorState; screen: ScreenIR;
+                       openOverlayIds: openArray[string]) =
+  ## Rebuild the track seq against the current tree, copying motion state by
+  ## node id so mounts/unmounts no longer wipe in-flight transitions.
+  let oldTracks = animator.tracks
+  let keepElapsed = animator.elapsed
+  var fresh = initAnimator(screen, openOverlayIds)
+  for i in 0 .. screen.nodes.high:
+    let nid = screen.nodes[i].id
+    for ot in oldTracks:
+      if ot.nodeId == nid and nid.len > 0:
+        fresh.tracks[i] = ot
+        break
+  fresh.elapsed = keepElapsed
+  animator = fresh
+
 proc stepAnimations*(animator: var AnimatorState; screen: ScreenIR; input: UiInputState;
                      openOverlayIds: openArray[string]; dt: float32) =
-  if animator.tracks.len != screen.nodes.len:
-    animator = initAnimator(screen, openOverlayIds)
+  var needsRebuild = animator.tracks.len != screen.nodes.len
+  if not needsRebuild:
+    for i in 0 .. screen.nodes.high:
+      if animator.tracks[i].nodeId != screen.nodes[i].id:
+        needsRebuild = true; break
+  if needsRebuild:
+    rebuildTracksById(animator, screen, openOverlayIds)
+  animator.elapsed += max(0.0'f32, dt)
   for i in 0 .. screen.nodes.high:
     let n = screen.nodes[i]
     let st = resolveStyle(n, input)
@@ -146,12 +181,20 @@ proc stepAnimations*(animator: var AnimatorState; screen: ScreenIR; input: UiInp
     let ovSpec2 = if ovSpec.found: ovSpec else: findTransition(n, tpOpacity)
     retargetTrack(animator.tracks[i].overlayProg, targetProg, ovSpec2, eqF32)
     animator.tracks[i].stepTracks(dt)
-    if animator.tracks[i].animRunning and not n.animation.paused:
+    ## AUDIT IMP-12: `animRunning` was latched at init, so pause->play never
+    ## resumed and play->pause kept redrawing forever. Re-derive it each step
+    ## from the current spec; a finite animation stops once it has finished.
+    let specOk = n.animation.name.len > 0 and n.animation.durationSec > 0.0'f32 and
+      n.animation.iterationCount != 0.0'f32 and not n.animation.paused
+    var finiteDone = n.animation.iterationCount > 0.0'f32 and
+      animator.tracks[i].animElapsed - n.animation.delaySec >=
+        n.animation.durationSec * n.animation.iterationCount
+    if specOk and not finiteDone:
       animator.tracks[i].animElapsed += dt
-      if n.animation.iterationCount > 0.0'f32:
-        let totalDur = n.animation.durationSec * n.animation.iterationCount
-        if animator.tracks[i].animElapsed - n.animation.delaySec >= totalDur:
-          animator.tracks[i].animRunning = false
+      finiteDone = n.animation.iterationCount > 0.0'f32 and
+        animator.tracks[i].animElapsed - n.animation.delaySec >=
+          n.animation.durationSec * n.animation.iterationCount
+    animator.tracks[i].animRunning = specOk and not finiteDone
 
 func hasActiveAnimations*(animator: AnimatorState): bool =
   for t in animator.tracks:
@@ -171,8 +214,9 @@ proc resolveNodeMotion*(animator: AnimatorState; screen: ScreenIR; idx: int;
   let n = screen.nodes[idx]
   var st = resolveStyle(n, input)
   var localT = effectiveTransform(st)
-  if idx < animator.tracks.len:
-    let m = animator.tracks[idx]
+  let trkIdx = findMotionTrackIdx(animator, n.id)
+  if trkIdx >= 0:
+    let m = animator.tracks[trkIdx]
     st.bgColor = m.bg.curVal; st.borderColor = m.border.curVal; st.textColor = m.text.curVal
     st.opacity = m.opacity.curVal; st.radius = m.radius.curVal; st.shadow = m.shadow.curVal
     localT = m.transform.curVal
@@ -186,7 +230,7 @@ proc resolveNodeMotion*(animator: AnimatorState; screen: ScreenIR; idx: int;
 
   var vis = n.visible
   if n.overlay.kind != okNone:
-    vis = vis and (idx >= animator.tracks.len or animator.tracks[idx].overlayProg.curVal > 0.002'f32)
+    vis = vis and (trkIdx < 0 or animator.tracks[trkIdx].overlayProg.curVal > 0.002'f32)
   var worldRect = applyTransformToRect(n.rect, localT)
   var worldT = localT
   var ancOp = 1.0'f32
@@ -196,22 +240,35 @@ proc resolveNodeMotion*(animator: AnimatorState; screen: ScreenIR; idx: int;
     let aIdx = findNodeIndex(screen.nodes, ancId)
     if aIdx < 0: break
     let ancNode = screen.nodes[aIdx]
-    if not ancNode.visible or (ancNode.overlay.kind != okNone and aIdx < animator.tracks.len and animator.tracks[aIdx].overlayProg.curVal <= 0.002'f32):
+    let aTrk = findMotionTrackIdx(animator, ancNode.id)
+    if not ancNode.visible or (ancNode.overlay.kind != okNone and aTrk >= 0 and animator.tracks[aTrk].overlayProg.curVal <= 0.002'f32):
       vis = false
-    if aIdx < animator.tracks.len:
-      let am = animator.tracks[aIdx]
+    if aTrk >= 0:
+      let am = animator.tracks[aTrk]
       ancOp *= am.opacity.curVal
       let pt = am.transform.curVal
       let aCx = ancNode.rect.x + ancNode.rect.w * 0.5'f32
       let aCy = ancNode.rect.y + ancNode.rect.h * 0.5'f32
       let cCx = worldRect.x + worldRect.w * 0.5'f32
       let cCy = worldRect.y + worldRect.h * 0.5'f32
-      let newCx = aCx + pt.translateX + (cCx - aCx) * pt.scaleX
-      let newCy = aCy + pt.translateY + (cCy - aCy) * pt.scaleY
-      let nw = worldRect.w * max(0.001'f32, pt.scaleX)
-      let nh = worldRect.h * max(0.001'f32, pt.scaleY)
+      ## AUDIT IMP-12: rotate the child center about the ancestor pivot and
+      ## expand to the rotated AABB (the old code ignored ancestor rotation,
+      ## so the hit rect did not match the painted quad).
+      let dx = (cCx - aCx) * max(0.001'f32, pt.scaleX)
+      let dy = (cCy - aCy) * max(0.001'f32, pt.scaleY)
+      let cs = cos(pt.rotationRad); let sn = sin(pt.rotationRad)
+      let newCx = aCx + pt.translateX + dx * cs - dy * sn
+      let newCy = aCy + pt.translateY + dx * sn + dy * cs
+      let hw = worldRect.w * 0.5'f32 * max(0.001'f32, pt.scaleX)
+      let hh = worldRect.h * 0.5'f32 * max(0.001'f32, pt.scaleY)
+      let nw = 2.0'f32 * (abs(hw * cs) + abs(hh * sn))
+      let nh = 2.0'f32 * (abs(hw * sn) + abs(hh * cs))
       worldRect = Rect(x: newCx - nw * 0.5'f32, y: newCy - nh * 0.5'f32, w: nw, h: nh)
       worldT = composeTransform(pt, worldT)
+    else:
+      ## AUDIT §6.1: no track for this ancestor (widget-only apps that never
+      ## stepped an animator): cascade its style opacity instead of 1.0.
+      ancOp *= ancNode.styleNormal.opacity
     ancId = ancNode.parentId
     inc steps
 

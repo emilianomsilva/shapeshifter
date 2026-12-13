@@ -1,12 +1,20 @@
-## Optional runtime FreeType light auto-hinted glyph rasterizer (dynlib, zero -dev headers).
+## Optional runtime FreeType light-hinted glyph rasterizer (dynlib, zero -dev headers).
+## AUDIT §1.3: FT_LOAD_TARGET_LIGHT (no forced X+Y autohint) + CFF stem darkening.
 ## Falls back cleanly when libfreetype.so.6 / freetype.dll is absent so stb_truetype always works.
 ## Layer 3 (backends): imports std/* ONLY.
 
 import std/dynlib
+import ./font_config
 
 const
   FtLoadRender* = 0x4'i32
-  FtLoadForceAutohint* = 0x20'i32
+  FtLoadForceAutohint* = 0x20'i32 ## legacy flag, retained for ABI compat (no longer used)
+  FtLoadNoHinting* = 0x2'i32 ## FT_LOAD_NO_HINTING (Phase 4: hinting=none)
+  FtLoadTargetLight* = 0x10000'i32 ## FT_LOAD_TARGET_LIGHT: horizontal proportions preserved
+  FtLoadTargetNormal* = 0'i32 ## FT_LOAD_TARGET_NORMAL (Phase 4: hinting=full)
+  FtLoadTargetLcd* = 0x30000'i32 ## FT_LOAD_TARGET_LCD (render mode 3 << 16)
+  FtPixelModeLcd* = 5'u8 ## FT_PIXEL_MODE_LCD (1 byte per subpixel, 3x wide)
+  FtRenderModeLcd* = 3'i32
 
 type
   FtGenericObj {.bycopy.} = object
@@ -59,11 +67,17 @@ type
   FtDoneProc = proc (library: pointer): cint {.cdecl, raises: [].}
   FtNewMemFaceProc = proc (library: pointer; fileBase: ptr uint8; fileSize, faceIdx: clong; aface: ptr pointer): cint {.cdecl.}
   FtDoneFaceProc = proc (face: pointer): cint {.cdecl, raises: [].}
-  FtSetPixelSizesProc = proc (face: pointer; w, h: uint32): cint {.cdecl.}
-  FtGetCharIdxProc = proc (face: pointer; charCode: culong): cuint {.cdecl.}
-  FtLoadGlyphProc = proc (face: pointer; glyphIdx: cuint; flags: int32): cint {.cdecl.}
+  FtSetPixelSizesProc = proc (face: pointer; w, h: uint32): cint {.cdecl, gcsafe, raises: [].}
+  FtGetCharIdxProc = proc (face: pointer; charCode: culong): cuint {.cdecl, gcsafe, raises: [].}
+  FtLoadGlyphProc = proc (face: pointer; glyphIdx: cuint; flags: int32): cint {.cdecl, gcsafe, raises: [].}
   FtEmboldenProc = proc (slot: pointer) {.cdecl.}
   FtRenderGlyphProc = proc (slot: pointer; renderMode: cint): cint {.cdecl.}
+  FtPropertySetProc = proc (library: pointer; moduleName, propertyName: cstring;
+                            value: pointer): cint {.cdecl.}
+  FtMatrixObj {.bycopy.} = object
+    xx, xy, yx, yy: clong
+  FtSetTransformProc = proc (face: pointer; matrix: ptr FtMatrixObj; delta: ptr FtVectorObj) {.cdecl.}
+  FtLcdFilterProc = proc (library: pointer; filter: cint): cint {.cdecl.}
 
   FtHinterObj = object
     libHandle: LibHandle
@@ -77,6 +91,12 @@ type
     newMemFace: FtNewMemFaceProc
     emboldenSlot: FtEmboldenProc
     renderGlyph: FtRenderGlyphProc
+    propertySet: FtPropertySetProc
+    setTransform: FtSetTransformProc
+    lcdFilterSet: FtLcdFilterProc
+    hintLoad*: int32 ## Phase 4: FT_LOAD_* target from font-render settings
+    stemDarkening*: bool ## Phase 4/5: requested stem-darkening state
+    stemPropErrors*: int32 ## Phase 5: summed FT_Property_Set errors (0 = accepted)
 
   FtHinter* = ref FtHinterObj
 
@@ -108,17 +128,50 @@ proc initFtHinter*(): FtHinter =
   let loadG = cast[FtLoadGlyphProc](lib.symAddr("FT_Load_Glyph"))
   let emb = cast[FtEmboldenProc](lib.symAddr("FT_GlyphSlot_Embolden"))
   let renG = cast[FtRenderGlyphProc](lib.symAddr("FT_Render_Glyph"))
+  let propSet = cast[FtPropertySetProc](lib.symAddr("FT_Property_Set"))
+  let setTr = cast[FtSetTransformProc](lib.symAddr("FT_Set_Transform"))
+  let lcdFilt = cast[FtLcdFilterProc](lib.symAddr("FT_Library_SetLcdFilter"))
   if initFn == nil or doneFn == nil or newFace == nil or doneFace == nil or
      setPx == nil or getIdx == nil or loadG == nil:
     unloadLib(lib); return nil
   var ftL: pointer = nil
   if initFn(addr ftL) != 0 or ftL == nil:
     unloadLib(lib); return nil
+  ## Phase 4: system font-render settings drive hint target, LCD filter and
+  ## stem darkening (fontconfig/env; defaults preserve the AUDIT behavior).
+  let settings = queryFontRenderSettings()
+  let hintLoad: int32 =
+    case settings.hinting
+    of "full": FtLoadTargetNormal
+    of "none": FtLoadNoHinting
+    else: FtLoadTargetLight ## "slight"/"medium" both map to FT light hinting
   result = FtHinter(
     libHandle: lib, ftLib: ftL, faces: @[], doneFace: doneFace, doneLib: doneFn,
     setPixelSizes: setPx, getCharIdx: getIdx, loadGlyph: loadG, newMemFace: newFace,
-    emboldenSlot: emb, renderGlyph: renG
+    emboldenSlot: emb, renderGlyph: renG, propertySet: propSet, setTransform: setTr,
+    lcdFilterSet: lcdFilt, hintLoad: hintLoad,
+    stemDarkening: settings.stemDarkening, stemPropErrors: 0'i32
   )
+  ## LCD filter from settings (default 5-tap) so subpixel fringes stay balanced.
+  if lcdFilt != nil:
+    let filtCode: cint =
+      case settings.lcdFilter
+      of "none": 0.cint
+      of "light": 2.cint
+      of "legacy1": 3.cint
+      of "legacy": 16.cint
+      else: 1.cint ## FT_LCD_FILTER_DEFAULT
+    discard lcdFilt(ftL, filtCode)
+  ## AUDIT §1.3: enable stem darkening (no-stem-darkening = 0) so light-on-dark
+  ## text keeps stroke weight. Per FreeType docs the property lives on the
+  ## 'cff', 'autofit', 'type1' and 't1cid' modules (NOT 'truetype', which was
+  ## set here before Phase 5 and silently did nothing for TTF fonts).
+  ## Phase 5: capture FT_Property_Set errors instead of discarding them.
+  if propSet != nil:
+    var noStemDarkening: uint8 = if settings.stemDarkening: 0'u8 else: 1'u8
+    for moduleName in ["cff", "autofit", "type1", "t1cid"]:
+      result.stemPropErrors += int32(propSet(ftL, moduleName.cstring,
+        "no-stem-darkening".cstring, addr noStemDarkening))
 
 proc addMemoryFace*(h: FtHinter; bytes: var string): int =
   ## Caller MUST guarantee `bytes` remains alive and un-reallocated while FtHinter lives.
@@ -131,32 +184,84 @@ proc addMemoryFace*(h: FtHinter; bytes: var string): int =
 
 proc rasterizeHintedGlyph*(h: FtHinter; faceIdx: int; codepoint, pxHeight: int32;
                            bold: bool; offX, offY, bw, bh: var int32;
-                           outPixels: var seq[uint8]; didEmbolden: var bool): bool =
-  ## Renders full-grid-fitted (X+Y) auto-hinted grayscale glyph with outline-level bold when requested.
+                           outPixels: var seq[uint8]; didEmbolden: var bool;
+                           wasLcd: var bool; phase: int32 = 0'i32;
+                           lcd: bool = false; bgr: bool = false): bool =
+  ## Renders light-hinted (vertical fitting only, FT_LOAD_TARGET_LIGHT)
+  ## grayscale glyph with outline-level bold when requested. `phase` (0..3)
+  ## is the quarter-pixel subpixel offset (Skia/WebView-style phase cache):
+  ## FT_Set_Transform shifts the outline by phase/4 px before rasterizing,
+  ## so the bitmap itself carries the fractional placement (crisp + even).
+  ## With `lcd`, renders FT_LOAD_TARGET_LCD subpixel coverage converted to
+  ## RGBA texels (bw = logical pixels, outPixels = w*h*4) and sets wasLcd.
   didEmbolden = false
+  wasLcd = false
   if h == nil or faceIdx < 0 or faceIdx > h.faces.high or pxHeight <= 0'i32: return false
   let face = h.faces[faceIdx]
   if face == nil: return false
   let gIdx = h.getCharIdx(face, culong(codepoint))
   if gIdx == 0'u32: return false
   discard h.setPixelSizes(face, 0'u32, uint32(pxHeight))
+  var transformSet = false
+  if phase > 0'i32 and h.setTransform != nil:
+    var ident = FtMatrixObj(xx: 1 shl 16, xy: 0, yx: 0, yy: 1 shl 16)
+    var delta = FtVectorObj(x: clong(phase) * 16, y: 0) ## 26.6: quarter px = 16
+    h.setTransform(face, addr ident, addr delta)
+    transformSet = true
+  defer:
+    if transformSet:
+      var ident2 = FtMatrixObj(xx: 1 shl 16, xy: 0, yx: 0, yy: 1 shl 16)
+      var zero = FtVectorObj(x: 0, y: 0)
+      h.setTransform(face, addr ident2, addr zero)
   let faceHdr = cast[ptr FtFaceRecHeader](face)
+  let loadFlags = if lcd: FtLoadTargetLcd else: h.hintLoad
   if bold and h.emboldenSlot != nil and h.renderGlyph != nil:
-    if h.loadGlyph(face, gIdx, FtLoadForceAutohint) != 0:
+    if h.loadGlyph(face, gIdx, loadFlags) != 0:
       return false
     let slotRaw = faceHdr.glyph
     if slotRaw == nil: return false
     h.emboldenSlot(slotRaw)
-    if h.renderGlyph(slotRaw, 0'i32) != 0:
+    let renderMode: cint = if lcd: FtRenderModeLcd.cint else: 0.cint
+    if h.renderGlyph(slotRaw, renderMode) != 0:
       return false
     didEmbolden = true
   else:
-    if h.loadGlyph(face, gIdx, FtLoadRender or FtLoadForceAutohint) != 0:
+    if h.loadGlyph(face, gIdx, FtLoadRender or loadFlags) != 0:
       return false
   let slotPtr = faceHdr.glyph
   if slotPtr == nil: return false
   let slot = cast[ptr FtGlyphSlotRecHeader](slotPtr)
   let bmp = slot.bitmap
+  if lcd and bmp.pixelMode == FtPixelModeLcd:
+    ## Subpixel coverage bitmap: 1 byte per subpixel, 3x logical width.
+    ## Convert to RGBA texels (R,G,B coverages from consecutive bytes).
+    wasLcd = true
+    offX = int32(slot.bitmapLeft)
+    offY = -int32(slot.bitmapTop)
+    bw = int32((int32(bmp.width) + 2'i32) div 3'i32)
+    bh = int32(bmp.rows)
+    if bw <= 0'i32 or bh <= 0'i32 or bw > 8192'i32 or bh > 8192'i32 or bmp.buffer == nil:
+      outPixels.setLen(0)
+      return true
+    outPixels.setLen(int(bw * bh * 4))
+    let pitchAbsL = abs(bmp.pitch)
+    let srcBaseL = cast[uint](bmp.buffer)
+    for r in 0 ..< int(bh):
+      let srcRowL = if bmp.pitch < 0'i32: int(bh) - 1 - r else: r
+      let rowPtrL = cast[ptr UncheckedArray[uint8]](srcBaseL + uint(srcRowL * pitchAbsL))
+      for cIdx in 0 ..< int(bw):
+        let srcIdx = cIdx * 3
+        let dstIdx = (r * int(bw) + cIdx) * 4
+        if bgr:
+          outPixels[dstIdx + 0] = rowPtrL[srcIdx + 2]
+          outPixels[dstIdx + 1] = rowPtrL[srcIdx + 1]
+          outPixels[dstIdx + 2] = rowPtrL[srcIdx]
+        else:
+          outPixels[dstIdx + 0] = rowPtrL[srcIdx]
+          outPixels[dstIdx + 1] = rowPtrL[srcIdx + 1]
+          outPixels[dstIdx + 2] = rowPtrL[srcIdx + 2]
+        outPixels[dstIdx + 3] = 255'u8
+    return true
   if bmp.pixelMode != 2'u8: return false # 8-bit grayscale FT_PIXEL_MODE_GRAY
   offX = int32(slot.bitmapLeft)
   offY = -int32(slot.bitmapTop)
@@ -173,3 +278,84 @@ proc rasterizeHintedGlyph*(h: FtHinter; faceIdx: int; codepoint, pxHeight: int32
     let rowPtr = cast[pointer](srcBase + uint(srcRow * pitchAbs))
     copyMem(addr outPixels[r * int(bw)], rowPtr, int(bw))
   result = true
+
+proc ftGlyphIndex*(h: FtHinter; faceIdx: int32; codepoint: int32): int32 {.gcsafe, raises: [].} =
+  ## Glyph index for a codepoint in a registered face (0 = missing/unavailable).
+  if h == nil or h.getCharIdx == nil or faceIdx < 0 or faceIdx > h.faces.high:
+    return 0'i32
+  let face = h.faces[int(faceIdx)]
+  if face == nil: return 0'i32
+  result = int32(h.getCharIdx(face, culong(codepoint)))
+
+proc ftAdvanceLogical*(h: FtHinter; faceIdx: int32; codepoint: int32;
+                       pxHeight: int32): float32 {.gcsafe, raises: [].} =
+  ## Horizontal advance in pixels at pxHeight via FreeType metrics (26.6 fixed).
+  ## Used for faces stb_truetype cannot parse (e.g. CFF/TTC collections).
+  if h == nil or h.loadGlyph == nil or faceIdx < 0 or faceIdx > h.faces.high or pxHeight <= 0'i32:
+    return 0.0'f32
+  let face = h.faces[int(faceIdx)]
+  if face == nil: return 0.0'f32
+  let gIdx = h.getCharIdx(face, culong(codepoint))
+  if gIdx == 0'u32: return 0.0'f32
+  discard h.setPixelSizes(face, 0'u32, uint32(pxHeight))
+  ## AUDIT IMP-09e: load with the rasterizer's hint target (light by default).
+  ## Flags 0 meant full hinting, so FT-only advances drifted from the glyphs.
+  if h.loadGlyph(face, gIdx, h.hintLoad) != 0: return 0.0'f32
+  let faceHdr = cast[ptr FtFaceRecHeader](face)
+  let slotPtr = faceHdr.glyph
+  if slotPtr == nil: return 0.0'f32
+  let slot = cast[ptr FtGlyphSlotRecHeader](slotPtr)
+  result = float32(slot.advance.x) / 64.0'f32
+
+proc ftFaceMetrics*(h: FtHinter; faceIdx: int32; pxHeight: int32):
+    tuple[ascent, descent, underlinePos, underlineThickness: float32] {.gcsafe, raises: [].} =
+  ## Face vertical metrics in px at EM size pxHeight (ADR-016 TextMetrics).
+  ## FT_Face ascender/descender/underline fields are in font units.
+  result = (0.0'f32, 0.0'f32, 0.0'f32, 0.0'f32)
+  if h == nil or h.setPixelSizes == nil or faceIdx < 0 or faceIdx > h.faces.high or pxHeight <= 0'i32:
+    return result
+  let face = h.faces[int(faceIdx)]
+  if face == nil: return result
+  discard h.setPixelSizes(face, 0'u32, uint32(pxHeight))
+  let faceHdr = cast[ptr FtFaceRecHeader](face)
+  let upem = max(1, int32(faceHdr.unitsPerEm))
+  let sc = float32(pxHeight) / float32(upem)
+  result = (float32(faceHdr.ascender) * sc, float32(faceHdr.descender) * sc,
+            float32(faceHdr.underlinePosition) * sc, float32(faceHdr.underlineThickness) * sc)
+
+proc coverageSum(h: FtHinter; faceIdx: int; codepoint, pxHeight: int32): int =
+  ## Total grayscale coverage of one glyph (stem-darkening probe metric).
+  var ox, oy, bw, bh: int32
+  var px: seq[uint8] = @[]
+  var didBold = false
+  var wasLcd = false
+  if rasterizeHintedGlyph(h, faceIdx, codepoint, pxHeight, false, ox, oy, bw, bh,
+                          px, didBold, wasLcd, 0'i32, false):
+    for v in px: result += int(v)
+
+proc probeStemDarkening*(h: FtHinter; faceIdx: int):
+    tuple[delta: int; propErrors: int32] =
+  ## Phase 5: empirically verify stem darkening actually takes effect.
+  ## Rasterizes 'H' at small text sizes (where darkening matters) with the
+  ## `no-stem-darkening` property off/on, and reports the coverage delta
+  ## (darkening can only add ink) plus summed FT_Property_Set errors.
+  ## The requested state (settings) is restored before returning.
+  result = (delta: 0, propErrors: -1'i32)
+  if h == nil or h.propertySet == nil or faceIdx < 0 or faceIdx > h.faces.high:
+    return result
+  var errs = 0'i32
+  var disableSD: uint8 = 1'u8 ## no-stem-darkening = 1 disables darkening
+  var enableSD: uint8 = 0'u8
+  for moduleName in ["cff", "autofit", "type1", "t1cid"]:
+    errs += int32(h.propertySet(h.ftLib, moduleName.cstring, "no-stem-darkening".cstring, addr disableSD))
+  let sumOff = coverageSum(h, faceIdx, int32(ord('H')), 12'i32) +
+    coverageSum(h, faceIdx, int32(ord('i')), 12'i32)
+  for moduleName in ["cff", "autofit", "type1", "t1cid"]:
+    errs += int32(h.propertySet(h.ftLib, moduleName.cstring, "no-stem-darkening".cstring, addr enableSD))
+  let sumOn = coverageSum(h, faceIdx, int32(ord('H')), 12'i32) +
+    coverageSum(h, faceIdx, int32(ord('i')), 12'i32)
+  let restore = if h.stemDarkening: enableSD else: disableSD
+  for moduleName in ["cff", "autofit", "type1", "t1cid"]:
+    errs += int32(h.propertySet(h.ftLib, moduleName.cstring, "no-stem-darkening".cstring, addr restore))
+  h.stemPropErrors = errs
+  result = (delta: sumOn - sumOff, propErrors: errs)

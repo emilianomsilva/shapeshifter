@@ -39,7 +39,7 @@ proc stepCoreFrame*(nodes: var openArray[InteractiveNode]; state: var UiInputSta
       let pr = nodes[i].list.selectedIndex
       let ph = nodes[i].list.hoveredIndex
       let pb = nodes[i].list.scrollbarHovered
-      updateVirtualList(nodes[i], state, events)
+      updateVirtualListInContext(nodes, i, state, events, dt)
       if nodes[i].list.scrollY != ps or nodes[i].list.selectedIndex != pr or
          nodes[i].list.hoveredIndex != ph or nodes[i].list.scrollbarHovered != pb:
         result.viewportsChanged = true

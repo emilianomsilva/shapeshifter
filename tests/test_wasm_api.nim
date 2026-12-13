@@ -21,9 +21,9 @@ proc cmdStreamHash(): uint64 =
   ## path/gradient aux floats + asset id/mime/b64 bytes. Mirrored exactly
   ## by tools/wasm/test_wasm.js (both fixtures).
   result = 14695981039346656037'u64
-  var buf: array[28, float32]
+  var buf: array[36, float32]
   for i in 0'i32 ..< ss_drawcmd_count():
-    discard ss_drawcmd_at(i, cast[ptr float32](addr buf[0]), 28'i32)
+    discard ss_drawcmd_at(i, cast[ptr float32](addr buf[0]), 36'i32)
     for f in buf:
       fnvMix(result, cast[uint32](f))
     let need = ss_drawcmd_text(i, nil, 0'i32)
@@ -91,12 +91,12 @@ proc testCoverageFixture() =
   doAssert ss_set_rows(cast[ptr uint8](unsafeAddr rowsId[0]), int32(rowsId.len),
                        cast[ptr uint8](unsafeAddr rowsData[0]), int32(rowsData.len)) == 3'i32
   doAssert ss_frame(16.0'f32) > 0'i32
-  var buf: array[28, float32]
+  var buf: array[36, float32]
   var sawPath, sawGrad, sawImage, sawRow = false
   var pathIdx = -1'i32
   var gradIdx = -1'i32
   for i in 0'i32 ..< ss_drawcmd_count():
-    discard ss_drawcmd_at(i, cast[ptr float32](addr buf[0]), 28'i32)
+    discard ss_drawcmd_at(i, cast[ptr float32](addr buf[0]), 36'i32)
     case int32(buf[0])
     of 7'i32:
       sawPath = true; pathIdx = i
@@ -125,7 +125,7 @@ proc testCoverageFixture() =
     proc (b: ptr uint8; cap: int32): int32 = ss_asset_b64(0'i32, b, cap)).len == 104
   let covHash = cmdStreamHash()
   echo "SS_HASH_COV=", covHash
-  doAssert covHash == 10804299633670488745'u64, "SS_HASH_COV drifted: " & $covHash
+  doAssert covHash == 17253410917909473264'u64, "SS_HASH_COV drifted: " & $covHash
   # Events + typed-text visibility on covInput.
   let parsed = parseScreenIr(CoverageJson)
   var inputNode: InteractiveNode
@@ -168,13 +168,13 @@ proc runWasmApiTests*() =
   doAssert count > 0'i32
   doAssert ss_drawcmd_count() == count
   doAssert ss_drawcmd_at(count, nil, 0'i32) == -3'i32
-  var buf: array[28, float32]
-  doAssert ss_drawcmd_at(0'i32, cast[ptr float32](addr buf[0]), 28'i32) == 28'i32
+  var buf: array[36, float32]
+  doAssert ss_drawcmd_at(0'i32, cast[ptr float32](addr buf[0]), 36'i32) == 36'i32
   let hash = cmdStreamHash()
   echo "SS_HASH=", hash
   # Pinned by tools/wasm/test_wasm.js (ADR-010 float-determinism gate): the
   # wasm build must reproduce this exact cmd-stream hash on main.ssir.json.
-  doAssert hash == 10001304863240046517'u64, "SS_HASH drifted: " & $hash
+  doAssert hash == 13192785136140289573'u64, "SS_HASH drifted: " & $hash
   # Pointer click into the first text input, then UTF-8 text entry.
   let parsed = parseScreenIr(MainScreenJson)
   var clicked = false

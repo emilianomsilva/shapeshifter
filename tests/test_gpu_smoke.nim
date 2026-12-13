@@ -11,7 +11,7 @@ import backends/[font_stb, gl_loader, platform_sdl, render_gl, render_software]
 import ./mocks/mock_backends
 
 const
-  EmbeddedFont = staticRead("../assets/fonts/Inter-Regular.ttf")
+  EmbeddedFont = staticRead("../src/vendor/fonts/Inter-Regular.ttf")
 
 type
   GlGetErrorProc = proc (): GlEnum {.cdecl.}

@@ -14,7 +14,7 @@ import ./mocks/mock_backends
 const
   VaultIr = staticRead("./fixtures/media_vault_p11.ssir.json")
   LocaleEn = staticRead("../locales/en-US.json")
-  EmbeddedFont = staticRead("../assets/fonts/Inter-Regular.ttf")
+  EmbeddedFont = staticRead("../src/vendor/fonts/Inter-Regular.ttf")
 
 proc clickVaultNode(app: var VaultApp; id: string) =
   let idx = findNodeIndex(app.screen.nodes, id)
@@ -118,7 +118,7 @@ proc testVaultFlowScrollbarDragAndA11y() =
     case c.kind
     of cmdText:
       doAssert "AT-SPI2 Accessibility Live" notin c.text, "Hidden parent leaked descendant text DrawCmd!"
-    of cmdRect, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath:
+    of cmdRect, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath, cmdLayerPush, cmdLayerPop:
       discard
 
   # 5. Desktop restore + CPU framebuffer render with SVG drop icon + gradient + bold text

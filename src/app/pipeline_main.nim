@@ -3,16 +3,21 @@
 
 import contracts/events
 import core/[animator, draw_builder, overlay]
-import backends/[font_stb, platform_sdl, render_gl]
+import backends/[font_stb, font_system, icon_system, platform_sdl, render_gl]
 import ./pipeline_state
 
 const
   PipelineIr = staticRead("../../build/cloud_pipeline_p10.ssir.json")
   LocaleEn = staticRead("../../locales/en-US.json")
-  InterRegular = staticRead("../../assets/fonts/Inter-Regular.ttf")
+  InterRegular = staticRead("../vendor/fonts/Inter-Regular.ttf")
+  InterBold = staticRead("../vendor/fonts/Inter-Bold.otf")
 
 proc runPipelineApp() =
-  let font = initFontEngine(InterRegular)
+  let font = initFontEngine(InterRegular, InterBold)
+  # Embedded weights first (no primary), then system fonts may become primary; icon font fallback.
+  discard registerEmbeddedInterWeights(font)
+  discard registerSystemFonts(font, preferredUiFamilies())
+  discard registerSystemIconFont(font)
   let measure = font.makeTextMeasurer()
   var app = initPipelineApp(PipelineIr, LocaleEn)
 

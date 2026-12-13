@@ -8,7 +8,7 @@ import ./mocks/mock_backends
 
 const
   SuiteJson = staticRead("../spec/conformance/test_phase13_tables_forms_v2.json")
-  EmbeddedFont = staticRead("../assets/fonts/Inter-Regular.ttf")
+  EmbeddedFont = staticRead("../src/vendor/fonts/Inter-Regular.ttf")
 
 proc testLargeVirtualTableScrollAndSort() =
   var n = InteractiveNode(
@@ -105,7 +105,7 @@ proc testCoreFormSemanticsPins() =
     case c.kind
     of cmdText:
       if c.text == "fallback": sawFallback = true
-    of cmdRect, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath:
+    of cmdRect, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath, cmdLayerPush, cmdLayerPop:
       discard
   doAssert sawFallback
   # TextArea undo/redo stacks (widget retention must carry taState stacks across rebuilds).
@@ -144,7 +144,7 @@ proc testCoreFormSemanticsPins() =
     of cmdText:
       if c.text.contains("Ação"): sawBold = true
       if c.text.contains("€100"): sawCode = true
-    of cmdRect, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath:
+    of cmdRect, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath, cmdLayerPush, cmdLayerPop:
       discard
   doAssert sawBold and sawCode
 

@@ -3,17 +3,22 @@
 
 import contracts/events
 import core/[animator, draw_builder, flex_solver, overlay]
-import backends/[font_stb, platform_sdl, render_gl]
+import backends/[font_stb, font_system, icon_system, platform_sdl, render_gl]
 import ./demo_state
 
 const
   EmbeddedIr = staticRead("../../build/main.ssir.json")
   EmbeddedLocaleEn = staticRead("../../locales/en-US.json")
   EmbeddedLocalePt = staticRead("../../locales/pt-BR.json")
-  EmbeddedInterRegular = staticRead("../../assets/fonts/Inter-Regular.ttf")
+  EmbeddedInterRegular = staticRead("../vendor/fonts/Inter-Regular.ttf")
+  InterBold = staticRead("../vendor/fonts/Inter-Bold.otf")
 
 proc runApp() =
-  let font = initFontEngine(EmbeddedInterRegular, "")
+  let font = initFontEngine(EmbeddedInterRegular, InterBold)
+  # Embedded weights first (no primary), then system fonts may become primary; icon font fallback.
+  discard registerEmbeddedInterWeights(font)
+  discard registerSystemFonts(font, preferredUiFamilies())
+  discard registerSystemIconFont(font)
   let measure = font.makeTextMeasurer()
   var app = initDemoApp(EmbeddedIr, EmbeddedLocaleEn, EmbeddedLocalePt)
 

@@ -5,12 +5,13 @@
 import std/[times]
 import contracts/[events]
 import core/[split_dock]
-import backends/[font_stb, platform_native, render_gl]
+import backends/[font_stb, font_system, icon_system, platform_native, render_gl]
 import ./desk_state
 
 const
   DeskIr = staticRead("../../build/quant_desk_p12.ssir.json")
-  InterRegular = staticRead("../../assets/fonts/Inter-Regular.ttf")
+  InterRegular = staticRead("../vendor/fonts/Inter-Regular.ttf")
+  InterBold = staticRead("../vendor/fonts/Inter-Bold.otf")
 
 proc syncSecondaryWindowLifecycle(app: var DeskApp; plat: NativePlatform;
                                   detachedWin: var DetachedX11Window;
@@ -53,7 +54,11 @@ proc syncSecondaryWindowLifecycle(app: var DeskApp; plat: NativePlatform;
     discard prevDetW; discard prevDetH; discard detNeedsRedraw; discard primNeedsRedraw
 
 proc runQuantDesk() =
-  let font = initFontEngine(InterRegular)
+  let font = initFontEngine(InterRegular, InterBold)
+  # Embedded weights first (no primary), then system fonts may become primary; icon font fallback.
+  discard registerEmbeddedInterWeights(font)
+  discard registerSystemFonts(font, preferredUiFamilies())
+  discard registerSystemIconFont(font)
   let measure = font.makeTextMeasurer()
   var app = initDeskApp(DeskIr)
 

@@ -145,7 +145,7 @@ proc stepShowcaseFrame*(app: var ShowcaseApp; keyEv: TextInputEvent; clipboard: 
   let vpIdx = findNodeIndex(app.screen.nodes, "itemList")
   if vpIdx >= 0 and not ovRes.consumedClick:
     let prevHover = app.screen.nodes[vpIdx].list.hoveredIndex
-    updateVirtualList(app.screen.nodes[vpIdx], app.input, app.events)
+    updateVirtualList(app.screen.nodes[vpIdx], app.input, app.events, dt)
     if app.screen.nodes[vpIdx].list.hoveredIndex != prevHover: result.needsRedraw = true
 
   stepAnimations(app.animator, app.screen, app.input, app.overlays.openIds, dt)
@@ -191,5 +191,5 @@ proc stepShowcaseFrame*(app: var ShowcaseApp; keyEv: TextInputEvent; clipboard: 
         app.statusOverride = fmt"Editor updated ({lines} lines)"; app.refreshShowcaseStatus()
     of evListSelect:
       app.statusOverride = ""; app.refreshShowcaseStatus()
-    of evSubmit, evMouseEnter, evMouseLeave, evFocus, evBlur, evOverlayOpen, evOverlayClose, evLinkClick:
+    of evSubmit, evMouseEnter, evMouseLeave, evFocus, evBlur, evOverlayOpen, evOverlayClose, evLinkClick, evTap, evDoubleTap, evLongPress, evPanStart, evPanUpdate, evPanEnd, evScaleUpdate, evPointerMove, evPointerCancel:
       discard

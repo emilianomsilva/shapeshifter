@@ -312,13 +312,13 @@ proc stepDeskFrame*(app: var DeskApp; keyEv: TextInputEvent; clipboard: Clipboar
     of evChange:
       if ev.targetId == "filterInput": app.applyOrderBookFilter(resetScroll = true)
     of evSubmit, evMouseEnter, evMouseLeave, evFocus, evBlur,
-       evListSelect, evOverlayOpen, evOverlayClose, evLinkClick:
+       evListSelect, evOverlayOpen, evOverlayClose, evLinkClick, evTap, evDoubleTap, evLongPress, evPanStart, evPanUpdate, evPanEnd, evScaleUpdate, evPointerMove, evPointerCancel:
       discard
   if vpIdx >= 0:
     let prevScroll = app.screen.nodes[vpIdx].list.scrollY
     let prevBar = app.screen.nodes[vpIdx].list.scrollbarHovered
     let prevDrag = app.screen.nodes[vpIdx].list.draggingScrollbar
-    updateVirtualList(app.screen.nodes[vpIdx], app.input, app.events)
+    updateVirtualList(app.screen.nodes[vpIdx], app.input, app.events, dt)
     if abs(app.screen.nodes[vpIdx].list.scrollY - prevScroll) > 0.01'f32 or
        app.screen.nodes[vpIdx].list.scrollbarHovered != prevBar or
        app.screen.nodes[vpIdx].list.draggingScrollbar != prevDrag:

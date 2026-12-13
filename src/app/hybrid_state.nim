@@ -3,9 +3,10 @@
 
 import std/[math, strutils, tables]
 import contracts/[events, i18n_types, nodes, style, typography_types]
-import core/[art2d, draw_builder, flex_solver, frame_step, i18n, interaction, ir_loader, mesh3d_forms,
-             scene2d]
+import core/[animator, art2d, draw_builder, flex_solver, frame_step, i18n, interaction, ir_loader,
+             mesh3d_forms, overlay, scene2d]
 import widgets/widgets
+import ./icon_setup
 import ./hybrid_scenes
 import ./hybrid_types
 export hybrid_types
@@ -40,7 +41,10 @@ proc buildMountedWidgetTree*(app: HybridApp): Widget =
         )),
         checkbox(id = "wChkActive", checked = app.onlyActive, label = "Active Only", theme = th),
         button(id = "wBtnAdd", text = "+ Add Item", variant = bvPrimary, theme = th),
-        button(id = "wBtnClear", i18nKey = "search.clear", text = "Clear", variant = bvGhost, theme = th)
+        button(id = "wBtnClear", i18nKey = "search.clear", text = "Clear", variant = bvGhost, theme = th),
+        # AUDIT §3.1: system-first icon resolution (icon_setup now wired).
+        iconButton(id = "wIconSearch", spec = resolveIcon(ikSearch), semanticLabel = "Search", tooltip = "Search items", theme = th),
+        iconButton(id = "wIconSettings", spec = resolveIcon(ikSettings), semanticLabel = "Settings", tooltip = "Open settings", theme = th)
       ])
     ),
     body = row(id = "__wSplitBody", gap = 12.0'f32, padding = padAll(10.0'f32), crossAlign = caaStretch, children = @[
@@ -105,6 +109,8 @@ proc applyHybridRebuild*(app: var HybridApp; winW, winH: float32; measure: TextM
   resolveHybridLayout(app.screen, max(320.0'f32, winW), max(240.0'f32, winH))
   applyThemeToScreen(app.screen, app.activeTheme())
   app.refreshFilteredRows()
+  for iconKind in [ikSearch, ikSettings]:
+    discard ensureIconAsset(app.screen, resolveIcon(iconKind))
   let wTree = app.buildMountedWidgetTree()
   mountWidgetsInViewport(app.screen, "dynamicWidgetMount", wTree, app.retained,
                          app.input, app.events, measure, app.i18n, app.activeTheme(), app.bakedCards)
@@ -114,6 +120,7 @@ proc applyHybridRebuild*(app: var HybridApp; winW, winH: float32; measure: TextM
   let lIdx = findNodeIndex(app.screen.nodes, "btnLangToggle")
   if lIdx >= 0:
     app.screen.nodes[lIdx].displayText = "Locale: " & (if app.i18n.activeLocale == "pt-BR": "PT-BR" else: "EN")
+  app.overlays = initOverlays(app.screen)
   app.uiDirty = false
 
 proc initHybridApp*(hybridIrJson, cardIrJson, enCatJson, ptCatJson: string;
@@ -153,6 +160,8 @@ proc initHybridApp*(hybridIrJson, cardIrJson, enCatJson, ptCatJson: string;
     "Card Row 1", "Card Row 2", "Card Row 3", "Card Row 4", "Card Row 5", "Card Row 6"
   ]
   result.applyHybridRebuild(scr.refW1, scr.refH1, measure)
+  result.overlays = initOverlays(result.screen)
+  result.animator = initAnimator(result.screen, result.overlays.openIds)
 
 proc stepHybridFrame*(app: var HybridApp; winW, winH: float32; keyEv: TextInputEvent;
                       clipboard: ClipboardOps; dt: float32; measure: TextMeasurer): bool =
@@ -210,6 +219,13 @@ proc stepHybridFrame*(app: var HybridApp; winW, winH: float32; keyEv: TextInputE
           app.screen.nodes[fIdx].text = ""; app.screen.nodes[fIdx].caretRuneIdx = 0'i32
           app.screen.nodes[fIdx].selectionAnchor = 0'i32
         app.uiDirty = true
+      elif ev.targetId == "wIconSearch":
+        app.statusText = "Search: type in the filter box"
+        app.uiDirty = true
+      elif ev.targetId == "wIconSettings":
+        app.useLight = not app.useLight
+        app.statusText = "Settings: theme " & (if app.useLight: "light" else: "dark")
+        app.uiDirty = true
     of evChange:
       if ev.targetId == "wChkActive":
         app.onlyActive = ev.rowIndex != 0'i32
@@ -223,10 +239,13 @@ proc stepHybridFrame*(app: var HybridApp; winW, winH: float32; keyEv: TextInputE
         app.statusText = "Selected BakedView card row #" & $ev.rowIndex
         app.uiDirty = true
     of evSubmit, evMouseEnter, evMouseLeave, evFocus, evBlur,
-       evOverlayOpen, evOverlayClose, evLinkClick:
+       evOverlayOpen, evOverlayClose, evLinkClick, evTap, evDoubleTap, evLongPress, evPanStart, evPanUpdate, evPanEnd, evScaleUpdate, evPointerMove, evPointerCancel:
       discard
 
   syncRetainedState(app.screen.nodes, app.retained, app.input.hoveredId, dt)
+  stepAnimations(app.animator, app.screen, app.input, app.overlays.openIds, dt)
+  if hasActiveAnimations(app.animator):
+    result = true
   app.animSec += dt
   app.orbitYaw += dt * 0.75'f32
   let s2Idx = findNodeIndex(app.screen.nodes, "hybrid2dArt")
@@ -236,11 +255,17 @@ proc stepHybridFrame*(app: var HybridApp; winW, winH: float32; keyEv: TextInputE
   if app.uiDirty:
     app.applyHybridRebuild(winW, winH, measure)
     result = true
-  elif s2Idx >= 0 or s3Idx >= 0 or app.input.hoveredId != prevHov or app.input.caretVisible != prevCaret or
+  elif app.input.hoveredId != prevHov or app.input.caretVisible != prevCaret or
        keyEv.textInput.len > 0 or keyEv.keyAction != kaNone:
     result = true
+  ## AUDIT #15: scene presence alone no longer forces a redraw every frame
+  ## (the 2D/3D showcase still animates whenever animations/UI are active);
+  ## idle frames sleep in the platform poll instead of busy-spinning at 60Hz.
 
 proc buildHybridDrawCmds*(app: var HybridApp; measure: TextMeasurer) =
-  buildFrameDrawCmds(app.screen, app.input, app.listRows, measure, app.cmds)
+  ## AUDIT #15: full animator + overlay pipeline (the old 5-arg call passed
+  ## an empty AnimatorState, disabling CSS transitions and overlays).
+  buildFrameDrawCmds(app.screen, app.input, app.listRows, app.animator, app.overlays,
+                     measure, app.cmds)
   app.overlayCmds.setLen(0)
   emitDualScene2DOverlayCmds(app.screen.nodes, app.overlayCmds)

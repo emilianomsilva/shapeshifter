@@ -120,7 +120,7 @@ proc testStarterMainExtraction() =
     of cmdText:
       if c.text == "Exportar":
         sawPtExport = true
-    of cmdRect, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath:
+    of cmdRect, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath, cmdLayerPush, cmdLayerPop:
       discard
   doAssert sawPtExport, "Expected localized 'Exportar' DrawCmd from extracted ui/main.html"
 
@@ -325,8 +325,8 @@ proc testHybridWidgetRootThemeTokens() =
   doAssert fileExists(themeOut)
   let th = parseThemeFromJson(readFile(themeOut))
   removeFile(themeOut)
-  doAssert th.accent.r == 16'u8 and th.accent.g == 185'u8 and th.accent.b == 129'u8
-  doAssert abs(th.fontSizeBase - 13.0'f32) < 0.01'f32 and abs(th.radiusMd - 6.0'f32) < 0.01'f32
+  doAssert th.accent.r == 59'u8 and th.accent.g == 130'u8 and th.accent.b == 246'u8
+  doAssert abs(th.fontSizeBase - 14.0'f32) < 0.01'f32 and abs(th.radiusMd - 12.0'f32) < 0.01'f32
 
 proc testScenes2D3DAndLightThemeParity() =
   let outPath = "build/scenes_2d_3d.ssir.json"

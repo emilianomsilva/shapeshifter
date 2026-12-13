@@ -1,14 +1,16 @@
 // shapeshifter WASM browser demo host (ADR-010 Phase D): Canvas2D renderer.
 // The translator (cmdsToOps/renderOps) is pure and Node-testable with a mock
 // 2D context; browser-only glue (WASI shim, engine reads, input, rAF loop)
-// runs only when `document` exists. v1 limits: uniform corner radius,
-// shadow spread ignored, radial gradients circular-approximated, per-corner
-// radii/edge borders from the native layout are not in the ABI float layout.
+// runs only when `document` exists. v1 limits: uniform corner radius (ABI
+// slot 32), radial gradients circular-approximated, per-corner radii/edge
+// borders approximated, layer backdrop blur skipped (group opacity via
+// globalAlpha), image tint is alpha-only.
 'use strict';
 
 const BLEND_MODES = ['source-over', 'lighter', 'multiply'];
 
 function cssColor(f, off) {
+  if (!f || off + 3 >= f.length) return 'rgba(0,0,0,0)';
   const r = Math.round(f[off] * 255);
   const g = Math.round(f[off + 1] * 255);
   const b = Math.round(f[off + 2] * 255);
@@ -21,19 +23,21 @@ function blendMode(f) {
   return BLEND_MODES[idx] || 'source-over';
 }
 
-// cmd: {f: number[28], text: string, points: number[], grad: object|null}
+// cmd: {f: number[36], text: string, points: number[], grad: object|null}
 function cmdToOp(cmd) {
   const f = cmd.f;
   const kind = Math.round(f[0]);
   switch (kind) {
-    case 0: return { op: 'rect', x: f[1], y: f[2], w: f[3], h: f[4], fill: cssColor(f, 5), radius: f[9], blend: blendMode(f), borderWidth: f[12] };
+    case 0: return { op: 'rect', x: f[1], y: f[2], w: f[3], h: f[4], fill: cssColor(f, 5), radius: f[9], blend: blendMode(f), borderWidth: f[12], border: cssColor(f, 28) };
     case 1: return { op: 'text', text: cmd.text || '', x: f[1], y: f[2], lineHeight: f[13] || f[11], fontSize: f[11], fontWeight: Math.round(f[14]), italic: f[26] > 0.5, monospace: f[27] > 0.5, color: cssColor(f, 5) };
-    case 2: return { op: 'clipPush', x: f[1], y: f[2], w: f[3], h: f[4] };
+    case 2: return { op: 'clipPush', x: f[1], y: f[2], w: f[3], h: f[4], radius: f[34] || 0 };
     case 3: return { op: 'clipPop' };
-    case 4: return { op: 'shadow', x: f[1], y: f[2], w: f[3], h: f[4], color: cssColor(f, 5), blur: f[18], offsetX: f[16], offsetY: f[17], spread: f[19] };
-    case 5: return { op: 'gradient', x: f[1], y: f[2], w: f[3], h: f[4], grad: cmd.grad };
-    case 6: return { op: 'image', id: cmd.text || '', x: f[1], y: f[2], w: f[3], h: f[4], alpha: f[8], blend: blendMode(f) };
+    case 4: return { op: 'shadow', x: f[1], y: f[2], w: f[3], h: f[4], color: cssColor(f, 5), blur: f[18], offsetX: f[16], offsetY: f[17], spread: f[19], inset: f[21] > 0.5, radius: f[9] || 0 };
+    case 5: return { op: 'gradient', x: f[1], y: f[2], w: f[3], h: f[4], grad: cmd.grad, radius: f[32] || 0 };
+    case 6: return { op: 'image', id: cmd.text || '', x: f[1], y: f[2], w: f[3], h: f[4], alpha: f[8], blend: blendMode(f), radius: f[32] || 0 };
     case 7: return { op: 'path', points: cmd.points || [], closed: f[20] > 0.5, fill: cssColor(f, 5), stroke: cssColor(f, 22), strokeWidth: f[15], blend: blendMode(f) };
+    case 8: return { op: 'layerPush', x: f[1], y: f[2], w: f[3], h: f[4], opacity: f[9], blur: f[18] };
+    case 9: return { op: 'layerPop' };
     default: return null;
   }
 }
@@ -68,7 +72,7 @@ function renderOps(ctx, ops, images) {
         ctx.fill();
         if (op.borderWidth > 0) {
           ctx.lineWidth = op.borderWidth;
-          ctx.strokeStyle = op.fill;
+          ctx.strokeStyle = op.border || op.fill;
           ctx.stroke();
         }
         ctx.restore();
@@ -87,8 +91,7 @@ function renderOps(ctx, ops, images) {
       }
       case 'clipPush':
         ctx.save();
-        ctx.beginPath();
-        ctx.rect(op.x, op.y, op.w, op.h);
+        traceRect(ctx, op);
         ctx.clip();
         break;
       case 'clipPop':
@@ -96,12 +99,34 @@ function renderOps(ctx, ops, images) {
         break;
       case 'shadow': {
         ctx.save();
+        const sp = op.spread || 0;
         ctx.shadowColor = op.color;
         ctx.shadowBlur = op.blur;
         ctx.shadowOffsetX = op.offsetX;
         ctx.shadowOffsetY = op.offsetY;
-        ctx.fillStyle = op.color;
-        ctx.fillRect(op.x, op.y, op.w, op.h);
+        ctx.fillStyle = 'rgba(0,0,0,0)';
+        if (op.inset) {
+          ctx.beginPath();
+          ctx.rect(op.x, op.y, op.w, op.h);
+          ctx.clip();
+          ctx.shadowOffsetX = -op.offsetX;
+          ctx.shadowOffsetY = -op.offsetY;
+          ctx.beginPath();
+          if (op.radius > 0 && typeof ctx.roundRect === 'function') {
+            ctx.roundRect(op.x - sp, op.y - sp, op.w + 2 * sp, op.h + 2 * sp, op.radius + sp);
+          } else {
+            ctx.rect(op.x - sp, op.y - sp, op.w + 2 * sp, op.h + 2 * sp);
+          }
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          if (op.radius > 0 && typeof ctx.roundRect === 'function') {
+            ctx.roundRect(op.x - sp, op.y - sp, op.w + 2 * sp, op.h + 2 * sp, Math.max(0, op.radius + sp));
+          } else {
+            ctx.rect(op.x - sp, op.y - sp, op.w + 2 * sp, op.h + 2 * sp);
+          }
+          ctx.fill();
+        }
         ctx.restore();
         break;
       }
@@ -124,7 +149,8 @@ function renderOps(ctx, ops, images) {
         for (const stop of g.stops) gradient.addColorStop(stop.offset, stop.color);
         ctx.save();
         ctx.fillStyle = gradient;
-        ctx.fillRect(op.x, op.y, op.w, op.h);
+        traceRect(ctx, op);
+        ctx.fill();
         ctx.restore();
         break;
       }
@@ -134,10 +160,19 @@ function renderOps(ctx, ops, images) {
         ctx.save();
         ctx.globalCompositeOperation = op.blend;
         ctx.globalAlpha = op.alpha;
+        traceRect(ctx, op);
+        ctx.clip();
         ctx.drawImage(img, op.x, op.y, op.w, op.h);
         ctx.restore();
         break;
       }
+      case 'layerPush':
+        ctx.save();
+        if (op.opacity !== undefined && op.opacity < 1) ctx.globalAlpha = Math.max(0, Math.min(1, op.opacity));
+        break;
+      case 'layerPop':
+        ctx.restore();
+        break;
       case 'path': {
         if (op.points.length < 2) break;
         ctx.save();
@@ -146,10 +181,14 @@ function renderOps(ctx, ops, images) {
         ctx.moveTo(op.points[0], op.points[1]);
         for (let i = 2; i + 1 < op.points.length; i += 2) ctx.lineTo(op.points[i], op.points[i + 1]);
         if (op.closed) ctx.closePath();
-        ctx.fillStyle = op.fill;
-        ctx.fill();
+        if (op.closed) {
+          ctx.fillStyle = op.fill;
+          ctx.fill();
+        }
         if (op.strokeWidth > 0) {
           ctx.lineWidth = op.strokeWidth;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
           ctx.strokeStyle = op.stroke;
           ctx.stroke();
         }
@@ -193,12 +232,12 @@ function readEngineString(ex, fn, idx) {
 
 function readEngineCmds(ex) {
   const count = ex.ss_drawcmd_count();
-  const buf = ex.malloc(28 * 4);
+  const buf = ex.malloc(36 * 4);
   if (!buf) return [];
   const out = [];
   for (let i = 0; i < count; i++) {
-    ex.ss_drawcmd_at(i, buf, 28);
-    const f = Array.from(new Float32Array(ex.memory.buffer, buf, 28));
+    ex.ss_drawcmd_at(i, buf, 36);
+    const f = Array.from(new Float32Array(ex.memory.buffer, buf, 36));
     const kind = Math.round(f[0]);
     const cmd = { f, text: '', points: [], grad: null };
     if (kind === 1 || kind === 6) cmd.text = readEngineString(ex, ex.ss_drawcmd_text, i);

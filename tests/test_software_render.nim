@@ -8,7 +8,7 @@ import backends/[font_stb, image_stb, render_software, visual_math]
 import ./mocks/mock_backends
 
 const
-  EmbeddedFont = staticRead("../assets/fonts/Inter-Regular.ttf")
+  EmbeddedFont = staticRead("../src/vendor/fonts/Inter-Regular.ttf")
   # Valid 2x2 red/green/blue/yellow RGBA PNG
   TinyPngB64 = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR42mP8z8Dwn4EIwDiqBgAACRcD/58wL2wAAAAASUVORK5CYII="
 

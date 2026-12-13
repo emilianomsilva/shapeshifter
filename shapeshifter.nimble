@@ -1,5 +1,5 @@
 # Package
-version       = "0.3.1"
+version       = "0.4.0"
 author        = "Emiliano M. Silva"
 description   = "Build-time HTML/CSS to native desktop UI compiler and engine (100% pure-Nim toolchain, Nim-only target per ADR-007)"
 license       = "MIT"
@@ -66,7 +66,7 @@ task wasm_test, "Phase C (ADR-010): native ABI logic test + Node instantiation/d
   exec "nim c -r tests/test_wasm_api.nim"
   exec "nimble wasm_build"
   exec "node tools/wasm/test_wasm.js build/wasm/shapeshifter.wasm tests/fixtures/main.ssir.json"
-  exec "node tools/wasm/test_wasm.js build/wasm/shapeshifter.wasm tests/fixtures/wasm_coverage.ssir.json 10804299633670488745 800 600 rows"
+  exec "node tools/wasm/test_wasm.js build/wasm/shapeshifter.wasm tests/fixtures/wasm_coverage.ssir.json 17253410917909473264 800 600 rows"
 
 task golden_update, "Recompute golden-pixel hashes (reviewed rendering changes ONLY; passes --confirm)":
   exec "nim c -r tools/golden_update.nim -- --confirm"
@@ -92,7 +92,7 @@ task test_install, "Clean-room Nimble install smoke: isolated NIMBLE_DIR install
   exec "test -f /tmp/opencode/nimble-test/pkgs2/shapeshifter-*/vendor/stb_truetype.h"
   exec "test -f /tmp/opencode/nimble-test/pkgs2/shapeshifter-*/vendor/stb_image.h"
   exec "nim c -o:/tmp/opencode/nimble-test/consumer --path:/tmp/opencode/nimble-test/pkgs2/shapeshifter-*/ tests/package_consumer.nim"
-  exec "/tmp/opencode/nimble-test/consumer assets/fonts/Inter-Regular.ttf"
+  exec "/tmp/opencode/nimble-test/consumer src/vendor/fonts/Inter-Regular.ttf"
 
 task wasm_demo, "Phase D (ADR-010): stage and serve the browser demo (blocks; Ctrl-C to stop)":
   exec "nimble wasm_build"

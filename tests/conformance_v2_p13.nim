@@ -61,5 +61,5 @@ proc runPhase13TablesFormsV2Suite*() =
   var cmds: seq[DrawCmd] = @[]
   let listRows = initTable[string, seq[string]]()
   buildFrameDrawCmds(scr, UiInputState(), listRows, makeMockTextMeasurer(), cmds)
-  doAssert cmds.len == 43 # exact: table+forms frame emission count
+  doAssert cmds.len == 44 # exact: table+forms frame emission count (+1 vector sort chevron, AUDIT §5.1)
   echo "  phase13_tables_forms_v2 passed"

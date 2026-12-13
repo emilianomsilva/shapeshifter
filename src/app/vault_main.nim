@@ -5,13 +5,14 @@
 import std/[os, strformat]
 import contracts/[events, os_types]
 import core/[animator, draw_builder, flex_solver]
-import backends/[a11y_linux, font_stb, os_services, platform_native, render_gl, render_vulkan]
+import backends/[a11y_linux, font_stb, font_system, icon_system, os_services, platform_native, render_gl, render_vulkan]
 import ./vault_state
 
 const
   VaultIr = staticRead("../../build/media_vault_p11.ssir.json")
   LocaleEn = staticRead("../../locales/en-US.json")
-  InterRegular = staticRead("../../assets/fonts/Inter-Regular.ttf")
+  InterRegular = staticRead("../vendor/fonts/Inter-Regular.ttf")
+  InterBold = staticRead("../vendor/fonts/Inter-Bold.otf")
 
 proc handleOsDialogAction(app: var VaultApp; plat: NativePlatform; trayTitle: string) =
   let act = app.pendingAction
@@ -52,7 +53,11 @@ proc handleOsDialogAction(app: var VaultApp; plat: NativePlatform; trayTitle: st
   discard plat
 
 proc runVaultApp() =
-  let font = initFontEngine(InterRegular)
+  let font = initFontEngine(InterRegular, InterBold)
+  # Embedded weights first (no primary), then system fonts may become primary; icon font fallback.
+  discard registerEmbeddedInterWeights(font)
+  discard registerSystemFonts(font, preferredUiFamilies())
+  discard registerSystemIconFont(font)
   let measure = font.makeTextMeasurer()
   var app = initVaultApp(VaultIr, LocaleEn)
 

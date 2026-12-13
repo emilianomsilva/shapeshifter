@@ -41,11 +41,11 @@
         ]
       },
       "expectedRects": {
-        "radA": { "x": 0, "y": 0, "w": 66, "h": 24.25 },
-        "selPick": { "x": 0, "y": 24.25, "w": 120, "h": 34 },
-        "sldVal": { "x": 0, "y": 58.25, "w": 180, "h": 28 },
-        "taNotes": { "x": 0, "y": 86.25, "w": 400, "h": 120 },
-        "richLbl": { "x": 0, "y": 206.25, "w": 58.5, "h": 16.25 }
+        "radA": { "x": 0, "y": 0, "w": 68.0, "h": 25.5 },
+        "selPick": { "x": 0, "y": 25.5, "w": 120, "h": 34 },
+        "sldVal": { "x": 0, "y": 59.5, "w": 180, "h": 28 },
+        "taNotes": { "x": 0, "y": 87.5, "w": 400, "h": 120 },
+        "richLbl": { "x": 0, "y": 207.5, "w": 63.0, "h": 17.5 }
       },
       "expectedNodes": {
         "radA": { "kind": "nkRadio", "checked": true, "radioGroup": "grp" },

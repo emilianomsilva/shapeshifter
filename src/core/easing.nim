@@ -82,28 +82,65 @@ func lerpTransform*(a, b: Transform2D; t: float32): Transform2D {.inline.} =
     translateX: lerpF32(a.translateX, b.translateX, t),
     translateY: lerpF32(a.translateY, b.translateY, t),
     scaleX: lerpF32(a.scaleX, b.scaleX, t),
-    scaleY: lerpF32(a.scaleY, b.scaleY, t)
+    scaleY: lerpF32(a.scaleY, b.scaleY, t),
+    rotationRad: lerpF32(a.rotationRad, b.rotationRad, t),
+    originX: lerpF32(a.originX, b.originX, t),
+    originY: lerpF32(a.originY, b.originY, t)
   )
 
 func effectiveTransform*(st: VisualStyle): Transform2D {.inline.} =
   if st.hasTransform: st.transform else: IdentityTransform
 
 func composeTransform*(outerT, innerT: Transform2D): Transform2D {.inline.} =
-  Transform2D(
-    translateX: outerT.translateX + innerT.translateX * outerT.scaleX,
-    translateY: outerT.translateY + innerT.translateY * outerT.scaleY,
-    scaleX: outerT.scaleX * innerT.scaleX,
-    scaleY: outerT.scaleY * innerT.scaleY
+  ## Full 2D affine composition (AUDIT IMP-12): the inner transform is applied
+  ## first, then the outer one. The previous shortcut added rotations and
+  ## scaled the inner rotation by the outer scaleX (scale2 . rot45 == rot90)
+  ## and ignored the outer rotation when translating. `origin` is folded into
+  ## the translation because applyTransformToRect treats both identically.
+  let sox = max(0.001'f32, outerT.scaleX); let soy = max(0.001'f32, outerT.scaleY)
+  let six = max(0.001'f32, innerT.scaleX); let siy = max(0.001'f32, innerT.scaleY)
+  let oc = cos(outerT.rotationRad); let os = sin(outerT.rotationRad)
+  let ic = cos(innerT.rotationRad); let isn = sin(innerT.rotationRad)
+  ## M = (R_outer * S_outer) * (R_inner * S_inner)
+  let o00 = oc * sox; let o01 = -os * soy
+  let o10 = os * sox; let o11 = oc * soy
+  let i00 = ic * six; let i01 = -isn * siy
+  let i10 = isn * six; let i11 = ic * siy
+  let m00 = o00 * i00 + o01 * i10
+  let m01 = o00 * i01 + o01 * i11
+  let m10 = o10 * i00 + o11 * i10
+  let m11 = o10 * i01 + o11 * i11
+  let itx = innerT.translateX + innerT.originX
+  let ity = innerT.translateY + innerT.originY
+  let otx = outerT.translateX + outerT.originX
+  let oty = outerT.translateY + outerT.originY
+  result = Transform2D(
+    translateX: o00 * itx + o01 * ity + otx,
+    translateY: o10 * itx + o11 * ity + oty,
+    scaleX: sqrt(m00 * m00 + m10 * m10),
+    scaleY: sqrt(m01 * m01 + m11 * m11),
+    rotationRad: arctan2(m10, m00),
+    originX: 0.0'f32,
+    originY: 0.0'f32
   )
 
 func applyTransformToRect*(r: Rect; t: Transform2D): Rect {.inline.} =
+  ## ADR-015: origin is an offset from the rect center ((0,0) = center pivot,
+  ## the legacy behavior). With rotation, returns the AABB of the rotated rect.
   let sx = max(0.001'f32, t.scaleX)
   let sy = max(0.001'f32, t.scaleY)
-  let nw = r.w * sx
-  let nh = r.h * sy
-  let cx = r.x + r.w * 0.5'f32 + t.translateX
-  let cy = r.y + r.h * 0.5'f32 + t.translateY
-  result = Rect(x: cx - nw * 0.5'f32, y: cy - nh * 0.5'f32, w: nw, h: nh)
+  let cx = r.x + r.w * 0.5'f32 + t.originX
+  let cy = r.y + r.h * 0.5'f32 + t.originY
+  let hw = r.w * 0.5'f32; let hh = r.h * 0.5'f32
+  let cs = cos(t.rotationRad); let sn = sin(t.rotationRad)
+  var minX = 1.0e9'f32; var minY = 1.0e9'f32; var maxX = -1.0e9'f32; var maxY = -1.0e9'f32
+  for (ox, oy) in [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)]:
+    let px = ox * sx; let py = oy * sy
+    let wx = cx + px * cs - py * sn + t.translateX
+    let wy = cy + px * sn + py * cs + t.translateY
+    minX = min(minX, wx); maxX = max(maxX, wx)
+    minY = min(minY, wy); maxY = max(maxY, wy)
+  result = Rect(x: minX, y: minY, w: maxX - minX, h: maxY - minY)
 
 func scaleStyleByTransform*(style: VisualStyle; t: Transform2D): VisualStyle =
   result = style

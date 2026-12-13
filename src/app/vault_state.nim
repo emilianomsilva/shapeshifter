@@ -182,7 +182,7 @@ proc stepVaultFrame*(app: var VaultApp; keyEv: TextInputEvent; clipboard: Clipbo
       let prevBarHov = app.screen.nodes[vpIdx].list.scrollbarHovered
       let prevDrag = app.screen.nodes[vpIdx].list.draggingScrollbar
       let prevScroll = app.screen.nodes[vpIdx].list.scrollY
-      updateVirtualList(app.screen.nodes[vpIdx], app.input, app.events)
+      updateVirtualList(app.screen.nodes[vpIdx], app.input, app.events, dt)
       if app.screen.nodes[vpIdx].list.hoveredIndex != prevHover or
          app.screen.nodes[vpIdx].list.scrollbarHovered != prevBarHov or
          app.screen.nodes[vpIdx].list.draggingScrollbar != prevDrag or
@@ -218,7 +218,7 @@ proc stepVaultFrame*(app: var VaultApp; keyEv: TextInputEvent; clipboard: Clipbo
         app.applyVaultFilter(resetScroll = true); a11yDirty = true
     of evFocus, evListSelect:
       a11yDirty = true
-    of evSubmit, evMouseEnter, evMouseLeave, evBlur, evOverlayOpen, evOverlayClose, evLinkClick:
+    of evSubmit, evMouseEnter, evMouseLeave, evBlur, evOverlayOpen, evOverlayClose, evLinkClick, evTap, evDoubleTap, evLongPress, evPanStart, evPanUpdate, evPanEnd, evScaleUpdate, evPointerMove, evPointerCancel:
       discard
   if cycleEvs.len > 0:
     app.events.add(cycleEvs)

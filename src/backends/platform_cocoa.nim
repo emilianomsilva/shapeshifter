@@ -46,6 +46,8 @@ when defined(macosx):
     let ctxAlloc = objcMsg0(objcGetClass("NSOpenGLContext".cstring), selRegisterName("alloc".cstring))
     let glCtx = objcMsg2Ptr(ctxAlloc, selRegisterName("initWithFormat:shareContext:".cstring), pf, nil)
     discard objcMsg1Ptr(glCtx, selRegisterName("setView:".cstring), view)
+    ## AUDIT Tier 3: enable VSync (was never set — tearing + busy flushBuffer).
+    discard objcMsg1U64(glCtx, selRegisterName("setSwapInterval:".cstring), 1'u64)
     discard objcMsg0(glCtx, selRegisterName("makeCurrentContext".cstring))
     if not hidden:
       discard objcMsg1Ptr(win, selRegisterName("makeKeyAndOrderFront:".cstring), nil)
@@ -88,17 +90,24 @@ when defined(macosx):
   proc pollEvents*(p: CocoaPlatform; timeoutMs: int32; input: var UiInputState;
                    keyEv: var TextInputEvent; dt: var float32; hadInput: var bool): bool =
     input.mouseJustPressed = false; input.mouseJustReleased = false; input.wheelDeltaY = 0.0'f32
+    input.wheelDeltaX = 0.0'f32; input.rightMouseDown = false; input.middleMouseDown = false
     keyEv = TextInputEvent(); hadInput = false
     let pool = objcMsg0(objcMsg0(objcGetClass("NSAutoreleasePool".cstring), selRegisterName("alloc".cstring)), selRegisterName("init".cstring))
     var until = objcMsg1F64(objcGetClass("NSDate".cstring), selRegisterName("dateWithTimeIntervalSinceNow:".cstring),
                             float64(max(0'i32, timeoutMs)) / 1000.0)
+    ## AUDIT IMP-09a: `untilDate: nil` means "block forever" in AppKit, so the
+    ## poll must never pass nil after the first event. Subsequent iterations
+    ## use a zero-interval date: already-queued events are drained without
+    ## blocking, and an empty queue returns nil immediately.
+    let drainUntil = objcMsg1F64(objcGetClass("NSDate".cstring),
+                                 selRegisterName("dateWithTimeIntervalSinceNow:".cstring), 0.0)
     # Recreated per poll inside this call's autorelease pool: storing an
     # autoreleased NSString across pool drains would dangle.
     let mode = nsString("kCFRunLoopDefaultMode")
     while true:
       let ev = objcMsgNextEvent(p.nsApp, selRegisterName("nextEventMatchingMask:untilDate:inMode:dequeue:".cstring),
                                 0xFFFFFFFFFFFFFFFF'u64, until, mode, 1'u8)
-      until = nil
+      until = drainUntil
       if ev == nil: break
       hadInput = true
       let et = objcMsgGetU64(ev, selRegisterName("type".cstring))
@@ -107,10 +116,16 @@ when defined(macosx):
       input.mouseX = float32(loc.x); input.mouseY = float32(bounds.size.h - loc.y)
       if et == 1'u64: input.mouseDown = true; input.mouseJustPressed = true
       elif et == 2'u64: input.mouseDown = false; input.mouseJustReleased = true
+      elif et == 3'u64: input.rightMouseDown = true ## NSRightMouseDown
+      elif et == 25'u64: ## NSOtherMouseDown (button 0 = middle)
+        if objcMsgGetU64(ev, selRegisterName("buttonNumber".cstring)) == 0'u64:
+          input.middleMouseDown = true
       elif et == 22'u64:
         let rawDy = float32(objcMsgGetF64(ev, selRegisterName("scrollingDeltaY".cstring)))
+        let rawDx = float32(objcMsgGetF64(ev, selRegisterName("scrollingDeltaX".cstring)))
         let precise = objcMsgGetU8(ev, selRegisterName("hasPreciseScrollingDeltas".cstring)) != 0'u8
         input.wheelDeltaY += (if precise: rawDy / 12.0'f32 else: rawDy)
+        input.wheelDeltaX += (if precise: rawDx / 12.0'f32 else: rawDx)
       elif et == 10'u64: # KeyDown
         let mods = objcMsgGetU64(ev, selRegisterName("modifierFlags".cstring))
         let vk = objcMsgGetU16(ev, selRegisterName("keyCode".cstring))
@@ -143,6 +158,15 @@ when defined(macosx):
                 of ckDefault: "arrowCursor"
                 of ckPointer: "pointingHandCursor"
                 of ckText: "IBeamCursor"
+                of ckResizeEW: "resizeLeftRightCursor"
+                of ckResizeNS: "resizeUpDownCursor"
+                of ckResizeNWSE: "resizeLeftDownCursor"
+                of ckResizeNESW: "resizeLeftUpCursor"
+                of ckGrab, ckMove: "openHandCursor"
+                of ckGrabbing: "closedHandCursor"
+                of ckNotAllowed: "operationNotAllowedCursor"
+                of ckWait: "arrowCursor"
+                of ckCrosshair: "crosshairCursor"
       discard objcMsg0(objcMsg0(cls, selRegisterName(sel.cstring)), selRegisterName("set".cstring))
 
   proc destroy*(p: CocoaPlatform) =

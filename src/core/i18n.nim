@@ -227,19 +227,25 @@ proc applyLocale*(screen: var ScreenIR; store: I18nStore) =
 
 proc fitEllipsis(text: string; maxWidth, fontSize: float32; fontWeight: int32;
                  measure: TextMeasurer): tuple[fittedText: string, fittedFontSize: float32, needsClip: bool] =
+  ## Sub-pixel fit tolerance: intrinsic sizing computes rect = textW +
+  ## padding, and the fit check recomputes avail = rect - padding; float32
+  ## round-trip error (~1e-5..1e-3) can flip an exact fit into a spurious
+  ## ellipsis ("Danger" -> "Dang..."). 0.5px of overflow is invisible
+  ## (absorbed by element padding) and far below one glyph width.
+  let fitLimit = maxWidth + 0.5'f32
   if maxWidth <= 0.0'f32:
     return ("", fontSize, true)
-  if measure(text, fontSize, fontWeight) <= maxWidth:
+  if measure(text, fontSize, fontWeight) <= fitLimit:
     return (text, fontSize, false)
   const dots = "..."
-  if measure(dots, fontSize, fontWeight) > maxWidth:
+  if measure(dots, fontSize, fontWeight) > fitLimit:
     return ("", fontSize, true)
   var lo = 0'i32
   var hi = int32(text.runeLen)
   while lo < hi:
     let mid = (lo + hi + 1'i32) div 2'i32
     let candidate = runeSlice(text, 0'i32, mid) & dots
-    if measure(candidate, fontSize, fontWeight) <= maxWidth:
+    if measure(candidate, fontSize, fontWeight) <= fitLimit:
       lo = mid
     else:
       hi = mid - 1'i32

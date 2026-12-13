@@ -1,9 +1,11 @@
 ## Phase 0 unit tests: pure contract verification + static audit negative/positive fixtures.
 
-import std/[os, strutils, tables, times]
-import contracts/[animation_types, geometry, layout_types, os_types, reactive_types, scene_types, style, nodes, events, draw_cmd, i18n_types, target_types]
-import audit/audit
+import std/tables
+import contracts/[animation_types, geometry, layout_ext_types, layout_types, os_types,
+                  reactive_types, scene_types, style, nodes, events, draw_cmd, i18n_types,
+                  target_types, typography_types]
 import ./test_package_umbrella
+import ./audit_fixtures
 
 proc testFixedWidthNumerics() =
   doAssert sizeof(float32) == 4
@@ -98,8 +100,9 @@ proc testNamedConstructionAndVariants() =
     setText: proc (t: string) = clipBuf = t
   )
   let measurer: TextMeasurer = proc (text: string; fontSize: float32;
-                                     fontWeight: int32): float32 =
+                                     fontWeight: int32; mono: bool): float32 =
     discard fontWeight
+    discard mono
     float32(text.len) * fontSize * 0.5'f32
   clip.setText("coração")
   doAssert clip.getText() == "coração"
@@ -119,18 +122,21 @@ proc testExhaustiveEnums() =
     of opEllipsis, opClip, opShrinkToFit: inc seen
   for v in CursorKind:
     case v
-    of ckDefault, ckPointer, ckText: inc seen
+    of ckDefault, ckPointer, ckText, ckResizeEW, ckResizeNS, ckResizeNWSE,
+       ckResizeNESW, ckGrab, ckGrabbing, ckNotAllowed, ckWait, ckCrosshair, ckMove: inc seen
   for v in NodeKind:
     case v
     of nkPanel, nkButton, nkTextInput, nkViewport, nkTextArea, nkRichText,
-       nkTable, nkCheckbox, nkRadio, nkSelect, nkSlider: inc seen
+       nkTable, nkCheckbox, nkRadio, nkSelect, nkSlider, nkSwitch, nkProgress, nkDocument, nkIcon: inc seen
   for v in LayoutDirection:
     case v
     of ldLtr, ldRtl: inc seen
   for v in UiEventKind:
     case v
     of evClick, evMouseEnter, evMouseLeave, evFocus, evBlur, evChange, evSubmit,
-       evListSelect, evOverlayOpen, evOverlayClose, evLinkClick:
+       evListSelect, evOverlayOpen, evOverlayClose, evLinkClick, evTap, evDoubleTap,
+       evLongPress, evPanStart, evPanUpdate, evPanEnd, evScaleUpdate, evPointerMove,
+       evPointerCancel:
       inc seen
   for v in KeyAction:
     case v
@@ -156,7 +162,7 @@ proc testExhaustiveEnums() =
   for v in DrawCmdKind:
     case v
     of cmdRect, cmdText, cmdClipPush, cmdClipPop,
-       cmdShadow, cmdGradient, cmdImage, cmdPath: inc seen
+       cmdShadow, cmdGradient, cmdImage, cmdPath, cmdLayerPush, cmdLayerPop: inc seen
   for v in MessageKind:
     case v
     of mkText, mkPlural: inc seen
@@ -183,7 +189,7 @@ proc testExhaustiveEnums() =
     of gtkPx, gtkFr, gtkAuto, gtkPercent: inc seen
   for v in A11yRole:
     case v
-    of arWindow, arGroup, arButton, arTextBox, arList, arListItem, arDialog, arLink, arHeading: inc seen
+    of arWindow, arGroup, arButton, arTextBox, arList, arListItem, arDialog, arLink, arHeading, arSlider, arSwitch, arProgress, arTab, arImage: inc seen
   for v in FileDialogKind:
     case v
     of fdOpenFile, fdOpenMultiple, fdSaveFile, fdSelectFolder: inc seen
@@ -205,127 +211,54 @@ proc testExhaustiveEnums() =
   for v in Geometry3DKind:
     case v
     of g3Box, g3Sphere, g3Plane, g3Cylinder, g3Cone, g3Torus, g3Icosphere, g3Helix, g3CustomMesh: inc seen
-  doAssert seen == 3 + 2 + 3 + 3 + 11 + 2 + 11 + 18 + 8 + 4 + 4 + 5 + 3 + 8 + 2 + 7 + 3 + 4 + 2 + 6 + 4 + 4 + 9 + 4 + 4 + 4 + 7 + 3 + 6 + 9
-
-proc testAuditGateWithFixtures() =
-  let stamp = int64(epochTime() * 1000.0)
-  let tmpRoot = getTempDir() / ("shapeshifter_audit_test_" & $getCurrentProcessId() & "_" & $stamp)
-  createDir(tmpRoot / "src" / "contracts")
-  createDir(tmpRoot / "src" / "core")
-  createDir(tmpRoot / "src" / "backends")
-  defer:
-    if dirExists(tmpRoot):
-      removeDir(tmpRoot)
-
-  # 1. Valid minimal fixture (including justified pragma in src/backends/)
-  writeFile(tmpRoot / "nim.cfg", "--warnings:on\n")
-  writeFile(tmpRoot / "src" / "contracts" / "ok.nim", "import std/tables\ntype X* = Table[string, int]\n")
-  writeFile(
-    tmpRoot / "src" / "backends" / "ok_gl.nim",
-    "# Silence C header warning from vendor/stb_truetype.h\n{.push warning[User]: off.}\n{.pop.}\n"
-  )
-  let cleanRep = auditRepo(tmpRoot)
-  doAssert cleanRep.errors.len == 0, "Expected clean fixture to pass, got: " & cleanRep.errors.join("; ")
-
-  # 2. Inject violations across all 8 audit rules
-  writeFile(tmpRoot / "src" / "contracts" / "bad_imp.nim", "import std/os\n")
-  writeFile(tmpRoot / "src" / "core" / "bad_core.nim", "import std/times\nproc f() =\n  try:\n    discard\n  except:\n    discard\n")
-  writeFile(tmpRoot / "src" / "core" / "bad_enum.nim", "proc g(k: int) =\n  case k\n  of nkPanel: discard\n  else: discard\n")
-  writeFile(tmpRoot / "src" / "core" / "bad_pragma.nim", "{.push warning[User]: off.}\n")
-  writeFile(tmpRoot / "src" / "core" / "huge.nim", repeat("let x = 1\n", 451))
-  writeFile(tmpRoot / "src" / "backends" / "bad_back.nim", "import core/anchor_solver\n{.push warning[User]: off.}\n")
-  writeFile(tmpRoot / "package.json", "{}\n")
-  writeFile(tmpRoot / "nim.cfg", "--hints:off\n")
-
-  let badRep = auditRepo(tmpRoot)
-  let joined = badRep.errors.join("\n")
-  doAssert badRep.errors.len >= 9, "Expected >= 9 violations, got " & $badRep.errors.len & ":\n" & joined
-  doAssert "forbidden import in src/contracts/" in joined
-  doAssert "forbidden import in src/core/" in joined
-  doAssert "bare `except:`" in joined
-  doAssert "`else:` branch forbidden on core enum `case`" in joined
-  doAssert "suppression pragma forbidden outside src/backends/" in joined
-  doAssert "exceeds hard 450-line limit" in joined
-  doAssert "forbidden import in src/backends/" in joined
-  doAssert "requires a preceding # justification comment" in joined
-  doAssert "Node.js/Python files are forbidden" in joined
-  doAssert "`--hints:off` is forbidden" in joined
-
-  # 3. Anti-drift rules (Phase 15.3): docs/13 widget kinds, README conformance
-  #    fraction, and test_conformance main() call count vs spec/conformance/*.json.
-  let driftRoot = tmpRoot & "_drift"
-  createDir(driftRoot / "docs")
-  createDir(driftRoot / "spec" / "conformance")
-  createDir(driftRoot / "tests")
-  defer:
-    if dirExists(driftRoot):
-      removeDir(driftRoot)
-  writeFile(driftRoot / "spec" / "conformance" / "one.json", "{}\n")
-  writeFile(driftRoot / "docs" / "13_FLUTTER_STYLE_WIDGET_SPEC.md", "wkRow only\n")
-  writeFile(driftRoot / "README.md", "| `nimble conformance` | **9/9** suites |\n")
-  writeFile(driftRoot / "tests" / "test_conformance.nim",
-    "proc main() =\n  runFooSuite()\n  runBarSuite()\n")
-  let driftRep = auditRepo(driftRoot)
-  let driftJoined = driftRep.errors.join("\n")
-  doAssert "anti-drift: missing widget kind `wkFlexible`" in driftJoined, driftJoined
-  doAssert "anti-drift: conformance fraction 9/9 != 1" in driftJoined, driftJoined
-  doAssert "anti-drift: 2 suite calls in main() != 1" in driftJoined, driftJoined
-  # Corrected fixture passes drift checks cleanly.
-  writeFile(driftRoot / "docs" / "13_FLUTTER_STYLE_WIDGET_SPEC.md",
-    "wkRow wkColumn wkStack wkExpanded wkFlexible wkPadding wkAlign wkSizedBox " &
-    "wkContainer wkScaffold wkDivider wkText wkButton wkTextInput wkCheckbox " &
-    "wkVirtualList wkBakedView wkCustomViewport wkScene2D wkScene3D " &
-    "wkTable wkTextArea wkRichText wkRadio wkSelect wkSlider wkWrap\n")
-  writeFile(driftRoot / "README.md", "| `nimble conformance` | **1/1** suites |\n")
-  writeFile(driftRoot / "tests" / "test_conformance.nim",
-    "proc main() =\n  runFooSuite()\n")
-  let driftClean = auditRepo(driftRoot)
-  doAssert driftClean.errors.len == 0, "Expected drift-clean fixture to pass: " & driftClean.errors.join("; ")
-
-  # 4. Audit-bypass regressions (Phase 20 hardening): relative imports,
-  #    no-space pragma, wk token boundary, comment suite-count, cli imports.
-  createDir(driftRoot / "src" / "core")
-  createDir(driftRoot / "src" / "backends")
-  createDir(driftRoot / "src" / "cli")
-  writeFile(driftRoot / "src" / "core" / "evil.nim", "import ./../backends/render_gl\n")
-  writeFile(driftRoot / "src" / "backends" / "badpragma2.nim", "{.push warning[User]:off.}\n")
-  writeFile(driftRoot / "src" / "cli" / "badcli.nim", "import backends/render_gl\n")
-  writeFile(driftRoot / "docs" / "13_FLUTTER_STYLE_WIDGET_SPEC.md", "wkTextArea wkRow\n")
-  writeFile(driftRoot / "tests" / "test_conformance.nim",
-    "proc main() =\n  # runBogusSuite() in a comment must not count\n  runFooSuite()\n")
-  let bypassRep = auditRepo(driftRoot)
-  let bypassJoined = bypassRep.errors.join("\n")
-  doAssert "forbidden import in src/core/" in bypassJoined, bypassJoined
-  doAssert "requires a preceding # justification comment" in bypassJoined, bypassJoined
-  doAssert "forbidden import in src/cli/" in bypassJoined, bypassJoined
-  # 5. Umbrella-module boundary (Phase A): src/shapeshifter.nim must never
-  #    import backends/app/cli/tools, even via a relative path.
-  writeFile(driftRoot / "src" / "shapeshifter.nim", "import ./backends/render_gl\n")
-  let umbrellaRep = auditRepo(driftRoot)
-  doAssert "forbidden import in umbrella module src/shapeshifter.nim" in
-    umbrellaRep.errors.join("\n"), umbrellaRep.errors.join("\n")
-  # 6. Layer-branch regressions (auditor C4): app->cli, cli->core beyond
-  #    ir_loader, wasm engine/serialize allowlists.
-  createDir(driftRoot / "src" / "app")
-  createDir(driftRoot / "tools" / "wasm")
-  writeFile(driftRoot / "src" / "app" / "badapp.nim", "import cli/shapeshifter_cli\n")
-  writeFile(driftRoot / "src" / "cli" / "badcore.nim", "import core/draw_builder\n")
-  writeFile(driftRoot / "tools" / "wasm" / "shapeshifter_wasm.nim", "import backends/render_gl\n")
-  writeFile(driftRoot / "tools" / "wasm" / "wasm_serialize.nim", "import std/os\n")
-  let branchRep = auditRepo(driftRoot)
-  let branchJoined = branchRep.errors.join("\n")
-  doAssert "forbidden import in src/app/" in branchJoined, branchJoined
-  doAssert "src/cli/ may import only src/core/ir_loader" in branchJoined, branchJoined
-  doAssert "forbidden import in WASM engine" in branchJoined, branchJoined
-  doAssert "forbidden import in WASM serialize" in branchJoined, branchJoined
-  doAssert "anti-drift: missing widget kind `wkText`" in bypassJoined, bypassJoined
-  doAssert "suite calls in main()" notin bypassJoined, bypassJoined
+  for v in IconKind:
+    case v
+    of ikNone, ikSettings, ikSearch, ikHome, ikArrowLeft, ikArrowRight, ikArrowUp,
+       ikArrowDown, ikChevronLeft, ikChevronRight, ikChevronDown, ikChevronUp, ikCheck,
+       ikClose, ikAdd, ikRemove, ikDelete, ikEdit, ikMenu, ikStar, ikStarOutline,
+       ikPerson, ikWarning, ikInfo, ikError, ikFavorite, ikFavoriteOutline, ikLock,
+       ikUnlock, ikVisibility, ikVisibilityOff, ikRefresh, ikDownload, ikUpload,
+       ikFolder, ikFolderOpen, ikFile, ikImage, ikCamera, ikMic, ikVolumeOn, ikVolumeOff,
+       ikPlay, ikPause, ikStop, ikMoreVertical, ikMoreHorizontal, ikSort, ikFilter,
+       ikCalendar, ikClock, ikMail, ikPhone: inc seen
+  for v in IconSourceKind:
+    case v
+    of iksVector, iksGlyph, iksImage: inc seen
+  for v in VectorOpKind:
+    case v
+    of voPolyline, voQuad, voCubic, voArc: inc seen
+  for v in StrokeCapKind:
+    case v
+    of scButt, scRound, scSquare: inc seen
+  for v in StrokeJoinKind:
+    case v
+    of sjMiter, sjRound, sjBevel: inc seen
+  for v in FillRuleKind:
+    case v
+    of frNonZero, frEvenOdd: inc seen
+  for v in UnderlineKind:
+    case v
+    of ukNone, ukSolid, ukSquiggly: inc seen
+  for v in BoxFit:
+    case v
+    of bfFill, bfContain, bfCover, bfFitWidth, bfFitHeight, bfNoneFit, bfScaleDown: inc seen
+  for v in ScrollPhysics:
+    case v
+    of spClamping, spBouncing, spNeverScroll: inc seen
+  for v in AxisKind:
+    case v
+    of axVertical, axHorizontal: inc seen
+  ## CursorKind grew 3 -> 13 and DrawCmdKind 8 -> 10 (ADR-015, AUDIT Tier 1/3).
+  ## The icon/vector/stroke/fit enums joined the exhaustive set with the
+  ## AUDIT deep pass (IMP-04): 53 + 3 + 4 + 3 + 3 + 2 + 3 + 7 + 3 + 2.
+  doAssert seen == 3 + 2 + 3 + 13 + 15 + 2 + 20 + 18 + 10 + 4 + 4 + 5 + 3 + 8 + 2 + 7 + 3 + 4 + 2 + 6 + 4 + 4 + 14 + 4 + 4 + 4 + 7 + 3 + 6 + 9 +
+    53 + 3 + 4 + 3 + 3 + 2 + 3 + 7 + 3 + 2
 
 proc runContractTests*() =
   testFixedWidthNumerics()
   testNamedConstructionAndVariants()
   testExhaustiveEnums()
-  testAuditGateWithFixtures()
+  runAuditGateFixtures()
   runPackageUmbrellaTests()
   echo "test_contracts.nim passed (all contract & audit tests green)."
 

@@ -32,7 +32,8 @@
 ## (no NUL terminator). Call with cap=0/null buf to size, then allocate.
 ## Negative return = invalid index / wrong command kind.
 ##
-## DrawCmd float layout (stride SsCmdFloats = 28):
+## DrawCmd float layout (stride SsCmdFloats = 36; slots 28+ added by ABI v2
+## for border color / gradient+image radius / clip radius — see wasm_serialize):
 ##   0 kind (ord DrawCmdKind)   1 x        2 y        3 w        4 h
 ##   5..8 primary color RGBA normalized 0..1 (rect fill / text color /
 ##        shadow color / gradient none / image tint / path fill)
@@ -43,6 +44,8 @@
 ##   20 closed01 (cmdPath)      21 inset01 (cmdShadow)
 ##   22..25 stroke color RGBA normalized (cmdPath)
 ##   26 italic01 (cmdText)  27 monospace01 (cmdText)
+##   28..31 border color RGBA (cmdRect)  32 uniform radius (cmdGradient/cmdImage)
+##   33 spare  34 clip radius (cmdClipPush)  35 spare
 ## Per kind: cmdRect rect+fill, cmdText x/y (w=0, h=lineHeight), cmdClipPush
 ## clipRect, cmdShadow shadowRect, cmdGradient gradRect, cmdImage imageRect,
 ## cmdPath rect = points bounding box (0 if empty).
@@ -54,7 +57,7 @@ import ./wasm_serialize
 
 const
   SsAbiVersion* = 1'i32
-  SsCmdFloats* = 28'i32
+  SsCmdFloats* = 36'i32
   SsErrNoScreen* = -1'i32
   SsErrEngine* = -2'i32
   SsErrBadArg* = -3'i32
@@ -164,8 +167,9 @@ proc ss_frame*(dtMs: float32): int32 {.exportc.} =
     return SsErrNoScreen
   try:
     let measure: TextMeasurer = proc (text: string; fontSize: float32;
-                                      fontWeight: int32): float32 =
+                                      fontWeight: int32; mono: bool): float32 =
       discard fontWeight
+      discard mono ## uniform advance already: mono and proportional agree
       result = float32(text.runeLen) * (fontSize * 0.5'f32)
     let clipboard = ClipboardOps(
       getText: proc (): string = "",
@@ -193,7 +197,7 @@ proc ss_drawcmd_count*(): int32 {.exportc.} =
 proc ss_drawcmd_at*(idx: int32; buf: ptr float32; cap: int32): int32 {.exportc.} =
   if idx < 0'i32 or idx >= int32(gCmds.len):
     return SsErrBadArg
-  var vals: array[28, float32]
+  var vals: array[36, float32]
   serializeCmd(gCmds[idx.int], vals)
   if buf != nil and cap > 0:
     let arr = cast[ptr UncheckedArray[float32]](buf)
@@ -220,7 +224,7 @@ proc ss_drawcmd_path*(idx: int32; buf: ptr float32; cap: int32): int32 {.exportc
       for i in 0 ..< n:
         arr[i] = pts[i]
     result = int32(pts.len)
-  of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage:
+  of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdLayerPush, cmdLayerPop:
     result = SsErrBadArg
 
 proc ss_drawcmd_grad*(idx: int32; buf: ptr float32; cap: int32): int32 {.exportc.} =
@@ -244,7 +248,7 @@ proc ss_drawcmd_grad*(idx: int32; buf: ptr float32; cap: int32): int32 {.exportc
       for i in 0 ..< n:
         arr[i] = vals[i]
     result = int32(vals.len)
-  of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdImage, cmdPath:
+  of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdImage, cmdPath, cmdLayerPush, cmdLayerPop:
     result = SsErrBadArg
 
 proc ss_asset_count*(): int32 {.exportc.} =

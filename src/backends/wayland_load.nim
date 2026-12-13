@@ -21,7 +21,7 @@ proc loadWaylandLibs*(): WaylandLibs =
     if hwe != nil: unloadLib(hwe)
     if he != nil: unloadLib(he)
     return nil
-  let libs = WaylandLibs(wl: WlCoreLibs(hWl: hw), xdg: XdgLibs(), cursor: CursorLibs(), egl: EglLibs(hWlEgl: hwe, hEgl: he), xkb: XkbLibs(hXkb: loadLib("libxkbcommon.so.0")))
+  let libs = WaylandLibs(wl: WlCoreLibs(hWl: hw), xdg: XdgLibs(), cursor: CursorLibs(), frac: FractionalLibs(), egl: EglLibs(hWlEgl: hwe, hEgl: he), xkb: XkbLibs(hXkb: loadLib("libxkbcommon.so.0")))
   var ok = true
   ok = loadSym(hw, "wl_registry_interface", libs.wl.ifaceRegistry) and ok
   ok = loadSym(hw, "wl_compositor_interface", libs.wl.ifaceCompositor) and ok
@@ -29,6 +29,7 @@ proc loadWaylandLibs*(): WaylandLibs =
   ok = loadSym(hw, "wl_seat_interface", libs.wl.ifaceSeat) and ok
   ok = loadSym(hw, "wl_pointer_interface", libs.wl.ifacePointer) and ok
   ok = loadSym(hw, "wl_keyboard_interface", libs.wl.ifaceKeyboard) and ok
+  discard loadSym(hw, "wl_output_interface", libs.wl.ifaceOutput) ## optional: fractional path does not need it
   ok = loadSym(hw, "wl_data_device_manager_interface", libs.wl.ifaceDataDeviceManager) and ok
   ok = loadSym(hw, "wl_data_device_interface", libs.wl.ifaceDataDevice) and ok
   ok = loadSym(hw, "wl_data_offer_interface", libs.wl.ifaceDataOffer) and ok
@@ -79,4 +80,5 @@ proc loadWaylandLibs*(): WaylandLibs =
   gWaylandEglGetProc = libs.egl.eglGetProc
   initXdgProtocolDescriptors(libs)
   initWlDataProtocolDescriptors(libs)
+  initWlFracProtocolDescriptors(libs)
   result = libs

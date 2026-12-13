@@ -56,3 +56,14 @@ proc emitInspectorOverlay*(screen: ScreenIR; metrics: InspectorMetrics; cmds: va
   cmds.add(DrawCmd(kind: cmdText, x: hudRect.x + 10.0'f32, y: hudRect.y + 21.0'f32, lineHeight: 16.0'f32,
                    text: hoveredSummary, fontSize: 11.0'f32, fontWeight: 400'i32,
                    color: Color(r: 186'u8, g: 230'u8, b: 253'u8, a: 255'u8)))
+
+proc describeScreenTree*(screen: ScreenIR): string =
+  ## Phase 12 inspector dump: header line plus one line per node in stored
+  ## z-order (nodes are kept in painter's z-order in ScreenIR).
+  var lines: seq[string] = @[]
+  lines.add("screen " & screen.screenId & " nodes=" & $screen.nodes.len &
+            " window=" & $int(screen.refW1) & "x" & $int(screen.refH1))
+  for i, n in screen.nodes:
+    lines.add("#" & $i & " " & n.id & " [" & $n.kind & "] x=" & $int(n.rect.x) &
+              " y=" & $int(n.rect.y) & " w=" & $int(n.rect.w) & " h=" & $int(n.rect.h))
+  result = lines.join("\n")

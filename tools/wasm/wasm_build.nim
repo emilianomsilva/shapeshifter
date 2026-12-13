@@ -18,6 +18,30 @@ import std/[os, osproc, strutils, tables]
 proc envOr(name: string; fallback = ""): string =
   result = getEnv(name, fallback)
 
+proc findRepoRoot(): string =
+  ## Repo root = nearest ancestor holding nim.cfg (the strict compiler policy).
+  var dir = getCurrentDir()
+  for _ in 0 .. 8:
+    if fileExists(dir / "nim.cfg"): return dir
+    let parent = parentDir(dir)
+    if parent == dir: break
+    dir = parent
+  result = ""
+
+proc strictFlagsFromCfg(cfgPath: string): seq[string] =
+  ## Load-bearing compiler policy, passed explicitly so the WASM build never
+  ## depends on ambient nim.cfg discovery (AUDIT IMP-03). `--mm:orc` is already
+  ## passed by the caller and therefore skipped here.
+  const Taken = ["--mm:orc"]
+  for line in splitLines(readFile(cfgPath)):
+    let s = line.strip()
+    if s.len == 0 or s.startsWith("#"): continue
+    if s.startsWith("--warningAsError:") or s.startsWith("--hintAsError:") or
+       s.startsWith("--warning:") or s.startsWith("--hint:") or
+       s in ["--panics:on", "--styleCheck:error", "--warnings:on", "--hints:on",
+             "--experimental:strictFuncs"]:
+      if s notin Taken: result.add(s)
+
 proc findSysroot(): string =
   var candidates: seq[string] = @[]
   let fromEnv = envOr("SS_WASM_SYSROOT")
@@ -165,11 +189,21 @@ proc main() =
   # mmap path assumes page-aligned arenas; wasi-libc emulated-mman returns
   # malloc-aligned pointers, which corrupts the heap (proven: alloc trap).
   # Argv-array spawn (no shell): paths containing spaces/quotes stay safe.
-  let nimArgs: seq[string] = @["c", "--cc:" & clang,
+  let repoRoot = findRepoRoot()
+  if repoRoot.len == 0:
+    stderr.writeLine("wasm_build: nim.cfg not found (run from the repository root; " &
+      "the strict compiler policy is mandatory)")
+    quit(1)
+  var nimArgs: seq[string] = @["c", "--cc:" & clang,
     "--os:linux", "--cpu:wasm32", "--threads:off", "--mm:orc",
     "-d:nimAllocPagesViaMalloc", "--nimcache:" & nimcache,
     "--outdir:" & outDir, "--passC:" & passC, "--passL:" & passL,
-    "-o:" & outPath, modulePath]
+    "-o:" & outPath]
+  nimArgs.add(strictFlagsFromCfg(repoRoot / "nim.cfg"))
+  nimArgs.add("--path:" & (repoRoot / "src"))
+  nimArgs.add("--path:" & (repoRoot / "tools"))
+  nimArgs.add("--path:" & (repoRoot / "tests"))
+  nimArgs.add(modulePath)
   echo "wasm_build: nim ", nimArgs.join(" ")
   let procHandle = startProcess("nim", args = nimArgs, options = {poParentStreams, poUsePath})
   let code = procHandle.waitForExit()

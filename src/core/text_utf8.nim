@@ -52,55 +52,145 @@ func isRegionalIndicator*(r: Rune): bool {.inline.} =
 func isZwj(r: Rune): bool {.inline.} =
   uint32(r) == 0x200D'u32
 
+func isWordContinuation*(r: Rune): bool {.inline.} =
+  ## Extend / ZWJ runes never start a new word: they continue the cluster they
+  ## attach to (AUDIT IMP-08 — Ctrl+Left/Right and double-click used to split
+  ## a base letter from its combining marks).
+  isExtendOrMark(r) or isZwj(r)
+
+type
+  GraphemeCursor* = object
+    ## Sequential grapheme-scan position: byteIdx/runeIdx of the next
+    ## cluster start, plus riRun = number of consecutive regional-indicator
+    ## runes immediately before runeIdx (pairing state for UAX #29).
+    ## Stepping a cursor never rescans from byte 0.
+    byteIdx*: int
+    runeIdx*: int32
+    riRun*: int32
+
+  GraphemeStep* = object
+    ## Result of advancing a GraphemeCursor by one cluster.
+    cursor*: GraphemeCursor
+    firstRune*: Rune
+
+func consumeCursorRune(s: string; cursor: GraphemeCursor):
+    tuple[cursor: GraphemeCursor, rune: Rune] =
+  ## Decodes the single rune at cursor.byteIdx and moves one rune forward.
+  ## Caller must guarantee cursor.byteIdx < s.len.
+  result.rune = s.runeAt(cursor.byteIdx)
+  result.cursor = GraphemeCursor(
+    byteIdx: cursor.byteIdx + runeLenAt(s, cursor.byteIdx),
+    runeIdx: cursor.runeIdx + 1'i32, riRun: cursor.riRun)
+
+func graphemeCursorAt*(s: string; runeIdx: int32; totalRunes: int32): GraphemeCursor =
+  ## Positions a cursor at runeIdx with one forward scan from byte 0;
+  ## riRun is the regional-indicator run immediately before runeIdx.
+  let pos = clamp(runeIdx, 0'i32, totalRunes)
+  result = GraphemeCursor(byteIdx: 0, runeIdx: 0'i32, riRun: 0'i32)
+  var riSuffix = 0'i32
+  while result.runeIdx < pos:
+    let (afterRune, r) = consumeCursorRune(s, result)
+    result = afterRune
+    if isRegionalIndicator(r):
+      inc riSuffix
+    else:
+      riSuffix = 0'i32
+  result.riRun = riSuffix
+
+func advanceGraphemeCursor*(s: string; cursor: GraphemeCursor;
+                             totalRunes: int32): GraphemeStep =
+  ## Steps one UAX #29 extended grapheme cluster from cursor, exactly as
+  ## nextGraphemeBoundary(s, cursor.runeIdx) would, but by decoding runes
+  ## forward from cursor.byteIdx only. Requires cursor.runeIdx < totalRunes
+  ## for a real step; at/past the end the cursor is returned unchanged.
+  result.firstRune = Rune(0'i32)
+  result.cursor = cursor
+  if cursor.runeIdx >= totalRunes or cursor.byteIdx >= s.len:
+    return
+  let startRiRun = cursor.riRun
+  var cur = cursor
+  var consumed = 0'i32
+  var riSuffix = 0'i32
+  let (afterFirst, firstRune) = consumeCursorRune(s, cur)
+  cur = afterFirst
+  result.firstRune = firstRune
+  inc consumed
+  if isRegionalIndicator(firstRune):
+    riSuffix = 1'i32
+  if int32(firstRune) == int32('\r') and cur.runeIdx < totalRunes and
+     cur.byteIdx < s.len and int32(s.runeAt(cur.byteIdx)) == int32('\n'):
+    let (afterLf, _) = consumeCursorRune(s, cur)
+    cur = afterLf
+    inc consumed
+    cur.riRun = 0'i32
+    result.cursor = cur
+    return
+  if isRegionalIndicator(firstRune) and (startRiRun mod 2) == 0 and
+     cur.runeIdx < totalRunes and cur.byteIdx < s.len and
+     isRegionalIndicator(s.runeAt(cur.byteIdx)):
+    let (afterPair, pairRune) = consumeCursorRune(s, cur)
+    cur = afterPair
+    inc consumed
+    if isRegionalIndicator(pairRune):
+      inc riSuffix
+  while cur.runeIdx < totalRunes and cur.byteIdx < s.len:
+    let nxt = s.runeAt(cur.byteIdx)
+    if isExtendOrMark(nxt):
+      let (afterExt, extRune) = consumeCursorRune(s, cur)
+      cur = afterExt
+      inc consumed
+      if isRegionalIndicator(extRune):
+        inc riSuffix
+      else:
+        riSuffix = 0'i32
+    elif isZwj(nxt):
+      let (afterZwj, zwjRune) = consumeCursorRune(s, cur)
+      cur = afterZwj
+      inc consumed
+      if isRegionalIndicator(zwjRune):
+        inc riSuffix
+      else:
+        riSuffix = 0'i32
+      if cur.runeIdx < totalRunes and cur.byteIdx < s.len:
+        let (afterNext, nextRune) = consumeCursorRune(s, cur)
+        cur = afterNext
+        inc consumed
+        if isRegionalIndicator(nextRune):
+          inc riSuffix
+        else:
+          riSuffix = 0'i32
+    else:
+      break
+  cur.riRun = if riSuffix == consumed: startRiRun + riSuffix else: riSuffix
+  result.cursor = cur
+
 func nextGraphemeBoundary*(s: string; runeIdx: int32): int32 =
   ## Steps forward one UAX #29 extended grapheme cluster from runeIdx.
   let total = int32(s.runeLen)
-  var pos = clamp(runeIdx, 0'i32, total)
+  let pos = clamp(runeIdx, 0'i32, total)
   if pos >= total:
     return total
-  let first = runeAtIndex(s, pos)
-  inc pos
-  if int32(first) == int32('\r') and pos < total and int32(runeAtIndex(s, pos)) == int32('\n'):
-    return pos + 1'i32
-  if isRegionalIndicator(first):
-    var prevRi = 0'i32
-    var back = runeIdx - 1'i32
-    while back >= 0'i32 and isRegionalIndicator(runeAtIndex(s, back)):
-      inc prevRi
-      dec back
-    if (prevRi mod 2) == 0 and pos < total and isRegionalIndicator(runeAtIndex(s, pos)):
-      inc pos
-  while pos < total:
-    let nxt = runeAtIndex(s, pos)
-    if isExtendOrMark(nxt):
-      inc pos
-    elif isZwj(nxt):
-      inc pos
-      if pos < total:
-        inc pos
-    else:
-      break
-  result = pos
+  result = advanceGraphemeCursor(s, graphemeCursorAt(s, pos, total), total).cursor.runeIdx
 
 func prevGraphemeBoundary*(s: string; runeIdx: int32): int32 =
   ## Steps backward one UAX #29 extended grapheme cluster before runeIdx.
   let total = int32(s.runeLen)
-  var pos = clamp(runeIdx, 0'i32, total)
+  let pos = clamp(runeIdx, 0'i32, total)
   if pos <= 0'i32:
     return 0'i32
-  var cur = 0'i32
+  var cur = GraphemeCursor(byteIdx: 0, runeIdx: 0'i32, riRun: 0'i32)
   var prev = 0'i32
-  while cur < pos:
-    prev = cur
-    cur = nextGraphemeBoundary(s, cur)
+  while cur.runeIdx < pos:
+    prev = cur.runeIdx
+    cur = advanceGraphemeCursor(s, cur, total).cursor
   result = prev
 
 func graphemeCount*(s: string): int32 =
   ## Returns the total count of UAX #29 grapheme clusters in UTF-8 string s.
   let total = int32(s.runeLen)
-  var cur = 0'i32
-  while cur < total:
-    cur = nextGraphemeBoundary(s, cur)
+  var cur = GraphemeCursor(byteIdx: 0, runeIdx: 0'i32, riRun: 0'i32)
+  while cur.runeIdx < total:
+    cur = advanceGraphemeCursor(s, cur, total).cursor
     inc result
 
 func prevWordBoundary*(s: string; caretRune: int32): int32 =
@@ -112,9 +202,13 @@ func prevWordBoundary*(s: string; caretRune: int32): int32 =
   while pos > 0'i32 and isWhiteSpace(runeAtIndex(s, pos - 1'i32)):
     dec pos
   if pos > 0'i32:
-    let wordMode = isWordRune(runeAtIndex(s, pos - 1'i32))
+    var probe = pos - 1'i32
+    while probe > 0'i32 and isWordContinuation(runeAtIndex(s, probe)):
+      dec probe
+    let wordMode = isWordRune(runeAtIndex(s, probe))
     while pos > 0'i32:
       let r = runeAtIndex(s, pos - 1'i32)
+      if isWordContinuation(r): dec pos; continue
       if isWhiteSpace(r) or isWordRune(r) != wordMode:
         break
       dec pos
@@ -127,11 +221,14 @@ func nextWordBoundary*(s: string; caretRune: int32): int32 =
   if pos >= total:
     return total
   if isWordRune(runeAtIndex(s, pos)):
-    while pos < total and isWordRune(runeAtIndex(s, pos)):
-      inc pos
+    while pos < total:
+      let r = runeAtIndex(s, pos)
+      if isWordContinuation(r) or isWordRune(r): inc pos
+      else: break
   elif not isWhiteSpace(runeAtIndex(s, pos)):
     while pos < total:
       let r = runeAtIndex(s, pos)
+      if isWordContinuation(r): inc pos; continue
       if isWhiteSpace(r) or isWordRune(r):
         break
       inc pos
@@ -144,7 +241,10 @@ func wordRangeAt*(s: string; caretRune: int32): tuple[startRune, endRune: int32]
   let total = int32(s.runeLen)
   if total == 0'i32:
     return (0'i32, 0'i32)
-  let probe = clamp(caretRune, 0'i32, total - 1'i32)
+  var probe = clamp(caretRune, 0'i32, total - 1'i32)
+  ## Probe the cluster base, not a combining mark inside it.
+  while probe > 0'i32 and isWordContinuation(runeAtIndex(s, probe)):
+    dec probe
   let r0 = runeAtIndex(s, probe)
   let isWs = isWhiteSpace(r0)
   let isWd = isWordRune(r0)
@@ -152,11 +252,13 @@ func wordRangeAt*(s: string; caretRune: int32): tuple[startRune, endRune: int32]
   var endR = probe + 1'i32
   while startR > 0'i32:
     let r = runeAtIndex(s, startR - 1'i32)
+    if isWordContinuation(r): dec startR; continue
     if isWhiteSpace(r) != isWs or isWordRune(r) != isWd:
       break
     dec startR
   while endR < total:
     let r = runeAtIndex(s, endR)
+    if isWordContinuation(r): inc endR; continue
     if isWhiteSpace(r) != isWs or isWordRune(r) != isWd:
       break
     inc endR

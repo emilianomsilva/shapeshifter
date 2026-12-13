@@ -2,7 +2,7 @@
 ## Specification: docs/05_INTERACTION_AND_TEXT_ENGINE.md Section 2.
 
 import std/[strutils, unicode]
-import contracts/[events, i18n_types, nodes]
+import contracts/[events, i18n_types, nodes, typography_types]
 import ./text_utf8
 
 func hasSelection*(field: InteractiveNode): bool {.inline.} =
@@ -40,18 +40,26 @@ func moveCaretTo*(field: var InteractiveNode; newRuneIdx: int32; keepSelection: 
 
 proc runeIndexAtX*(field: InteractiveNode; mouseX, paddingLeft: float32;
                    measure: TextMeasurer): int32 =
-  ## Maps a logical X pointer coordinate to the nearest Unicode rune boundary.
+  ## Maps a logical X pointer coordinate to the nearest grapheme-cluster
+  ## boundary (AUDIT IMP-08: rune stepping could land between a base letter and
+  ## its combining mark).
   let localX = (mouseX - field.rect.x - paddingLeft) + field.scrollOffsetX
   if localX <= 0.0'f32:
     return 0'i32
   let totalRunes = int32(field.text.runeLen)
   var prevWidth = 0.0'f32
-  for r in 1'i32 .. totalRunes:
-    let sub = runeSlice(field.text, 0'i32, r)
-    let w = measure(sub, field.styleNormal.fontSize, field.styleNormal.fontWeight)
+  var pos = 0'i32
+  while pos < totalRunes:
+    let nextPos = nextGraphemeBoundary(field.text, pos)
+    if nextPos <= pos: break
+    let sub = runeSlice(field.text, 0'i32, nextPos)
+    ## AUDIT §5.1: monospace measurement (was ignored, misclicking carets).
+    let w = measure(sub, field.styleNormal.fontSize, field.styleNormal.fontWeight,
+                    field.styleNormal.monospace)
     if localX < (prevWidth + w) * 0.5'f32:
-      return r - 1'i32
+      return pos
     prevWidth = w
+    pos = nextPos
   result = totalRunes
 
 proc updateTextMouseSelection*(field: var InteractiveNode; state: UiInputState;
@@ -94,6 +102,14 @@ proc processTextInput*(nodes: var openArray[InteractiveNode];
   let totalRunes = int32(nodes[idx].text.runeLen)
   nodes[idx].caretRuneIdx = clamp(nodes[idx].caretRuneIdx, 0'i32, totalRunes)
   nodes[idx].selectionAnchor = clamp(nodes[idx].selectionAnchor, 0'i32, totalRunes)
+
+  ## AUDIT §5.2: readOnly (selectableText) allows navigation/selection/copy
+  ## but never mutates text; undo snapshots use the shared taState stacks.
+  let editable = not nodes[idx].readOnly
+  let preText = nodes[idx].text
+  let preCaret = nodes[idx].caretRuneIdx
+  let preAnchor = nodes[idx].selectionAnchor
+  var didUndoRedo = false
 
   var cursorMoved = false
   var textChanged = false
@@ -138,10 +154,11 @@ proc processTextInput*(nodes: var openArray[InteractiveNode];
     if sel.len > 0:
       if clipboard.setText != nil:
         clipboard.setText(sel)
-      discard nodes[idx].deleteSelection()
-      textChanged = true
+      if editable:
+        discard nodes[idx].deleteSelection()
+        textChanged = true
   of kaPaste:
-    if clipboard.getText != nil:
+    if editable and clipboard.getText != nil:
       var pasted = clipboard.getText()
       pasted = pasted.multiReplace([("\r\n", " "), ("\n", " "), ("\r", " ")])
       if pasted.len > 0:
@@ -151,7 +168,9 @@ proc processTextInput*(nodes: var openArray[InteractiveNode];
         nodes[idx].moveCaretTo(nodes[idx].caretRuneIdx + int32(pasted.runeLen), keepSelection = false)
         textChanged = true
   of kaBackspace:
-    if nodes[idx].deleteSelection():
+    if not editable:
+      discard
+    elif nodes[idx].deleteSelection():
       textChanged = true
     elif nodes[idx].caretRuneIdx > 0'i32:
       let prevR = prevGraphemeBoundary(nodes[idx].text, nodes[idx].caretRuneIdx)
@@ -161,7 +180,9 @@ proc processTextInput*(nodes: var openArray[InteractiveNode];
       nodes[idx].moveCaretTo(prevR, keepSelection = false)
       textChanged = true
   of kaDelete:
-    if nodes[idx].deleteSelection():
+    if not editable:
+      discard
+    elif nodes[idx].deleteSelection():
       textChanged = true
     elif nodes[idx].caretRuneIdx < int32(nodes[idx].text.runeLen):
       let nextR = nextGraphemeBoundary(nodes[idx].text, nodes[idx].caretRuneIdx)
@@ -173,8 +194,12 @@ proc processTextInput*(nodes: var openArray[InteractiveNode];
   of kaEnter:
     events.add(UiEvent(kind: evSubmit, targetId: nodes[idx].id, rowIndex: NoRow))
   of kaTab:
+    ## AUDIT IMP-08: Shift+Tab cycles backwards (direct processTextInput users
+    ## previously always moved forward).
+    let tabStep = if keyEv.shiftDown: -1 else: 1
     for offset in 1 .. nodes.len:
-      let nextIdx = (idx + offset) mod nodes.len
+      var nextIdx = (idx + tabStep * offset) mod nodes.len
+      if nextIdx < 0: nextIdx += nodes.len
       if nextIdx != idx and nodes[nextIdx].kind == nkTextInput and
          not nodes[nextIdx].disabled and nodes[nextIdx].visible:
         let oldId = state.focusedId
@@ -187,10 +212,35 @@ proc processTextInput*(nodes: var openArray[InteractiveNode];
         events.add(UiEvent(kind: evFocus, targetId: newId, rowIndex: NoRow))
         cursorMoved = true
         break
-  of kaUp, kaDown, kaUndo, kaRedo, kaEscape, kaNone:
+  of kaUndo:
+    ## AUDIT §5.1: single-line undo/redo (was discarded outright).
+    if editable and nodes[idx].taState.undoStack.len > 0:
+      let snap = nodes[idx].taState.undoStack.pop()
+      nodes[idx].taState.redoStack.add(UndoSnapshot(
+        text: nodes[idx].text, caretRuneIdx: nodes[idx].caretRuneIdx,
+        selectionAnchor: nodes[idx].selectionAnchor))
+      nodes[idx].text = snap.text
+      let lim = int32(nodes[idx].text.runeLen)
+      nodes[idx].caretRuneIdx = clamp(snap.caretRuneIdx, 0'i32, lim)
+      nodes[idx].selectionAnchor = clamp(snap.selectionAnchor, 0'i32, lim)
+      textChanged = true
+      didUndoRedo = true
+  of kaRedo:
+    if editable and nodes[idx].taState.redoStack.len > 0:
+      let snap = nodes[idx].taState.redoStack.pop()
+      nodes[idx].taState.undoStack.add(UndoSnapshot(
+        text: nodes[idx].text, caretRuneIdx: nodes[idx].caretRuneIdx,
+        selectionAnchor: nodes[idx].selectionAnchor))
+      nodes[idx].text = snap.text
+      let lim = int32(nodes[idx].text.runeLen)
+      nodes[idx].caretRuneIdx = clamp(snap.caretRuneIdx, 0'i32, lim)
+      nodes[idx].selectionAnchor = clamp(snap.selectionAnchor, 0'i32, lim)
+      textChanged = true
+      didUndoRedo = true
+  of kaUp, kaDown, kaEscape, kaNone:
     discard
 
-  if keyEv.textInput.len > 0:
+  if editable and keyEv.textInput.len > 0:
     discard nodes[idx].deleteSelection()
     let insertByte = runeByteOffset(nodes[idx].text, nodes[idx].caretRuneIdx)
     nodes[idx].text.insert(keyEv.textInput, insertByte)
@@ -200,6 +250,12 @@ proc processTextInput*(nodes: var openArray[InteractiveNode];
   if cursorMoved or textChanged:
     state.caretBlinkTimer = 0.0'f32
     state.caretVisible = true
+  if editable and textChanged and not didUndoRedo and nodes[idx].text != preText:
+    nodes[idx].taState.undoStack.add(UndoSnapshot(
+      text: preText, caretRuneIdx: preCaret, selectionAnchor: preAnchor))
+    if nodes[idx].taState.undoStack.len > 200:
+      nodes[idx].taState.undoStack.delete(0)
+    nodes[idx].taState.redoStack.setLen(0)
   if textChanged:
     events.add(UiEvent(kind: evChange, targetId: nodes[idx].id, rowIndex: NoRow))
 

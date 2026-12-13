@@ -5,68 +5,68 @@
   <title>Shapeshifter Studio - Tables, Forms, 2D &amp; 3D Engine</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background: #070b12; color: #f1f5f9; font-family: Inter, sans-serif; font-size: 13px; overflow: hidden; }
+    body { background: #090c12; color: #edf2f7; font-family: Inter, sans-serif; font-size: 13px; overflow: hidden; }
     #studioTop {
       position: fixed; top: 12px; left: 16px; right: 16px; height: 50px;
       display: flex; align-items: center; gap: 10px; padding: 8px 12px;
-      background: #0f172a; border: 1px solid #1e293b; border-radius: 8px;
+      background: #111721; border: 1px solid #1e2838; border-radius: 16px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
     }
     #studioBrand {
       width: 170px; height: 34px; padding: 7px 12px; flex: 0 0 170px;
-      background: #065f46; border: 1px solid #10b981; color: #ecfdf5;
-      font-size: 13px; font-weight: 700; border-radius: 6px;
+      background: #2563eb; border: 1px solid #3b82f6; color: #ffffff;
+      font-size: 13px; font-weight: 700; border-radius: 12px;
     }
     #studioStats {
       height: 34px; padding: 6px 12px; flex: 1 1 200px;
-      background: #111b2e; border: 1px solid #26354d; color: #6ee7b7;
-      font-size: 13px; font-weight: 600; border-radius: 6px;
+      background: #141b27; border: 1px solid #283447; color: #60a5fa;
+      font-size: 13px; font-weight: 600; border-radius: 12px;
     }
     #btnStudioInspect {
       width: 112px; height: 34px; flex: 0 0 112px;
-      background: #172033; border: 1px solid #334155; color: #f1f5f9;
-      font-size: 12px; font-weight: 600; border-radius: 6px; cursor: pointer;
+      background: #1b2433; border: 1px solid #344258; color: #edf2f7;
+      font-size: 12px; font-weight: 600; border-radius: 12px; cursor: pointer;
     }
     #controlsPane {
       position: fixed; top: 74px; left: 16px; bottom: 16px; width: 290px;
-      background: #0c1322; border: 1px solid #1e293b; border-radius: 8px;
+      background: #111721; border: 1px solid #1e2838; border-radius: 16px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
       padding: 12px; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
     }
-    .sec-hdr { height: 22px; font-size: 14px; font-weight: 700; color: #f8fafc; flex: 0 0 22px; }
+    .sec-hdr { height: 22px; font-size: 14px; font-weight: 700; color: #edf2f7; flex: 0 0 22px; }
     .ctl-row {
       height: 34px; padding: 4px 10px; flex: 0 0 34px;
-      background: #111b2e; border: 1px solid #26354d; color: #f1f5f9;
-      font-size: 13px; border-radius: 6px; accent-color: #10b981;
+      background: #141b27; border: 1px solid #283447; color: #edf2f7;
+      font-size: 13px; border-radius: 12px; accent-color: #3b82f6;
     }
     #selRenderPreset {
       height: 36px; padding: 6px 10px; flex: 0 0 36px;
-      background: #111b2e; border: 1px solid #334155; color: #f1f5f9;
-      font-size: 13px; border-radius: 6px; accent-color: #10b981;
+      background: #141b27; border: 1px solid #344258; color: #edf2f7;
+      font-size: 13px; border-radius: 12px; accent-color: #3b82f6;
     }
     #sldOrbitSpeed {
-      height: 30px; flex: 0 0 30px; background: #1e293b;
-      border: 1px solid #334155; border-radius: 6px; accent-color: #f59e0b;
+      height: 30px; flex: 0 0 30px; background: #1e2838;
+      border: 1px solid #344258; border-radius: 12px; accent-color: #3b82f6;
     }
     #sliderCaption {
       height: 28px; padding: 4px 8px; flex: 0 0 28px;
-      background: #0f172a; border: 1px solid #1e293b; color: #fde68a;
-      font-size: 12px; border-radius: 6px;
+      background: #111721; border: 1px solid #1e2838; color: #fcd34d;
+      font-size: 12px; border-radius: 12px;
     }
     #viewport3D {
       position: fixed; top: 74px; left: 318px; right: 16px; height: 316px;
-      background: #080d18; border: 1px solid #26354d; border-radius: 8px;
+      background: #080d18; border: 1px solid #283447; border-radius: 16px;
     }
     #sceneMetricsTable {
       position: fixed; top: 402px; left: 318px; width: calc(100% - 334px); height: calc(100% - 418px);
       display: block; overflow: hidden;
-      background: #0c1322; border: 1px solid #1e293b; border-radius: 8px;
-      --ss-header-bg: #162136; --ss-header-color: #f8fafc;
-      --ss-row-even: #0c1322; --ss-row-odd: #111b2e;
-      --ss-row-hover: #192842; --ss-row-selected: #064e3b;
-      --ss-grid-line: #1e293b; --ss-header-height: 32px; --ss-row-height: 28px;
-      --ss-scrollbar-width: 12px; --ss-scrollbar-thumb: #10b981; --ss-scrollbar-track: #080d18;
+      background: #111721; border: 1px solid #1e2838; border-radius: 16px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+      --ss-header-bg: #1b2433; --ss-header-color: #edf2f7;
+      --ss-row-even: #111721; --ss-row-odd: #141b27;
+      --ss-row-hover: #1e2838; --ss-row-selected: rgba(59, 130, 246, 0.28);
+      --ss-grid-line: #1e2838; --ss-header-height: 32px; --ss-row-height: 28px;
+      --ss-scrollbar-width: 12px; --ss-scrollbar-thumb: rgba(159, 176, 195, 0.45); --ss-scrollbar-track: #090c12;
     }
     #sceneMetricsTable table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-    #sceneMetricsTable th { background: #162136; color: #f8fafc; padding: 6px 10px; }
+    #sceneMetricsTable th { background: #1b2433; color: #edf2f7; padding: 6px 10px; }
     .right { text-align: right; }
   </style>
 </head>

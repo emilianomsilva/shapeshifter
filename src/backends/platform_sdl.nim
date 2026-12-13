@@ -3,6 +3,7 @@
 
 import contracts/[events, i18n_types, nodes, style]
 import ./sdl_abi
+import ./gl_loader
 
 export sdl_abi.sdlGlGetProcAddress
 
@@ -19,8 +20,10 @@ type
     lastTicks: uint32
 
 proc initPlatformWindow*(title: string; width, height, minW, minH: int32;
-                         hidden = false): SdlPlatform =
+                         hidden = false; borderless = false): SdlPlatform =
   ## Initializes SDL2, creates a resizable HiDPI OpenGL 3.3 Core window, and caches cursors.
+  ## `borderless` maps to `SDL_WINDOW_BORDERLESS` (no OS decorations; the
+  ## app owns its titlebar, drag handling, and min/max/close buttons).
   if sdlInit(SdlInitVideo) != 0:
     raise newException(IOError, "SDL_Init failed: " & $sdlGetError())
 
@@ -28,12 +31,15 @@ proc initPlatformWindow*(title: string; width, height, minW, minH: int32;
   discard sdlGlSetAttribute(SdlGlContextMinorVersion, 3.cint)
   discard sdlGlSetAttribute(SdlGlContextProfileMask, SdlGlContextProfileCore)
   discard sdlGlSetAttribute(SdlGlDoubleBuffer, 1.cint)
+  discard sdlGlSetAttribute(SdlGlFramebufferSrgbCapable, 1.cint) ## Phase 3
   when defined(macosx):
     discard sdlGlSetAttribute(SdlGlContextFlags, SdlGlContextForwardCompatibleFlag)
 
   var flags = SdlWindowOpenGl or SdlWindowResizable or SdlWindowAllowHighDpi
   if hidden:
     flags = flags or SdlWindowHidden
+  if borderless:
+    flags = flags or SdlWindowBorderless
 
   let win = sdlCreateWindow(title.cstring, SdlWindowPosCentered, SdlWindowPosCentered,
                             cint(width), cint(height), flags)
@@ -49,6 +55,10 @@ proc initPlatformWindow*(title: string; width, height, minW, minH: int32;
     sdlQuit()
     raise newException(IOError, "SDL_GL_CreateContext failed: " & err)
 
+  ## Phase 3: record whether SDL actually produced an sRGB framebuffer.
+  var srgbCap: cint = 0
+  if sdlGlGetAttribute(SdlGlFramebufferSrgbCapable, addr srgbCap) == 0 and srgbCap == 1:
+    defaultFramebufferSrgbCapable = true
   sdlSetWindowMinimumSize(win, cint(minW), cint(minH))
   discard sdlGlSetSwapInterval(1.cint)
   sdlStopTextInput()
@@ -66,6 +76,58 @@ proc initPlatformWindow*(title: string; width, height, minW, minH: int32;
 proc setWindowTitle*(p: SdlPlatform; title: string) =
   if p != nil and p.window != nil:
     sdlSetWindowTitle(p.window, title.cstring)
+
+proc setWindowBordered*(p: SdlPlatform; bordered: bool) =
+  ## Toggles the OS window decorations at runtime (`SDL_SetWindowBordered`,
+  ## SDL2 >= 2.0.5). Borderless apps normally pass `borderless = true` to
+  ## `initPlatformWindow` instead; this re-applies the frame without
+  ## recreating the window.
+  if p != nil and p.window != nil:
+    sdlSetWindowBordered(p.window, if bordered: 1.cint else: 0.cint)
+
+proc showWindow*(p: SdlPlatform) =
+  ## Makes a hidden window visible (`SDL_ShowWindow`).
+  if p != nil and p.window != nil:
+    sdlShowWindow(p.window)
+
+proc minimizeWindow*(p: SdlPlatform) =
+  ## Minimizes the window to the taskbar/dock (`SDL_MinimizeWindow`,
+  ## SDL2 >= 2.0.5).
+  if p != nil and p.window != nil:
+    discard sdlMinimizeWindow(p.window)
+
+proc toggleMaximizeWindow*(p: SdlPlatform) =
+  ## Maximizes the window, or restores it when already maximized
+  ## (`SDL_MaximizeWindow` / `SDL_RestoreWindow`, SDL2 >= 2.0.5). The
+  ## decision reads `SDL_GetWindowFlags`, so maximize changes made by
+  ## the window manager itself are honored.
+  if p == nil or p.window == nil:
+    return
+  if (sdlGetWindowFlags(p.window) and SdlWindowMaximized) != 0'u32:
+    discard sdlRestoreWindow(p.window)
+  else:
+    discard sdlMaximizeWindow(p.window)
+
+proc isMaximized*(p: SdlPlatform): bool =
+  ## Whether the window is currently maximized, per `SDL_GetWindowFlags`.
+  p != nil and p.window != nil and
+    (sdlGetWindowFlags(p.window) and SdlWindowMaximized) != 0'u32
+
+proc moveWindowTo*(p: SdlPlatform; x, y: int32) =
+  ## Moves the window to an absolute logical position
+  ## (`SDL_SetWindowPosition`). Borderless titlebar drags drive this
+  ## from the app side (SDL2 has no portable draggable-area API on
+  ## every platform); the window manager clamps as it sees fit.
+  if p != nil and p.window != nil:
+    sdlSetWindowPosition(p.window, cint(x), cint(y))
+
+proc getWindowPosition*(p: SdlPlatform): tuple[x, y: int32] =
+  ## Current absolute logical window position (`SDL_GetWindowPosition`);
+  ## `(0, 0)` for a nil platform/window.
+  var gx, gy: cint
+  if p != nil and p.window != nil:
+    sdlGetWindowPosition(p.window, addr gx, addr gy)
+  result = (x: int32(gx), y: int32(gy))
 
 proc getSizes*(p: SdlPlatform): tuple[logicalW, logicalH, drawableW, drawableH: int32] =
   var lw, lh, dw, dh: cint
@@ -147,6 +209,10 @@ proc handleSdlEvent(ev: SdlEventRaw; input: var UiInputState;
     if ev.button.button == SdlButtonLeft:
       input.mouseDown = true
       input.mouseJustPressed = true
+    elif ev.button.button == SdlButtonRight:
+      input.rightMouseDown = true
+    elif ev.button.button == SdlButtonMiddle:
+      input.middleMouseDown = true
   of SdlMouseButtonUp:
     input.mouseX = float32(ev.button.x)
     input.mouseY = float32(ev.button.y)
@@ -158,6 +224,10 @@ proc handleSdlEvent(ev: SdlEventRaw; input: var UiInputState;
     if ev.wheel.direction == 1'u32:
       dy = -dy
     input.wheelDeltaY += dy
+    var dx = if ev.wheel.preciseX != 0.0'f32: ev.wheel.preciseX else: float32(ev.wheel.x)
+    if ev.wheel.direction == 1'u32:
+      dx = -dx
+    input.wheelDeltaX += dx
   of SdlTextInput:
     var s = ""
     for ch in ev.text.text:
@@ -176,6 +246,9 @@ proc pollEvents*(p: SdlPlatform; timeoutMs: int32;
   input.mouseJustPressed = false
   input.mouseJustReleased = false
   input.wheelDeltaY = 0.0'f32
+  input.wheelDeltaX = 0.0'f32
+  input.rightMouseDown = false
+  input.middleMouseDown = false
   keyEv.textInput = ""
   keyEv.keyAction = kaNone
   keyEv.shiftDown = false
@@ -212,6 +285,14 @@ proc syncCursor*(p: SdlPlatform; hoveredId: string; nodes: openArray[Interactive
     of ckDefault: sdlSetCursor(p.cursorArrow)
     of ckPointer: sdlSetCursor(p.cursorHand)
     of ckText: sdlSetCursor(p.cursorIbeam)
+    of ckResizeEW: sdlSetCursor(sdlCreateSystemCursor(SdlSysCursorSizeWE))
+    of ckResizeNS: sdlSetCursor(sdlCreateSystemCursor(SdlSysCursorSizeNS))
+    of ckResizeNWSE: sdlSetCursor(sdlCreateSystemCursor(SdlSysCursorSizeNWSE))
+    of ckResizeNESW: sdlSetCursor(sdlCreateSystemCursor(SdlSysCursorSizeNESW))
+    of ckGrab, ckGrabbing, ckMove: sdlSetCursor(sdlCreateSystemCursor(SdlSysCursorSizeAll))
+    of ckNotAllowed: sdlSetCursor(sdlCreateSystemCursor(SdlSysCursorNo))
+    of ckWait: sdlSetCursor(sdlCreateSystemCursor(SdlSysCursorWait))
+    of ckCrosshair: sdlSetCursor(sdlCreateSystemCursor(SdlSysCursorCrosshair))
 
 proc syncIme*(p: SdlPlatform; focusedId: string; nodes: openArray[InteractiveNode]) =
   var targetIdx = -1
@@ -250,3 +331,23 @@ proc destroy*(p: SdlPlatform) =
   if p.glCtx != nil: sdlGlDeleteContext(p.glCtx); p.glCtx = nil
   if p.window != nil: sdlDestroyWindow(p.window); p.window = nil
   sdlQuit()
+
+when isMainModule:
+  ## Headless self-check (`nim c -r src/backends/platform_sdl.nim`):
+  ## the window-flag constants carry their `SDL_video.h` values and
+  ## every nil-platform call above is a no-op (real borderless /
+  ## minimize / maximize behavior needs a display + window manager
+  ## and is exercised by the desktop apps' titlebars, not here).
+  doAssert SdlWindowBorderless == 0x00000010'u32
+  doAssert SdlWindowMinimized == 0x00000040'u32
+  doAssert SdlWindowMaximized == 0x00000080'u32
+  var p: SdlPlatform
+  setWindowBordered(p, true)
+  setWindowBordered(p, false)
+  showWindow(p)
+  minimizeWindow(p)
+  toggleMaximizeWindow(p)
+  doAssert not isMaximized(p)
+  moveWindowTo(p, 10, 20)
+  doAssert getWindowPosition(p) == (x: 0'i32, y: 0'i32)
+  echo "platform_sdl self-check passed"

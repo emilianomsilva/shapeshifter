@@ -25,7 +25,7 @@ function mixWord(hash, word) {
 async function main() {
   const wasmPath = process.argv[2];
   const fixturePath = process.argv[3];
-  const expectedHash = process.argv[4] || '10001304863240046517';
+  const expectedHash = process.argv[4] || '13192785136140289573';
   const winW = Number(process.argv[5] || 1200);
   const winH = Number(process.argv[6] || 800);
   const rowsMode = process.argv[7] === 'rows';
@@ -95,10 +95,10 @@ async function main() {
   const mixBytes = (bytes) => {
     for (const b of bytes) hash = mixWord(hash, b);
   };
-  const bufPtr = ex.malloc(28 * 4);
+  const bufPtr = ex.malloc(36 * 4);
   for (let i = 0; i < count; i++) {
-    if (ex.ss_drawcmd_at(i, bufPtr, 28) !== 28) throw new Error('bad stride at ' + i);
-    const floats = Array.from(memF32(bufPtr, 28));
+    if (ex.ss_drawcmd_at(i, bufPtr, 36) !== 36) throw new Error('bad stride at ' + i);
+    const floats = Array.from(memF32(bufPtr, 36));
     mixFloats(floats);
     const kind = Math.round(floats[0]);
     const need = ex.ss_drawcmd_text(i, 0, 0);

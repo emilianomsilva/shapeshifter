@@ -22,19 +22,19 @@ proc writeBytes*(p: ptr uint8; cap: int32; s: string): int32 =
 proc norm*(v: uint8): float32 {.inline.} =
   float32(v) / 255.0'f32
 
-proc setColor(vals: var array[28, float32]; off: int; c: Color) =
+proc setColor(vals: var array[36, float32]; off: int; c: Color) =
   vals[off] = norm(c.r)
   vals[off + 1] = norm(c.g)
   vals[off + 2] = norm(c.b)
   vals[off + 3] = norm(c.a)
 
-proc setRect(vals: var array[28, float32]; r: Rect) =
+proc setRect(vals: var array[36, float32]; r: Rect) =
   vals[1] = r.x
   vals[2] = r.y
   vals[3] = r.w
   vals[4] = r.h
 
-proc serializeCmd*(cmd: DrawCmd; vals: var array[28, float32]) =
+proc serializeCmd*(cmd: DrawCmd; vals: var array[36, float32]) =
   vals[0] = float32(int32(cmd.kind))
   vals[10] = float32(cmd.blend)
   case cmd.kind
@@ -43,6 +43,9 @@ proc serializeCmd*(cmd: DrawCmd; vals: var array[28, float32]) =
     setColor(vals, 5, cmd.fillColor)
     vals[9] = cmd.radius
     vals[12] = cmd.borderWidth
+    ## ABI v2 (stride 36): border RGBA at 28..31 (host painted borders with
+    ## the fill color before this slot existed).
+    setColor(vals, 28, cmd.borderColor)
   of cmdText:
     vals[1] = cmd.x
     vals[2] = cmd.y
@@ -55,6 +58,7 @@ proc serializeCmd*(cmd: DrawCmd; vals: var array[28, float32]) =
     vals[27] = if cmd.monospace: 1.0'f32 else: 0.0'f32
   of cmdClipPush:
     setRect(vals, cmd.clipRect)
+    vals[34] = if cmd.hasClipRadii: cmd.clipRadii.topLeft else: 0.0'f32
   of cmdClipPop:
     discard
   of cmdShadow:
@@ -68,9 +72,19 @@ proc serializeCmd*(cmd: DrawCmd; vals: var array[28, float32]) =
     vals[21] = if cmd.inset: 1.0'f32 else: 0.0'f32
   of cmdGradient:
     setRect(vals, cmd.gradRect)
+    vals[32] = cmd.gradRadii.topLeft
   of cmdImage:
     setRect(vals, cmd.imageRect)
     setColor(vals, 5, cmd.tint)
+    vals[32] = cmd.imageRadii.topLeft
+  of cmdLayerPush:
+    ## ADR-015: vals[1..4]=layerRect, vals[9]=opacity, vals[18]=backdrop blur.
+    setRect(vals, cmd.layerRect)
+    vals[9] = cmd.layerOpacity
+    vals[18] = cmd.backdropBlurRadius
+    vals[21] = if cmd.hasLayerRadii: 1.0'f32 else: 0.0'f32
+  of cmdLayerPop:
+    discard
   of cmdPath:
     setColor(vals, 5, cmd.pathFillColor)
     setColor(vals, 22, cmd.strokeColor)
@@ -117,4 +131,4 @@ proc cmdTextPayload*(cmd: DrawCmd): string =
   case cmd.kind
   of cmdText: cmd.text
   of cmdImage: cmd.imageId
-  of cmdRect, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdPath: ""
+  of cmdRect, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdPath, cmdLayerPush, cmdLayerPop: ""

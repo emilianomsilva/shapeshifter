@@ -4,7 +4,7 @@
 import std/os
 import contracts/events
 import core/[animator, draw_builder, flex_solver, overlay]
-import backends/[font_stb, platform_sdl, render_gl]
+import backends/[font_stb, font_system, icon_system, platform_sdl, render_gl]
 import ./showcase_state
 
 const
@@ -12,7 +12,8 @@ const
   LocaleEn = staticRead("../../locales/en-US.json")
   LocalePt = staticRead("../../locales/pt-BR.json")
   LocaleAr = staticRead("../../locales/ar-SA.json")
-  InterRegular = staticRead("../../assets/fonts/Inter-Regular.ttf")
+  InterRegular = staticRead("../vendor/fonts/Inter-Regular.ttf")
+  InterBold = staticRead("../vendor/fonts/Inter-Bold.otf")
 
 proc registerOptionalSystemFallbacks(font: FontEngine) =
   const Paths = [
@@ -25,7 +26,11 @@ proc registerOptionalSystemFallbacks(font: FontEngine) =
       except CatchableError: discard
 
 proc runShowcase() =
-  let font = initFontEngine(InterRegular)
+  let font = initFontEngine(InterRegular, InterBold)
+  # Embedded weights first (no primary), then system fonts may become primary; icon font fallback.
+  discard registerEmbeddedInterWeights(font)
+  discard registerSystemFonts(font, preferredUiFamilies())
+  discard registerSystemIconFont(font)
   font.registerOptionalSystemFallbacks()
   let measure = font.makeTextMeasurer()
   var app = initShowcaseApp(ShowcaseIr, LocaleEn, LocalePt, LocaleAr)

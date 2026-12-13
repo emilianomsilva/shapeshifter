@@ -4,7 +4,7 @@
 import std/[math, tables]
 import contracts/[geometry, i18n_types, nodes]
 import core/i18n
-import ./[constraints, flex_leaf, widget_types]
+import ./[constraints, flex_leaf, flex_layout_ext, widget_types]
 
 func childFlexWeight(w: Widget): int32 {.inline.} =
   if w.flex > 0'i32: w.flex
@@ -122,6 +122,15 @@ proc layoutFlex(w: Widget; path: string; outerC: BoxConstraints; isRow: bool;
       let step = leftover / float32(n + 1)
       cursor = step; extraGap = step
 
+  ## AUDIT §7: baseline alignment (rows only) via flex_leaf.baselineOf.
+  var rowBaselines: seq[float32] = @[]
+  var maxBase = 0.0'f32
+  if isRow and w.crossAlign == caaBaseline:
+    rowBaselines.setLen(laid.len)
+    for i in visIndices:
+      rowBaselines[i] = baselineOf(laid[i].widget, laid[i].rect.h, store)
+      maxBase = max(maxBase, rowBaselines[i])
+
   var outChildren = newSeqOfCap[LaidOutNode](n)
   for idxPos, i in visIndices:
     var ch = laid[i]
@@ -130,6 +139,7 @@ proc layoutFlex(w: Widget; path: string; outerC: BoxConstraints; isRow: bool;
     let crossOff =
       case w.crossAlign
       of caaStart, caaStretch: 0.0'f32
+      of caaBaseline: (if rowBaselines.len > 0: maxBase - rowBaselines[i] else: 0.0'f32)
       of caaCenter: (innerCross - xSz) * 0.5'f32
       of caaEnd: innerCross - xSz
     ch.rect.x = w.padding.left + (if isRow: cursor else: crossOff)
@@ -239,10 +249,15 @@ proc layoutWrap(w: Widget; path: string; outerC: BoxConstraints; measure: TextMe
       if n > 0:
         let step = leftover / float32(n + 1)
         cursor = step; extraGap = step
+    var lineMaxBase = 0.0'f32
+    if w.crossAlign == caaBaseline:
+      for idx in lines[li]:
+        lineMaxBase = max(lineMaxBase, baselineOf(laid[idx].widget, laid[idx].rect.h, store))
     for pos, idx in lines[li]:
       let crossOff =
         case w.crossAlign
         of caaStart, caaStretch: 0.0'f32
+        of caaBaseline: lineMaxBase - baselineOf(laid[idx].widget, laid[idx].rect.h, store)
         of caaCenter: (lineCrosses[li] - laid[idx].rect.h) * 0.5'f32
         of caaEnd: lineCrosses[li] - laid[idx].rect.h
       laid[idx].rect.x = w.padding.left + cursor
@@ -260,6 +275,9 @@ proc layoutRel*(w: Widget; path: string; c: BoxConstraints; measure: TextMeasure
   if not w.visible:
     return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: ec.minW, h: ec.minH))
 
+  let parity = layoutParityKind(w, path, aid, ec, measure, store, bakedScreens,
+                                  layoutRel, layoutFlex)
+  if parity.handled: return parity.node
   case w.kind
   of wkRow: return layoutFlex(w, path, ec, true, measure, store, bakedScreens)
   of wkColumn: return layoutFlex(w, path, ec, false, measure, store, bakedScreens)
@@ -318,7 +336,15 @@ proc layoutRel*(w: Widget; path: string; c: BoxConstraints; measure: TextMeasure
     var maxW = 0.0'f32; var maxH = 0.0'f32
     for i, ch in w.children:
       if not ch.visible: continue
-      let lc = layoutRel(ch, path & "_" & $i, looseC, measure, store, bakedScreens)
+      var cc2 = looseC
+      if ch.kind == wkPositioned:
+        if ch.posL >= 0.0'f32 and ch.posR >= 0.0'f32 and innerC.isBoundedW():
+          let tw3 = max(0.0'f32, innerC.maxW - ch.posL - ch.posR)
+          cc2.minW = tw3; cc2.maxW = tw3
+        if ch.posT >= 0.0'f32 and ch.posB >= 0.0'f32 and innerC.isBoundedH():
+          let th3 = max(0.0'f32, innerC.maxH - ch.posT - ch.posB)
+          cc2.minH = th3; cc2.maxH = th3
+      let lc = layoutRel(ch, path & "_" & $i, cc2, measure, store, bakedScreens)
       maxW = max(maxW, lc.rect.w); maxH = max(maxH, lc.rect.h)
       outCh.add(lc)
     let sz = constrain(ec, Size(w: maxW + w.padding.left + w.padding.right,
@@ -326,12 +352,34 @@ proc layoutRel*(w: Widget; path: string; c: BoxConstraints; measure: TextMeasure
     let availW = max(0.0'f32, sz.w - w.padding.left - w.padding.right)
     let availH = max(0.0'f32, sz.h - w.padding.top - w.padding.bottom)
     for j in 0 .. outCh.high:
-      outCh[j].rect.x = w.padding.left + clamp(w.alignX, 0.0'f32, 1.0'f32) * max(0.0'f32, availW - outCh[j].rect.w)
-      outCh[j].rect.y = w.padding.top + clamp(w.alignY, 0.0'f32, 1.0'f32) * max(0.0'f32, availH - outCh[j].rect.h)
+      ## AUDIT §7: index the laid-out child (visible only), not w.children —
+      ## an invisible earlier sibling used to shift every Positioned rect.
+      let cw2 = outCh[j].widget
+      if cw2.kind == wkPositioned:
+        outCh[j].rect.x = w.padding.left + (if cw2.posL >= 0.0'f32: cw2.posL
+          elif cw2.posR >= 0.0'f32: max(0.0'f32, availW - cw2.posR - outCh[j].rect.w) else: 0.0'f32)
+        outCh[j].rect.y = w.padding.top + (if cw2.posT >= 0.0'f32: cw2.posT
+          elif cw2.posB >= 0.0'f32: max(0.0'f32, availH - cw2.posB - outCh[j].rect.h) else: 0.0'f32)
+      else:
+        outCh[j].rect.x = w.padding.left + clamp(w.alignX, 0.0'f32, 1.0'f32) * max(0.0'f32, availW - outCh[j].rect.w)
+        outCh[j].rect.y = w.padding.top + clamp(w.alignY, 0.0'f32, 1.0'f32) * max(0.0'f32, availH - outCh[j].rect.h)
     return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h), children: outCh)
+  of wkPositioned, wkConstrainedBox, wkAspectRatio, wkFittedBox,
+     wkFractionallySized, wkOverflowBox, wkIntrinsicWidth, wkIntrinsicHeight,
+     wkOffstage, wkBaseline, wkSingleChildScroll, wkGestureDetector,
+     wkAbsorbPointer, wkIgnorePointer, wkMouseRegion, wkFocusScope,
+     wkAnimatedBuilder, wkAnimatedContainer, wkAnimatedOpacity,
+     wkAnimatedSwitcher, wkNavigator, wkDialog, wkBottomSheet, wkPopupMenu,
+     wkTooltip, wkAppBar, wkNavigationBar, wkNavigationRail, wkTabBar,
+     wkTabView, wkListTile, wkCard, wkExpansionTile, wkSegmented, wkStepper,
+     wkDatePicker, wkTimePicker, wkSemantics, wkSnapshot:
+    return layoutLeaf(w, path, aid, ec, measure, store, bakedScreens)
   of wkDivider, wkText, wkButton, wkTextInput, wkCheckbox, wkVirtualList,
      wkBakedView, wkCustomViewport, wkScene2D, wkScene3D,
-     wkTable, wkTextArea, wkRichText, wkRadio, wkSelect, wkSlider:
+     wkTable, wkTextArea, wkRichText, wkRadio, wkSelect, wkSlider, wkDocument,
+     wkSwitch, wkProgress, wkRangeSlider, wkSelectableText, wkTextField,
+     wkSearchBar, wkImage, wkAvatar, wkBadge, wkChip,
+     wkListView, wkGridView, wkPageView, wkCarousel, wkIcon, wkIconButton:
     return layoutLeaf(w, path, aid, ec, measure, store, bakedScreens)
 proc shiftAbsoluteRects(ln: var LaidOutNode; offX, offY: float32) =
   ln.rect.x += offX; ln.rect.y += offY
@@ -341,7 +389,12 @@ proc shiftAbsoluteRects(ln: var LaidOutNode; offX, offY: float32) =
 proc layoutWidgetTree*(root: Widget; rootConstraints: BoxConstraints; measure: TextMeasurer;
                        store = initI18nStore();
                        bakedScreens = initTable[string, ScreenIR]();
-                       rootPath = "__w"): LaidOutNode =
+                       rootPath = "__w";
+                       metrics: TextMetricsMeasurer = nil): LaidOutNode =
   ## Runs Flutter 3-pass layout from rootConstraints and resolves window-space Rects.
+  ## `metrics` (ADR-016) enables true caaBaseline alignment; nil => estimated.
+  let prevMetrics = currentTextMetrics
+  currentTextMetrics = metrics
+  defer: currentTextMetrics = prevMetrics
   result = layoutRel(root, rootPath, rootConstraints, measure, store, bakedScreens)
   shiftAbsoluteRects(result, 0.0'f32, 0.0'f32)

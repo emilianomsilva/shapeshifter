@@ -10,7 +10,7 @@ import app/desk_state
 
 const
   QuantIr = staticRead("./fixtures/quant_desk_p12.ssir.json")
-  EmbeddedFont = staticRead("../assets/fonts/Inter-Regular.ttf")
+  EmbeddedFont = staticRead("../src/vendor/fonts/Inter-Regular.ttf")
 
 proc testReactiveStoreUtf8AndKinds() =
   let suite = parseJson(readFile("spec/conformance/test_phase12_reactive_v2.json"))
@@ -166,7 +166,7 @@ proc testDeskAppAndFramebufferParity() =
     case c.kind
     of cmdText:
       if "INSPECTOR [F12]" in c.text: hasInspectorCmd = true
-    of cmdRect, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath:
+    of cmdRect, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath, cmdLayerPush, cmdLayerPop:
       discard
   doAssert hasInspectorCmd
 

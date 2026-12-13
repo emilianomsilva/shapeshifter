@@ -18,7 +18,8 @@ when defined(windows):
       keyQueue*: seq[TextInputEvent]
       pendingDrops*: seq[DropFileEvent]
       pendPress*, pendRelease*, mouseDown*: bool
-      lastMouseX*, lastMouseY*, pendWheel*: float32
+      lastMouseX*, lastMouseY*, pendWheel*, pendWheelX*: float32
+      pendRightPress*, pendMiddlePress*: bool
       curArrow, curHand, curIbeam: HCURSOR
       curKind: CursorKind
       lastNs: int64
@@ -47,6 +48,21 @@ when defined(windows):
       let setCtx = cast[proc (v: int): cint {.stdcall.}](u32.symAddr("SetProcessDpiAwarenessContext"))
       if setCtx != nil: discard setCtx(-4) # PER_MONITOR_AWARE_V2
       unloadLib(u32)
+
+  proc winCursorFor(p: Win32Platform; kind: CursorKind): HCURSOR =
+    ## ADR-015 full cursor set; IDC_* shapes are shared system cursors.
+    case kind
+    of ckDefault: p.curArrow
+    of ckPointer: p.curHand
+    of ckText: p.curIbeam
+    of ckResizeEW: winLoadCursorW(nil, cast[pointer](32644)) ## IDC_SIZEWE
+    of ckResizeNS: winLoadCursorW(nil, cast[pointer](32645)) ## IDC_SIZENS
+    of ckResizeNWSE: winLoadCursorW(nil, cast[pointer](32642)) ## IDC_SIZENWSE
+    of ckResizeNESW: winLoadCursorW(nil, cast[pointer](32643)) ## IDC_SIZENESW
+    of ckGrab, ckGrabbing, ckMove: winLoadCursorW(nil, cast[pointer](32646)) ## IDC_SIZEALL
+    of ckNotAllowed: winLoadCursorW(nil, cast[pointer](32648)) ## IDC_NO
+    of ckWait: winLoadCursorW(nil, cast[pointer](32514)) ## IDC_WAIT
+    of ckCrosshair: winLoadCursorW(nil, cast[pointer](32515)) ## IDC_CROSS
 
   proc win32WndProc(hwnd: HWND; msg: uint32; wp: uint64; lp: int64): int64 {.stdcall.} =
     let wpRef = cast[Win32Platform](winGetWindowLongPtr(hwnd, -21)) # GWLP_USERDATA
@@ -82,12 +98,16 @@ when defined(windows):
     of WmLButtonUp:
       discard winReleaseCapture()
       wpRef.mouseDown = false; wpRef.pendRelease = true; wpRef.redrawn = true; return 0
+    of WmRButtonDown:
+      wpRef.pendRightPress = true; wpRef.redrawn = true; return 0
+    of WmMButtonDown:
+      wpRef.pendMiddlePress = true; wpRef.redrawn = true; return 0
+    of WmMouseHWheel:
+      wpRef.pendWheelX += float32(int16((wp shr 16) and 0xFFFF'u64)) / 120.0'f32
+      wpRef.redrawn = true; return 0
     of WmSetCursor:
       if (lp and 0xFFFF'i64) == 1'i64:
-        case wpRef.curKind
-        of ckDefault: discard winSetCursor(wpRef.curArrow)
-        of ckPointer: discard winSetCursor(wpRef.curHand)
-        of ckText: discard winSetCursor(wpRef.curIbeam)
+        discard winSetCursor(winCursorFor(wpRef, wpRef.curKind))
         return 1
       return winDefWindowProcW(hwnd, msg, wp, lp)
     of WmMouseWheel:
@@ -155,6 +175,37 @@ when defined(windows):
         return coreCtx
     tmpCtx
 
+  proc win32AppsUseLightTheme(): bool =
+    ## HKCU\...\Themes\Personalize AppsUseLightTheme (AUDIT Tier 3 OS sync).
+    var sub = utf8ToUtf16Le("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize")
+    var valName = utf8ToUtf16Le("AppsUseLightTheme")
+    var hkey: pointer = nil
+    let hkcu = cast[pointer](cast[int64](cast[int32](0x80000001'i32)))
+    if winRegOpenKeyExW(hkcu, addr sub[0], 0'u32, 0x20019'u32, addr hkey) != 0 or hkey == nil:
+      return true
+    var typ: uint32 = 0'u32
+    var data: uint32 = 1'u32
+    var dataSize: uint32 = 4'u32
+    let res = winRegQueryValueExW(hkey, addr valName[0], nil, addr typ,
+                                  cast[ptr uint8](addr data), addr dataSize)
+    discard winRegCloseKey(hkey)
+    if res == 0 and typ == 4'u32:
+      return data != 0'u32
+    true
+
+  proc applyWin32DarkTitleBar(hwnd: HWND) =
+    ## DWM immersive dark mode + rounded corners (AUDIT Tier 3; failures on
+    ## pre-Win11 are ignored by design).
+    let dark: int32 = if win32AppsUseLightTheme(): 0'i32 else: 1'i32
+    discard winDwmSetWindowAttribute(hwnd, 20'u32, cast[pointer](addr dark), 4'u32)
+    let corner: int32 = 2'i32 ## DWMWCP_ROUND
+    discard winDwmSetWindowAttribute(hwnd, 33'u32, cast[pointer](addr corner), 4'u32)
+
+  proc syncWin32TitleBarDark*(p: Win32Platform) =
+    ## Re-apply the OS dark-mode titlebar (call after an app theme toggle).
+    if p != nil and p.hwnd != nil:
+      applyWin32DarkTitleBar(p.hwnd)
+
   proc initWin32Platform*(title: string; width, height, minW, minH: int32; hidden = false): Win32Platform =
     enablePerMonitorDpi()
     let inst = winGetModuleHandleW(nil)
@@ -180,6 +231,7 @@ when defined(windows):
       discard winAdjustWindowRect(addr sRc, WsOverlappedWindow, 0)
       discard winSetWindowPos(hwnd, nil, 0, 0, sRc.right - sRc.left, sRc.bottom - sRc.top, 0x0016'u32)
     discard winSetWindowLongPtr(hwnd, -21, cast[int64](p))
+    applyWin32DarkTitleBar(hwnd)
     winDragAcceptFiles(hwnd, 1)
     p.hdc = winGetDc(hwnd)
     try:
@@ -244,6 +296,7 @@ when defined(windows):
   proc pollEvents*(p: Win32Platform; timeoutMs: int32; input: var UiInputState;
                    keyEv: var TextInputEvent; dt: var float32; hadInput: var bool): bool =
     input.mouseJustPressed = false; input.mouseJustReleased = false; input.wheelDeltaY = 0.0'f32
+    input.wheelDeltaX = 0.0'f32; input.rightMouseDown = false; input.middleMouseDown = false
     keyEv = TextInputEvent(); p.redrawn = false
     var msg: MSG
     if p.keyQueue.len == 0 and winPeekMessageW(addr msg, nil, 0, 0, 0) == 0:
@@ -254,6 +307,9 @@ when defined(windows):
     input.mouseX = p.lastMouseX; input.mouseY = p.lastMouseY; input.mouseDown = p.mouseDown
     input.mouseJustPressed = p.pendPress; input.mouseJustReleased = p.pendRelease
     input.wheelDeltaY = p.pendWheel; p.pendPress = false; p.pendRelease = false; p.pendWheel = 0.0'f32
+    input.wheelDeltaX = p.pendWheelX; p.pendWheelX = 0.0'f32
+    input.rightMouseDown = p.pendRightPress; p.pendRightPress = false
+    input.middleMouseDown = p.pendMiddlePress; p.pendMiddlePress = false
     if p.keyQueue.len > 0: keyEv = p.keyQueue[0]; p.keyQueue.delete(0); p.redrawn = true
     hadInput = p.redrawn or input.mouseJustPressed or input.mouseJustReleased
     let nowNs = int64(epochTime() * 1e9)
@@ -265,10 +321,7 @@ when defined(windows):
     for n in nodes: (if n.id == hoveredId: want = n.cursor; break)
     if want != p.curKind:
       p.curKind = want
-      case want
-      of ckDefault: discard winSetCursor(p.curArrow)
-      of ckPointer: discard winSetCursor(p.curHand)
-      of ckText: discard winSetCursor(p.curIbeam)
+      discard winSetCursor(winCursorFor(p, want))
 
   proc popF12Pressed*(p: Win32Platform): bool = (result = p.f12Pressed; p.f12Pressed = false)
   proc popDroppedFiles*(p: Win32Platform): seq[DropFileEvent] = (result = p.pendingDrops; p.pendingDrops.setLen(0))

@@ -12,7 +12,7 @@ const
   VaultIr = staticRead("./fixtures/media_vault_p11.ssir.json")
   DeskIr = staticRead("./fixtures/quant_desk_p12.ssir.json")
   LocaleEn = staticRead("../locales/en-US.json")
-  EmbeddedFont = staticRead("../assets/fonts/Inter-Regular.ttf")
+  EmbeddedFont = staticRead("../src/vendor/fonts/Inter-Regular.ttf")
 
 type
   GlGetErrorProc = proc (): GlEnum {.cdecl.}
