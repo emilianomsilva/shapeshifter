@@ -193,3 +193,15 @@ Beyond the legacy SDL2 adapter, `src/backends/platform_native.nim` provides zero
      - **macOS**: `NSPanel` (`platform_cocoa_popup.nim`).
 5. **Showcase Launcher**:
    - `./scripts/showcase.nim` (`--rebuild`, `--build-only`) builds and launches `src/app/audit_showcase_main.nim` with `-d:release -d:shapeshifterGui`.
+
+---
+
+## 7. OpenGL 3.3 Core Default & Optional Vulkan 1.x Backend
+
+`src/backends/render_backend.nim` + `render_vulkan.nim` default to **OpenGL 3.3 Core** (`gbAuto` / `gbOpenGl`) for desktop UI apps (lower idle RAM, ~2x faster startup, and hardware SDF rounded rects + 3D shadow maps), while offering a modular 5-stage **Vulkan 1.x** backend opt-in via `SHAPESHIFTER_BACKEND=vulkan` with automatic fallback to OpenGL 3.3 Core:
+
+1. **Dynamic ABI & Device (`vulkan_abi.nim`, `vulkan_abi_wsi.nim`, `vulkan_device.nim`)**: loads `libvulkan.so.1` / `vulkan-1.dll` / `libvulkan.1.dylib` via `std/dynlib`, selects the best GPU (`discrete -> integrated -> virtual -> CPU`), and manages `VkDevice`, `VkQueue`, `VkCommandPool`, and host-visible `VkBuffer` allocations.
+2. **WSI Surface & Swapchain (`vulkan_swapchain.nim`)**: creates `VkSurfaceKHR` (Wayland/X11/Win32), `VkSwapchainKHR` (`VK_FORMAT_B8G8R8A8_SRGB` when supported, with IEC 61966-2-1 sRGB-to-linear `colorToLinearF4` conversion), `VkRenderPass`, `VkFramebuffer`s, double-buffered semaphores/fences, and swapchain recreation on resize.
+3. **Pure-Nim SPIR-V & 2D Pipelines (`vulkan_spirv.nim`, `vulkan_abi_pipe.nim`, `vulkan_pipeline.nim`, `vulkan_renderer.nim`)**: assembles SPIR-V 1.0 vertex/fragment modules in pure Nim (zero `glslangValidator`/`glslc` dependency), builds `solidPipe` and `texPipe`, uploads glyph/image/color-emoji textures, triangulates per-corner `CornerRadii` rounded rects/borders/shadows/gradients in stack buffers, and renders `DrawCmd` streams with `vkCmdSetScissor` clipping and `cmdLayerPush`/`cmdLayerPop` opacity.
+4. **3D Scene Renderer (`vulkan_3d.nim`)**: projects and lights `Scene3DFrame` (`MeshDrawCmd3D`) with directional shading, sRGB-linearized materials, and depth-sorted triangles integrated into `render_backend.nim` frames.
+5. **Unified Backend Selector (`render_backend.nim`)**: `SHAPESHIFTER_BACKEND=gl|auto` (default) uses OpenGL 3.3 Core; `SHAPESHIFTER_BACKEND=vulkan` activates Vulkan 1.x and falls back transparently to OpenGL 3.3 Core on any driver/WSI failure. Live verification: `tests/test_vulkan_smoke.nim`.

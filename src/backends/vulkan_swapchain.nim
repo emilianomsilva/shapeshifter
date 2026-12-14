@@ -1,0 +1,253 @@
+## Vulkan Stage 2: WSI Surface, Swapchain, ImageViews, RenderPass, Framebuffers & Present.
+## Layer 3 (backends): imports contracts/geometry, ./vulkan_abi, ./vulkan_device ONLY.
+
+import std/math
+import contracts/geometry
+import ./[vulkan_abi, vulkan_device]
+
+const
+  MaxFramesInFlight = 2
+
+type
+  VulkanSwapchain* = ref object
+    ctx*: VulkanDeviceContext
+    surface*, swapchain*, renderPass*: VkHandle
+    format*: int32
+    extent*: VkExtent2D
+    images*, views*, framebuffers*: seq[VkHandle]
+    cmdBufs*: array[MaxFramesInFlight, VkPtr]
+    imgAvailSems*, renDoneSems*, inFlightFences*: array[MaxFramesInFlight, VkHandle]
+    curFrame*: int
+
+func srgbByteToLinear*(u: uint8): float32 {.inline.} =
+  let s = float32(u) / 255.0'f32
+  if s <= 0.04045'f32: s / 12.92'f32
+  else: pow((s + 0.055'f32) / 1.055'f32, 2.4'f32)
+
+func colorToLinearF4*(c: Color; srgb = true): array[4, float32] {.inline.} =
+  if srgb:
+    [srgbByteToLinear(c.r), srgbByteToLinear(c.g), srgbByteToLinear(c.b), float32(c.a) / 255.0'f32]
+  else:
+    [float32(c.r) / 255.0'f32, float32(c.g) / 255.0'f32, float32(c.b) / 255.0'f32, float32(c.a) / 255.0'f32]
+
+proc createWaylandSurface*(ctx: VulkanDeviceContext; dpy, wlSurf: pointer): VkHandle =
+  if ctx == nil or ctx.vl == nil or ctx.vl.createWlSurf == nil: return 0'u64
+  var info = VkWaylandSurfaceCreateInfoKHR(
+    sType: VkStructureTypeWaylandSurfaceCreateKhr, display: dpy, surface: wlSurf
+  )
+  discard ctx.vl.createWlSurf(ctx.inst, addr info, nil, addr result)
+
+proc createXlibSurface*(ctx: VulkanDeviceContext; dpy: pointer; win: uint64): VkHandle =
+  if ctx == nil or ctx.vl == nil or ctx.vl.createXlibSurf == nil: return 0'u64
+  var info = VkXlibSurfaceCreateInfoKHR(
+    sType: VkStructureTypeXlibSurfaceCreateKhr, dpy: dpy, window: win
+  )
+  discard ctx.vl.createXlibSurf(ctx.inst, addr info, nil, addr result)
+
+proc createWin32Surface*(ctx: VulkanDeviceContext; hinst, hwnd: pointer): VkHandle =
+  if ctx == nil or ctx.vl == nil or ctx.vl.createWin32Surf == nil: return 0'u64
+  var info = VkWin32SurfaceCreateInfoKHR(
+    sType: VkStructureTypeWin32SurfaceCreateKhr, hinstance: hinst, hwnd: hwnd
+  )
+  discard ctx.vl.createWin32Surf(ctx.inst, addr info, nil, addr result)
+
+proc destroySurface*(ctx: VulkanDeviceContext; surf: VkHandle) =
+  if ctx != nil and ctx.vl != nil and ctx.vl.destroySurface != nil and surf != 0'u64:
+    ctx.vl.destroySurface(ctx.inst, surf, nil)
+
+proc pickSurfaceFormat(ctx: VulkanDeviceContext; surface: VkHandle): tuple[fmt, cs: int32] =
+  result = (VkFormatB8G8R8A8Srgb, VkColorSpaceSrgbNonlinearKhr)
+  if ctx.vl.getSurfFmts == nil: return
+  var cnt = 0'u32
+  discard ctx.vl.getSurfFmts(ctx.physDev, surface, addr cnt, nil)
+  if cnt == 0'u32: return
+  var fmts = newSeq[VkSurfaceFormatKHR](int(cnt))
+  discard ctx.vl.getSurfFmts(ctx.physDev, surface, addr cnt, addr fmts[0])
+  for f in fmts:
+    if f.format == VkFormatB8G8R8A8Srgb and f.colorSpace == VkColorSpaceSrgbNonlinearKhr:
+      return (f.format, f.colorSpace)
+  for f in fmts:
+    if f.format == VkFormatB8G8R8A8Unorm and f.colorSpace == VkColorSpaceSrgbNonlinearKhr:
+      return (f.format, f.colorSpace)
+  result = (fmts[0].format, fmts[0].colorSpace)
+
+proc createRenderPass(ctx: VulkanDeviceContext; fmt: int32): VkHandle =
+  var att = VkAttachmentDescription(
+    format: fmt, samples: 1'i32,
+    loadOp: VkAttachmentLoadOpClear, storeOp: VkAttachmentStoreOpStore,
+    stencilLoadOp: VkAttachmentLoadOpDontCare, stencilStoreOp: VkAttachmentStoreOpDontCare,
+    initialLayout: VkImageLayoutUndefined, finalLayout: VkImageLayoutPresentSrcKhr
+  )
+  var ref0 = VkAttachmentReference(attachment: 0'u32, layout: VkImageLayoutColorAttachmentOpt)
+  var sub = VkSubpassDescription(
+    pipelineBindPoint: VkPipelineBindPointGraphics,
+    colorAttachmentCount: 1'u32, pColorAttachments: addr ref0
+  )
+  var dep = VkSubpassDependency(
+    srcSubpass: VkSubpassExternal, dstSubpass: 0'u32,
+    srcStageMask: VkPipelineStageColorAttachmentOutBit,
+    dstStageMask: VkPipelineStageColorAttachmentOutBit,
+    srcAccessMask: 0'u32, dstAccessMask: VkAccessColorAttachmentWriteBit
+  )
+  var rpInfo = VkRenderPassCreateInfo(
+    sType: VkStructureTypeRenderPassCreate,
+    attachmentCount: 1'u32, pAttachments: addr att,
+    subpassCount: 1'u32, pSubpasses: addr sub,
+    dependencyCount: 1'u32, pDependencies: addr dep
+  )
+  discard ctx.vl.createRp(ctx.dev, addr rpInfo, nil, addr result)
+
+proc destroySwapchainResources(sw: VulkanSwapchain) =
+  let vl = sw.ctx.vl; let dev = sw.ctx.dev
+  if dev == nil or vl == nil: return
+  for fb in sw.framebuffers:
+    if fb != 0'u64: vl.destroyFb(dev, fb, nil)
+  sw.framebuffers.setLen(0)
+  for v in sw.views:
+    if v != 0'u64: vl.destroyImgView(dev, v, nil)
+  sw.views.setLen(0)
+  if sw.swapchain != 0'u64 and vl.destroySwapchain != nil:
+    vl.destroySwapchain(dev, sw.swapchain, nil)
+    sw.swapchain = 0'u64
+
+proc buildSwapchain(sw: VulkanSwapchain; width, height: int32): bool =
+  let ctx = sw.ctx; let vl = ctx.vl
+  if vl.getSurfCaps == nil or vl.createSwapchain == nil or vl.getSwapImgs == nil: return false
+  var caps = VkSurfaceCapabilitiesKHR()
+  if vl.getSurfCaps(ctx.physDev, sw.surface, addr caps) != VkSuccess: return false
+  var ext = caps.currentExtent
+  if ext.width == 0xFFFFFFFF'u32:
+    ext = VkExtent2D(
+      width: clamp(uint32(max(1'i32, width)), caps.minImageExtent.width, caps.maxImageExtent.width),
+      height: clamp(uint32(max(1'i32, height)), caps.minImageExtent.height, caps.maxImageExtent.height)
+    )
+  if ext.width == 0'u32 or ext.height == 0'u32: return false
+  sw.extent = ext
+  var imgCount = caps.minImageCount + 1'u32
+  if caps.maxImageCount > 0'u32 and imgCount > caps.maxImageCount:
+    imgCount = caps.maxImageCount
+  let (fmt, cs) = pickSurfaceFormat(ctx, sw.surface)
+  sw.format = fmt
+  var scInfo = VkSwapchainCreateInfoKHR(
+    sType: VkStructureTypeSwapchainCreateKhr, surface: sw.surface,
+    minImageCount: imgCount, imageFormat: fmt, imageColorSpace: cs,
+    imageExtent: ext, imageArrayLayers: 1'u32, imageUsage: VkImageUsageColorAttachmentBit,
+    imageSharingMode: VkSharingModeExclusive,
+    preTransform: caps.currentTransform, compositeAlpha: 1'u32, # OPAQUE
+    presentMode: VkPresentModeFifoKhr, clipped: 1'u32, oldSwapchain: 0'u64
+  )
+  if vl.createSwapchain(ctx.dev, addr scInfo, nil, addr sw.swapchain) != VkSuccess: return false
+  var cnt = 0'u32
+  discard vl.getSwapImgs(ctx.dev, sw.swapchain, addr cnt, nil)
+  sw.images.setLen(int(cnt))
+  discard vl.getSwapImgs(ctx.dev, sw.swapchain, addr cnt, addr sw.images[0])
+  if sw.renderPass == 0'u64:
+    sw.renderPass = createRenderPass(ctx, fmt)
+    if sw.renderPass == 0'u64: return false
+  sw.views.setLen(int(cnt))
+  sw.framebuffers.setLen(int(cnt))
+  for i in 0 ..< int(cnt):
+    var ivInfo = VkImageViewCreateInfo(
+      sType: VkStructureTypeImageViewCreate, image: sw.images[i],
+      viewType: 1'i32, format: fmt, # 2D
+      subresourceRange: VkImageSubresourceRange(aspectMask: VkImageAspectColorBit, levelCount: 1'u32, layerCount: 1'u32)
+    )
+    if vl.createImgView(ctx.dev, addr ivInfo, nil, addr sw.views[i]) != VkSuccess: return false
+    var fbInfo = VkFramebufferCreateInfo(
+      sType: VkStructureTypeFramebufferCreate, renderPass: sw.renderPass,
+      attachmentCount: 1'u32, pAttachments: addr sw.views[i],
+      width: ext.width, height: ext.height, layers: 1'u32
+    )
+    if vl.createFb(ctx.dev, addr fbInfo, nil, addr sw.framebuffers[i]) != VkSuccess: return false
+  true
+
+proc destroy*(sw: VulkanSwapchain) =
+  if sw == nil or sw.ctx == nil or sw.ctx.dev == nil: return
+  let vl = sw.ctx.vl; let dev = sw.ctx.dev
+  discard vl.devWaitIdle(dev)
+  destroySwapchainResources(sw)
+  for i in 0 ..< MaxFramesInFlight:
+    if sw.imgAvailSems[i] != 0'u64: vl.destroySem(dev, sw.imgAvailSems[i], nil)
+    if sw.renDoneSems[i] != 0'u64: vl.destroySem(dev, sw.renDoneSems[i], nil)
+    if sw.inFlightFences[i] != 0'u64: vl.destroyFence(dev, sw.inFlightFences[i], nil)
+  if sw.renderPass != 0'u64: vl.destroyRp(dev, sw.renderPass, nil); sw.renderPass = 0'u64
+
+proc initVulkanSwapchain*(ctx: VulkanDeviceContext; surface: VkHandle; width, height: int32): VulkanSwapchain =
+  if ctx == nil or ctx.dev == nil or surface == 0'u64: return nil
+  var sup = 0'u32
+  if ctx.vl.getSurfSupport != nil:
+    discard ctx.vl.getSurfSupport(ctx.physDev, ctx.graphicsFam, surface, addr sup)
+    if sup == 0'u32: return nil
+  let sw = VulkanSwapchain(ctx: ctx, surface: surface)
+  if not buildSwapchain(sw, width, height):
+    sw.destroy(); return nil
+  var allocInfo = VkCommandBufferAllocateInfo(
+    sType: VkStructureTypeCommandBufferAlloc, commandPool: ctx.cmdPool,
+    level: VkCommandBufferLevelPrimary, commandBufferCount: uint32(MaxFramesInFlight)
+  )
+  if ctx.vl.allocCmdBufs(ctx.dev, addr allocInfo, addr sw.cmdBufs[0]) != VkSuccess:
+    sw.destroy(); return nil
+  var semInfo = VkSemaphoreCreateInfo(sType: VkStructureTypeSemaphoreCreate)
+  var fenInfo = VkFenceCreateInfo(sType: VkStructureTypeFenceCreate, flags: VkFenceCreateSignaledBit)
+  for i in 0 ..< MaxFramesInFlight:
+    if ctx.vl.createSem(ctx.dev, addr semInfo, nil, addr sw.imgAvailSems[i]) != VkSuccess or
+       ctx.vl.createSem(ctx.dev, addr semInfo, nil, addr sw.renDoneSems[i]) != VkSuccess or
+       ctx.vl.createFence(ctx.dev, addr fenInfo, nil, addr sw.inFlightFences[i]) != VkSuccess:
+      sw.destroy(); return nil
+  result = sw
+
+proc recreate*(sw: VulkanSwapchain; width, height: int32): bool =
+  if sw == nil or sw.ctx == nil: return false
+  discard sw.ctx.vl.devWaitIdle(sw.ctx.dev)
+  destroySwapchainResources(sw)
+  buildSwapchain(sw, width, height)
+
+proc beginFrame*(sw: VulkanSwapchain; clearColor: Color; imgIdx: var uint32; cmd: var VkPtr): bool =
+  if sw == nil or sw.swapchain == 0'u64: return false
+  let vl = sw.ctx.vl; let dev = sw.ctx.dev; let fi = sw.curFrame
+  discard vl.waitFences(dev, 1'u32, addr sw.inFlightFences[fi], 1'u32, high(uint64))
+  let acq = vl.acquireNextImg(dev, sw.swapchain, high(uint64), sw.imgAvailSems[fi], 0'u64, addr imgIdx)
+  if acq == VkErrorOutOfDateKhr: return false
+  if acq != VkSuccess and acq != VkSuboptimalKhr: return false
+  discard vl.resetFences(dev, 1'u32, addr sw.inFlightFences[fi])
+  cmd = sw.cmdBufs[fi]
+  discard vl.resetCmdBuf(cmd, 0'u32)
+  var bInfo = VkCommandBufferBeginInfo(sType: VkStructureTypeCommandBufferBegin, flags: VkCmdBufUsageOneTimeSubmitBit)
+  if vl.beginCmdBuf(cmd, addr bInfo) != VkSuccess: return false
+  let isSrgb = sw.format == VkFormatB8G8R8A8Srgb
+  var cv = VkClearValue(color: VkClearColorValue(float32: colorToLinearF4(clearColor, isSrgb)))
+  var rpBegin = VkRenderPassBeginInfo(
+    sType: VkStructureTypeRenderPassBegin, renderPass: sw.renderPass,
+    framebuffer: sw.framebuffers[int(imgIdx)],
+    renderArea: VkRect2D(offset: VkOffset2D(), extent: sw.extent),
+    clearValueCount: 1'u32, pClearValues: addr cv
+  )
+  vl.cmdBeginRp(cmd, addr rpBegin, VkSubpassContentsInline)
+  result = true
+
+proc endAndPresent*(sw: VulkanSwapchain; imgIdx: uint32; cmd: VkPtr): bool =
+  if sw == nil or cmd == nil: return false
+  let vl = sw.ctx.vl; let fi = sw.curFrame
+  vl.cmdEndRp(cmd)
+  if vl.endCmdBuf(cmd) != VkSuccess: return false
+  var waitStage = VkPipelineStageColorAttachmentOutBit
+  var cbuf = cmd
+  var sub = VkSubmitInfo(
+    sType: VkStructureTypeSubmitInfo,
+    waitSemaphoreCount: 1'u32, pWaitSemaphores: addr sw.imgAvailSems[fi],
+    pWaitDstStageMask: addr waitStage,
+    commandBufferCount: 1'u32, pCommandBuffers: addr cbuf,
+    signalSemaphoreCount: 1'u32, pSignalSemaphores: addr sw.renDoneSems[fi]
+  )
+  if vl.queueSubmit(sw.ctx.graphicsQueue, 1'u32, addr sub, sw.inFlightFences[fi]) != VkSuccess:
+    return false
+  var idx = imgIdx
+  var pres = VkPresentInfoKHR(
+    sType: VkStructureTypePresentInfoKhr,
+    waitSemaphoreCount: 1'u32, pWaitSemaphores: addr sw.renDoneSems[fi],
+    swapchainCount: 1'u32, pSwapchains: addr sw.swapchain,
+    pImageIndices: addr idx
+  )
+  let rc = vl.queuePresent(sw.ctx.graphicsQueue, addr pres)
+  sw.curFrame = (fi + 1) mod MaxFramesInFlight
+  result = rc == VkSuccess or rc == VkSuboptimalKhr

@@ -34,6 +34,22 @@ proc main() =
 
   var app = initVaultApp(VaultIr, LocaleEn)
   let sizes = plat.getSizes()
+  when defined(linux):
+    if vk.available and plat.useWayland and plat.wl != nil and plat.wl.dpy != nil:
+      let vkCtx = initVulkanDevice(["VK_KHR_surface", "VK_KHR_wayland_surface"], enableSwapchain = true)
+      if vkCtx != nil:
+        let wlSurf = vkCtx.createWaylandSurface(plat.wl.dpy, plat.wl.wlSurf)
+        if wlSurf != 0'u64:
+          let sw = initVulkanSwapchain(vkCtx, wlSurf, sizes.drawableW, sizes.drawableH)
+          if sw != nil:
+            let vr = initVulkanRenderer(vkCtx, sw.renderPass, nil)
+            if vr != nil:
+              discard vr.renderFrame(sw, sizes.logicalW, sizes.logicalH, sizes.drawableW, sizes.drawableH,
+                                     app.screen.backgroundColor, @[])
+              vr.destroy()
+            sw.destroy()
+          vkCtx.destroySurface(wlSurf)
+        vkCtx.destroy()
   resolveHybridLayout(app.screen, float32(sizes.logicalW), float32(sizes.logicalH))
 
   # Exercise live scrollbar drag in native frame before GL draw

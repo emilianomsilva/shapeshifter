@@ -120,3 +120,4 @@ shapeshifter/
 4. **Implement Under Strict Mode**: Follow all 12 invariants and the Nim 2.x checklist above.
 5. **Run Full Quality Gate**: Execute `nimble gate` (`audit` + `test` + `conformance`). Confirm **0 warnings, 0 errors, 100% pass**.
 6. **Update `PROGRESS.md` & Report Plainly**: Rewrite `PROGRESS.md` (< 80 lines), report what changed in plain language, state `"0 warnings, 0 errors, X/X tests passed"`, and name the single next atomic task.
+7. **Single-Copy Local Nimble Policy**: Whenever installing `shapeshifter` locally via `nimble install -y`, prune older `~/.nimble/pkgs2/shapeshifter-*` directories so only the latest local build remains installed (`nimble path shapeshifter` resolves unambiguously).

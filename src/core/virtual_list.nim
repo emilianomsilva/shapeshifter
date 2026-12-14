@@ -112,9 +112,10 @@ func updateVirtualList*(node: var InteractiveNode; state: UiInputState;
     state.mouseX >= barHitLeft and state.mouseX <= (node.rect.x + node.rect.w) and
     state.mouseY >= metrics.trackRect.y - 2.0'f32 and
     state.mouseY <= (metrics.trackRect.y + metrics.trackRect.h + 2.0'f32)
-  node.list.scrollbarHovered = inBarZone and (state.hoveredId == node.id)
+  let canHitBar = (state.hoveredId == node.id) or scrollHover
+  node.list.scrollbarHovered = inBarZone and canHitBar
 
-  if state.hoveredId == node.id and state.mouseJustPressed and inBarZone:
+  if canHitBar and state.mouseJustPressed and inBarZone:
     let travel = metrics.trackRect.h - metrics.thumbRect.h
     if state.mouseY >= metrics.thumbRect.y and state.mouseY <= (metrics.thumbRect.y + metrics.thumbRect.h):
       node.list.dragGrabOffsetY = state.mouseY - metrics.thumbRect.y

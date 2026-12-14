@@ -5,7 +5,7 @@
 import std/tables
 import contracts/[animation_types, draw_cmd, events, geometry, i18n_types, nodes]
 import core/[animator, draw_builder, overlay]
-import backends/[platform_native, render_gl]
+import backends/[platform_native, render_backend, render_gl]
 import widgets/widgets
 
 type
@@ -52,9 +52,11 @@ proc buildPopupWidgetTree(kind: string; targetNode: InteractiveNode;
 
 proc syncWidgetNativePopups*(host: var NativePopupHost; plat: NativePlatform;
                              nodes: openArray[InteractiveNode]; overlays: OverlayState;
-                             ren: GlRenderer; measure: TextMeasurer; th: ThemeData) =
+                             rb: RenderBackend; measure: TextMeasurer; th: ThemeData) =
   ## Syncs open select/popupMenu/toolTip widgets to a native OS popup surface.
   if plat == nil or not plat.capabilities().canNativePopup:
+    return
+  if rb == nil or rb.activeKind == gbVulkan or rb.gl == nil:
     return
   if host.activeKind == "manual":
     return
@@ -120,6 +122,6 @@ proc syncWidgetNativePopups*(host: var NativePopupHost; plat: NativePlatform;
     buildFrameDrawCmds(scr, inp, initTable[string, seq[string]](),
                        initAnimator(scr, @[]), initOverlays(scr), measure, cmds,
                        float32(ps.logicalW), float32(ps.logicalH))
-    ren.renderFrame(ps.logicalW, ps.logicalH, ps.drawableW, ps.drawableH, th.bgElevated, cmds)
+    rb.gl.renderFrame(ps.logicalW, ps.logicalH, ps.drawableW, ps.drawableH, th.bgElevated, cmds)
     swapPopupBuffers(host.pop)
     discard makeCurrentParent(host.pop)

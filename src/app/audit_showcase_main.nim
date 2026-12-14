@@ -4,10 +4,10 @@
 ## Layer 4 (app): pure-widget tree over the native GL platform; no baked IR.
 
 import std/[math, strutils, tables]
-import contracts/[draw_cmd, events, geometry, i18n_types, nodes, style,
+import contracts/[draw_cmd, events, geometry, i18n_types, nodes, scene_types, style,
                   typography_types, widget_types]
 import core/[animator, draw_builder, frame_step, gesture_recognizers, icon_fallback, mesh3d_forms, overlay, scene3d]
-import backends/[font_config, font_stb, platform_native, render_gl, render_gl_3d]
+import backends/[font_config, font_stb, platform_native, render_backend, render_gl]
 import widgets/widgets
 import ./[bootstrap, icon_setup, native_popup_host, showcase_3d_ext]
 
@@ -41,6 +41,9 @@ type
     anim3d: bool
     waveMesh: BuiltMeshData
     wantMin, wantMaxToggle, wantClose, isMaximized, wantNativePopup: bool
+    pageIdx, carIdx: int32
+    backendName: string
+    fpsSmooth: float32
     nativePop: NativePopup
     popupHost: NativePopupHost
 
@@ -244,49 +247,39 @@ proc buildTree(app: ShowcaseApp): Widget =
 
   page.add(buildLayoutSection(th)); page.add(buildTypographyShowcaseSection(th, app.tracker.arenaWinner))
 
-  page.add(section(app, "sec3d", "3D GPU Scene (OpenGL 3.3 Core)", @[
+  for s in buildAdvancedShowcaseSections(app.orbitYaw, app.pageIdx, app.carIdx, th,
+      proc () {.closure.} = app.pageIdx = (app.pageIdx + 2'i32) mod 3'i32,
+      proc () {.closure.} = app.pageIdx = (app.pageIdx + 1'i32) mod 3'i32,
+      proc () {.closure.} = app.carIdx = (app.carIdx + 1'i32) mod 2'i32,
+      proc () {.closure.} = app.carIdx = (app.carIdx + 1'i32) mod 2'i32):
+    page.add(s)
+
+  page.add(section(app, "sec3d", "3D GPU Scene (" & app.backendName & ")", @[
     row(id = "r3dCtrls", gap = 8.0'f32, children = @[
       button(id = "btn3dAnim", text = (if app.anim3d: "Pause 3D" else: "Resume 3D"),
              variant = bvPrimary, theme = th,
              onPress = proc () {.closure.} = app.anim3d = not app.anim3d),
-      stext("lbl3d", "Torus + orbiting icosphere + helix + procedural wave terrain")]),
+      stext("lbl3d", "3-level nested hierarchy + PBR metallic/roughness + wave terrain")]),
     scene3dView(id = "showcase3d", scene = buildShowcaseScene3D(app.orbitYaw, app.waveMesh, th, app.useLight),
                 fixedH = 260.0'f32, theme = th)
   ]))
 
   let pageCol = column(id = "pageCol", gap = 12.0'f32, padding = padAll(12.0'f32), children = page)
-  let scrollerFixed = singleChildScroll(id = "pageScrollF", child = pageCol, theme = th)
   let scaffoldW = scaffold(id = "scaf", theme = th,
-    topBar = appBar(id = "appbar", title = "Shapeshifter AUDIT Showcase",
-                    actions = @[
-                      button(id = "btnThemeTop", text = "Toggle theme", theme = th,
-                             onPress = proc () {.closure.} = app.useLight = not app.useLight),
-                      fallbackIconButton(id = "btnWinMin", kind = ikRemove, semanticLabel = "Minimize", theme = th,
-                                         onPress = proc () {.closure.} = app.wantMin = true),
-                      iconButton(id = "btnWinMax", spec = maximizeIconSpec(app.isMaximized), semanticLabel = "Maximize", theme = th,
-                                 onPress = proc () {.closure.} = app.wantMaxToggle = true),
-                      buttonWithIcon(id = "btnWinClose", spec = fallbackIconSpec(ikClose), variant = bvDanger, theme = th,
-                                     onPress = proc () {.closure.} = app.wantClose = true)
-                    ], theme = th),
-    body = scrollerFixed,
+    topBar = appBar(id = "appbar", title = "Shapeshifter AUDIT Showcase", actions = @[
+      button(id = "btnThemeTop", text = "Toggle theme", theme = th, onPress = proc () {.closure.} = app.useLight = not app.useLight),
+      fallbackIconButton(id = "btnWinMin", kind = ikRemove, semanticLabel = "Minimize", theme = th, onPress = proc () {.closure.} = app.wantMin = true),
+      iconButton(id = "btnWinMax", spec = maximizeIconSpec(app.isMaximized), semanticLabel = "Maximize", theme = th, onPress = proc () {.closure.} = app.wantMaxToggle = true),
+      buttonWithIcon(id = "btnWinClose", spec = fallbackIconSpec(ikClose), variant = bvDanger, theme = th, onPress = proc () {.closure.} = app.wantClose = true)
+    ], theme = th),
+    body = singleChildScroll(id = "pageScrollF", child = pageCol, theme = th),
     statusBar = container(id = "statusBar", bg = th.bgElevated, theme = th,
-                          child = stext("statusTxt", app.statusText)))
+      child = stext("statusTxt", "[" & app.backendName & " | " & $int32(app.fpsSmooth) & " FPS] " & app.statusText)))
 
   var rootCh: seq[Widget] = @[scaffoldW]
-  if app.showDialog:
-    rootCh.add(dialog(id = "dlg", theme = th, title = "Audit dialog (ação)",
-      child = column(id = "dlgCol", gap = 10.0'f32, children = @[
-        stext("dlgBody", "Modal dialog with scrim, focus trap and Esc/outside-click close."),
-        button(id = "dlgClose", text = "Close", variant = bvPrimary, theme = th,
-               onPress = proc () {.closure.} = app.showDialog = false)])))
-  if app.showSheet:
-    rootCh.add(bottomSheet(id = "sheet", theme = th,
-      child = column(id = "sheetCol", gap = 10.0'f32, children = @[
-        stext("sheetBody", "Bottom sheet with drag handle."),
-        button(id = "sheetClose", text = "Close sheet", theme = th,
-               onPress = proc () {.closure.} = app.showSheet = false)])))
-  if app.showPopup:
-    rootCh.add(popupMenu(id = "popm", items = @["Open", "Save", "Quit"], theme = th))
+  rootCh.add(buildShowcaseOverlays(app.showDialog, app.showSheet, app.showPopup, th,
+    proc () {.closure.} = app.showDialog = false,
+    proc () {.closure.} = app.showSheet = false))
   result = stack(id = "rootStack", alignX = 0.5'f32, alignY = 0.5'f32, children = rootCh)
 
 proc stepShowcaseFrame(app: var ShowcaseApp; keyEv: TextInputEvent; clip: ClipboardOps;
@@ -374,11 +367,12 @@ proc runShowcaseApp() =
   echo "[platform] ", plat.backendSummary, " caps=", plat.capabilities()
   defer: plat.destroy()
   let clip = plat.makeClipboardOps()
-  let ren = initGlRenderer(nativeGlGetProcAddress, font)
-  let ren3d = initGl3DRenderer(nativeGlGetProcAddress)
-  echo "[gl] linear=", ren.linearOn, " encodeFinal=", ren.encodeFinal
-  defer: ren.destroy(); ren3d.destroy(); closePopup(app.nativePop); closeNativePopupHost(app.popupHost)
-  ren.registerImages(app.screen.images)
+  let rb = initRenderBackend(plat, font)
+  app.backendName = if rb.activeKind == gbVulkan: "Vulkan 1.x" else: "OpenGL 3.3 Core"
+  app.fpsSmooth = 60.0'f32
+  echo "[gpu] active backend=", app.backendName
+  defer: rb.destroy(); closePopup(app.nativePop); closeNativePopupHost(app.popupHost)
+  rb.registerImages(app.screen.images)
 
   var keyEv = TextInputEvent()
   var dt = 0.016'f32
@@ -417,12 +411,12 @@ proc runShowcaseApp() =
       buildFrameDrawCmds(app.screen, app.input, initTable[string, seq[string]](),
                          app.animator, app.overlays, measure, app.cmds,
                          float32(sz.logicalW), float32(sz.logicalH))
-      ren.renderFrame(sz.logicalW, sz.logicalH, sz.drawableW, sz.drawableH, th.bgApp, app.cmds)
+      var sc3d: seq[tuple[frame: Scene3DFrame, clipRect: Rect]] = @[]
       for vp in collectScene3DViewports(app.screen.nodes):
         let clipR = if "pageScrollF" in app.layoutRects: intersectRect(vp.rect, app.layoutRects["pageScrollF"]) else: vp.rect
         if clipR.w > 2.0'f32 and clipR.h > 2.0'f32:
-          ren3d.renderScene3D(vp.frame, sz.logicalW, sz.logicalH, sz.drawableW, sz.drawableH, clipR)
-      plat.swapBuffers()
+          sc3d.add((frame: vp.frame, clipRect: clipR))
+      rb.renderFrame(plat, sz.logicalW, sz.logicalH, sz.drawableW, sz.drawableH, th.bgApp, app.cmds, sc3d)
       needsRedraw = false
 
     let timeoutMs = if app.anim3d or hasActiveAnimations(app.animator) or app.animCtrl.playing or
@@ -430,6 +424,8 @@ proc runShowcaseApp() =
                     else: 100'i32
     if not plat.pollEvents(timeoutMs, app.input, keyEv, dt, hadInput):
       break
+    if dt > 0.0001'f32 and dt < 0.5'f32:
+      app.fpsSmooth = app.fpsSmooth * 0.9'f32 + (1.0'f32 / dt) * 0.1'f32
     if app.anim3d and not boot.appearance.reducedMotion:
       app.orbitYaw += dt * 0.9'f32
       needsRedraw = true
@@ -437,8 +433,8 @@ proc runShowcaseApp() =
       needsRedraw = true
     let drops = plat.popDroppedFiles()
     if drops.len > 0: (app.statusText = "Dropped: " & drops[0].paths.join(", "); needsRedraw = true)
-    stepShowcaseNativePopup(plat, app.nativePop, app.wantNativePopup, app.layoutRects.getOrDefault("btnNativePopup"), ren, measure, app.themeOf())
-    syncWidgetNativePopups(app.popupHost, plat, app.screen.nodes, app.overlays, ren, measure, app.themeOf())
+    stepShowcaseNativePopup(plat, app.nativePop, app.wantNativePopup, app.layoutRects.getOrDefault("btnNativePopup"), rb, measure, app.themeOf())
+    syncWidgetNativePopups(app.popupHost, plat, app.screen.nodes, app.overlays, rb, measure, app.themeOf())
     if app.wantMin: (app.wantMin = false; plat.minimizeWindow())
     if app.wantMaxToggle: (app.wantMaxToggle = false; app.isMaximized = not app.isMaximized; plat.setWindowMaximized(app.isMaximized))
     if app.wantClose: break

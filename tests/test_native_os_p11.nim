@@ -6,7 +6,7 @@ import std/[json, os, strutils]
 import contracts/[animation_types, draw_cmd, events, geometry, layout_types, nodes, os_types]
 import core/[a11y_tree, draw_builder, flex_solver, interaction, overlay, virtual_list]
 import backends/[a11y_linux, cocoa_abi, font_stb, os_services, platform_cocoa,
-                 platform_wayland, wayland_probe, platform_win32, popup_math, render_software, render_vulkan,
+                 platform_wayland, wayland_probe, platform_win32, popup_math, render_backend, render_software, render_vulkan,
                  wayland_abi, wayland_clipboard, wayland_descriptors, wayland_popup, wayland_text_input, win32_abi]
 import app/vault_state
 import ./mocks/mock_backends
@@ -248,12 +248,36 @@ proc testWaylandAndPopupHelpers() =
   let caps = PlatformCapabilities(canNativePopup: true, canDropFiles: true, canImeSync: true)
   doAssert caps.canNativePopup and caps.canDropFiles and caps.canImeSync
 
+proc testVulkanStage1() =
+  ## Vulkan Stages 1..5: SPIR-V builders, backend selector, probe, VkInstance/VkDevice/VkBuffer.
+  doAssert parseGpuBackend("vulkan") == gbVulkan
+  doAssert parseGpuBackend("gl") == gbOpenGl
+  doAssert parseGpuBackend("") == gbAuto
+  let vSpv = build2DVertSpirv()
+  let sSpv = buildSolidFragSpirv()
+  let tSpv = buildTexturedFragSpirv()
+  doAssert vSpv[0] == SpirvMagic and vSpv[1] == SpirvVer10 and vSpv[3] > 10'u32
+  doAssert sSpv[0] == SpirvMagic and tSpv[0] == SpirvMagic
+  doAssert makeVkVersion(1'u32, 3'u32, 0'u32) == ((1'u32 shl 22) or (3'u32 shl 12))
+  let probe = probeVulkanSupport()
+  if probe.available:
+    let ctx = initVulkanDevice()
+    doAssert ctx != nil and ctx.dev != nil and ctx.graphicsQueue != nil and ctx.cmdPool != 0'u64
+    var buf, mem: VkHandle = 0'u64
+    doAssert ctx.createBuffer(256'u64, VkBufferUsageVertexBit,
+      VkMemoryPropertyHostVisibleBit or VkMemoryPropertyHostCoherentBit, buf, mem)
+    var verts = [1.0'f32, 2.0'f32, 3.0'f32, 4.0'f32]
+    doAssert ctx.uploadBufferData(mem, uint64(sizeof(verts)), addr verts[0])
+    ctx.destroyVulkanBuffer(buf, mem)
+    ctx.destroy()
+
 proc runNativeOsP11Tests*() =
   testOsProbesAndDrops()
   testVaultFlowScrollbarDragAndA11y()
   testAuditHardeningRegressions()
   testNativeAbisAndHelpers()
   testWaylandAndPopupHelpers()
+  testVulkanStage1()
   echo "test_native_os_p11.nim passed (zero-SDL2 probes, Win32/Cocoa/Wayland ABIs, Xdnd drops, A11y, audit)."
 
 when isMainModule:

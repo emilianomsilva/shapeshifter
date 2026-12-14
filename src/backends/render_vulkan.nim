@@ -2,55 +2,16 @@
 ## Layer 3 (backends): imports std/* ONLY.
 
 import std/dynlib
+import ./[vulkan_3d, vulkan_abi, vulkan_abi_pipe, vulkan_device, vulkan_pipeline, vulkan_renderer, vulkan_spirv, vulkan_swapchain]
 
-const
-  VkSuccess* = 0'i32
-  VkMaxPhysName* = 256
+export vulkan_3d, vulkan_abi, vulkan_abi_pipe, vulkan_device, vulkan_pipeline, vulkan_renderer, vulkan_spirv, vulkan_swapchain
 
 type
-  VkApplicationInfo* = object
-    sType*: uint32
-    pNext*: pointer
-    pApplicationName*: cstring
-    applicationVersion*: uint32
-    pEngineName*: cstring
-    engineVersion*: uint32
-    apiVersion*: uint32
-
-  VkInstanceCreateInfo* = object
-    sType*: uint32
-    pNext*: pointer
-    flags*: uint32
-    pApplicationInfo*: ptr VkApplicationInfo
-    enabledLayerCount*: uint32
-    ppEnabledLayerNames*: ptr cstring
-    enabledExtensionCount*: uint32
-    ppEnabledExtensionNames*: ptr cstring
-
-  VkPhysicalDeviceProperties* = object
-    apiVersion*: uint32
-    driverVersion*: uint32
-    vendorID*: uint32
-    deviceID*: uint32
-    deviceType*: uint32
-    deviceName*: array[VkMaxPhysName, char]
-    pipelineCacheUUID*: array[16, uint8]
-    padding*: array[1024, uint8]
-
   VulkanProbe* = object
     available*: bool
     apiMajor*, apiMinor*: uint32
     deviceCount*: int32
     primaryGpuName*: string
-
-  VkEnumVerProc = proc (pApiVer: ptr uint32): int32 {.cdecl.}
-  VkCreateInstProc = proc (pInfo: ptr VkInstanceCreateInfo; pAlloc: pointer; pInst: ptr pointer): int32 {.cdecl.}
-  VkDestroyInstProc = proc (inst: pointer; pAlloc: pointer) {.cdecl.}
-  VkEnumPhysProc = proc (inst: pointer; pCnt: ptr uint32; pDevs: ptr pointer): int32 {.cdecl.}
-  VkGetPhysPropsProc = proc (dev: pointer; pProps: ptr VkPhysicalDeviceProperties) {.cdecl.}
-
-proc makeVkVersion(major, minor, patch: uint32): uint32 {.inline.} =
-  (major shl 22) or (minor shl 12) or patch
 
 proc probeVulkanSupport*(): VulkanProbe =
   ## Dynamically probes libvulkan.so.1 / vulkan-1.dll and enumerates GPU physical devices cleanly.
