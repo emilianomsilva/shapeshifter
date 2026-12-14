@@ -22,9 +22,11 @@ proc main() =
 
   var forceRebuild = false
   var buildOnly = false
+  var tinyMode = false
   for arg in commandLineParams():
     if arg == "--rebuild": forceRebuild = true
     elif arg == "--build-only": buildOnly = true
+    elif arg == "--tiny": tinyMode = true; forceRebuild = true
 
   let binPath = root / "build" / "bin" / "audit_showcase"
   let sources = [
@@ -38,8 +40,10 @@ proc main() =
     if nimExe.len == 0:
       stderr.writeLine("Error: 'nim' compiler not found in PATH.")
       quit(1)
+    let tinyFlags = if tinyMode: " -d:shapeshifterMinimalFonts -d:shapeshifterNoVulkan" else: ""
     let rc = execCmd(quoteShell(nimExe) &
-      " c -d:release -d:shapeshifterGui -o:" & quoteShell(binPath) &
+      " c -d:release -d:shapeshifterGui --opt:size --passC:-ffunction-sections --passC:-fdata-sections --passL:-Wl,--gc-sections --passL:-s" &
+      tinyFlags & " -o:" & quoteShell(binPath) &
       " " & quoteShell(root / "src" / "app" / "audit_showcase_main.nim"))
     if rc != 0:
       quit(rc)

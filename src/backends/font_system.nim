@@ -7,9 +7,12 @@ import std/[os, strutils]
 import ./font_stb
 
 const
-  EmbeddedInterMedium = staticRead("../vendor/fonts/Inter-Medium.otf")
-  EmbeddedInterSemiBold = staticRead("../vendor/fonts/Inter-SemiBold.otf")
-  EmbeddedInterBold = staticRead("../vendor/fonts/Inter-Bold.otf")
+  EmbedExtraFonts = not defined(shapeshifterTiny) and not defined(shapeshifterMinimalFonts)
+when EmbedExtraFonts:
+  const
+    EmbeddedInterMedium = staticRead("../vendor/fonts/Inter-Medium.otf")
+    EmbeddedInterSemiBold = staticRead("../vendor/fonts/Inter-SemiBold.otf")
+    EmbeddedInterBold = staticRead("../vendor/fonts/Inter-Bold.otf")
 
 proc systemFontPaths*(family: string; weight: int32; mono = false): seq[string] =
   ## Candidate font file paths for a family/weight bucket on this OS.
@@ -170,9 +173,10 @@ proc registerEmbeddedInterWeights*(eng: FontEngine): int =
   ## FreeType rasterizes the CFF outlines; stb supplies cmap/hmtx advances).
   ## Does NOT set the primary family; the caller decides priority.
   if eng == nil: return 0
-  if registerNamedFont(eng, "inter", 500'i32, EmbeddedInterMedium): inc result
-  if registerNamedFont(eng, "inter", 600'i32, EmbeddedInterSemiBold): inc result
-  if registerNamedFont(eng, "inter", 700'i32, EmbeddedInterBold): inc result
+  when EmbedExtraFonts:
+    if registerNamedFont(eng, "inter", 500'i32, EmbeddedInterMedium): inc result
+    if registerNamedFont(eng, "inter", 600'i32, EmbeddedInterSemiBold): inc result
+    if registerNamedFont(eng, "inter", 700'i32, EmbeddedInterBold): inc result
 
 proc preferredUiFamilies*(): seq[string] =
   when defined(windows):

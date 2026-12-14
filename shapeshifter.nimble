@@ -1,5 +1,5 @@
 # Package
-version       = "0.4.0"
+version       = "0.5.0"
 author        = "Emiliano M. Silva"
 description   = "Build-time HTML/CSS to native desktop UI compiler and engine (100% pure-Nim toolchain, Nim-only target per ADR-007)"
 license       = "MIT"
@@ -139,3 +139,10 @@ task release, "Extract HTML/CSS (or fall back to committed fixtures if Chrome is
     exec "cp tests/fixtures/*.ssir.json build/"
   exec "nimble gate"
   exec "nim c -d:release -d:shapeshifterGui -o:build/bin/shapeshifter_app src/app/main.nim"
+
+task release_tiny, "Build size-optimized stripped binary (-nim) with linker GC, minimal font, and GL-only 2D":
+  mkDir("build/bin")
+  if not fileExists("build/main.ssir.json"):
+    exec "cp tests/fixtures/*.ssir.json build/"
+  exec "nimble gate"
+  exec "nim c -d:release -d:shapeshifterGui -d:shapeshifterTiny --opt:size --passC:-ffunction-sections --passC:-fdata-sections --passL:-Wl,--gc-sections --passL:-s -o:build/bin/shapeshifter_app_tiny src/app/main.nim"

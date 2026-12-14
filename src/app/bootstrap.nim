@@ -10,8 +10,10 @@ import widgets/theme
 import ./icon_setup
 
 const
+  EmbedExtraFonts = not defined(shapeshifterTiny) and not defined(shapeshifterMinimalFonts)
   BootstrapInterRegular = staticRead("../vendor/fonts/Inter-Regular.ttf")
-  BootstrapInterBold = staticRead("../vendor/fonts/Inter-Bold.otf")
+when EmbedExtraFonts:
+  const BootstrapInterBold = staticRead("../vendor/fonts/Inter-Bold.otf")
 
 type
   AppBootstrap* = object
@@ -24,8 +26,11 @@ proc initAppBootstrap*(enableHb = true): AppBootstrap =
   ## Initializes the shared FontEngine (embedded Inter weights + system UI
   ## families + system icon font), enables HarfBuzz unless opted out via
   ## SHAPESHIFTER_HARFBUZZ=0, and queries live OS appearance.
-  let font = initFontEngine(BootstrapInterRegular, BootstrapInterBold)
-  discard registerEmbeddedInterWeights(font)
+  when EmbedExtraFonts:
+    let font = initFontEngine(BootstrapInterRegular, BootstrapInterBold)
+    discard registerEmbeddedInterWeights(font)
+  else:
+    let font = initFontEngine(BootstrapInterRegular)
   discard registerSystemFonts(font, preferredUiFamilies())
   discard registerSystemIconFont(font)
   if enableHb and getEnv("SHAPESHIFTER_HARFBUZZ") != "0":

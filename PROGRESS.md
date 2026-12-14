@@ -1,7 +1,7 @@
 # PROGRESS.md - Session Handoff State
 
 - **Project**: `shapeshifter` (Only target: `-nim` per ADR-007)
-- **Current Phase**: `AUDIT.md` backlog (`IMP-01..34`), text phases 1-5, Wayland protocols, Native OS Popups, and `GestureArena` completed.
+- **Current Phase**: `v0.5.0` — `AUDIT.md` backlog (`IMP-01..34`) completed & retired, text phases 1-5, Wayland protocols, Native OS Popups, `GestureArena`, optional Vulkan 1.x backend, and `--tiny` binary presets.
 - **Last Verified Nim Version**: Nim 2.4.2 (Linux amd64)
 - **Last Updated**: 2026-12-14
 
@@ -28,7 +28,13 @@
   - Stage 4 DONE: `vulkan_3d.nim` (`Scene3DFrame` projection, lighting, depth sort) + `cmdLayerPush`/`cmdClipPush` + `preDrawCb` 3D hook in `render_backend.nim`.
   - Stage 5 DONE: `render_backend.nim` (OpenGL 3.3 Core default via `gl|auto`; opt-in `SHAPESHIFTER_BACKEND=vulkan` with transparent GL fallback), `tests/test_vulkan_smoke.nim`, and `docs/06_RENDERER_AND_PLATFORM_SPEC.md`.
 - **Local Nimble Hygiene**:
-  - Pruned older `~/.nimble/pkgs2/shapeshifter-*` copies; policy documented in `AGENTS.md` to always keep only the latest local version (`shapeshifter-0.4.0-282bf0b481f13083154fa611a93bc00ec554883d`).
+  - Pruned older `~/.nimble/pkgs2/shapeshifter-*` copies; single latest local build (`shapeshifter-0.4.0-8e84a091c5ba5ab805288d1d29b06fe1c78f0cf9`).
+- **Tiny-Binary Efficiency Patches (Patches 1-4)**:
+  - Patch 1: `nimble release_tiny`, `scripts/showcase.nim --tiny`, and `shapeshifter build --tiny` (`--opt:size --passC:-ffunction-sections --passC:-fdata-sections --passL:-Wl,--gc-sections --passL:-s`).
+  - Patch 2: `-d:shapeshifterMinimalFonts` / `-d:shapeshifterTiny` in `bootstrap.nim` & `font_system.nim` (embeds only `Inter-Regular.ttf`, saving ~1.85 MB).
+  - Patch 3: `-d:shapeshifterNoVulkan` / `-d:shapeshifterNo3D` / `-d:shapeshifterTiny` guards in `render_backend.nim`.
+  - Patch 4: `src/widgets/widgets_core.nim` lightweight core widget barrel (`widgets.nim` re-exports `widgets_core` + extended widgets).
+  - Measured results: `audit_showcase` `4.5 MB` -> `1.7 MB` (`--tiny`); `shapeshifter_app_tiny` (`main.nim`) = `1.2 MB`.
 
 ## Quality Gate Status (2026-12-14)
 

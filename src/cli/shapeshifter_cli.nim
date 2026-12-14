@@ -34,7 +34,7 @@ proc printHelp*() =
 Usage:
   shapeshifter extract <input.html> [-o <out.ssir.json>] [--browser <path>] [--w1=1000 --h1=700 --w2=1200 --h2=800] [--port=0]
   shapeshifter validate <file.ssir.json>
-  shapeshifter build [-nim | --target=<lang>] [--release]
+  shapeshifter build [-nim | --target=<lang>] [--release] [--tiny]
   shapeshifter check [-nim | --target=<lang>]
   shapeshifter --version | -v
   shapeshifter --help | -h
@@ -169,31 +169,35 @@ proc cmdValidate(args: seq[string]): int =
     result = 1
 
 proc parseTargetAndFlags(args: seq[string]; allowRelease: bool): tuple[
-    ok: bool, exitCode: int, target: TargetLang, releaseMode: bool] =
+    ok: bool, exitCode: int, target: TargetLang, releaseMode: bool, tinyMode: bool] =
   var target = tlNim
   var releaseMode = false
+  var tinyMode = false
   for arg in args:
     if arg == "-h" or arg == "--help":
       printHelp()
-      return (false, 0, target, releaseMode)
+      return (false, 0, target, releaseMode, tinyMode)
     elif allowRelease and (arg == "--release" or arg == "-release"):
       releaseMode = true
+    elif allowRelease and arg == "--tiny":
+      releaseMode = true
+      tinyMode = true
     elif arg.startsWith("--target="):
       let parsed = parseTargetLang(arg[9 .. ^1])
       if not parsed.ok:
         stderr.writeLine("ERROR: Unsupported target in " & arg)
-        return (false, 1, target, releaseMode)
+        return (false, 1, target, releaseMode, tinyMode)
       target = parsed.lang
     elif arg.startsWith("-"):
       let parsed = parseTargetLang(arg)
       if not parsed.ok:
         stderr.writeLine("ERROR: Unknown flag: " & arg)
-        return (false, 1, target, releaseMode)
+        return (false, 1, target, releaseMode, tinyMode)
       target = parsed.lang
     else:
       stderr.writeLine("ERROR: Unexpected argument: " & arg)
-      return (false, 1, target, releaseMode)
-  result = (true, 0, target, releaseMode)
+      return (false, 1, target, releaseMode, tinyMode)
+  result = (true, 0, target, releaseMode, tinyMode)
 
 proc unimplementedTargetExit(lang: TargetLang): int =
   let name = targetDisplayName(lang)
@@ -239,6 +243,10 @@ proc cmdBuild(args: seq[string]): int =
     var nimArgs = @["c"]
     if parsed.releaseMode:
       nimArgs.add(["-d:release", "-d:shapeshifterGui"])
+    if parsed.tinyMode:
+      nimArgs.add(["-d:shapeshifterTiny", "--opt:size",
+                   "--passC:-ffunction-sections", "--passC:-fdata-sections",
+                   "--passL:-Wl,--gc-sections", "--passL:-s"])
     const outBin = when defined(windows): "build/bin/shapeshifter_app.exe"
                    else: "build/bin/shapeshifter_app"
     nimArgs.add(["-o:" & outBin, "src/app/main.nim"])

@@ -1,12 +1,12 @@
-# shapeshifter
+<p align="center">
+  <img src="assets/shapeshifter.svg" alt="shapeshifter logo" width="160" />
+</p>
+
+<h1 align="center">shapeshifter</h1>
 
 [![Nim 2.x](https://img.shields.io/badge/Nim-2.4%2B-FFE953?style=for-the-badge&logo=nim&logoColor=111827)](#stack--architecture)
 [![OpenGL 3.3 Core](https://img.shields.io/badge/OpenGL-3.3%20Core-5586A4?style=for-the-badge&logo=opengl&logoColor=white)](#stack--architecture)
 [![Zero WebView](https://img.shields.io/badge/Runtime%20WebView-Zero-10B981?style=for-the-badge)](#architecture-in-one-minute)
-[![Chrome CDP](https://img.shields.io/badge/Extractor-Pure--Nim%20CDP-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](#build-time-baking--dual-authoring)
-[![Wayland & X11](https://img.shields.io/badge/Linux-Wayland%2FEGL%20%2B%20X11%2FGLX-FCC624?style=for-the-badge&logo=linux&logoColor=111827)](#verified-binaries--quality-gate)
-[![FreeType & HarfBuzz](https://img.shields.io/badge/Typography-FreeType%20%2B%20HarfBuzz%20%2B%20BiDi-8B5CF6?style=for-the-badge)](#implemented-capabilities)
-[![2D & 3D Engine](https://img.shields.io/badge/Graphics-2D%20Vector%2FPixel%20%2B%203D%20Meshes-EC4899?style=for-the-badge)](#2d--3d-engine-parity)
 [![Conformance](https://img.shields.io/badge/Conformance-18%2F18%20JSON%20Suites-059669?style=for-the-badge)](#verified-binaries--quality-gate)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=for-the-badge)](#repository-governance)
 
@@ -22,8 +22,8 @@ Zero runtime Chromium, zero WebView, zero Node.js, zero Python, and zero `libSDL
 | **Tools & Extractor** (`tools/extractor/`, `tools/audit/`) | Build-time HTML/CSS baking & static architectural gate | Pure Nim 2.x, headless Chromium CDP over custom RFC 6455 WebSocket + FIPS 180-4 SHA-1, strict LOC (`<= 350` soft / `450` hard) & import boundary enforcement |
 | **Contracts** (`src/contracts/`) | Language-agnostic IR, scene, event, widget, and draw schemas | Fixed-width primitives (`float32`, `int32`, `uint8`), zero OS/GPU/FFI imports, 1:1 with `spec/*.json` |
 | **Pure Headless Core** (`src/core/`) | Deterministic runtime engine (compiles & tests with no GPU/display) | Anchor solver, Flexbox/Grid reflow, reverse Z-order hit-test, UTF-8 rune editing, UAX #29/#9 BiDi, i18n 5-step fallback, `VirtualList`, sortable `Table`, form widgets, `Scene2D`, `Scene3D`, `art2d` PNG/Bezier/Anime |
-| **Widget Layer** (`src/widgets/`) | Flutter-style declarative UI + hybrid HTML embedding | Constraints-Down / Sizes-Up 3-pass flex layout, scoped keyed reconciler, Light/Dark CSS theme reskinning, `BakedView`, `mountWidgetsInViewport`, `table`/`textArea`/`richText`/`radio`/`select`/`slider` widgets (Phase 16), `wrap` flow layout, `spacer`, word-wrapping text, and ADR-008 event router + closure sugar (Phase 17) |
-| **Swappable Backends** (`src/backends/`) | Native windowing, GPU shaders, typography & image decoding | Zero-SDL2 Linux `X11/GLX` & `Wayland/EGL`, Win32/Cocoa ABI adapters, OpenGL 3.3 Core SDF & Blinn-Phong 3D (`GLSL 330`), CPU RGBA rasterizer, FreeType + HarfBuzz + `stb_truetype` + `stb_image` (PNG/JPEG) |
+| **Widget Layer** (`src/widgets/`) | Flutter-style declarative UI + hybrid HTML embedding | Constraints-Down / Sizes-Up 3-pass flex layout, scoped keyed reconciler, Light/Dark CSS theme reskinning, `BakedView`, `mountWidgetsInViewport`, `widgets_core` lightweight barrel, `documentView`, `pageView`/`carousel`, `table`/`textArea`/`richText`/`radio`/`select`/`slider`, `wrap`, `spacer`, `GestureArena`, and ADR-008 event router + closure sugar |
+| **Swappable Backends** (`src/backends/`) | Native windowing, GPU shaders, typography & image decoding | Zero-SDL2 Linux `Wayland/EGL` (`wl_surface.frame`, DnD, `text-input-v3` IME) & `X11/GLX`, Win32/Cocoa ABI adapters, Native OS Popups (`xdg_popup`/`WS_POPUP`/`NSPanel`), OpenGL 3.3 Core default (`GLSL 330` SDF + 3D) + optional pure-Nim Vulkan 1.x (`SHAPESHIFTER_BACKEND=vulkan`), CPU RGBA rasterizer, FreeType + HarfBuzz (color emoji & variable fonts) + `stb_truetype` + `stb_image` |
 
 ---
 
@@ -90,10 +90,16 @@ nimble extract
 # 2. Run static audit + all 16 unit suites + all 18 JSON conformance suites
 nimble gate
 
-# 3. Build stripped single-binary release (-nim)
+# 3. Build stripped single-binary release (-nim) or tiny release (~1.2 MB)
 nimble release
+nimble release_tiny
 
-# 4. Build & launch showcase binaries directly
+# 4. Launch the interactive Widget & 2D/3D Showcase (OpenGL default, or Vulkan opt-in)
+./scripts/showcase.nim
+SHAPESHIFTER_BACKEND=vulkan ./scripts/showcase.nim
+./scripts/showcase.nim --tiny
+
+# 5. Build & launch showcase binaries directly
 nim c -d:release -o:build/bin/shapeshifter_hybrid src/app/hybrid_main.nim && ./build/bin/shapeshifter_hybrid
 nim c -d:release -o:build/bin/shapeshifter_studio src/app/studio_main.nim && ./build/bin/shapeshifter_studio
 nim c -d:release -o:build/bin/shapeshifter_desk   src/app/desk_main.nim   && ./build/bin/shapeshifter_desk
@@ -112,9 +118,10 @@ shapeshifter extract ui/main.html -o build/main.ssir.json
 shapeshifter validate build/main.ssir.json
 shapeshifter check -nim
 shapeshifter build -nim --release
+shapeshifter build -nim --tiny
 ```
 
-### Use as a Nimble Package (v0.3.1)
+### Use as a Nimble Package (v0.5.0)
 
 shapeshifter is publish-ready as a Nimble package (MIT for the code; the bundled
 Inter font stays SIL OFL-1.1 and the vendored stb headers stay public domain —
@@ -131,7 +138,7 @@ Note: the binary Nimble installs from this package is named
 `shapeshifter_cli` (the `bin` entry); the repo-local `build_cli` task outputs
 `build/bin/shapeshifter` instead. In your consuming package, declare the
 dependency in your `.nimble` file
-(`requires "shapeshifter >= 0.3.1"`). Verified with an isolated
+(`requires "shapeshifter >= 0.5.0"`). Verified with an isolated
 `NIMBLE_DIR` clean-room consumer: `nimble install` succeeds (CLI binary built
 and installed) and a downstream program importing only `shapeshifter` builds
 and runs headlessly.
