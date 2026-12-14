@@ -14,7 +14,7 @@ proc emitTextCmd(r: GlRenderer; x, y, lineHeight: float32; text: string; fontSiz
   let col = colorF4(color)
   ## Phase 2 / IMP-11: HarfBuzz shaped glyph IDs (GPOS kerning, ligatures,
   ## and Arabic/RTL joining) when shaping is active; else per-rune fallback.
-  let shaped = r.font.shapeRun(text, fontSize, fontWeight, monospace)
+  let shaped = r.font.shapeRun(text, fontSize, fontWeight, monospace, italic)
   var penX = x
   if shaped.len > 0:
     for sg in shaped:
@@ -29,9 +29,16 @@ proc emitTextCmd(r: GlRenderer; x, y, lineHeight: float32; text: string; fontSiz
         let gx = snapPen + float32(g.offX) / r.dpiScale
         let gy = baselineY + float32(g.offY) / r.dpiScaleY - sg.yOffset
         let gw = float32(g.bmpW) / r.dpiScale; let gh = float32(g.bmpH) / r.dpiScaleY
-        for v in [(gx, gy, g.u0, g.v0), (gx + gw, gy, g.u1, g.v0), (gx + gw, gy + gh, g.u1, g.v1),
-                  (gx, gy, g.u0, g.v0), (gx + gw, gy + gh, g.u1, g.v1), (gx, gy + gh, g.u0, g.v1)]:
-          r.textVerts.add([v[0], v[1], v[2], v[3], col[0], col[1], col[2], col[3]])
+        if g.isColor and g.colorPixels.len >= int(g.bmpW * g.bmpH * 4):
+          let eKey = "__emoji:" & $sg.faceIdx & ":" & $sg.glyphId & ":" & $g.bmpW & "x" & $g.bmpH
+          if eKey notin r.images:
+            uploadRgbaImage(r.gl, r.images, eKey, g.bmpW, g.bmpH, g.colorPixels, r.linearOn)
+          r.emitImage(Rect(x: gx, y: gy, w: gw, h: gh), CornerRadii(), eKey,
+                      Color(r: 255'u8, g: 255'u8, b: 255'u8, a: color.a), Rect(), false)
+        else:
+          for v in [(gx, gy, g.u0, g.v0), (gx + gw, gy, g.u1, g.v0), (gx + gw, gy + gh, g.u1, g.v1),
+                    (gx, gy, g.u0, g.v0), (gx + gw, gy + gh, g.u1, g.v1), (gx, gy + gh, g.u0, g.v1)]:
+            r.textVerts.add([v[0], v[1], v[2], v[3], col[0], col[1], col[2], col[3]])
       penX += sg.xAdvance + letterSpacing
     return
 
@@ -49,8 +56,15 @@ proc emitTextCmd(r: GlRenderer; x, y, lineHeight: float32; text: string; fontSiz
       let gx = snapPen + float32(g.offX) / r.dpiScale
       let gy = baselineY + float32(g.offY) / r.dpiScaleY
       let gw = float32(g.bmpW) / r.dpiScale; let gh = float32(g.bmpH) / r.dpiScaleY
-      for v in [(gx, gy, g.u0, g.v0), (gx + gw, gy, g.u1, g.v0), (gx + gw, gy + gh, g.u1, g.v1),
-                (gx, gy, g.u0, g.v0), (gx + gw, gy + gh, g.u1, g.v1), (gx, gy + gh, g.u0, g.v1)]:
-        r.textVerts.add([v[0], v[1], v[2], v[3], col[0], col[1], col[2], col[3]])
+      if g.isColor and g.colorPixels.len >= int(g.bmpW * g.bmpH * 4):
+        let eKey = "__emoji_cp:" & $cp & ":" & $g.bmpW & "x" & $g.bmpH
+        if eKey notin r.images:
+          uploadRgbaImage(r.gl, r.images, eKey, g.bmpW, g.bmpH, g.colorPixels, r.linearOn)
+        r.emitImage(Rect(x: gx, y: gy, w: gw, h: gh), CornerRadii(), eKey,
+                    Color(r: 255'u8, g: 255'u8, b: 255'u8, a: color.a), Rect(), false)
+      else:
+        for v in [(gx, gy, g.u0, g.v0), (gx + gw, gy, g.u1, g.v0), (gx + gw, gy + gh, g.u1, g.v1),
+                  (gx, gy, g.u0, g.v0), (gx + gw, gy + gh, g.u1, g.v1), (gx, gy + gh, g.u0, g.v1)]:
+          r.textVerts.add([v[0], v[1], v[2], v[3], col[0], col[1], col[2], col[3]])
     penX += g.advanceLogical + letterSpacing
     prevCp = cp; hasPrev = true

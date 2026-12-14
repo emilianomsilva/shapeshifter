@@ -3,7 +3,7 @@
 
 import std/tables
 import contracts/[animation_types, draw_cmd, events, geometry, nodes, style]
-import core/[animator, draw_builder, gesture_arena, overlay]
+import core/[animator, draw_builder, gesture_arena, gesture_recognizers, overlay]
 import backends/[font_stb, render_software]
 import ./mocks/mock_backends
 
@@ -176,6 +176,26 @@ proc testGestureArena() =
   mgr.release(2'i32)
   mgr.sweep(2'i32)
   doAssert log == @["reject:tap:2", "accept:drag:2"]
+
+  # GestureTracker arbitrates competing recognizers via GestureArena
+  var gt = initGestureTracker()
+  var gEvs: seq[UiEvent] = @[]
+  var gi = UiInputState(mouseX: 50.0'f32, mouseY: 50.0'f32, prevMouseX: 50.0'f32, prevMouseY: 50.0'f32,
+                        mouseDown: true, mouseJustPressed: true)
+  gt.updateGestures(gi, 0.016'f32, "card1", gEvs)
+  gi.mouseJustPressed = false
+  gi.mouseX = 80.0'f32 # > TapSlop -> pan wins arena
+  gt.updateGestures(gi, 0.016'f32, "card1", gEvs)
+  doAssert gt.arenaWinner == "pan"
+  gi.mouseDown = false; gi.mouseJustReleased = true
+  gt.updateGestures(gi, 0.016'f32, "card1", gEvs)
+  gEvs.setLen(0)
+  gi = UiInputState(mouseX: 50.0'f32, mouseY: 50.0'f32, prevMouseX: 50.0'f32, prevMouseY: 50.0'f32,
+                    mouseDown: true, mouseJustPressed: true)
+  gt.updateGestures(gi, 0.016'f32, "card1", gEvs)
+  gi.mouseJustPressed = false; gi.mouseDown = false; gi.mouseJustReleased = true
+  gt.updateGestures(gi, 0.016'f32, "card1", gEvs)
+  doAssert gt.arenaWinner == "tap"
 
 proc runMotionAndOverlayTests*() =
   testBezierTransitionsAndKeyframes()

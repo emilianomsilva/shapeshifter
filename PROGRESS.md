@@ -17,7 +17,9 @@
   - `contracts/os_types.nim`, `popup_math.nim`, `native_popup.nim`, `wayland_popup.nim` (`xdg_popup`), `platform_x11_popup.nim` (`override_redirect`), `platform_win32_popup.nim` (`WS_POPUP`), `platform_cocoa_popup.nim` (`NSPanel`).
 - **Showcase & Widget Enhancements**:
   - `audit_showcase_main.nim` + `showcase_3d_ext.nim`: `singleChildScroll` scrollbar, native window controls (min/max/close with `maximizeIconSpec`), animated OpenGL 3.3 3D scene, Native OS Popup button, and DnD status reporting.
-  - `src/core/gesture_arena.nim`: deterministic Flutter-style pointer gesture arena (`hold`/`release`/`close`/`sweep`/`resolve`).
+  - `src/core/gesture_arena.nim` + `gesture_recognizers.nim`: deterministic Flutter-style pointer gesture arena integrated into `GestureTracker`.
+  - `src/app/native_popup_host.nim`: automatic native OS popup promotion for `select`, `popupMenu`, and `toolTip`.
+  - `font_ft_hinter.nim` + `font_stb.nim` + `render_gl_text_inc.nim` + `render_software.nim`: full HarfBuzz glyph-ID shaping, `FT_LOAD_COLOR` BGRA color emoji rendering, `FT_Set_Var_Design_Coordinates` variable-font axes, and true italic (`isItalic`) face selection.
   - `scripts/showcase.nim`: executable shebang launcher (`--rebuild`, `--build-only`).
 
 ## Quality Gate Status (2026-12-13)

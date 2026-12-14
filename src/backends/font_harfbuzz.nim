@@ -81,6 +81,7 @@ proc ftNewFace(library: FtLib; pathName: cstring; faceIdx: clong;
                aface: ptr FtFace): cint {.importc: "FT_New_Face", dynlib: FtLibName.}
 proc ftDoneFace(face: FtFace): cint {.importc: "FT_Done_Face", dynlib: FtLibName.}
 proc ftSetPixelSizes(face: FtFace; w, h: uint32): cint {.importc: "FT_Set_Pixel_Sizes", dynlib: FtLibName.}
+proc ftSelectSize(face: FtFace; strikeIdx: cint): cint {.importc: "FT_Select_Size", dynlib: FtLibName.}
 proc ftGetCharIndex(face: FtFace; charCode: culong): cuint {.importc: "FT_Get_Char_Index", dynlib: FtLibName.}
 when defined(linux) and defined(amd64):
   proc ftLoadGlyph(face: FtFace; glyphIdx: cuint; flags: int32): cint {.importc: "FT_Load_Glyph", dynlib: FtLibName.}
@@ -106,6 +107,7 @@ proc defaultSystemFallbackFontPaths*(): seq[string] =
     "/usr/share/fonts/truetype/noto/NotoSansArabicUI-Regular.ttf",
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/truetype/noto/NotoSansMono-Regular.ttf",
+    "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
   ]
   result = @[]
@@ -119,7 +121,8 @@ proc addMemFace(eng: HbFontEngine; bytes: string): int =
   let basePtr = cast[ptr uint8](addr slot.memBytes[0])
   if ftNewMemoryFace(eng.ftLib, basePtr, clong(slot.memBytes.len), 0, addr slot.ftFace) != 0:
     return -1
-  discard ftSetPixelSizes(slot.ftFace, 0'u32, 16'u32)
+  if ftSetPixelSizes(slot.ftFace, 0'u32, 16'u32) != 0:
+    discard ftSelectSize(slot.ftFace, 0.cint)
   slot.hbFont = hbFtFontCreate(slot.ftFace, nil)
   ## Unhinted advances: our rasterizer light-hints glyphs (fractional
   ## bearings), so hinted FT advances would drift against glyph widths.
@@ -133,7 +136,8 @@ proc addFileFace(eng: HbFontEngine; path: string): int =
   var slot = HbFaceSlot(memBytes: "", lastPx: 0'u32)
   if ftNewFace(eng.ftLib, path.cstring, 0, addr slot.ftFace) != 0:
     return -1
-  discard ftSetPixelSizes(slot.ftFace, 0'u32, 16'u32)
+  if ftSetPixelSizes(slot.ftFace, 0'u32, 16'u32) != 0:
+    discard ftSelectSize(slot.ftFace, 0.cint)
   slot.hbFont = hbFtFontCreate(slot.ftFace, nil)
   if slot.hbFont != nil:
     hbFtFontSetLoadFlags(slot.hbFont, 2.cint) ## FT_LOAD_NO_HINTING
@@ -194,7 +198,8 @@ proc pickFaceForText(eng: HbFontEngine; text: string; fontWeight: int32; mono: b
 
 proc ensureFacePx(eng: HbFontEngine; faceIdx: int; px: uint32) =
   if eng.faces[faceIdx].lastPx != px:
-    discard ftSetPixelSizes(eng.faces[faceIdx].ftFace, 0'u32, px)
+    if ftSetPixelSizes(eng.faces[faceIdx].ftFace, 0'u32, px) != 0:
+      discard ftSelectSize(eng.faces[faceIdx].ftFace, 0.cint)
     if eng.faces[faceIdx].hbFont != nil:
       hbFtFontChanged(eng.faces[faceIdx].hbFont)
     eng.faces[faceIdx].lastPx = px
@@ -228,13 +233,20 @@ proc shapeWithFace*(eng: HbFontEngine; fIdx: int; text: string; fontSize: float3
   let iArr = cast[ptr UncheckedArray[HbGlyphInfo]](infos)
   let pArr = cast[ptr UncheckedArray[HbGlyphPos]](posns)
   for i in 0 ..< n:
+    var xAdv = (float32(pArr[i].xAdv) / 64.0'f32) * pxScale
+    var xOff = (float32(pArr[i].xOff) / 64.0'f32) * pxScale
+    var yOff = (float32(pArr[i].yOff) / 64.0'f32) * pxScale
+    if xAdv > fontSize * 2.5'f32:
+      xAdv = fontSize * 1.15'f32
+      xOff = 0.0'f32
+      yOff = 0.0'f32
     result.add(ShapedGlyph(
       glyphId: iArr[i].codepoint,
       cluster: iArr[i].cluster,
       faceIdx: fIdx,
-      xAdvance: (float32(pArr[i].xAdv) / 64.0'f32) * pxScale,
-      xOffset: (float32(pArr[i].xOff) / 64.0'f32) * pxScale,
-      yOffset: (float32(pArr[i].yOff) / 64.0'f32) * pxScale
+      xAdvance: xAdv,
+      xOffset: xOff,
+      yOffset: yOff
     ))
 
 proc shapeText*(eng: HbFontEngine; text: string; fontSize: float32;

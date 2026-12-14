@@ -69,7 +69,7 @@ type
   NamedFace* = object
     family*: string
     weight*: int32
-    isMono*: bool
+    isMono*, isItalic*: bool
     holder: ref string
     info: StbttFontInfo
     ftIdx: int32
@@ -91,6 +91,8 @@ type
     bmpW*, bmpH*: int32
     advanceLogical*: float32
     gy*: int32 ## atlas Y of this glyph's shelf row (band eviction)
+    isColor*: bool
+    colorPixels*: seq[uint8]
 
   GlyphUploadProc* = proc (x, y, w, h: int32; pixels: openArray[uint8]) {.closure, gcsafe, raises: [].}
   AtlasClearProc* = proc (y, h: int32) {.closure, gcsafe, raises: [].}
@@ -205,11 +207,11 @@ func weightBucket*(w: int32): int32 {.inline.} =
   else: 700'i32
 
 proc registerNamedFont*(eng: FontEngine; family: string; weight: int32;
-                        fontBytes: string; isMono = false): bool =
+                        fontBytes: string; isMono = false; isItalic = false): bool =
   ## Registers a named family/weight face (CFF OTF ok: stb metrics + FT raster).
   if eng == nil or fontBytes.len == 0: return false
   var face = NamedFace(family: toLowerAscii(family), weight: weightBucket(weight),
-                       isMono: isMono, holder: new(string), ftIdx: -1'i32,
+                       isMono: isMono, isItalic: isItalic, holder: new(string), ftIdx: -1'i32,
                        hbFaceIdx: -1'i32, stbOk: false)
   face.holder[] = fontBytes
   let facePtr = cast[ptr uint8](addr face.holder[][0])
@@ -259,26 +261,23 @@ proc facePtr(eng: FontEngine; fontWeight: int32; mono = false): tuple[info: ptr 
 
 include ./font_faces_inc
 
-proc faceForRequest(eng: FontEngine; cp: int32; weight: int32; mono: bool):
+proc faceForRequest(eng: FontEngine; cp: int32; weight: int32; mono: bool; italic = false):
     tuple[info: ptr StbttFontInfo, ftIdx: int32, faceIdx: int32, realBold: bool,
-          stbValid: bool, namedIdx: int32] =
-  ## Named tiers (AUDIT #9): primary exact -> primary nearest weight ->
-  ## script-fallback families any weight -> any-family exact -> slots.
-  ## With zero named faces this is exactly the legacy slot/fallback behavior.
+          realItalic: bool, stbValid: bool, namedIdx: int32] =
   let bucket = weightBucket(weight)
   var namedIdx = -1'i32
   if eng.primaryFamily.len > 0:
-    namedIdx = findNamedFace(eng, cp, bucket, mono, 0'i32)
+    namedIdx = findNamedFace(eng, cp, bucket, mono, 0'i32, italic)
     if namedIdx < 0'i32:
-      namedIdx = findNamedFace(eng, cp, bucket, mono, 1'i32)
+      namedIdx = findNamedFace(eng, cp, bucket, mono, 1'i32, italic)
   if namedIdx < 0'i32:
-    namedIdx = findNamedFace(eng, cp, bucket, mono, 2'i32)
+    namedIdx = findNamedFace(eng, cp, bucket, mono, 2'i32, italic)
   if namedIdx < 0'i32:
-    namedIdx = findNamedFace(eng, cp, bucket, mono, 3'i32)
+    namedIdx = findNamedFace(eng, cp, bucket, mono, 3'i32, italic)
   if namedIdx >= 0'i32:
     let face = eng.namedFaces[int(namedIdx)]
     return (addr eng.namedFaces[int(namedIdx)].info, face.ftIdx,
-            100'i32 + namedIdx, face.weight >= 600'i32, face.stbOk, namedIdx)
+            100'i32 + namedIdx, face.weight >= 600'i32, face.isItalic, face.stbOk, namedIdx)
   let (slotInfo, slotBold) = facePtr(eng, weight, mono)
   var slotFaceIdx = 0'i32; var slotFtIdx = eng.regFtIdx
   if mono and eng.hasMono:
@@ -286,13 +285,13 @@ proc faceForRequest(eng: FontEngine; cp: int32; weight: int32; mono: bool):
   elif weight >= 600'i32 and eng.hasBold:
     slotFaceIdx = 1'i32; slotFtIdx = eng.boldFtIdx
   if cp <= 32'i32 or stbttFindGlyphIndex(slotInfo, cint(cp)) != 0:
-    return (slotInfo, int32(slotFtIdx), slotFaceIdx, slotBold, true, -1'i32)
+    return (slotInfo, int32(slotFtIdx), slotFaceIdx, slotBold, false, true, -1'i32)
   for i in 0 .. eng.fallbackInfos.high:
     if stbttFindGlyphIndex(addr eng.fallbackInfos[i], cint(cp)) != 0:
       let fbFt = if i < eng.fallbackFtIdx.len: eng.fallbackFtIdx[i] else: -1
       return (addr eng.fallbackInfos[i], int32(fbFt), 200'i32 + int32(i), slotBold,
-              true, -1'i32)
-  result = (slotInfo, int32(slotFtIdx), slotFaceIdx, slotBold, true, -1'i32)
+              false, true, -1'i32)
+  result = (slotInfo, int32(slotFtIdx), slotFaceIdx, slotBold, false, true, -1'i32)
 
 proc ensureGlyph*(eng: FontEngine; codepoint: int32; fontSize: float32;
                   fontWeight: int32; dpiScale: float32;
@@ -310,7 +309,7 @@ proc ensureGlyph*(eng: FontEngine; codepoint: int32; fontSize: float32;
   ## pixels (uneven spacing) like the old phase-0-only LCD path.
   let effPhase = if eng.ftHinter == nil: 0'i32 else: clamp(phase, 0'i32, 3'i32)
   let wantBold = fontWeight >= 600'i32
-  let req = faceForRequest(eng, codepoint, fontWeight, monospace)
+  let req = faceForRequest(eng, codepoint, fontWeight, monospace, italic)
   let synthBold = wantBold and not req.realBold and not monospace
   let info = req.info
   let key = GlyphKey(codepoint: codepoint, pixelHeight: pxHeight,
@@ -339,14 +338,18 @@ proc ensureGlyph*(eng: FontEngine; codepoint: int32; fontSize: float32;
   var ftDidBold = false
   var wasLcd = false
   let ftIdx = int(req.ftIdx)
-  var gotFt = rasterizeHintedGlyph(eng.ftHinter, ftIdx, codepoint, pxHeight, synthBold,
-                                   ix0, iy0, rawW, bh, srcBmp, ftDidBold, wasLcd,
-                                   effPhase, useLcd, eng.lcdBgr)
-  if useLcd and not wasLcd:
-    # LCD unavailable for this face/glyph: grayscale retry (phase applies).
-    gotFt = rasterizeHintedGlyph(eng.ftHinter, ftIdx, codepoint, pxHeight, synthBold,
-                                 ix0, iy0, rawW, bh, srcBmp, ftDidBold, wasLcd,
-                                 effPhase, false, false)
+  discard ftSetVarDesign(eng.ftHinter, ftIdx, fontWeight, italic)
+  if eng.ftHinter != nil: eng.ftHinter.wantShear = italic and not req.realItalic
+  defer:
+    if eng.ftHinter != nil: eng.ftHinter.wantShear = false
+  var gotFt = rasterizeHintedGlyph(eng.ftHinter, ftIdx, codepoint, pxHeight, synthBold, ix0, iy0, rawW, bh, srcBmp, ftDidBold, wasLcd, effPhase, useLcd, eng.lcdBgr)
+  if useLcd and not wasLcd and (eng.ftHinter == nil or not eng.ftHinter.lastWasColor):
+    gotFt = rasterizeHintedGlyph(eng.ftHinter, ftIdx, codepoint, pxHeight, synthBold, ix0, iy0, rawW, bh, srcBmp, ftDidBold, wasLcd, effPhase, false, false)
+  if gotFt and eng.ftHinter != nil and eng.ftHinter.lastWasColor:
+    result = GlyphEntry(offX: ix0, offY: iy0, bmpW: rawW, bmpH: bh,
+                        advanceLogical: advLogical, isColor: true, colorPixels: srcBmp)
+    eng.glyphs[key] = result
+    return result
   if not gotFt:
     if not req.stbValid:
       let emptyEntry = GlyphEntry(advanceLogical: advLogical)
@@ -358,7 +361,7 @@ proc ensureGlyph*(eng: FontEngine; codepoint: int32; fontSize: float32;
     ix0 = int32(c0); iy0 = int32(c1); rawW = int32(c2 - c0); bh = int32(c3 - c1)
 
   let boldPad = if synthBold and not ftDidBold and rawW > 0'i32 and bh > 0'i32: max(1'i32, int32(round(safeDpi))) else: 0'i32
-  let shearPad = if italic and bh > 0'i32: int32(ceil(float32(bh) * 0.22'f32)) else: 0'i32
+  let shearPad = if italic and not req.realItalic and (not gotFt or eng.ftHinter == nil or not eng.ftHinter.lastDidShear) and bh > 0'i32: int32(ceil(float32(bh) * 0.22'f32)) else: 0'i32
   let bw = rawW + boldPad + shearPad
 
   if rawW <= 0'i32 or bh <= 0'i32 or bw >= AtlasSize - 2'i32 or bh >= AtlasBandHeight - 2'i32:

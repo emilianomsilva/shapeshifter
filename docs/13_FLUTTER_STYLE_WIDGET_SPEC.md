@@ -496,17 +496,21 @@ TrueType native hinting legitimately reports 0, same as Cairo).
 Regression coverage: `tests/test_text_phases.nim` plus LCD/HarfBuzz tests
 in `tests/test_audit_fixes.nim`. Native OS popup surfaces (`NativePopupSpec`:
 `xdg_popup` / `override_redirect` / `WS_POPUP` / `NSPanel`) are implemented
-in `src/backends/native_popup.nim`. Remaining residuals: RTL/complex-script
-shaping in the render loops, color-emoji/variable-font/true-italic faces,
-and Win32/Cocoa sRGB default-framebuffer requests (linear path uses the
-surface-FBO route there).
+in `src/backends/native_popup.nim` and automatically promoted for `select`,
+`popupMenu`, and `toolTip` via `src/app/native_popup_host.nim`. Full HarfBuzz
+glyph-ID shaping (including ligatures/clusters and RTL runs), `FT_LOAD_COLOR`
+BGRA color emoji rendering, `FT_Set_Var_Design_Coordinates` variable-font
+axis support (`wght`/`ital`/`slnt`), and true italic face selection (`isItalic`)
+are wired across `font_ft_hinter.nim`, `font_stb.nim`, `render_gl_text_inc.nim`,
+and `render_software.nim`. Remaining residuals: Win32/Cocoa sRGB
+default-framebuffer requests (linear path uses the surface-FBO route there).
 
 ---
 
 ## 12. Gesture Arena Arbitration & Architectural Lessons
 
-1. **Deterministic Gesture Arena (`src/core/gesture_arena.nim`)**:
-   - Competing pointer recognizers join a pointer-keyed arena in registration order.
+1. **Deterministic Gesture Arena (`src/core/gesture_arena.nim` + `gesture_recognizers.nim`)**:
+   - Competing pointer recognizers join a pointer-keyed arena in registration order; `GestureTracker` arbitrates `tap`, `longPress`, and `pan` (plus external candidates via `registerArenaMember`) through `GestureArena`.
    - `resolve(gdAccepted)` wins immediately and rejects all other members; `resolve(gdRejected)` removes the member and auto-accepts the last remaining member when the arena is closed and unheld.
    - `hold` / `release` postpone `sweep` (e.g., double-tap waiting for a second tap) while keeping arbitration 100% deterministic in headless tests.
 2. **Design Principles Distilled from Flutter & egui**:

@@ -9,7 +9,7 @@ import contracts/[draw_cmd, events, geometry, i18n_types, nodes, style,
 import core/[animator, draw_builder, frame_step, gesture_recognizers, icon_fallback, mesh3d_forms, overlay, scene3d]
 import backends/[font_config, font_stb, platform_native, render_gl, render_gl_3d]
 import widgets/widgets
-import ./[bootstrap, icon_setup, showcase_3d_ext]
+import ./[bootstrap, icon_setup, native_popup_host, showcase_3d_ext]
 
 type
   ShowcaseApp = ref object
@@ -42,6 +42,7 @@ type
     waveMesh: BuiltMeshData
     wantMin, wantMaxToggle, wantClose, isMaximized, wantNativePopup: bool
     nativePop: NativePopup
+    popupHost: NativePopupHost
 
 proc themeOf(app: ShowcaseApp): ThemeData =
   result = if app.useLight: defaultLightTheme() else: defaultDarkTheme()
@@ -241,7 +242,7 @@ proc buildTree(app: ShowcaseApp): Widget =
               child = button(id = "semBtn", text = "Semantics button", theme = th))
   ]))
 
-  page.add(buildLayoutSection(th))
+  page.add(buildLayoutSection(th)); page.add(buildTypographyShowcaseSection(th, app.tracker.arenaWinner))
 
   page.add(section(app, "sec3d", "3D GPU Scene (OpenGL 3.3 Core)", @[
     row(id = "r3dCtrls", gap = 8.0'f32, children = @[
@@ -376,7 +377,7 @@ proc runShowcaseApp() =
   let ren = initGlRenderer(nativeGlGetProcAddress, font)
   let ren3d = initGl3DRenderer(nativeGlGetProcAddress)
   echo "[gl] linear=", ren.linearOn, " encodeFinal=", ren.encodeFinal
-  defer: ren.destroy(); ren3d.destroy(); closePopup(app.nativePop)
+  defer: ren.destroy(); ren3d.destroy(); closePopup(app.nativePop); closeNativePopupHost(app.popupHost)
   ren.registerImages(app.screen.images)
 
   var keyEv = TextInputEvent()
@@ -437,6 +438,7 @@ proc runShowcaseApp() =
     let drops = plat.popDroppedFiles()
     if drops.len > 0: (app.statusText = "Dropped: " & drops[0].paths.join(", "); needsRedraw = true)
     stepShowcaseNativePopup(plat, app.nativePop, app.wantNativePopup, app.layoutRects.getOrDefault("btnNativePopup"), ren, measure, app.themeOf())
+    syncWidgetNativePopups(app.popupHost, plat, app.screen.nodes, app.overlays, ren, measure, app.themeOf())
     if app.wantMin: (app.wantMin = false; plat.minimizeWindow())
     if app.wantMaxToggle: (app.wantMaxToggle = false; app.isMaximized = not app.isMaximized; plat.setWindowMaximized(app.isMaximized))
     if app.wantClose: break

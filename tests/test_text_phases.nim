@@ -157,6 +157,22 @@ proc testHarfBuzzShaping() =
       doAssert arDark > 10, "Arabic shaped run must rasterize pixels"
       break
 
+  ## True italic named face + variable-font safe no-op on static TTF
+  var itEng = initFontEngine(EmbeddedInterRegular)
+  doAssert itEng.registerNamedFont("inter", 400'i32, EmbeddedInterRegular, isItalic = true)
+  itEng.setPrimaryFamily("inter")
+  doAssert itEng.enableHarfBuzz()
+  let itShaped = itEng.shapeRun("fi", 18.0'f32, 400'i32, false, italic = true)
+  doAssert itShaped.len >= 1
+  let itCmds = @[DrawCmd(kind: cmdText, x: 4.0'f32, y: 4.0'f32, lineHeight: 22.0'f32,
+                         text: "Italic", fontSize: 18.0'f32, fontWeight: 400'i32,
+                         italic: true, color: InkCol)]
+  let itSurf = renderToRgba(96'i32, 30'i32, PaperCol, itCmds, itEng, [])
+  var itDark = 0
+  for i in 0 ..< itSurf.rgba.len div 4:
+    if int(itSurf.rgba[i * 4]) < 200: inc itDark
+  doAssert itDark > 10, "True italic shaped run must rasterize pixels"
+
 
 proc runTextPhaseTests*() =
   testSubpixelPhaseGlyphs()

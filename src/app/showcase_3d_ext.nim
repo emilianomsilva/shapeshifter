@@ -3,7 +3,7 @@
 ## counter-rotating helix, and cylinder/cone beacons with directional shadows.
 
 import std/[math, tables]
-import contracts/[draw_cmd, events, geometry, i18n_types, nodes, scene_types, style]
+import contracts/[draw_cmd, events, geometry, i18n_types, nodes, scene_types, style, typography_types]
 import core/[animator, draw_builder, icon_vec_a, mesh3d_forms, overlay]
 import backends/[platform_native, render_gl]
 import widgets/widgets
@@ -185,3 +185,19 @@ proc maximizeIconSpec*(maximized: bool): IconSpec =
   IconSpec(kind: ikNone, source: iksVector, codepoint: 0'i32, fontRole: 0'i32,
            paths: ops, viewBoxW: 24.0'f32, viewBoxH: 24.0'f32,
            imageId: "", useCurrentColor: true, mirrorRtl: false)
+
+proc buildTypographyShowcaseSection*(th: ThemeData; arenaWinner: string): Widget =
+  ## Showcases HarfBuzz ligatures, true italic, color emoji, GestureArena, and native popups.
+  let italTxt = richText(id = "typoItal",
+    spans = @[RichSpan(text: "True italic (or slant fallback): ação €100 日本語", italic: true, color: th.textMain)],
+    theme = th)
+  var boldTxt = text(id = "typoBold", text = "Weight 700 / Variable wght: fi fl ff ffi — AV To", theme = th)
+  boldTxt.styleNormal.fontWeight = 700'i32
+  let winnerLbl = if arenaWinner.len > 0: arenaWinner else: "none (tap or drag above)"
+  showcaseSection("secTypoAdv", "Advanced typography, GestureArena & native popups", th, @[
+    text(id = "typoLig", text = "HarfBuzz shaping + Color Emoji: 🚀 🎨 ✨ 🔥 | fi fl ->", theme = th),
+    italTxt,
+    boldTxt,
+    text(id = "arenaLbl", text = "GestureArena last winner: " & winnerLbl, color = th.accent, theme = th),
+    text(id = "npHintLbl", text = "Select, Popup menu, and Tooltip host automatically open as native OS popups.", theme = th)
+  ])

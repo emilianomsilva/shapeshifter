@@ -3,6 +3,7 @@
 
 import std/math
 import contracts/events
+import ./gesture_arena
 
 const
   TapSlop* = 12.0'f32 ## px of movement tolerated before a press becomes a pan
@@ -27,13 +28,22 @@ type
     lastTapId*: string
     lastTapAgo*: float32 ## seconds since last tap release (dt-accumulated)
     hasLastTap*: bool
+    arena*: GestureArenaManager
+    tapEntry, longEntry, panEntry: GestureArenaEntry
+    arenaWinner*: string
 
 proc initGestureTracker*(): GestureTracker =
   GestureTracker(pressId: "", isDown: false, pressX: 0.0'f32, pressY: 0.0'f32,
                  lastX: 0.0'f32, lastY: 0.0'f32, hasLast: false, holdTime: 0.0'f32,
                  longFired: false, panActive: false, prevDist: 0.0'f32,
                  hasPrevDist: false, lastTapId: "", lastTapAgo: 0.0'f32,
-                 hasLastTap: false)
+                 hasLastTap: false, arena: initGestureArenaManager(), arenaWinner: "")
+
+proc registerArenaMember*(t: var GestureTracker; pointerId: int32;
+                          member: GestureArenaMember): GestureArenaEntry =
+  ## Registers an external competing recognizer into `t.arena` for `pointerId`.
+  if t.arena == nil: t.arena = initGestureArenaManager()
+  t.arena.add(pointerId, member)
 
 proc resetGestureTracker*(t: var GestureTracker) =
   t = initGestureTracker()
@@ -68,6 +78,12 @@ proc updateGestures*(t: var GestureTracker; input: UiInputState; dt: float32;
     t.lastTapAgo += dt
 
   if input.pointerCancelled:
+    if t.arena != nil:
+      t.tapEntry.resolve(gdRejected)
+      t.longEntry.resolve(gdRejected)
+      t.panEntry.resolve(gdRejected)
+      t.arena.release(0'i32)
+      t.arena.sweep(0'i32)
     events.add(makeGestureEvent(evPointerCancel, t.pressId, input.mouseX, input.mouseY,
                                 0.0'f32, 0.0'f32, 0.0'f32, input.pointerKind))
     clearPress(t)
@@ -86,6 +102,18 @@ proc updateGestures*(t: var GestureTracker; input: UiInputState; dt: float32;
     t.panActive = false
     t.prevDist = 0.0'f32
     t.hasPrevDist = false
+    t.arena = initGestureArenaManager()
+    t.arenaWinner = ""
+    let tr = addr t
+    t.tapEntry = t.arena.add(0'i32, GestureArenaMember(id: "tap",
+      onAccept: proc (p: int32) = (discard p; tr[].arenaWinner = "tap")))
+    t.longEntry = t.arena.add(0'i32, GestureArenaMember(id: "longPress",
+      onAccept: proc (p: int32) = (discard p; tr[].arenaWinner = "longPress")))
+    t.panEntry = t.arena.add(0'i32, GestureArenaMember(id: "pan",
+      onAccept: proc (p: int32) = (discard p; tr[].arenaWinner = "pan")))
+    t.arena.close(0'i32)
+    if t.hasLastTap and t.lastTapId == hitId and t.lastTapAgo <= DoubleTapWindow:
+      t.arena.hold(0'i32)
 
   let deltaX = if t.hasLast: input.mouseX - t.lastX else: input.mouseX - input.prevMouseX
   let deltaY = if t.hasLast: input.mouseY - t.lastY else: input.mouseY - input.prevMouseY
@@ -97,12 +125,18 @@ proc updateGestures*(t: var GestureTracker; input: UiInputState; dt: float32;
       if t.holdTime >= LongPressHold and not t.longFired and not t.panActive and
           t.pressId.len > 0:
         t.longFired = true
+        if t.arena != nil:
+          t.arena.release(0'i32)
+          t.longEntry.resolve(gdAccepted)
         events.add(makeGestureEvent(evLongPress, t.pressId, input.mouseX, input.mouseY,
                                     0.0'f32, 0.0'f32, 0.0'f32, input.pointerKind))
     else:
       if t.pressId.len > 0:
         if not t.panActive:
           t.panActive = true
+          if t.arena != nil:
+            t.arena.release(0'i32)
+            t.panEntry.resolve(gdAccepted)
           events.add(makeGestureEvent(evPanStart, t.pressId, input.mouseX, input.mouseY,
                                       deltaX, deltaY, 0.0'f32, input.pointerKind))
         events.add(makeGestureEvent(evPanUpdate, t.pressId, input.mouseX, input.mouseY,
@@ -130,6 +164,9 @@ proc updateGestures*(t: var GestureTracker; input: UiInputState; dt: float32;
     elif t.pressId.len > 0 and hitId == t.pressId and not t.longFired:
       let moveDist = dist2(input.mouseX, input.mouseY, t.pressX, t.pressY)
       if moveDist <= TapSlop and t.holdTime < LongPressHold:
+        if t.arena != nil:
+          t.arena.release(0'i32)
+          t.tapEntry.resolve(gdAccepted)
         events.add(makeGestureEvent(evTap, t.pressId, input.mouseX, input.mouseY,
                                     0.0'f32, 0.0'f32, 0.0'f32, input.pointerKind))
         if t.hasLastTap and t.lastTapId == t.pressId and t.lastTapAgo <= DoubleTapWindow:

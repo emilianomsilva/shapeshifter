@@ -52,14 +52,14 @@ proc registerFallbackFontBytes*(eng: FontEngine; fontBytes: string) =
   eng.fallbackHbIdx.add(-1'i32)
 
 proc registerNamedFontFile*(eng: FontEngine; family: string; weight: int32;
-                            path: string; isMono = false): bool =
+                            path: string; isMono = false; isItalic = false): bool =
   if eng == nil or not fileExists(path): return false
   var bytes = ""
   try:
     bytes = readFile(path)
   except CatchableError:
     return false
-  result = registerNamedFont(eng, family, weight, bytes, isMono)
+  result = registerNamedFont(eng, family, weight, bytes, isMono, isItalic)
 
 proc setPrimaryFamily*(eng: FontEngine; family: string) =
   if eng == nil: return
@@ -142,7 +142,7 @@ proc ftIdxForFaceIdx(eng: FontEngine; faceIdx: int32): int =
   result = eng.regFtIdx
 
 proc shapeRun*(eng: FontEngine; text: string; fontSize: float32;
-               fontWeight: int32; mono: bool): seq[ShapedGlyph] =
+               fontWeight: int32; mono: bool; italic = false): seq[ShapedGlyph] =
   ## HarfBuzz-shaped run (GPOS kerning, ligatures, and Arabic/RTL joining)
   ## against the rasterizer's resolved face, or @[] when shaping is disabled.
   if eng == nil or not eng.hbOn or text.len == 0:
@@ -162,7 +162,7 @@ proc shapeRun*(eng: FontEngine; text: string; fontSize: float32;
     let rRtl = isRtlCp(cp)
     let rLtr = isStrongLtrCp(cp)
     let rFace = if cp <= 32'i32 and curFaceIdx >= 0'i32: curFaceIdx
-                else: faceForRequest(eng, cp, fontWeight, mono).faceIdx
+                else: faceForRequest(eng, cp, fontWeight, mono, italic).faceIdx
     if not sawStrong and (rRtl or rLtr):
       firstStrongRtl = rRtl
       sawStrong = true
@@ -192,11 +192,13 @@ proc shapeRun*(eng: FontEngine; text: string; fontSize: float32;
       if hbIdx < 0:
         return @[]
       var shaped = eng.hbEng.shapeWithFace(hbIdx, run.text, fontSize, rtl = run.rtl)
+      var anyNonZero = false
       for i in 0 .. shaped.high:
-        if shaped[i].glyphId == 0'u32:
-          return @[]
+        if shaped[i].glyphId != 0'u32: anyNonZero = true
         shaped[i].faceIdx = int(run.faceIdx)
         result.add(shaped[i])
+      if not anyNonZero and shaped.len > 0:
+        return @[]
   except CatchableError:
     result = @[]
 
@@ -215,6 +217,10 @@ proc ensureShapedGlyph*(eng: FontEngine; glyphId: uint32; fontSize: float32;
       eng.namedFaces[int(faceIdx - 100'i32)].weight >= 600'i32
     else:
       faceIdx == 1'i32
+  let realItalic =
+    if faceIdx >= 100'i32 and faceIdx < 200'i32 and int(faceIdx - 100'i32) <= eng.namedFaces.high:
+      eng.namedFaces[int(faceIdx - 100'i32)].isItalic
+    else: false
   let synthBold = wantBold and not realBold and not monospace
   let key = GlyphKey(codepoint: -int32(glyphId) - 1'i32, pixelHeight: pxHeight,
                      isBold: wantBold, isItalic: italic, isMono: monospace,
@@ -225,6 +231,10 @@ proc ensureShapedGlyph*(eng: FontEngine; glyphId: uint32; fontSize: float32;
     return GlyphEntry()
 
   let ftIdx = eng.ftIdxForFaceIdx(faceIdx)
+  discard ftSetVarDesign(eng.ftHinter, ftIdx, fontWeight, italic)
+  if eng.ftHinter != nil: eng.ftHinter.wantShear = italic and not realItalic
+  defer:
+    if eng.ftHinter != nil: eng.ftHinter.wantShear = false
   var ix0, iy0, rawW, bh: int32
   var srcBmp: seq[uint8] = @[]
   var ftDidBold = false
@@ -232,12 +242,17 @@ proc ensureShapedGlyph*(eng: FontEngine; glyphId: uint32; fontSize: float32;
   var gotFt = rasterizeHintedGlyphId(eng.ftHinter, ftIdx, glyphId, pxHeight, synthBold,
                                      ix0, iy0, rawW, bh, srcBmp, ftDidBold, wasLcd,
                                      effPhase, useLcd, eng.lcdBgr)
-  if useLcd and not wasLcd:
+  if useLcd and not wasLcd and (eng.ftHinter == nil or not eng.ftHinter.lastWasColor):
     gotFt = rasterizeHintedGlyphId(eng.ftHinter, ftIdx, glyphId, pxHeight, synthBold,
                                    ix0, iy0, rawW, bh, srcBmp, ftDidBold, wasLcd,
                                    effPhase, false, false)
+  if gotFt and eng.ftHinter != nil and eng.ftHinter.lastWasColor:
+    result = GlyphEntry(offX: ix0, offY: iy0, bmpW: rawW, bmpH: bh,
+                        isColor: true, colorPixels: srcBmp)
+    eng.glyphs[key] = result
+    return result
   let boldPad = if synthBold and not ftDidBold and rawW > 0'i32 and bh > 0'i32: max(1'i32, int32(round(safeDpi))) else: 0'i32
-  let shearPad = if italic and bh > 0'i32: int32(ceil(float32(bh) * 0.22'f32)) else: 0'i32
+  let shearPad = if italic and not realItalic and (not gotFt or eng.ftHinter == nil or not eng.ftHinter.lastDidShear) and bh > 0'i32: int32(ceil(float32(bh) * 0.22'f32)) else: 0'i32
   let bw = rawW + boldPad + shearPad
   if not gotFt or rawW <= 0'i32 or bh <= 0'i32 or bw >= AtlasSize - 2'i32 or bh >= AtlasBandHeight - 2'i32:
     let emptyEntry = GlyphEntry(offX: ix0, offY: iy0)

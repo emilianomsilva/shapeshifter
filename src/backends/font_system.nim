@@ -129,6 +129,11 @@ proc registerSystemFonts*(eng: FontEngine; families: seq[string]): int =
       for path in systemFontPaths(fam, bucket):
         if fileExists(path) and registerNamedFontFile(eng, fam, bucket, path):
           inc total; inc famCount; break
+      if bucket in [400'i32, 700'i32]:
+        for path in systemFontPaths(fam, bucket):
+          let itPath = path.replace("-Regular.", "-Italic.").replace("-Bold.", "-BoldItalic.").replace(".ttf", "-Oblique.ttf")
+          if itPath != path and fileExists(itPath) and registerNamedFontFile(eng, fam, bucket, itPath, isItalic = true):
+            inc total; break
     if famCount > 0 and firstRegistered.len == 0:
       firstRegistered = fam
   if families.len > 0:
@@ -145,13 +150,14 @@ proc registerSystemFonts*(eng: FontEngine; families: seq[string]): int =
   # per-codepoint resolution finds them without becoming the primary family.
   # AUDIT bug #9: Bold variants registered at 700 when present; the 400 faces
   # additionally serve every weight via font_stb's nearest-weight tiers.
-  const ScriptFallbacks: array[6, tuple[family: string, path: string, weight: int32]] = [
+  const ScriptFallbacks: array[7, tuple[family: string, path: string, weight: int32]] = [
     ("noto sans cjk", "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", 400'i32),
     ("noto sans cjk", "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc", 700'i32),
     ("noto sans arabic", "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf", 400'i32),
     ("noto sans arabic", "/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf", 700'i32),
     ("noto sans symbols", "/usr/share/fonts/truetype/noto/NotoSansSymbols-Regular.ttf", 400'i32),
-    ("noto sans symbols", "/usr/share/fonts/truetype/noto/NotoSansSymbols2-Regular.ttf", 400'i32)]
+    ("noto sans symbols", "/usr/share/fonts/truetype/noto/NotoSansSymbols2-Regular.ttf", 400'i32),
+    ("noto color emoji", "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf", 400'i32)]
   for sf in ScriptFallbacks:
     if fileExists(sf.path) and registerNamedFontFile(eng, sf.family, sf.weight, sf.path):
       inc total

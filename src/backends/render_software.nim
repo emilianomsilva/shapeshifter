@@ -241,7 +241,7 @@ proc rasterText(surf: var SoftwareSurface; clip: SoftClip; font: FontEngine;
   let expo = (0.82'f32 + (1.08'f32 - 0.82'f32) * clamp(lum, 0.0'f32, 1.0'f32)) *
              clamp(font.textGamma, 0.1'f32, 10.0'f32)
   let atlasBpp = if font.lcdMode: 4 else: 1
-  let shaped = font.shapeRun(text, fontSize, fontWeight, monospace)
+  let shaped = font.shapeRun(text, fontSize, fontWeight, monospace, italic)
   let useShaped = shaped.len > 0
   let stepCount = if useShaped: shaped.len else: text.runeLen
   var penX = tx; var prevCp = 0'i32; var hasPrev = false
@@ -283,7 +283,15 @@ proc rasterText(surf: var SoftwareSurface; clip: SoftClip; font: FontEngine;
           let px = gx + colIdx
           if px < cb.x0 or px >= cb.x1: continue
           let cmBase = clipMaskAt(clip, float32(px) + 0.5'f32, float32(py) + 0.5'f32)
-          if atlasBpp == 4:
+          if g.isColor and g.colorPixels.len >= int(g.bmpW * g.bmpH * 4):
+            let cBase = (int(row) * int(g.bmpW) + int(colIdx)) * 4
+            let ca = (float32(g.colorPixels[cBase + 3]) / 255.0'f32) * fa * cmBase
+            if ca > 0.002'f32:
+              surf.rgba.blendPx(surf.width, px, py,
+                                float32(g.colorPixels[cBase + 0]),
+                                float32(g.colorPixels[cBase + 1]),
+                                float32(g.colorPixels[cBase + 2]), ca)
+          elif atlasBpp == 4:
             ## LCD subpixel blend: independent coverage per channel.
             let aBase = ((ay0 + int(row)) * int(AtlasSize) + (ax0 + int(colIdx))) * 4
             let covR = float32(font.swAtlas[aBase + 0]) / 255.0'f32
