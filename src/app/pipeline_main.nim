@@ -1,25 +1,22 @@
 ## Phase 10 Interactive Hybrid Dynamic Layout Native App (-nim).
-## Layer 4 (app): wires SDL2 HiDPI window, OpenGL 3.3 Core, and KubePulse Flexbox/Grid/@media Inspector.
+## Layer 4 (app): wires SDL2 HiDPI window (reference SDL2 path), OpenGL 3.3 Core, and KubePulse Flexbox/Grid/@media Inspector.
 
 import contracts/events
 import core/[animator, draw_builder, overlay]
-import backends/[font_stb, font_system, icon_system, platform_sdl, render_gl]
-import ./pipeline_state
+import backends/[platform_sdl, render_gl]
+import ./[bootstrap, pipeline_state]
 
 const
   PipelineIr = staticRead("../../build/cloud_pipeline_p10.ssir.json")
   LocaleEn = staticRead("../../locales/en-US.json")
-  InterRegular = staticRead("../vendor/fonts/Inter-Regular.ttf")
-  InterBold = staticRead("../vendor/fonts/Inter-Bold.otf")
 
 proc runPipelineApp() =
-  let font = initFontEngine(InterRegular, InterBold)
-  # Embedded weights first (no primary), then system fonts may become primary; icon font fallback.
-  discard registerEmbeddedInterWeights(font)
-  discard registerSystemFonts(font, preferredUiFamilies())
-  discard registerSystemIconFont(font)
-  let measure = font.makeTextMeasurer()
+  let boot = initAppBootstrap()
+  let font = boot.font
+  let measure = boot.measure
   var app = initPipelineApp(PipelineIr, LocaleEn)
+  app.animator.reducedMotion = boot.appearance.reducedMotion
+  registerAppIcons(app.screen)
 
   let plat = initPlatformWindow(
     title = app.screen.title,

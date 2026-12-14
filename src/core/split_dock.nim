@@ -100,7 +100,15 @@ proc resolveSplitDockLayout*(screen: var ScreenIR; dock: var DockWorkspace; boun
     of dzCenter, dzFloating, dzNone:
       discard
 
+  var centerIdxs: seq[int] = @[]
   for pIdx in 0 .. dock.panes.high:
     if not dock.panes[pIdx].detached and dock.panes[pIdx].zone == dzCenter:
-      dock.panes[pIdx].rect = rem
-      setNodeRect(screen, dock.panes[pIdx].nodeId, rem, true)
+      centerIdxs.add(pIdx)
+  if centerIdxs.len > 0:
+    let n = centerIdxs.len
+    let totalGap = gap * float32(n - 1)
+    let cw = max(1.0'f32, (rem.w - totalGap) / float32(n))
+    for k, pIdx in centerIdxs:
+      let r = Rect(x: rem.x + float32(k) * (cw + gap), y: rem.y, w: cw, h: rem.h)
+      dock.panes[pIdx].rect = r
+      setNodeRect(screen, dock.panes[pIdx].nodeId, r, true)

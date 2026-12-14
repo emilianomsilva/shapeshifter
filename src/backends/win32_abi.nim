@@ -89,6 +89,10 @@ when defined(windows):
     WmDropFiles* = 0x0233'u32
     WmDpiChanged* = 0x02E0'u32
     WsOverlappedWindow* = 0x00CF0000'u32
+    WsPopup* = 0x80000000'u32
+    WsExToolWindow* = 0x00000080'u32
+    WsExTopMost* = 0x00000008'u32
+    WsExNoActivate* = 0x08000000'u32
     CfUnicodeText* = 13'u32
     GmemMoveable* = 0x0002'u32
     PfdDrawToWindow* = 0x00000004'u32
@@ -163,6 +167,7 @@ when defined(windows):
   proc winRegisterClassExW*(wc: ptr WNDCLASSEXW): ATOM {.importc: "RegisterClassExW", stdcall, dynlib: User32Lib.}
   proc winCreateWindowExW*(exStyle: uint32; cls, title: ptr uint16; style: uint32; x, y, w, h: cint;
                            parent: HWND; menu: HMENU; inst: HINSTANCE; param: pointer): HWND {.importc: "CreateWindowExW", stdcall, dynlib: User32Lib.}
+  proc winClientToScreen*(h: HWND; pt: ptr WINPOINT): cint {.importc: "ClientToScreen", stdcall, dynlib: User32Lib.}
   proc winDestroyWindow*(h: HWND): cint {.importc: "DestroyWindow", stdcall, dynlib: User32Lib.}
   proc winSetWindowPos*(h, after: HWND; x, y, cx, cy: cint; flags: uint32): cint {.importc: "SetWindowPos", stdcall, dynlib: User32Lib.}
   proc winSetCapture*(h: HWND): HWND {.importc: "SetCapture", stdcall, dynlib: User32Lib.}

@@ -2,9 +2,9 @@
 ## Covers ir_loader defaults/errors, word boundaries on UTF-8, Tab focus cycling,
 ## mouse drag-select, caret blink, applyLocale, VirtualList click, and draw clipping.
 
-import std/[strutils, tables]
-import contracts/[draw_cmd, events, geometry, nodes, style]
-import core/[draw_builder, i18n, ir_loader, text_input, text_utf8, virtual_list]
+import std/[os, strutils, tables]
+import contracts/[draw_cmd, events, geometry, nodes, os_types, reactive_types, style, widget_types]
+import core/[draw_builder, i18n, ir_loader, physics, split_dock, text_input, text_utf8, virtual_list, widgets_table]
 import ./mocks/mock_backends
 
 proc testIrLoaderDefaultsAndErrors() =
@@ -199,12 +199,49 @@ proc testVirtualListClickAndDrawEdgeCases() =
       discard
   doAssert sawPh
 
+proc testImp33And34Backfill() =
+  ## IMP-33 & IMP-34: physics negative friction clamp, duplicate-row table sort,
+  ## split_dock multi-center non-overlap, and negative IR/locale checks.
+  var vel = 10.0'f32
+  let pos = decayFriction(0.0'f32, vel, -5.0'f32, 0.016'f32)
+  doAssert vel <= 10.0'f32 and pos > 0.0'f32
+  doAssert abs(ballisticPosition(0.0'f32, 10.0'f32, -5.0'f32, 1.0'f32) - 10.0'f32) < 0.01'f32
+
+  var tbl = InteractiveNode(
+    id: "t1", kind: nkTable, visible: true,
+    rect: Rect(x: 0.0'f32, y: 0.0'f32, w: 300.0'f32, h: 200.0'f32),
+    table: TableSpec(columns: @[TableColSpec(title: "Name", width: 120.0'f32)]),
+    tableState: TableState(sortCol: -1'i32, rows: @[@["dup"], @["dup"], @["alpha"]], selectedRow: 1'i32)
+  )
+  sortTableByColumn(tbl, 0'i32)
+  doAssert tbl.tableState.rows[0] == @["alpha"]
+  doAssert tbl.tableState.selectedRow == 2'i32
+
+  var dScreen = ScreenIR(nodes: @[
+    InteractiveNode(id: "p1", kind: nkPanel, visible: true, dockZone: dzCenter),
+    InteractiveNode(id: "p2", kind: nkPanel, visible: true, dockZone: dzCenter)
+  ])
+  var dock = initDockWorkspace(dScreen, gap = 0.0'f32)
+  resolveSplitDockLayout(dScreen, dock, Rect(x: 0.0'f32, y: 0.0'f32, w: 400.0'f32, h: 200.0'f32))
+  doAssert abs(dock.panes[0].rect.w - 200.0'f32) < 0.1'f32
+  doAssert abs(dock.panes[1].rect.x - 200.0'f32) < 0.1'f32
+
+  var badIrFailed = false
+  try:
+    discard parseScreenIr("{\"schemaVersion\": \"2.0.0\", \"nodes\": [")
+  except CatchableError:
+    badIrFailed = true
+  doAssert badIrFailed, "truncated IR JSON must raise"
+  doAssert not fileExists("locales/does_not_exist_xx.json")
+  discard PlatformCapabilities(canMaximize: true)
+
 proc runCoreUnitTests*() =
   testIrLoaderDefaultsAndErrors()
   testUtf8WordBoundariesAndMouseDrag()
   testTabCyclingBlinkAndLocaleSwitch()
   testVirtualListClickAndDrawEdgeCases()
-  echo "test_core_unit.nim passed (ir_loader, word bounds, Tab, i18n applyLocale, VirtualList, DrawBuilder)."
+  testImp33And34Backfill()
+  echo "test_core_unit.nim passed (ir_loader, word bounds, Tab, i18n applyLocale, VirtualList, DrawBuilder, IMP-33/34)."
 
 when isMainModule:
   runCoreUnitTests()

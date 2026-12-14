@@ -60,4 +60,54 @@ proc buildGoldenCmds*(c: JsonNode): tuple[cmds: seq[DrawCmd], clear: Color, asse
         imageRadii: CornerRadii(topLeft: rad, topRight: rad, bottomRight: rad, bottomLeft: rad),
         imageId: imgId,
         tint: if im.hasKey("tint"): jColorArr(im["tint"]) else: Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8)))
+  if c.hasKey("shadows"):
+    for si in 0 ..< c["shadows"].len:
+      let s = c["shadows"][si]
+      let rad = float32(s.getOrDefault("radius").getFloat())
+      cmds.add(DrawCmd(kind: cmdShadow,
+        shadowRect: Rect(x: float32(s["x"].getFloat()), y: float32(s["y"].getFloat()),
+                         w: float32(s["w"].getFloat()), h: float32(s["h"].getFloat())),
+        shadowRadii: CornerRadii(topLeft: rad, topRight: rad, bottomRight: rad, bottomLeft: rad),
+        offsetX: float32(s.getOrDefault("offsetX").getFloat()),
+        offsetY: float32(s.getOrDefault("offsetY").getFloat()),
+        blurRadius: float32(s.getOrDefault("blur").getFloat(6.0)),
+        spreadRadius: float32(s.getOrDefault("spread").getFloat()),
+        shadowColor: jColorArr(s["color"]),
+        inset: s.getOrDefault("inset").getBool(false)))
+  if c.hasKey("paths"):
+    for pi in 0 ..< c["paths"].len:
+      let p = c["paths"][pi]
+      var pts: seq[float32] = @[]
+      for pt in p["points"]:
+        pts.add(float32(pt.getFloat()))
+      cmds.add(DrawCmd(kind: cmdPath,
+        points: pts,
+        closed: p.getOrDefault("closed").getBool(true),
+        pathFillColor: if p.hasKey("fill"): jColorArr(p["fill"]) else: Color(a: 0'u8),
+        strokeColor: if p.hasKey("stroke"): jColorArr(p["stroke"]) else: Color(a: 0'u8),
+        strokeWidth: float32(p.getOrDefault("strokeWidth").getFloat())))
+  if c.hasKey("clips"):
+    for ci in 0 ..< c["clips"].len:
+      let cl = c["clips"][ci]
+      let rad = float32(cl.getOrDefault("radius").getFloat())
+      cmds.add(DrawCmd(kind: cmdClipPush,
+        clipRect: Rect(x: float32(cl["x"].getFloat()), y: float32(cl["y"].getFloat()),
+                       w: float32(cl["w"].getFloat()), h: float32(cl["h"].getFloat())),
+        clipRadii: CornerRadii(topLeft: rad, topRight: rad, bottomRight: rad, bottomLeft: rad),
+        hasClipRadii: rad > 0.0'f32))
+      cmds.add(DrawCmd(kind: cmdRect,
+        rect: Rect(x: float32(cl["fillX"].getFloat()), y: float32(cl["fillY"].getFloat()),
+                   w: float32(cl["fillW"].getFloat()), h: float32(cl["fillH"].getFloat())),
+        fillColor: jColorArr(cl["fill"]), borderColor: Color(a: 0'u8)))
+      cmds.add(DrawCmd(kind: cmdClipPop))
+  if c.hasKey("texts"):
+    for ti in 0 ..< c["texts"].len:
+      let t = c["texts"][ti]
+      cmds.add(DrawCmd(kind: cmdText,
+        x: float32(t["x"].getFloat()), y: float32(t["y"].getFloat()),
+        lineHeight: float32(t.getOrDefault("lineHeight").getFloat(24.0)),
+        text: t["text"].getStr(),
+        fontSize: float32(t.getOrDefault("fontSize").getFloat(16.0)),
+        fontWeight: int32(t.getOrDefault("fontWeight").getInt(400)),
+        color: jColorArr(t["color"])))
   result = (cmds, jColorArr(c["clear"]), assets)

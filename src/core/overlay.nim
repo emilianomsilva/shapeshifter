@@ -40,9 +40,9 @@ func belongsToOverlay*(nodes: openArray[InteractiveNode]; nodeIdx: int; overlayI
 func isFocusableInOverlay(nodes: openArray[InteractiveNode]; idx: int;
                           overlayId: string): bool {.inline.} =
   let n = nodes[idx]
-  let canFocus = n.kind in {nkButton, nkTextInput, nkTextArea, nkViewport} or
-    n.a11yRole in ["button", "textbox", "list", "link"]
-  canFocus and not n.disabled and isAncestorTreeVisible(nodes, idx) and
+  let canFocus = isFocusableNode(n) or
+    (n.a11yRole in ["button", "textbox", "list", "link"] and not n.disabled and n.visible)
+  canFocus and isAncestorTreeVisible(nodes, idx) and
     belongsToOverlay(nodes, idx, overlayId)
 
 func topBlockingOverlayIdx*(nodes: openArray[InteractiveNode]; overlays: OverlayState): int =
@@ -107,12 +107,36 @@ proc openOverlay*(overlays: var OverlayState; nodes: openArray[InteractiveNode];
     elif input.focusedId.len > 0:
       setFocus(input, "", events)
 
+func enclosingOverlayForNode(nodes: openArray[InteractiveNode]; ovIdx: int): string =
+  if ovIdx < 0 or ovIdx >= nodes.len:
+    return ""
+  let pid =
+    if nodes[ovIdx].parentId.len > 0: nodes[ovIdx].parentId
+    else: nodes[ovIdx].parentClipId
+  if pid.len == 0:
+    return ""
+  let pIdx = findNodeIndex(nodes, pid)
+  if pIdx < 0:
+    return ""
+  result = rootOverlayForNode(nodes, pIdx)
+
 proc closeOverlay*(overlays: var OverlayState; nodes: openArray[InteractiveNode];
                    id: string; input: var UiInputState; events: var seq[UiEvent]) =
   let pos = overlays.openIds.find(id)
   if pos < 0:
     return
-  overlays.openIds.delete(pos)
+  var nestedIds: seq[string] = @[]
+  for otherId in overlays.openIds:
+    if otherId != id:
+      let oIdx = findNodeIndex(nodes, otherId)
+      if oIdx >= 0 and enclosingOverlayForNode(nodes, oIdx) == id:
+        nestedIds.add(otherId)
+  for childId in nestedIds:
+    closeOverlay(overlays, nodes, childId, input, events)
+  let curPos = overlays.openIds.find(id)
+  if curPos < 0:
+    return
+  overlays.openIds.delete(curPos)
   events.add(UiEvent(kind: evOverlayClose, targetId: id, rowIndex: NoRow))
 
   let focIdx = if input.focusedId.len > 0: findNodeIndex(nodes, input.focusedId) else: -1

@@ -57,6 +57,21 @@ proc testBrowserDetectGuards() =
   let found = detectBrowser()
   doAssert fileExists(found)
 
+  let prevEnv = getEnv("SHAPESHIFTER_BROWSER")
+  putEnv("SHAPESHIFTER_BROWSER", "/nonexistent/env/chrome_xyz")
+  var envErr = false
+  try:
+    discard detectBrowser()
+  except IOError:
+    envErr = true
+  if prevEnv.len > 0: putEnv("SHAPESHIFTER_BROWSER", prevEnv)
+  else: delEnv("SHAPESHIFTER_BROWSER")
+  doAssert envErr, "Invalid SHAPESHIFTER_BROWSER must raise IOError"
+
+  let url = encodeFileUrl("/tmp/my screen #1?v=2/index.html")
+  doAssert "%20" in url and "%23" in url and "%3F" in url
+  doAssert url.startsWith("file:///tmp/")
+
 proc testIrValidatorRules() =
   let conf = parseJson(readFile("spec/conformance/test_virtual_list_and_draw_v1.json"))
   let validIr = conf["drawFrameScenario"]["screenIR"]
@@ -137,8 +152,18 @@ proc testMalformedIrDoesNotCrash() =
   doAssert screen.nodes[0].flexItem.colSpan == 1024'i32
   doAssert screen.nodes[0].flexItem.order == high(int32)
 
+proc testAnchorResidualCheck() =
+  let r1 = Rect(x: 10.0'f32, y: 20.0'f32, w: 100.0'f32, h: 40.0'f32)
+  let r2 = Rect(x: 10.0'f32, y: 20.0'f32, w: 300.0'f32, h: 40.0'f32)
+  let anc = inferAnchor(r1, r2, 1000.0'f32, 700.0'f32, 1200.0'f32, 800.0'f32)
+  let r3Linear = Rect(x: 10.0'f32, y: 20.0'f32, w: 200.0'f32, h: 40.0'f32)
+  doAssert nearEq(maxAnchorResidual(anc, r1, r3Linear, 1000.0'f32, 700.0'f32, 1100.0'f32, 750.0'f32), 0.0'f32)
+  let r3NonLinear = Rect(x: 10.0'f32, y: 20.0'f32, w: 215.0'f32, h: 40.0'f32)
+  doAssert maxAnchorResidual(anc, r1, r3NonLinear, 1000.0'f32, 700.0'f32, 1100.0'f32, 750.0'f32) > 10.0'f32
+
 proc runIrAndAnchorTests*() =
   testAnchorInferenceConformance()
+  testAnchorResidualCheck()
   testMalformedIrDoesNotCrash()
   testBrowserDetectGuards()
   testIrValidatorRules()

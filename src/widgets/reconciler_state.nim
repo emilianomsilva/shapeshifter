@@ -308,11 +308,25 @@ proc emitPostChildChrome*(w: Widget; ln: LaidOutNode; theme: ThemeData;
     ## AUDIT §5.2: tooltip label draws AFTER (above) its child, just below it.
     let tipRect = Rect(x: ln.rect.x, y: ln.rect.y + ln.rect.h + 4.0'f32,
                        w: ln.rect.w, h: 22.0'f32)
+    let trigId =
+      if w.triggerId.len > 0: w.triggerId
+      elif ln.children.len > 0: ln.children[0].autoId
+      else: ""
     var tip = InteractiveNode(
       id: ln.autoId & ":label", kind: nkPanel, zOrder: int32(outNodes.len),
       parentClipId: nextClip, parentId: ln.autoId, baseRect: tipRect, rect: tipRect,
       visible: true, baseVisible: true, text: w.text, displayText: w.text,
       textVAlign: tvCenter,
+      overlay: OverlaySpec(kind: okTooltip, triggerId: trigId,
+                           closeOnClickOutside: false, closeOnEsc: false,
+                           trapFocus: false, backdropColor: Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 0'u8),
+                           openTransform: Transform2D(translateX: 0.0'f32, translateY: 0.0'f32,
+                                                      scaleX: 1.0'f32, scaleY: 1.0'f32,
+                                                      rotationRad: 0.0'f32, originX: 0.0'f32, originY: 0.0'f32),
+                           closedTransform: Transform2D(translateX: 0.0'f32, translateY: 4.0'f32,
+                                                        scaleX: 0.95'f32, scaleY: 0.95'f32,
+                                                        rotationRad: 0.0'f32, originX: 0.0'f32, originY: 0.0'f32)),
+      overlayInitialOpen: (if w.hasOverlayOpen: w.overlayOpen else: false),
       styleNormal: baseVisualStyle(theme, theme.bgElevated, theme.border, theme.textMain,
                                    500'i32, 12.0'f32, 0.0'f32, theme.radiusSm,
                                    EdgeInsets(top: 2.0'f32, right: 8.0'f32, bottom: 2.0'f32, left: 8.0'f32),

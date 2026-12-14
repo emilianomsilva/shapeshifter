@@ -23,6 +23,7 @@ type
     tracks*: seq[NodeMotionState]
     elapsed*: float32 ## deterministic accumulated animation time (s); drives
                       ## indeterminate progress shimmer/spinner phase
+    reducedMotion*: bool ## OS reduced-motion preference: snap transitions immediately
 
   ResolvedNode* = object
     visible*: bool
@@ -180,7 +181,7 @@ proc stepAnimations*(animator: var AnimatorState; screen: ScreenIR; input: UiInp
     let ovSpec = findTransition(n, tpTransform)
     let ovSpec2 = if ovSpec.found: ovSpec else: findTransition(n, tpOpacity)
     retargetTrack(animator.tracks[i].overlayProg, targetProg, ovSpec2, eqF32)
-    animator.tracks[i].stepTracks(dt)
+    animator.tracks[i].stepTracks(if animator.reducedMotion: 1.0e6'f32 else: dt)
     ## AUDIT IMP-12: `animRunning` was latched at init, so pause->play never
     ## resumed and play->pause kept redrawing forever. Re-derive it each step
     ## from the current spec; a finite animation stops once it has finished.

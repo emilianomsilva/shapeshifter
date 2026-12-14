@@ -3,7 +3,7 @@
 ## Layer 3 (backends): imports contracts/nodes, ./font_stb, stdlib ONLY.
 ## Misses fall back to embedded vectors (core/icon_fallback) in app layer.
 
-import std/[base64, os, strutils]
+import std/[base64, os, strutils, tables]
 import contracts/nodes
 import ./font_stb
 when not defined(windows) and not defined(macosx):
@@ -175,11 +175,15 @@ proc linuxIconThemeDirs(): seq[string] =
           discard
   result = result
 
+var linuxIconCache {.threadvar.}: Table[string, string]
+
 proc findLinuxIconFile*(name: string): string =
   ## First existing icon for a freedesktop name across the active theme
   ## chain (AUDIT §3.1: SVGs included — Adwaita/Breeze ship symbolic SVGs).
   if name.len == 0:
     return ""
+  if name in linuxIconCache:
+    return linuxIconCache[name]
   const SIZES = ["scalable", "256x256", "48x48", "32x32", "24x24", "16x16"]
   const CTXS = ["actions", "apps", "status", "places", "categories",
                 "devices", "emblems", "mimetypes", "ui", "legacy"]
@@ -190,14 +194,19 @@ proc findLinuxIconFile*(name: string): string =
         for ext in ["svg", "png"]:
           let cand = base & "/" & sz & "/" & ctx & "/" & name & "." & ext
           if fileExists(cand):
+            linuxIconCache[name] = cand
             return cand
   for base in dirs:
     for ext in ["svg", "png"]:
       let cand = base & "/" & name & "." & ext
       if fileExists(cand):
+        linuxIconCache[name] = cand
         return cand
   let pix = "/usr/share/pixmaps/" & name & ".png"
-  if fileExists(pix): return pix
+  if fileExists(pix):
+    linuxIconCache[name] = pix
+    return pix
+  linuxIconCache[name] = ""
   ""
 
 proc sfSymbolName*(kind: IconKind): string =

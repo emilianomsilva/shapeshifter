@@ -69,7 +69,7 @@ func applyFontconfigXml*(s: var FontRenderSettings; xml: string) =
       discard
   s.source = "fontconfig"
 
-func applyEnvOverrides*(s: var FontRenderSettings) =
+proc applyEnvOverrides*(s: var FontRenderSettings) =
   ## SHAPESHIFTER_* env wins over files (explicit user/CI override).
   var anyEnv = false
   let hint = getEnv("SHAPESHIFTER_HINTING")

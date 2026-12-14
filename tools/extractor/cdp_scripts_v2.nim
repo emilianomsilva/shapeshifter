@@ -68,7 +68,7 @@ function ssParseGradient(rawBgImg) {
         else if (p0.includes("bottom") && p0.includes("left")) angleDeg = 225;
         else if (p0.includes("top") && p0.includes("left")) angleDeg = 315;
       }
-    } else if (!p0.startsWith("rgb") && !p0.startsWith("#")) {
+    } else if (/^(circle|ellipse|closest-|farthest-|at\b)/i.test(p0)) {
       stopStartIdx = 1;
     }
   }

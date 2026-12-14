@@ -5,14 +5,12 @@
 import std/[os, strformat]
 import contracts/[events, os_types]
 import core/[animator, draw_builder, flex_solver]
-import backends/[a11y_linux, font_stb, font_system, icon_system, os_services, platform_native, render_gl, render_vulkan]
-import ./vault_state
+import backends/[a11y_linux, os_services, platform_native, render_gl, render_vulkan]
+import ./[bootstrap, vault_state]
 
 const
   VaultIr = staticRead("../../build/media_vault_p11.ssir.json")
   LocaleEn = staticRead("../../locales/en-US.json")
-  InterRegular = staticRead("../vendor/fonts/Inter-Regular.ttf")
-  InterBold = staticRead("../vendor/fonts/Inter-Bold.otf")
 
 proc handleOsDialogAction(app: var VaultApp; plat: NativePlatform; trayTitle: string) =
   let act = app.pendingAction
@@ -53,13 +51,12 @@ proc handleOsDialogAction(app: var VaultApp; plat: NativePlatform; trayTitle: st
   discard plat
 
 proc runVaultApp() =
-  let font = initFontEngine(InterRegular, InterBold)
-  # Embedded weights first (no primary), then system fonts may become primary; icon font fallback.
-  discard registerEmbeddedInterWeights(font)
-  discard registerSystemFonts(font, preferredUiFamilies())
-  discard registerSystemIconFont(font)
-  let measure = font.makeTextMeasurer()
+  let boot = initAppBootstrap()
+  let font = boot.font
+  let measure = boot.measure
   var app = initVaultApp(VaultIr, LocaleEn)
+  app.animator.reducedMotion = boot.appearance.reducedMotion
+  registerAppIcons(app.screen)
 
   let plat = initNativePlatform(
     title = app.screen.title,
@@ -74,7 +71,7 @@ proc runVaultApp() =
   let tray = buildVaultTraySpec()
 
   let vkLabel = if vk.available: fmt"Vulkan {vk.apiMajor}.{vk.apiMinor}: {vk.primaryGpuName}" else: "OpenGL 3.3 Core"
-  let a11yLabel = if a11y.atspiAvailable: "AT-SPI2 Live Bridge (DBus Active)" else: "A11y Tree Active (Headless/Local)"
+  let a11yLabel = if a11y.atspiAvailable: "A11y Announcement Bridge (DBus)" else: "A11y Tree (Local Only)"
   app.setHardwareBadges(fmt"Display: {plat.backendSummary}", vkLabel, a11yLabel)
   a11y.publishA11ySnapshot(app.latestA11yTree, app.latestAnnouncement)
 

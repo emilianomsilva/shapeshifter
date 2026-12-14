@@ -6,8 +6,8 @@ import std/[json, os, strutils]
 import contracts/[animation_types, draw_cmd, events, geometry, layout_types, nodes, os_types]
 import core/[a11y_tree, draw_builder, flex_solver, interaction, overlay, virtual_list]
 import backends/[a11y_linux, cocoa_abi, font_stb, os_services, platform_cocoa,
-                 platform_wayland, wayland_probe, platform_win32, render_software, render_vulkan, wayland_abi,
-                 wayland_clipboard, wayland_descriptors, win32_abi]
+                 platform_wayland, wayland_probe, platform_win32, popup_math, render_software, render_vulkan,
+                 wayland_abi, wayland_clipboard, wayland_descriptors, wayland_popup, wayland_text_input, win32_abi]
 import app/vault_state
 import ./mocks/mock_backends
 
@@ -220,11 +220,40 @@ proc testNativeAbisAndHelpers() =
   doAssert mapMacKeyCode(0x08'u16, true, false) == kaCopy
   doAssert mapMacKeyCode(0x33'u16, false, false) == kaBackspace
 
+proc testWaylandAndPopupHelpers() =
+  ## Wayland DnD URI-list parsing, text-input-v3 UTF-8 byte->rune cursor, and native popup geometry.
+  doAssert pickWlDndMime(["text/plain", "text/uri-list"]) == "text/uri-list"
+  doAssert pickWlDndMime(["image/png"]) == ""
+  let uris = parseUriList("# comment\r\nfile:///tmp/a%C3%A7%C3%A3o%201.png\r\nfile://localhost/home/u/b.txt\n\n")
+  doAssert uris == @["/tmp/ação 1.png", "/home/u/b.txt"]
+  doAssert parseUriList("").len == 0
+
+  doAssert byteOffsetToRune("ação", 0'i32) == 0'i32
+  doAssert byteOffsetToRune("ação", 1'i32) == 1'i32
+  doAssert byteOffsetToRune("ação", 3'i32) == 2'i32
+  doAssert byteOffsetToRune("日本語", 6'i32) == 2'i32
+
+  doAssert xdgAnchorCode(paTopLeft) == 5'u32
+  doAssert xdgAnchorCode(paBottomLeft) == 6'u32
+  doAssert xdgAnchorCode(paTopRight) == 7'u32
+  doAssert xdgAnchorCode(paBottomRight) == 8'u32
+  doAssert xdgGravityCode(paBottomLeft) == 8'u32
+  doAssert xdgGravityCode(paTopRight) == 6'u32
+
+  let anc = Rect(x: 100.0'f32, y: 50.0'f32, w: 80.0'f32, h: 30.0'f32)
+  doAssert computePopupOrigin(NativePopupSpec(anchorRect: anc, width: 200, height: 120, anchor: paBottomLeft, offsetX: 4, offsetY: 2)) == (104'i32, 82'i32)
+  doAssert computePopupOrigin(NativePopupSpec(anchorRect: anc, width: 200, height: 120, anchor: paBottomRight)) == (-20'i32, 80'i32)
+  doAssert computePopupOrigin(NativePopupSpec(anchorRect: anc, width: 200, height: 120, anchor: paTopLeft)) == (100'i32, 50'i32)
+  doAssert computePopupOrigin(NativePopupSpec(anchorRect: anc, width: 200, height: 120, anchor: paTopRight)) == (-20'i32, 50'i32)
+  let caps = PlatformCapabilities(canNativePopup: true, canDropFiles: true, canImeSync: true)
+  doAssert caps.canNativePopup and caps.canDropFiles and caps.canImeSync
+
 proc runNativeOsP11Tests*() =
   testOsProbesAndDrops()
   testVaultFlowScrollbarDragAndA11y()
   testAuditHardeningRegressions()
   testNativeAbisAndHelpers()
+  testWaylandAndPopupHelpers()
   echo "test_native_os_p11.nim passed (zero-SDL2 probes, Win32/Cocoa/Wayland ABIs, Xdnd drops, A11y, audit)."
 
 when isMainModule:

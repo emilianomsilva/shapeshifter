@@ -80,7 +80,7 @@ To achieve predictable O(N) single-pass layout across every target language with
 
 ```nim
 const
-  Unbounded* = 1.0e9'f32  # Avoids NaN/Inf edge cases across Nim/Rust/Go/Odin/Py
+  Unbounded* = 1.0e9'f32  # Avoids NaN/Inf edge cases in fixed-width contracts
 
 type
   BoxConstraints* = object
@@ -399,7 +399,7 @@ To guarantee identical Flutter-style widget behavior across `-nim`, `-rust`, `-g
 3. **Phase 16 Widget Forms/Table Catalog**: `table`, `textArea`, `richText`, `radio`, `select`, and `slider` constructors now exist in `src/widgets/catalog.nim`, emitting `nkTable`/`nkTextArea`/`nkRichText`/`nkRadio`/`nkSelect`/`nkSlider` with intrinsic layout (`flex_leaf.nim`, §5.1 formulas) and retained state (table rows/sort/scroll/selection, textarea undo/redo stacks, radio checked, select index, slider value). Golden vectors: `spec/conformance/test_widget_forms_v1.json`; retention scenario: `testWidgetFormsCatalogRetention` in `tests/test_widgets.nim`. The Hybrid demo mounts a live forms panel (`wRadioNormal`/`wRadioUrgent`/`wPriority`/`wSlider`/`wNotes`).
 
 ### Current Limitations (Verified)
-- **Image & Vector Formats**: Runtime image decoding (`src/src/vendor/stb_image.h`) supports **PNG, JPEG, and GIF (first frame)** — no PDF, WebP, animated GIF playback, or full CSS/SVG-XML DOM rendering at runtime. Baked assets are embedded in IR via Base64; GPU image textures use trilinear mipmaps (Phase 18.2; glyph atlases stay un-mipmapped). Chrome CLI `<ss-sprite kind="image" src="...">` inlines local-file and `data:` sources at bake time (Phase 18.4, `img_sprite_N` assets); remote http(s) sources are not fetched.
+- **Image & Vector Formats**: Runtime image decoding (`src/vendor/stb_image.h`) supports **PNG, JPEG, and GIF (first frame)** — no PDF, WebP, animated GIF playback, or full CSS/SVG-XML DOM rendering at runtime. Baked assets are embedded in IR via Base64; GPU image textures use trilinear mipmaps (Phase 18.2; glyph atlases stay un-mipmapped). Chrome CLI `<ss-sprite kind="image" src="...">` inlines local-file and `data:` sources at bake time (Phase 18.4, `img_sprite_N` assets); remote http(s) sources are not fetched.
 - **3D Engine Scope**: Supports directional lighting, Blinn-Phong specular with PBR metallic/roughness terms (Phase 20.4), hemisphere fill, rim highlight, hierarchical node transforms, wireframe, and depth testing. Directional shadow mapping with 3x3 PCF (Phase 20.3; opt-in `castShadow`/`receiveShadow` per mesh, wireframe casters skipped) and a 4x MSAA resolve in the GL renderer (Phase 20.1) are implemented. Still absent: glTF skeletal/morph animation and spatial audio (documented non-goals).
 - **2D Polygon & Blend Limits**: Ear-clipping polygon triangulation expects simple non-self-intersecting contours. `Sprite2DNode.blend` is implemented (Phase 18.1): additive = `SRC_ALPHA/ONE`, multiply = `DST_COLOR/ZERO` (alpha-composited in the software rasterizer), carried by `DrawCmd.blend` and batch-switched in `render_gl.nim`.
 - **Platform Backend Coverage**: Native Linux X11/GLX and Wayland/EGL backends are live-tested against real compositors; `platform_win32.nim` and `platform_cocoa.nim` are verified via ABI/compilation checks on Linux and have not yet been executed on Windows or macOS hardware (Phase 19.2 CI runs them non-blocking). Wayland clipboard (`wl_data_device` selection source/offer) and cursor shapes (`wp_cursor_shape_manager_v1`) are implemented since Phase 19.1 (`src/backends/wayland_clipboard.nim`, live-verified on the reference compositor; clipboard serving happens during the poll/dispatch loop). Per ADR-007 decision D2 (2026-12-11) Win32/Cocoa remain **unverified for now**; WebP decoding is deferred pending a vendoring/license review.
@@ -494,7 +494,22 @@ the FreeType modules that actually expose it (`cff`/`autofit`/`type1`/
 `probeStemDarkening` (coverage delta at 12px; CFF/OTF faces gain ink,
 TrueType native hinting legitimately reports 0, same as Cairo).
 Regression coverage: `tests/test_text_phases.nim` plus LCD/HarfBuzz tests
-in `tests/test_audit_fixes.nim`. Remaining residuals: RTL/complex-script
+in `tests/test_audit_fixes.nim`. Native OS popup surfaces (`NativePopupSpec`:
+`xdg_popup` / `override_redirect` / `WS_POPUP` / `NSPanel`) are implemented
+in `src/backends/native_popup.nim`. Remaining residuals: RTL/complex-script
 shaping in the render loops, color-emoji/variable-font/true-italic faces,
-native popup windows, Win32/Cocoa sRGB default-framebuffer requests
-(linear path uses the surface-FBO route there).
+and Win32/Cocoa sRGB default-framebuffer requests (linear path uses the
+surface-FBO route there).
+
+---
+
+## 12. Gesture Arena Arbitration & Architectural Lessons
+
+1. **Deterministic Gesture Arena (`src/core/gesture_arena.nim`)**:
+   - Competing pointer recognizers join a pointer-keyed arena in registration order.
+   - `resolve(gdAccepted)` wins immediately and rejects all other members; `resolve(gdRejected)` removes the member and auto-accepts the last remaining member when the arena is closed and unheld.
+   - `hold` / `release` postpone `sweep` (e.g., double-tap waiting for a second tap) while keeping arbitration 100% deterministic in headless tests.
+2. **Design Principles Distilled from Flutter & egui**:
+   - **Single-pass `BoxConstraints` layout** (`constraints.nim`, `flex_layout.nim`): constraints go down, sizes come up, positions are set by the parent — zero multi-pass oscillation.
+   - **Retained-state keyed reconciliation** (`reconciler.nim`): immutable `Widget` trees rebuild freely while cursors, selections, scroll offsets, and animations survive across frames.
+   - **Explicit `dt` & zero steady-state allocations** (`AGENTS.md` Invariant 8): `src/core/` and `src/widgets/` never read wall-clock time and reuse per-frame `DrawCmd` / `UiEvent` buffers.

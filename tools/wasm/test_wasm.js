@@ -61,7 +61,7 @@ async function main() {
     return vals;
   }
 
-  if (ex.ss_abi_version() !== 1) throw new Error('ABI version mismatch');
+  if (ex.ss_abi_version() !== 2) throw new Error('ABI version mismatch: expected 2, got ' + ex.ss_abi_version());
   const irBytes = fs.readFileSync(fixturePath);
   const irPtr = writeBytes(irBytes);
   const loadCode = ex.ss_load_ir(irPtr, irBytes.length);

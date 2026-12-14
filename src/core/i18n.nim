@@ -108,24 +108,30 @@ func interpolate*(tmpl: string; params: openArray[(string, string)]): string =
     inc i
   result = outStr
 
-proc lookupMessage*(store: I18nStore; key: string): tuple[found: bool, msg: Message] =
-  ## Looks up key along activeLocale -> baseLang -> fallbackLocale.
-  if store.activeLocale in store.catalogs:
-    let cat = store.catalogs[store.activeLocale]
-    if key in cat.messages:
-      return (true, cat.messages[key])
-  let dash = store.activeLocale.find('-')
-  if dash > 0:
-    let baseLang = store.activeLocale[0 ..< dash]
-    if baseLang != store.activeLocale and baseLang in store.catalogs:
-      let cat = store.catalogs[baseLang]
+proc lookupMessageWithLocale*(store: I18nStore; key: string):
+    tuple[found: bool, locale: string, msg: Message] =
+  ## Looks up key along activeLocale BCP47 subtag chain -> fallbackLocale.
+  var tag = store.activeLocale
+  while tag.len > 0:
+    if tag in store.catalogs:
+      let cat = store.catalogs[tag]
       if key in cat.messages:
-        return (true, cat.messages[key])
+        return (true, tag, cat.messages[key])
+    let dash = tag.rfind('-')
+    if dash > 0:
+      tag = tag[0 ..< dash]
+    else:
+      break
   if store.fallbackLocale.len > 0 and store.fallbackLocale in store.catalogs:
     let cat = store.catalogs[store.fallbackLocale]
     if key in cat.messages:
-      return (true, cat.messages[key])
-  result = (false, Message(kind: mkText, text: ""))
+      return (true, store.fallbackLocale, cat.messages[key])
+  result = (false, "", Message(kind: mkText, text: ""))
+
+proc lookupMessage*(store: I18nStore; key: string): tuple[found: bool, msg: Message] =
+  ## Looks up key along activeLocale -> baseLang -> fallbackLocale.
+  let res = lookupMessageWithLocale(store, key)
+  result = (res.found, res.msg)
 
 proc resolveText*(store: I18nStore; key: string;
                   params: openArray[(string, string)] = [];
@@ -162,6 +168,18 @@ func cldrPluralCategory*(locale: string; count: int32): string =
     if mod10 == 1'i32 and mod100 != 11'i32: return "one"
     elif mod10 >= 2'i32 and mod10 <= 4'i32 and (mod100 < 12'i32 or mod100 > 14'i32): return "few"
     return "many"
+  elif lang == "pl":
+    if n == 1'i32: return "one"
+    let mod10 = n mod 10'i32
+    let mod100 = n mod 100'i32
+    if mod10 >= 2'i32 and mod10 <= 4'i32 and (mod100 < 12'i32 or mod100 > 14'i32): return "few"
+    return "many"
+  elif lang in ["cs", "sk"]:
+    if n == 1'i32: return "one"
+    elif n >= 2'i32 and n <= 4'i32: return "few"
+    return "other"
+  elif lang in ["ja", "zh", "ko", "vi", "th", "id", "ms"]:
+    return "other"
   elif lang in ["pt", "fr"]:
     return if n <= 1'i32: "one" else: "other"
   result = if n == 1'i32: "one" else: "other"
@@ -170,14 +188,14 @@ proc resolvePlural*(store: I18nStore; key: string; count: int32;
                     params: openArray[(string, string)] = [];
                     htmlFallback = ""): string =
   ## Resolves a CLDR pluralized message entry and injects {count}.
-  let (found, msg) = lookupMessage(store, key)
+  let (found, foundLocale, msg) = lookupMessageWithLocale(store, key)
   var tmpl = ""
   if found:
     case msg.kind
     of mkText:
       tmpl = msg.text
     of mkPlural:
-      let cat = cldrPluralCategory(store.activeLocale, count)
+      let cat = cldrPluralCategory(foundLocale, count)
       if count == 0'i32 and msg.hasZero:
         tmpl = msg.zero
       elif cat == "zero" and msg.hasZero:
@@ -225,8 +243,17 @@ proc applyLocale*(screen: var ScreenIR; store: I18nStore) =
     else:
       screen.nodes[i].displayPlaceholder = screen.nodes[i].placeholder
 
+proc measureTextWithSpacing*(text: string; fontSize: float32; fontWeight: int32;
+                               letterSpacing: float32; measure: TextMeasurer): float32 =
+  if text.len == 0:
+    return 0.0'f32
+  result = measure(text, fontSize, fontWeight)
+  if letterSpacing != 0.0'f32:
+    let gaps = max(0, text.runeLen - 1)
+    result += float32(gaps) * letterSpacing
+
 proc fitEllipsis(text: string; maxWidth, fontSize: float32; fontWeight: int32;
-                 measure: TextMeasurer): tuple[fittedText: string, fittedFontSize: float32, needsClip: bool] =
+                 measure: TextMeasurer; letterSpacing = 0.0'f32): tuple[fittedText: string, fittedFontSize: float32, needsClip: bool] =
   ## Sub-pixel fit tolerance: intrinsic sizing computes rect = textW +
   ## padding, and the fit check recomputes avail = rect - padding; float32
   ## round-trip error (~1e-5..1e-3) can flip an exact fit into a spurious
@@ -235,17 +262,17 @@ proc fitEllipsis(text: string; maxWidth, fontSize: float32; fontWeight: int32;
   let fitLimit = maxWidth + 0.5'f32
   if maxWidth <= 0.0'f32:
     return ("", fontSize, true)
-  if measure(text, fontSize, fontWeight) <= fitLimit:
+  if measureTextWithSpacing(text, fontSize, fontWeight, letterSpacing, measure) <= fitLimit:
     return (text, fontSize, false)
   const dots = "..."
-  if measure(dots, fontSize, fontWeight) > fitLimit:
+  if measureTextWithSpacing(dots, fontSize, fontWeight, letterSpacing, measure) > fitLimit:
     return ("", fontSize, true)
   var lo = 0'i32
   var hi = int32(text.runeLen)
   while lo < hi:
     let mid = (lo + hi + 1'i32) div 2'i32
     let candidate = runeSlice(text, 0'i32, mid) & dots
-    if measure(candidate, fontSize, fontWeight) <= fitLimit:
+    if measureTextWithSpacing(candidate, fontSize, fontWeight, letterSpacing, measure) <= fitLimit:
       lo = mid
     else:
       hi = mid - 1'i32
@@ -253,18 +280,19 @@ proc fitEllipsis(text: string; maxWidth, fontSize: float32; fontWeight: int32;
 
 proc fitTextToWidth*(text: string; maxWidth, fontSize: float32; fontWeight: int32;
                      policy: OverflowPolicy; minFontSize: float32;
-                     measure: TextMeasurer): tuple[fittedText: string, fittedFontSize: float32, needsClip: bool] =
+                     measure: TextMeasurer; letterSpacing = 0.0'f32): tuple[fittedText: string, fittedFontSize: float32, needsClip: bool] =
   ## Enforces runtime text overflow policy safely on UTF-8 rune boundaries.
   case policy
   of opClip:
     result = (text, fontSize, true)
   of opEllipsis:
-    result = fitEllipsis(text, maxWidth, fontSize, fontWeight, measure)
+    result = fitEllipsis(text, maxWidth, fontSize, fontWeight, measure, letterSpacing)
   of opShrinkToFit:
+    let floorSize = min(fontSize, minFontSize)
     var sz = fontSize
-    while sz > minFontSize and measure(text, sz, fontWeight) > maxWidth:
-      sz = max(minFontSize, sz - 0.5'f32)
-    if measure(text, sz, fontWeight) <= maxWidth:
+    while sz > floorSize and measureTextWithSpacing(text, sz, fontWeight, letterSpacing, measure) > maxWidth:
+      sz = max(floorSize, sz - 0.5'f32)
+    if measureTextWithSpacing(text, sz, fontWeight, letterSpacing, measure) <= maxWidth:
       result = (text, sz, false)
     else:
-      result = fitEllipsis(text, maxWidth, minFontSize, fontWeight, measure)
+      result = fitEllipsis(text, maxWidth, floorSize, fontWeight, measure, letterSpacing)

@@ -6,14 +6,10 @@
 import std/[math, strutils, tables]
 import contracts/[draw_cmd, events, geometry, i18n_types, nodes, style,
                   typography_types, widget_types]
-import core/[animator, draw_builder, frame_step, gesture_recognizers, icon_fallback, overlay]
-import backends/[font_config, font_stb, font_system, icon_system, platform_native, render_gl]
+import core/[animator, draw_builder, frame_step, gesture_recognizers, icon_fallback, mesh3d_forms, overlay, scene3d]
+import backends/[font_config, font_stb, platform_native, render_gl, render_gl_3d]
 import widgets/widgets
-import ./icon_setup
-
-const
-  InterRegular = staticRead("../vendor/fonts/Inter-Regular.ttf")
-  InterBold = staticRead("../vendor/fonts/Inter-Bold.otf")
+import ./[bootstrap, icon_setup, showcase_3d_ext]
 
 type
   ShowcaseApp = ref object
@@ -29,6 +25,7 @@ type
     layoutRects: Table[string, Rect]
     currentTree: Widget
     useLight: bool
+    prevLight: bool
     counter: int32
     statusText: string
     animOn: bool
@@ -40,22 +37,17 @@ type
     showPopup: bool
     snapKind: int32
     animCtrl: AnimationController
+    orbitYaw: float32
+    anim3d: bool
+    waveMesh: BuiltMeshData
+    wantMin, wantMaxToggle, wantClose, isMaximized, wantNativePopup: bool
+    nativePop: NativePopup
 
 proc themeOf(app: ShowcaseApp): ThemeData =
-  if app.useLight: defaultLightTheme() else: defaultDarkTheme()
+  result = if app.useLight: defaultLightTheme() else: defaultDarkTheme()
 
 proc section(app: ShowcaseApp; id, title: string; body: seq[Widget]): Widget =
-  let th = app.themeOf()
-  var colCh: seq[Widget] = @[]
-  var headW = text(id = id & ":head", text = title, theme = th)
-  headW.styleNormal.fontWeight = 700'i32
-  headW.styleNormal.fontSize = th.fontSizeBase + 2.0'f32
-  headW.styleNormal.lineHeight = (th.fontSizeBase + 2.0'f32) * 1.25'f32
-  colCh.add(headW)
-  for w in body: colCh.add(w)
-  container(id = id, bg = th.bgSurface, border = th.border, borderWidth = 1.0'f32,
-            radius = th.radiusLg, padding = padAll(12.0'f32), theme = th,
-            child = column(id = id & ":col", gap = 8.0'f32, children = colCh))
+  showcaseSection(id, title, app.themeOf(), body)
 
 proc buildTree(app: ShowcaseApp): Widget =
   let th = app.themeOf()
@@ -187,8 +179,10 @@ proc buildTree(app: ShowcaseApp): Widget =
                   body = stext("expBody", "Expansion body — toggles with the header button.")),
     stepper(id = "stp1", stepTitles = @["One", "Two", "Three"], currentStep = 1'i32, theme = th),
     row(id = "pickRow", gap = 16.0'f32, children = @[
-      datePicker(id = "dp1", year = 2026, month = 12, day = 13, theme = th),
-      timePicker(id = "tp1", hour = 9, minute = 41, theme = th)])
+      datePicker(id = "dp1", year = 2026, month = 12, day = 13, theme = th,
+                 onEvent = proc (ev: UiEvent) {.closure.} = app.statusText = "Date picked: " & $ev.rowIndex),
+      timePicker(id = "tp1", hour = 9, minute = 41, theme = th,
+                 onEvent = proc (ev: UiEvent) {.closure.} = app.statusText = "Time picked: " & $ev.rowIndex)])
   ]))
 
   # --- Motion & overlays ---
@@ -210,6 +204,8 @@ proc buildTree(app: ShowcaseApp): Widget =
              onPress = proc () {.closure.} = app.showSheet = true),
       button(id = "btnPopup", text = "Popup menu", theme = th,
              onPress = proc () {.closure.} = app.showPopup = true),
+      button(id = "btnNativePopup", text = "Native OS Popup", variant = bvPrimary, theme = th,
+             onPress = proc () {.closure.} = app.wantNativePopup = true),
       button(id = "btnSnap", text = "Cycle snapshot", theme = th,
              onPress = proc () {.closure.} = app.snapKind = (app.snapKind + 1'i32) mod 3'i32)]),
     row(id = "animRow", gap = 16.0'f32, children = @[
@@ -245,45 +241,32 @@ proc buildTree(app: ShowcaseApp): Widget =
               child = button(id = "semBtn", text = "Semantics button", theme = th))
   ]))
 
-  # --- Layout primitives ---
-  let posBadge = Widget(id: "stkPos", kind: wkPositioned, posR: 8.0'f32, posT: 8.0'f32,
-                        visible: true, children: @[stext("stkTxt2", "positioned")])
-  var smallT = text(id = "baseSm", text = "Ag", theme = th)
-  smallT.styleNormal.fontSize = 11.0'f32
-  smallT.styleNormal.lineHeight = 13.75'f32
-  var bigT = text(id = "baseBg", text = "Ag", theme = th)
-  bigT.styleNormal.fontSize = 20.0'f32
-  bigT.styleNormal.lineHeight = 25.0'f32
-  page.add(section(app, "secLayout", "Layout primitives & baseline", @[
-    row(id = "baseRow", gap = 10.0'f32, crossAlign = caaBaseline, children = @[
-      stext("baseLbl", "Baseline:"), smallT, bigT,
-      fallbackIcon(id = "baseIc", kind = ikStar, size = 18.0'f32, theme = th)]),
-    wrap(id = "wrap1", gap = 6.0'f32, children = @[
-      chip(id = "wr1", label = "wrap", theme = th), chip(id = "wr2", label = "me", theme = th),
-      chip(id = "wr3", label = "around", theme = th), chip(id = "wr4", label = "the", theme = th),
-      chip(id = "wr5", label = "edge", theme = th)]),
-    row(id = "stackRow", gap = 12.0'f32, children = @[
-      stack(id = "stk1", fixedW = 240.0'f32, fixedH = 90.0'f32, children = @[
-        container(id = "stkBg", bg = th.accent, radius = th.radiusMd, theme = th,
-                  child = stext("stkTxt1", "stack background")),
-        posBadge]),
-      container(id = "alignBox", bg = th.bgElevated, border = th.border, borderWidth = 1.0'f32,
-                radius = th.radiusMd, fixedW = 240.0'f32, fixedH = 90.0'f32, theme = th,
-                child = align(0.5'f32, 0.5'f32, child = stext("alignTxt", "centered")))]),
-    divider(id = "div1", theme = th),
-    stext("layoutNote", "baseline row above: mixed sizes share one baseline")
+  page.add(buildLayoutSection(th))
+
+  page.add(section(app, "sec3d", "3D GPU Scene (OpenGL 3.3 Core)", @[
+    row(id = "r3dCtrls", gap = 8.0'f32, children = @[
+      button(id = "btn3dAnim", text = (if app.anim3d: "Pause 3D" else: "Resume 3D"),
+             variant = bvPrimary, theme = th,
+             onPress = proc () {.closure.} = app.anim3d = not app.anim3d),
+      stext("lbl3d", "Torus + orbiting icosphere + helix + procedural wave terrain")]),
+    scene3dView(id = "showcase3d", scene = buildShowcaseScene3D(app.orbitYaw, app.waveMesh, th, app.useLight),
+                fixedH = 260.0'f32, theme = th)
   ]))
 
   let pageCol = column(id = "pageCol", gap = 12.0'f32, padding = padAll(12.0'f32), children = page)
-  let scroller = singleChildScroll(id = "pageScroll", child = pageCol, theme = th)
-  let scrollerFixed = Widget(id: "pageScrollF", kind: wkSingleChildScroll, fixedW: -1.0'f32,
-                             fixedH: -1.0'f32, visible: true, children: @[pageCol])
-  discard scroller
+  let scrollerFixed = singleChildScroll(id = "pageScrollF", child = pageCol, theme = th)
   let scaffoldW = scaffold(id = "scaf", theme = th,
     topBar = appBar(id = "appbar", title = "Shapeshifter AUDIT Showcase",
-                    actions = @[button(id = "btnThemeTop", text = "Toggle theme", theme = th,
-                                       onPress = proc () {.closure.} = app.useLight = not app.useLight)],
-                    theme = th),
+                    actions = @[
+                      button(id = "btnThemeTop", text = "Toggle theme", theme = th,
+                             onPress = proc () {.closure.} = app.useLight = not app.useLight),
+                      fallbackIconButton(id = "btnWinMin", kind = ikRemove, semanticLabel = "Minimize", theme = th,
+                                         onPress = proc () {.closure.} = app.wantMin = true),
+                      iconButton(id = "btnWinMax", spec = maximizeIconSpec(app.isMaximized), semanticLabel = "Maximize", theme = th,
+                                 onPress = proc () {.closure.} = app.wantMaxToggle = true),
+                      buttonWithIcon(id = "btnWinClose", spec = fallbackIconSpec(ikClose), variant = bvDanger, theme = th,
+                                     onPress = proc () {.closure.} = app.wantClose = true)
+                    ], theme = th),
     body = scrollerFixed,
     statusBar = container(id = "statusBar", bg = th.bgElevated, theme = th,
                           child = stext("statusTxt", app.statusText)))
@@ -308,8 +291,9 @@ proc buildTree(app: ShowcaseApp): Widget =
 proc stepShowcaseFrame(app: var ShowcaseApp; keyEv: TextInputEvent; clip: ClipboardOps;
                        dt: float32; measure: TextMeasurer; winH: float32): bool =
   app.events.setLen(0)
-  let stepped = stepCoreFrame(app.screen.nodes, app.input, keyEv, clip, dt, measure, winH, app.events)
-  result = stepped.navHandled or stepped.formsChanged or stepped.viewportsChanged
+  let stepped = stepCoreFrameWithOverlays(app.screen, app.overlays, app.animator,
+                                          app.input, keyEv, clip, dt, measure, winH, app.events)
+  result = stepped.navHandled or stepped.formsChanged or stepped.viewportsChanged or stepped.consumedOverlay
   syncRetainedState(app.screen.nodes, app.retained, app.input.hoveredId, dt)
   stepAnimations(app.animator, app.screen, app.input, app.overlays.openIds, dt)
   if hasActiveAnimations(app.animator):
@@ -358,41 +342,41 @@ proc stepShowcaseFrame(app: var ShowcaseApp; keyEv: TextInputEvent; clip: Clipbo
     result = true
 
 proc runShowcaseApp() =
-  let font = initFontEngine(InterRegular, InterBold)
-  discard registerEmbeddedInterWeights(font)
-  discard registerSystemFonts(font, preferredUiFamilies())
-  discard registerSystemIconFont(font)
-  ## Phase 2+4: HarfBuzz on; LCD follows fontconfig rgba (force via
-  ## SHAPESHIFTER_LCD=rgb|bgr|none; linear via SHAPESHIFTER_LINEAR=0|1).
-  discard enableHarfBuzz(font)
+  let boot = initAppBootstrap()
+  let font = boot.font
   let fs = queryFontRenderSettings()
   let sr = font.stemDarkeningReport()
   echo "[font] hinting=", fs.hinting, " rgba=", fs.rgba, " gamma=", fs.gamma,
        " filter=", fs.lcdFilter, " source=", fs.source, " lcd=", font.lcdMode, " hb=", font.hbOn,
        " | stem verified=", sr.verified, " delta=", sr.delta, " hintLoad=", sr.hintLoad
-  let measure = font.makeTextMeasurer()
-  let metrics = font.makeTextMetricsMeasurer()
+  let measure = boot.measure
+  let metrics = boot.metrics
 
+  let startLight = not boot.appearance.darkMode
   var app = ShowcaseApp(
     screen: ScreenIR(schemaVersion: "1.0.0", screenId: "auditShowcase",
                      title: "Shapeshifter AUDIT Widget Showcase",
                      refW1: 1100.0'f32, refH1: 760.0'f32,
-                     backgroundColor: defaultDarkTheme().bgApp, nodes: @[]),
+                     backgroundColor: (if startLight: defaultLightTheme().bgApp else: defaultDarkTheme().bgApp),
+                     nodes: @[]),
+    useLight: startLight, prevLight: startLight,
     retained: initRetainedStore(), input: UiInputState(caretVisible: true),
     events: newSeqOfCap[UiEvent](32), cmds: newSeqOfCap[DrawCmd](512),
     router: initWidgetEventRouter(), tracker: initGestureTracker(),
     layoutRects: initTable[string, Rect](), statusText: "Ready — scroll, type, Tab through controls, try the overlays",
-    animCtrl: initAnimationController(2.4'f32))
-  for iconKind in [ikSettings, ikHome, ikCheck, ikSearch, ikMail]:
-    discard ensureIconAsset(app.screen, resolveIcon(iconKind))
+    animCtrl: initAnimationController(2.4'f32), anim3d: true, waveMesh: buildWaveTerrainMesh(18'i32, 0.25'f32))
+  app.animator.reducedMotion = boot.appearance.reducedMotion
+  registerAppIcons(app.screen)
 
   let plat = initNativePlatform(title = app.screen.title, width = 1100'i32, height = 760'i32,
                                 minW = 800'i32, minH = 560'i32, hidden = false)
+  echo "[platform] ", plat.backendSummary, " caps=", plat.capabilities()
   defer: plat.destroy()
   let clip = plat.makeClipboardOps()
   let ren = initGlRenderer(nativeGlGetProcAddress, font)
+  let ren3d = initGl3DRenderer(nativeGlGetProcAddress)
   echo "[gl] linear=", ren.linearOn, " encodeFinal=", ren.encodeFinal
-  defer: ren.destroy()
+  defer: ren.destroy(); ren3d.destroy(); closePopup(app.nativePop)
   ren.registerImages(app.screen.images)
 
   var keyEv = TextInputEvent()
@@ -411,7 +395,8 @@ proc runShowcaseApp() =
       needsRedraw = true
 
     if needsRedraw:
-      let th = app.themeOf()
+      var th = app.themeOf()
+      applyOsAppearance(th, app.animator, boot.appearance)
       app.currentTree = app.buildTree()
       rebuildWidgetClosures(app.currentTree, app.router)
       scratch.setLen(0)
@@ -424,22 +409,37 @@ proc runShowcaseApp() =
       app.screen.refW1 = float32(sz.logicalW)
       app.screen.refH1 = float32(sz.logicalH)
       app.overlays = initOverlays(app.screen)
-      if app.animator.tracks.len == 0:
+      if app.animator.tracks.len == 0 or app.prevLight != app.useLight:
         app.animator = initAnimator(app.screen, app.overlays.openIds)
+        app.animator.reducedMotion = boot.appearance.reducedMotion
+        app.prevLight = app.useLight
       buildFrameDrawCmds(app.screen, app.input, initTable[string, seq[string]](),
                          app.animator, app.overlays, measure, app.cmds,
                          float32(sz.logicalW), float32(sz.logicalH))
       ren.renderFrame(sz.logicalW, sz.logicalH, sz.drawableW, sz.drawableH, th.bgApp, app.cmds)
+      for vp in collectScene3DViewports(app.screen.nodes):
+        let clipR = if "pageScrollF" in app.layoutRects: intersectRect(vp.rect, app.layoutRects["pageScrollF"]) else: vp.rect
+        if clipR.w > 2.0'f32 and clipR.h > 2.0'f32:
+          ren3d.renderScene3D(vp.frame, sz.logicalW, sz.logicalH, sz.drawableW, sz.drawableH, clipR)
       plat.swapBuffers()
       needsRedraw = false
 
-    let timeoutMs = if hasActiveAnimations(app.animator) or app.animCtrl.playing or
+    let timeoutMs = if app.anim3d or hasActiveAnimations(app.animator) or app.animCtrl.playing or
                        app.input.focusedId.len > 0: 16'i32
                     else: 100'i32
     if not plat.pollEvents(timeoutMs, app.input, keyEv, dt, hadInput):
       break
+    if app.anim3d and not boot.appearance.reducedMotion:
+      app.orbitYaw += dt * 0.9'f32
+      needsRedraw = true
     if stepShowcaseFrame(app, keyEv, clip, dt, measure, float32(sz.logicalH)) or hadInput:
       needsRedraw = true
+    let drops = plat.popDroppedFiles()
+    if drops.len > 0: (app.statusText = "Dropped: " & drops[0].paths.join(", "); needsRedraw = true)
+    stepShowcaseNativePopup(plat, app.nativePop, app.wantNativePopup, app.layoutRects.getOrDefault("btnNativePopup"), ren, measure, app.themeOf())
+    if app.wantMin: (app.wantMin = false; plat.minimizeWindow())
+    if app.wantMaxToggle: (app.wantMaxToggle = false; app.isMaximized = not app.isMaximized; plat.setWindowMaximized(app.isMaximized))
+    if app.wantClose: break
     plat.syncCursor(app.input.hoveredId, app.screen.nodes)
     plat.syncIme(app.input.focusedId, app.screen.nodes)
 

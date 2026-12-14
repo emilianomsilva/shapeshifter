@@ -65,6 +65,9 @@ type
 
   TextInputEvent* = object
     textInput*: string    ## committed UTF-8 text typed this frame ("" if none)
+    composingText*: string ## active IME preedit string ("" if none)
+    composingCursor*: int32 ## rune offset of caret within composingText
+    isComposing*: bool    ## true while IME preedit is active
     keyAction*: KeyAction
     shiftDown*: bool
     ctrlDown*: bool       ## Ctrl on Linux/Windows, Cmd on macOS

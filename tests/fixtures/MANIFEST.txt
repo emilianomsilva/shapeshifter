@@ -1,0 +1,8 @@
+# ScreenIR fixture manifest: <screen> <fnv1a64(ui/<screen>.html)> <fnv1a64(tests/fixtures/<screen>.ssir.json)>
+main 27a0de607e3fe5f2 a9b4cf0636938387
+showcase_phase9 2fa978ee8cfcc5bf 1aeec199c41f4f0c
+cloud_pipeline_p10 afe1632f4fdff542 8f83051dd5759132
+media_vault_p11 6fe350ed022c7281 6659bfaa29abe72e
+quant_desk_p12 0f07b5300755f52d fa7a2e990e10ff35
+studio_3d_table_p13 892022d2053407be 42a5570c7a7cfa58
+hybrid_widgets_p14 41b117a6e6817df3 0238a757490452c4

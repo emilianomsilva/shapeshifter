@@ -179,6 +179,7 @@ function ssReadVisualStyle(el, probe) {
   const rawEls = Array.from(document.querySelectorAll(SEL));
   const items = [];
   const seenIds = new Set();
+  const warnings = ssCollectExtractionWarnings();
   for (let i = 0; i < rawEls.length; i++) {
     const el = rawEls[i];
     const tags = [
@@ -203,8 +204,13 @@ function ssReadVisualStyle(el, probe) {
     }
     if (!id || !/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(id)) return JSON.stringify({ error: "Invalid or empty node id: '" + id + "'" });
     if (seenIds.has(id)) return JSON.stringify({ error: "Duplicate node id: '" + id + "'" });
+    const elCs = getComputedStyle(el);
+    if (ssIsInteractiveKind(kind) && (elCs.display === "none" || el.getClientRects().length === 0)) {
+      warnings.push("Skipped display:none interactive node '" + id + "' (" + kind + ")");
+      continue;
+    }
     seenIds.add(id);
-    const zRaw = parseInt(getComputedStyle(el).zIndex, 10);
+    const zRaw = parseInt(elCs.zIndex, 10);
     items.push({ el, kind, id, domIdx: i, z: Number.isNaN(zRaw) ? 0 : zRaw });
   }
   items.sort((a, b) => (a.z !== b.z) ? (a.z - b.z) : (a.domIdx - b.domIdx));
@@ -324,6 +330,7 @@ function ssReadVisualStyle(el, probe) {
     images,
     ...(themeTokens ? { themeTokens } : {}),
     ...(lightThemeTokens ? { lightThemeTokens } : {}),
+    warnings,
     nodes
   });
 })()

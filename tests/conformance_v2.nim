@@ -171,6 +171,8 @@ proc runPhase9TypographyBidiV2Suite*() =
     let res = reorderBidiLine(c["text"].getStr(), dir)
     if c.hasKey("expectedFirstChar"):
       doAssert runeSlice(res.visualText, 0'i32, 1'i32) == c["expectedFirstChar"].getStr()
+    if c.hasKey("expectedVisualText"):
+      doAssert res.visualText == c["expectedVisualText"].getStr()
     if c.hasKey("mustContainSubstr"):
       doAssert c["mustContainSubstr"].getStr() in res.visualText
 

@@ -2,7 +2,7 @@
 ## Layer 3 (backends): imports wayland_abi types + wayland_descriptors + std/dynlib ONLY.
 
 import std/dynlib
-import ./[wayland_abi, wayland_descriptors]
+import ./[wayland_abi, wayland_descriptors, wayland_text_input]
 
 proc loadSym[T](hw: LibHandle; name: string; dst: var T): bool =
   ## Nil-checked dynamic symbol load (audit hardening): a missing required
@@ -30,6 +30,7 @@ proc loadWaylandLibs*(): WaylandLibs =
   ok = loadSym(hw, "wl_pointer_interface", libs.wl.ifacePointer) and ok
   ok = loadSym(hw, "wl_keyboard_interface", libs.wl.ifaceKeyboard) and ok
   discard loadSym(hw, "wl_output_interface", libs.wl.ifaceOutput) ## optional: fractional path does not need it
+  discard loadSym(hw, "wl_callback_interface", libs.wl.ifaceCallback) ## optional: wl_surface.frame pacing
   ok = loadSym(hw, "wl_data_device_manager_interface", libs.wl.ifaceDataDeviceManager) and ok
   ok = loadSym(hw, "wl_data_device_interface", libs.wl.ifaceDataDevice) and ok
   ok = loadSym(hw, "wl_data_offer_interface", libs.wl.ifaceDataOffer) and ok
@@ -73,6 +74,8 @@ proc loadWaylandLibs*(): WaylandLibs =
     ok = loadSym(libs.xkb.hXkb, "xkb_state_update_mask", libs.xkb.xkbUpdateMask) and ok
     ok = loadSym(libs.xkb.hXkb, "xkb_state_key_get_one_sym", libs.xkb.xkbKeySym) and ok
     ok = loadSym(libs.xkb.hXkb, "xkb_state_key_get_utf8", libs.xkb.xkbKeyUtf8) and ok
+  else:
+    stderr.writeLine("shapeshifter: libxkbcommon.so.0 not found; Wayland keyboard input disabled")
   if not ok:
     unloadLib(hw); unloadLib(hwe); unloadLib(he)
     if libs.xkb.hXkb != nil: unloadLib(libs.xkb.hXkb)
@@ -81,4 +84,5 @@ proc loadWaylandLibs*(): WaylandLibs =
   initXdgProtocolDescriptors(libs)
   initWlDataProtocolDescriptors(libs)
   initWlFracProtocolDescriptors(libs)
+  initWlTextInputDescriptors(libs)
   result = libs

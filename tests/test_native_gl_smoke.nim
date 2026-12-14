@@ -67,6 +67,24 @@ proc main() =
                        app.screen.backgroundColor, app.cmds)
   doAssert glGetError() == 0'u32
 
+  # Native OS popup, DnD drop queue, and Wayland text-input-v3 IME sync smoke
+  doAssert plat.capabilities().canNativePopup
+  doAssert plat.popDroppedFiles().len == 0
+  plat.syncIme("searchBox", app.screen.nodes)
+  plat.syncIme("", app.screen.nodes)
+  let pop = plat.openPopup(NativePopupSpec(
+    anchorRect: Rect(x: 24.0'f32, y: 24.0'f32, w: 120.0'f32, h: 32.0'f32),
+    width: 180'i32, height: 100'i32, anchor: paBottomLeft, grab: false
+  ))
+  if pop != nil:
+    let ps = getPopupSizes(pop)
+    doAssert ps.logicalW >= 16'i32 and ps.logicalH >= 16'i32
+    if makeCurrentPopup(pop):
+      swapPopupBuffers(pop)
+      discard makeCurrentParent(pop)
+    closePopup(pop)
+    doAssert isPopupDismissed(pop)
+
   # Phase 12 Quant Desk + 4K (3840x2160 @ 2.0x HiDPI) crisp FreeType embolden + 120Hz smoke check
   var desk = initDeskApp(DeskIr)
   desk.layoutDesk(1920.0'f32, 1080.0'f32)

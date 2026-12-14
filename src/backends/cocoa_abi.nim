@@ -33,6 +33,7 @@ when defined(macosx):
     CocoaFw* = "/System/Library/Frameworks/Cocoa.framework/Cocoa"
     NsGlFw* = "/System/Library/Frameworks/OpenGL.framework/OpenGL"
     NsWindowMask* = 15'u64 # Titled | Closable | Miniaturizable | Resizable
+    NsPanelPopupMask* = 128'u64 # Borderless | NSWindowStyleMaskNonactivatingPanel (1 shl 7)
 
   type
     ObcId* = pointer

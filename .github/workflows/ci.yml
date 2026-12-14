@@ -8,6 +8,8 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"
 
 jobs:
   gate:
@@ -27,11 +29,14 @@ jobs:
           - os: macos-latest
             experimental: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Install Nim 2.4.2 (choosenim)
         shell: bash
         run: |
-          curl https://nim-lang.org/choosenim/init.sh -sSf | sh -s -- -y 2.4.2
+          curl -fsSL https://nim-lang.org/choosenim/init.sh -o /tmp/choosenim-init.sh
+          test -s /tmp/choosenim-init.sh
+          CHOOSENIM_NO_ANALYTICS=1 sh /tmp/choosenim-init.sh -y 2.4.2
+          rm -f /tmp/choosenim-init.sh
           echo "$HOME/.nimble/bin" >> "$GITHUB_PATH"
       - name: Nim version
         shell: bash
@@ -61,11 +66,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Install Nim 2.4.2 (choosenim)
         shell: bash
         run: |
-          curl https://nim-lang.org/choosenim/init.sh -sSf | sh -s -- -y 2.4.2
+          curl -fsSL https://nim-lang.org/choosenim/init.sh -o /tmp/choosenim-init.sh
+          test -s /tmp/choosenim-init.sh
+          CHOOSENIM_NO_ANALYTICS=1 sh /tmp/choosenim-init.sh -y 2.4.2
+          rm -f /tmp/choosenim-init.sh
           echo "$HOME/.nimble/bin" >> "$GITHUB_PATH"
       - name: Install WASM toolchain (clang, lld, wasi-libc) + Node check
         shell: bash
@@ -82,19 +90,40 @@ jobs:
           nimble wasm_host_test
           nimble test_serve
 
-  # Live suites (Chrome CDP extraction incl. sprite inlining, GPU smoke):
-  # manual dispatch only — needs Chrome + a display/Xvfb, not part of the gate.
-  live:
-    name: live tests (manual)
-    if: github.event_name == 'workflow_dispatch'
+  cross_check:
+    name: cross-OS compile check (Windows/macOS)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Install Nim 2.4.2 (choosenim)
         shell: bash
         run: |
-          curl https://nim-lang.org/choosenim/init.sh -sSf | sh -s -- -y 2.4.2
+          curl -fsSL https://nim-lang.org/choosenim/init.sh -o /tmp/choosenim-init.sh
+          test -s /tmp/choosenim-init.sh
+          CHOOSENIM_NO_ANALYTICS=1 sh /tmp/choosenim-init.sh -y 2.4.2
+          rm -f /tmp/choosenim-init.sh
+          echo "$HOME/.nimble/bin" >> "$GITHUB_PATH"
+      - name: Cross-check Windows & macOS backend branches
+        shell: bash
+        run: nimble cross_check
+
+  # Live suites (Chrome CDP extraction incl. sprite inlining, GPU smoke):
+  # manual dispatch or weekly schedule — needs Chrome + a display/Xvfb, not part of the gate.
+  live:
+    name: live tests (manual/weekly)
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install Nim 2.4.2 (choosenim)
+        shell: bash
+        run: |
+          curl -fsSL https://nim-lang.org/choosenim/init.sh -o /tmp/choosenim-init.sh
+          test -s /tmp/choosenim-init.sh
+          CHOOSENIM_NO_ANALYTICS=1 sh /tmp/choosenim-init.sh -y 2.4.2
+          rm -f /tmp/choosenim-init.sh
           echo "$HOME/.nimble/bin" >> "$GITHUB_PATH"
       - name: Install Xvfb + SDL runtime, assert Chrome present
         shell: bash
@@ -102,9 +131,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb libsdl2-2.0-0
           command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser
-      - name: Extract + live CDP tests
+      - name: Extract + diff vs fixtures + live CDP tests
         shell: bash
-        run: nimble test_live
+        run: |
+          nimble extract
+          nimble audit
+          nimble test_live
       - name: Live GL smokes (Xvfb)
         shell: bash
         run: |

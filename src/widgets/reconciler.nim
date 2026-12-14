@@ -51,12 +51,22 @@ proc shiftSubtreeY(ln: var LaidOutNode; dy: float32) =
   for i in 0 .. ln.children.high:
     shiftSubtreeY(ln.children[i], dy)
 
+proc shiftSubtreeX(ln: var LaidOutNode; dx: float32) =
+  ln.rect.x += dx
+  for i in 0 .. ln.children.high:
+    shiftSubtreeX(ln.children[i], dx)
+
 proc laidContentBottom(ln: LaidOutNode): float32 =
   ## Lowest descendant bottom edge (recursive): laid-out container rects are
   ## clamped to their slot, so scroll extents must walk the whole subtree.
   result = ln.rect.y + ln.rect.h
   for ch in ln.children:
     result = max(result, laidContentBottom(ch))
+
+proc laidContentRight(ln: LaidOutNode): float32 =
+  result = ln.rect.x + ln.rect.w
+  for ch in ln.children:
+    result = max(result, laidContentRight(ch))
 
 proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, curParent: string;
                         retained: var RetainedStateStore; store: I18nStore;
@@ -230,7 +240,11 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
         vpCount = int32(ceil(contentH / vpRowH))
       n.list = VirtualListState(itemCount: vpCount, selectedIndex: NoRow,
                                 hoveredIndex: NoRow, axisHorizontal: w.axis == axHorizontal,
-                                crossCount: w.crossCount)
+                                crossCount: w.crossCount, crossSpacing: w.crossSpacing,
+                                childAspect: w.childAspect,
+                                isPageView: w.kind == wkPageView,
+                                hasScrollContent: w.kind == wkSingleChildScroll,
+                                physics: w.scrollPhys)
     if w.kind == wkCheckbox:
       n.form = FormControlSpec(checked: w.checked, accentColor: if w.accentColor.a > 0'u8: w.accentColor else: theme.accent)
     elif w.kind in {wkVirtualList, wkDocument}:
@@ -293,7 +307,8 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
     ## AUDIT §5.2: overlay surfaces wire the core OverlaySpec system
     ## (backdrop scrim, slide/scale entrance, Esc/outside-click metadata).
     if w.kind == wkDialog:
-      n.overlay = OverlaySpec(kind: okModal, closeOnClickOutside: true, closeOnEsc: true,
+      n.overlay = OverlaySpec(kind: okModal, triggerId: w.triggerId,
+                              closeOnClickOutside: true, closeOnEsc: true,
                               trapFocus: true, backdropColor: Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 110'u8),
                               openTransform: Transform2D(translateX: 0.0'f32, translateY: 0.0'f32,
                                                          scaleX: 1.0'f32, scaleY: 1.0'f32,
@@ -301,9 +316,10 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
                               closedTransform: Transform2D(translateX: 0.0'f32, translateY: 12.0'f32,
                                                            scaleX: 0.96'f32, scaleY: 0.96'f32,
                                                            rotationRad: 0.0'f32, originX: 0.0'f32, originY: 0.0'f32))
-      n.overlayInitialOpen = true
+      n.overlayInitialOpen = if w.hasOverlayOpen: w.overlayOpen else: true
     elif w.kind == wkBottomSheet:
-      n.overlay = OverlaySpec(kind: okDrawer, closeOnClickOutside: true, closeOnEsc: true,
+      n.overlay = OverlaySpec(kind: okDrawer, triggerId: w.triggerId,
+                              closeOnClickOutside: true, closeOnEsc: true,
                               trapFocus: false, backdropColor: Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 110'u8),
                               openTransform: Transform2D(translateX: 0.0'f32, translateY: 0.0'f32,
                                                          scaleX: 1.0'f32, scaleY: 1.0'f32,
@@ -311,9 +327,10 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
                               closedTransform: Transform2D(translateX: 0.0'f32, translateY: 240.0'f32,
                                                            scaleX: 1.0'f32, scaleY: 1.0'f32,
                                                            rotationRad: 0.0'f32, originX: 0.0'f32, originY: 0.0'f32))
-      n.overlayInitialOpen = true
+      n.overlayInitialOpen = if w.hasOverlayOpen: w.overlayOpen else: true
     elif w.kind == wkPopupMenu:
-      n.overlay = OverlaySpec(kind: okPopover, closeOnClickOutside: true, closeOnEsc: true,
+      n.overlay = OverlaySpec(kind: okPopover, triggerId: w.triggerId,
+                              closeOnClickOutside: true, closeOnEsc: true,
                               trapFocus: false, backdropColor: Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 0'u8),
                               openTransform: Transform2D(translateX: 0.0'f32, translateY: 0.0'f32,
                                                          scaleX: 1.0'f32, scaleY: 1.0'f32,
@@ -321,17 +338,7 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
                               closedTransform: Transform2D(translateX: 0.0'f32, translateY: -4.0'f32,
                                                            scaleX: 0.96'f32, scaleY: 0.96'f32,
                                                            rotationRad: 0.0'f32, originX: 0.0'f32, originY: 0.0'f32))
-      n.overlayInitialOpen = true
-    elif w.kind == wkTooltip:
-      n.overlay = OverlaySpec(kind: okTooltip, closeOnClickOutside: false, closeOnEsc: false,
-                              trapFocus: false, backdropColor: Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 0'u8),
-                              openTransform: Transform2D(translateX: 0.0'f32, translateY: 0.0'f32,
-                                                         scaleX: 1.0'f32, scaleY: 1.0'f32,
-                                                         rotationRad: 0.0'f32, originX: 0.0'f32, originY: 0.0'f32),
-                              closedTransform: Transform2D(translateX: 0.0'f32, translateY: 4.0'f32,
-                                                           scaleX: 0.95'f32, scaleY: 0.95'f32,
-                                                           rotationRad: 0.0'f32, originX: 0.0'f32, originY: 0.0'f32))
-      n.overlayInitialOpen = true
+      n.overlayInitialOpen = if w.hasOverlayOpen: w.overlayOpen else: true
     outNodes.add(n)
     if w.clipChildren: nextClip = ln.autoId
     nodeParent = ln.autoId
@@ -364,16 +371,25 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
   ## AUDIT §5.2: single-child scroll clips to its bounds and offsets the
   ## laid-out child by the retained scrollY (clamped to the content extent).
   var scScrollY = 0.0'f32
+  var scScrollX = 0.0'f32
   if w.kind == wkSingleChildScroll:
     nextClip = ln.autoId
-    if ln.autoId in retained:
-      scScrollY = retained[ln.autoId].scrollY
-    let contentB = laidContentBottom(ln)
-    scScrollY = clamp(scScrollY, 0.0'f32, max(0.0'f32, contentB - (ln.rect.y + ln.rect.h)))
+    if w.axis == axHorizontal:
+      if ln.autoId in retained:
+        scScrollX = retained[ln.autoId].scrollX
+      let contentR = laidContentRight(ln)
+      scScrollX = clamp(scScrollX, 0.0'f32, max(0.0'f32, contentR - (ln.rect.x + ln.rect.w)))
+    else:
+      if ln.autoId in retained:
+        scScrollY = retained[ln.autoId].scrollY
+      let contentB = laidContentBottom(ln)
+      scScrollY = clamp(scScrollY, 0.0'f32, max(0.0'f32, contentB - (ln.rect.y + ln.rect.h)))
   for ch0 in ln.children:
     var ch = ch0
     if scScrollY != 0.0'f32:
       shiftSubtreeY(ch, -scScrollY)
+    if scScrollX != 0.0'f32:
+      shiftSubtreeX(ch, -scScrollX)
     if w.kind == wkAnimatedSwitcher:
       let childKey = if ch.widget.id.len > 0: ch.widget.id else: ch.autoId
       let swVal = switcherOpacity(retained, ln.autoId, ownerScope, childKey, w.animDuration)

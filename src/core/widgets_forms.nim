@@ -147,6 +147,32 @@ proc updateFormWidgets*(nodes: var openArray[InteractiveNode]; state: UiInputSta
         elif quantizeSliderValue(nodes[i], sliderRatio(nodes[i]) + stepDelta):
           events.add(UiEvent(kind: evChange, targetId: nodes[i].id, rowIndex: int32(round(sliderRatio(nodes[i]) * 1000.0'f32))))
           result = true
+    elif nodes[i].kind == nkSelect and state.focusedId == nodes[i].id:
+      if keyEv.keyAction == kaEnter or keyEv.textInput == " ":
+        let nextOpen = not nodes[i].form.open
+        for j in 0 .. nodes.high:
+          if nodes[j].kind == nkSelect: nodes[j].form.open = false
+        nodes[i].form.open = nextOpen
+        result = true
+      elif keyEv.keyAction == kaEscape and nodes[i].form.open:
+        nodes[i].form.open = false
+        result = true
+      elif keyEv.keyAction in {kaUp, kaDown} and nodes[i].form.options.len > 0:
+        if not nodes[i].form.open:
+          for j in 0 .. nodes.high:
+            if nodes[j].kind == nkSelect: nodes[j].form.open = false
+          nodes[i].form.open = true
+          result = true
+        else:
+          let delta = if keyEv.keyAction == kaDown: 1'i32 else: -1'i32
+          let cur = if nodes[i].form.selectedIndex < 0'i32: 0'i32 else: nodes[i].form.selectedIndex
+          let nextIdx = clamp(cur + delta, 0'i32, int32(nodes[i].form.options.len - 1))
+          if nextIdx != nodes[i].form.selectedIndex:
+            nodes[i].form.selectedIndex = nextIdx
+            nodes[i].text = nodes[i].form.options[int(nextIdx)]
+            nodes[i].displayText = nodes[i].text
+            events.add(UiEvent(kind: evChange, targetId: nodes[i].id, rowIndex: nextIdx))
+          result = true
 
   var clickIds: seq[string] = @[]
   for ev in events:

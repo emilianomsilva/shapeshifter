@@ -21,9 +21,10 @@ type
 
 func classifyBidi*(r: Rune): BidiClass {.inline.} =
   let cp = uint32(r)
-  if (cp >= 0x0590'u32 and cp <= 0x05FF'u32) or (cp >= 0xFB1D'u32 and cp <= 0xFB4F'u32):
+  if (cp >= 0x0590'u32 and cp <= 0x05FF'u32) or (cp >= 0xFB1D'u32 and cp <= 0xFB4F'u32) or
+     (cp >= 0x07C0'u32 and cp <= 0x085F'u32) or (cp >= 0x1E900'u32 and cp <= 0x1E95F'u32):
     return bcR
-  if (cp >= 0x0600'u32 and cp <= 0x06FF'u32) or (cp >= 0x0750'u32 and cp <= 0x077F'u32) or
+  if (cp >= 0x0600'u32 and cp <= 0x06FF'u32) or (cp >= 0x0700'u32 and cp <= 0x07BF'u32) or
      (cp >= 0x08A0'u32 and cp <= 0x08FF'u32) or (cp >= 0xFB50'u32 and cp <= 0xFDFF'u32) or
      (cp >= 0xFE70'u32 and cp <= 0xFEFF'u32):
     if (cp >= 0x0660'u32 and cp <= 0x0669'u32) or (cp >= 0x06F0'u32 and cp <= 0x06F9'u32):
@@ -83,13 +84,18 @@ proc reorderBidiLine*(line: string; baseDir: LayoutDirection): tuple[
     of bcWS, bcON:
       var prevL = baseLevel
       for p in countdown(i - 1, 0):
-        if classes[p] in {bcR, bcAL}: prevL = 1'i32; break
+        if classes[p] in {bcR, bcAL, bcEN, bcAN}: prevL = 1'i32; break
         elif classes[p] == bcL: prevL = 0'i32; break
       var nextL = baseLevel
       for n in i + 1 ..< rList.len:
-        if classes[n] in {bcR, bcAL}: nextL = 1'i32; break
+        if classes[n] in {bcR, bcAL, bcEN, bcAN}: nextL = 1'i32; break
         elif classes[n] == bcL: nextL = 0'i32; break
-      levels[i] = if prevL == 1'i32 and nextL == 1'i32: 1'i32 else: baseLevel
+      if prevL == 1'i32 and nextL == 1'i32:
+        levels[i] = 1'i32
+      elif prevL == 0'i32 and nextL == 0'i32:
+        levels[i] = if baseLevel == 1'i32: 2'i32 else: 0'i32
+      else:
+        levels[i] = baseLevel
 
   var indices = newSeq[int32](rList.len)
   for i in 0 ..< rList.len:

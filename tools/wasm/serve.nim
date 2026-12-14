@@ -3,7 +3,7 @@
 ## connection, path-traversal guarded under the root directory.
 ## Usage: serve [port] [rootDir]     (defaults: 8080, build/wasm-demo)
 
-import std/[net, os, strutils]
+import std/[monotimes, net, os, strutils, times]
 
 proc percentDecode(s: string): string =
   result = ""
@@ -78,14 +78,18 @@ proc readLinkTarget(path: string): string =
     result = path
 
 proc handleClient(client: Socket; rootAbs: string) =
+  let deadline = getMonoTime() + initDuration(seconds = 5)
   let requestLine = client.recvLine(timeout = 5000)
   if requestLine.len == 0:
     return
   let line = requestLine.strip(trailing = true, chars = {'\r', '\n'})
-  # Drain headers (bounded).
+  # Drain headers (bounded by count and total connection deadline).
   var headerCount = 0
   while headerCount < 64:
-    let headerLine = client.recvLine(timeout = 5000)
+    let remMs = int(inMilliseconds(deadline - getMonoTime()))
+    if remMs <= 0:
+      return
+    let headerLine = client.recvLine(timeout = remMs)
     inc headerCount
     if headerLine.len == 0 or headerLine.strip(trailing = true, chars = {'\r', '\n'}).len == 0:
       break
@@ -102,7 +106,7 @@ proc handleClient(client: Socket; rootAbs: string) =
     urlPath = "/index.html"
   let rel = urlPath.strip(leading = true, trailing = false, chars = {'/'})
   let candidate = normalizedPath(rootAbs / rel)
-  if candidate != rootAbs and not candidate.startsWith(rootAbs & "/"):
+  if candidate != rootAbs and not candidate.startsWith(rootAbs & $DirSep):
     respond(client, 404'i32, "not found\n")
     return
   if dirExists(candidate) or not fileExists(candidate):
@@ -111,11 +115,17 @@ proc handleClient(client: Socket; rootAbs: string) =
   var resolved = candidate
   var hops = 0
   while symlinkExists(resolved) and hops < 40:
+    when not defined(posix):
+      respond(client, 404'i32, "not found\n")
+      return
     let target = readLinkTarget(resolved)
+    if target.len == 0:
+      respond(client, 404'i32, "not found\n")
+      return
     resolved = normalizedPath(if isAbsolute(target): target else: parentDir(resolved) / target)
     inc hops
   let rootReal = normalizedPath(rootAbs)
-  if resolved != rootReal and not resolved.startsWith(rootReal & "/"):
+  if resolved != rootReal and not resolved.startsWith(rootReal & $DirSep):
     respond(client, 404'i32, "not found\n")
     return
   respond(client, 200'i32, readFile(resolved), mimeFor(resolved))
@@ -137,9 +147,12 @@ proc main() =
     stderr.writeLine("serve: root directory does not exist: " & rootAbs)
     quit(1)
   let server = newSocket()
+  server.setSockOpt(OptReuseAddr, true)
   server.bindAddr(Port(port), "127.0.0.1")
   server.listen()
-  echo "shapeshifter wasm demo serving ", rootAbs, " at http://127.0.0.1:", port, "/"
+  let (_, boundPort) = server.getLocalAddr()
+  echo "shapeshifter wasm demo serving ", rootAbs, " at http://127.0.0.1:", int(boundPort), "/"
+  stdout.flushFile()
   while true:
     var client: Socket
     server.accept(client)

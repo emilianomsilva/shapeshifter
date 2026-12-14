@@ -3,15 +3,19 @@
 
 import std/[os, strutils]
 import contracts/[events, i18n_types, nodes, os_types, style]
-import ./[platform_cocoa, platform_wayland, platform_wayland_win, platform_win32,
-  wayland_clipboard, wayland_probe]
+import ./[native_popup, platform_cocoa, platform_wayland, platform_wayland_win, platform_win32,
+  wayland_clipboard, wayland_probe, wayland_text_input]
 
 when defined(linux) or defined(bsd):
-  import ./[platform_x11, platform_x11_multi, platform_x11_win, wayland_abi, x11_gl_abi]
+  import ./[platform_x11, platform_x11_multi, platform_x11_popup, platform_x11_win, wayland_abi, wayland_popup, x11_gl_abi]
 elif defined(windows):
-  import ./win32_abi
+  import ./[platform_win32_popup, win32_abi]
+elif defined(macosx):
+  import ./platform_cocoa_popup
 
-export DropFileEvent, describeCocoaBackend, describeWin32Backend
+export DropFileEvent, describeCocoaBackend, describeWin32Backend,
+       NativePopup, NativePopupSpec, PopupAnchorEdge, getPopupSizes,
+       makeCurrentPopup, makeCurrentParent, swapPopupBuffers, isPopupDismissed, closePopup
 when defined(linux) or defined(bsd):
   export DetachedX11Window, openDetachedWindow, getDetachedSizes, makeCurrentDetached,
          makeCurrentPrimary, swapDetachedBuffers, pumpDetachedEvents, pumpDetachedInput,
@@ -83,6 +87,31 @@ const
   winEdgeBottom* = 2'u32
   winEdgeLeft* = 4'u32
   winEdgeRight* = 8'u32
+
+proc capabilities*(p: NativePlatform): PlatformCapabilities =
+  ## Reports which window/IME/multi-window features the active backend supports.
+  if p == nil:
+    return PlatformCapabilities()
+  when defined(windows):
+    result = PlatformCapabilities(canImeSync: false, canDropFiles: true, canNativePopup: true)
+  elif defined(macosx):
+    result = PlatformCapabilities(canImeSync: false, canDropFiles: false, canNativePopup: true)
+  elif defined(linux) or defined(bsd):
+    if p.useWayland:
+      result = PlatformCapabilities(
+        canMaximize: true, canFullscreen: true, canMinimize: true,
+        canSetAppId: true, canInteractiveMoveResize: true, canShowWindowMenu: true,
+        canMoveResize: false, canImeSync: p.wl != nil and p.wl.textInputObj != nil,
+        canMultiWindow: false, canDropFiles: true, canNativePopup: true
+      )
+    else:
+      result = PlatformCapabilities(
+        canMaximize: true, canFullscreen: true, canMinimize: true,
+        canSetAppId: false, canInteractiveMoveResize: false, canShowWindowMenu: false,
+        canMoveResize: true, canImeSync: true, canMultiWindow: true, canDropFiles: true, canNativePopup: true
+      )
+  else:
+    result = PlatformCapabilities()
 
 proc setWindowMaximized*(p: NativePlatform; on: bool) =
   ## Requests maximize/unmaximize (xdg_toplevel or _NET_WM_STATE).
@@ -177,7 +206,7 @@ proc pollEvents*(p: NativePlatform; timeoutMs: int32; input: var UiInputState;
 proc popDroppedFiles*(p: NativePlatform): seq[DropFileEvent] =
   when defined(windows): popDroppedFiles(p.win32)
   elif defined(linux) or defined(bsd):
-    if p.useWayland: @[] else: popDroppedFiles(p.x11)
+    if p.useWayland: popDroppedFiles(p.wl) else: popDroppedFiles(p.x11)
   else: @[]
 
 proc popF12Pressed*(p: NativePlatform): bool =
@@ -209,9 +238,32 @@ proc syncCursor*(p: NativePlatform; hoveredId: string; nodes: openArray[Interact
 
 proc syncIme*(p: NativePlatform; focusedId: string; nodes: openArray[InteractiveNode]) =
   when defined(linux) or defined(bsd):
-    if p != nil and not p.useWayland: syncIme(p.x11, focusedId, nodes)
+    if p != nil:
+      if p.useWayland: syncWaylandIme(p.wl, focusedId, nodes)
+      else: syncIme(p.x11, focusedId, nodes)
   else:
     discard p; discard focusedId; discard nodes
+
+proc openPopup*(p: NativePlatform; spec: NativePopupSpec): NativePopup =
+  ## Opens a native OS popup surface (xdg_popup / X11 override_redirect / WS_POPUP / NSPanel).
+  if p == nil: return nil
+  when defined(linux) or defined(bsd):
+    if p.useWayland:
+      let wlPop = openWaylandPopup(p.wl, spec)
+      if wlPop == nil: return nil
+      result = NativePopup(useWayland: true, wl: wlPop)
+    else:
+      let xPop = openX11Popup(p.x11, spec)
+      if xPop == nil: return nil
+      result = NativePopup(useWayland: false, x11: xPop)
+  elif defined(windows):
+    let wPop = openWin32Popup(p.win32, spec)
+    if wPop == nil: return nil
+    result = NativePopup(win32: wPop)
+  elif defined(macosx):
+    let cPop = openCocoaPopup(p.cocoa, spec)
+    if cPop == nil: return nil
+    result = NativePopup(cocoa: cPop)
 
 proc destroy*(p: NativePlatform) =
   if p == nil: return

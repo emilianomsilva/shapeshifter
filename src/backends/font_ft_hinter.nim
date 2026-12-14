@@ -182,24 +182,19 @@ proc addMemoryFace*(h: FtHinter; bytes: var string): int =
   h.faces.add(f)
   result = h.faces.high
 
-proc rasterizeHintedGlyph*(h: FtHinter; faceIdx: int; codepoint, pxHeight: int32;
-                           bold: bool; offX, offY, bw, bh: var int32;
-                           outPixels: var seq[uint8]; didEmbolden: var bool;
-                           wasLcd: var bool; phase: int32 = 0'i32;
-                           lcd: bool = false; bgr: bool = false): bool =
-  ## Renders light-hinted (vertical fitting only, FT_LOAD_TARGET_LIGHT)
-  ## grayscale glyph with outline-level bold when requested. `phase` (0..3)
-  ## is the quarter-pixel subpixel offset (Skia/WebView-style phase cache):
-  ## FT_Set_Transform shifts the outline by phase/4 px before rasterizing,
-  ## so the bitmap itself carries the fractional placement (crisp + even).
-  ## With `lcd`, renders FT_LOAD_TARGET_LCD subpixel coverage converted to
-  ## RGBA texels (bw = logical pixels, outPixels = w*h*4) and sets wasLcd.
+proc rasterizeHintedGlyphId*(h: FtHinter; faceIdx: int; glyphId: uint32;
+                             pxHeight: int32; bold: bool;
+                             offX, offY, bw, bh: var int32;
+                             outPixels: var seq[uint8]; didEmbolden: var bool;
+                             wasLcd: var bool; phase: int32 = 0'i32;
+                             lcd: bool = false; bgr: bool = false): bool =
+  ## Renders light-hinted (FT_LOAD_TARGET_LIGHT) glyph by FreeType glyph ID.
   didEmbolden = false
   wasLcd = false
   if h == nil or faceIdx < 0 or faceIdx > h.faces.high or pxHeight <= 0'i32: return false
   let face = h.faces[faceIdx]
   if face == nil: return false
-  let gIdx = h.getCharIdx(face, culong(codepoint))
+  let gIdx = cuint(glyphId)
   if gIdx == 0'u32: return false
   discard h.setPixelSizes(face, 0'u32, uint32(pxHeight))
   var transformSet = false
@@ -278,6 +273,22 @@ proc rasterizeHintedGlyph*(h: FtHinter; faceIdx: int; codepoint, pxHeight: int32
     let rowPtr = cast[pointer](srcBase + uint(srcRow * pitchAbs))
     copyMem(addr outPixels[r * int(bw)], rowPtr, int(bw))
   result = true
+
+proc rasterizeHintedGlyph*(h: FtHinter; faceIdx: int; codepoint, pxHeight: int32;
+                           bold: bool; offX, offY, bw, bh: var int32;
+                           outPixels: var seq[uint8]; didEmbolden: var bool;
+                           wasLcd: var bool; phase: int32 = 0'i32;
+                           lcd: bool = false; bgr: bool = false): bool =
+  didEmbolden = false
+  wasLcd = false
+  if h == nil or faceIdx < 0 or faceIdx > h.faces.high or pxHeight <= 0'i32: return false
+  let face = h.faces[faceIdx]
+  if face == nil: return false
+  let gIdx = h.getCharIdx(face, culong(codepoint))
+  if gIdx == 0'u32: return false
+  result = rasterizeHintedGlyphId(h, faceIdx, uint32(gIdx), pxHeight, bold,
+                                  offX, offY, bw, bh, outPixels, didEmbolden,
+                                  wasLcd, phase, lcd, bgr)
 
 proc ftGlyphIndex*(h: FtHinter; faceIdx: int32; codepoint: int32): int32 {.gcsafe, raises: [].} =
   ## Glyph index for a codepoint in a registered face (0 = missing/unavailable).

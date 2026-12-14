@@ -76,7 +76,7 @@ shapeshifter/
 │   ├── shapeshifter.nim           # Umbrella module (`import shapeshifter`, Phase A): contracts + core entry points + widgets barrel ONLY (audit-enforced, no backends/tools)
 │   ├── vendor/                    # Pinned single-header C files inside srcDir so Nimble installs carry them (stb_truetype.h, stb_image.h + LICENSE)
 │   ├── contracts/                 # Layer 1: pure value types (14 files, ZERO OS/C imports)
-│   ├── core/                      # Layer 2: pure deterministic headless engine (45 files, ZERO OS/GPU/C)
+│   ├── core/                      # Layer 2: pure deterministic headless engine (46 files, ZERO OS/GPU/C)
 │   ├── widgets/                   # Layer 2.5: declarative widgets (10 files: constraints, flex_layout/flex_leaf,
 │   │                              # reconciler/reconciler_mount, event_router, theme, catalog, widget_types)
 │   ├── backends/                  # Layer 3: swappable OS/GPU adapters (ONLY C FFI layer; ~30 files:

@@ -51,6 +51,20 @@ type
     reducedMotion*: bool
     highContrast*: bool
 
+  PlatformCapabilities* = object
+    ## Explicit per-backend capability flags (IMP-28: no silent no-ops).
+    canMaximize*: bool
+    canFullscreen*: bool
+    canMinimize*: bool
+    canSetAppId*: bool
+    canInteractiveMoveResize*: bool
+    canShowWindowMenu*: bool
+    canMoveResize*: bool
+    canImeSync*: bool
+    canMultiWindow*: bool
+    canDropFiles*: bool
+    canNativePopup*: bool
+
   FileDialogKind* = enum
     fdOpenFile
     fdOpenMultiple
@@ -103,3 +117,19 @@ type
     paths*: seq[string]
     mouseX*: float32
     mouseY*: float32
+
+  PopupAnchorEdge* = enum
+    paTopLeft
+    paBottomLeft
+    paTopRight
+    paBottomRight
+
+  NativePopupSpec* = object
+    ## Placement and behavior for a native OS popup surface (xdg_popup / WS_POPUP / NSPanel).
+    anchorRect*: Rect
+    width*: int32
+    height*: int32
+    anchor*: PopupAnchorEdge
+    offsetX*: int32
+    offsetY*: int32
+    grab*: bool

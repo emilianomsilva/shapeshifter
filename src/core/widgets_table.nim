@@ -70,11 +70,13 @@ proc sortTableByColumn*(node: var InteractiveNode; colIdx: int32) =
     node.tableState.sortDescending = false
   let desc = node.tableState.sortDescending
   let ci = int(colIdx)
-  let hadSel = node.tableState.selectedRow >= 0'i32 and int(node.tableState.selectedRow) < node.tableState.rows.len
-  let selRowCopy = if hadSel: node.tableState.rows[int(node.tableState.selectedRow)] else: @[]
-  node.tableState.rows.sort(proc (a, b: seq[string]): int =
-    let sa = if ci < a.len: a[ci] else: ""
-    let sb = if ci < b.len: b[ci] else: ""
+  let oldSel = node.tableState.selectedRow
+  var indexed = newSeqOfCap[(int32, seq[string])](node.tableState.rows.len)
+  for i, r in node.tableState.rows:
+    indexed.add((int32(i), r))
+  indexed.sort(proc (a, b: (int32, seq[string])): int =
+    let sa = if ci < a[1].len: a[1][ci] else: ""
+    let sb = if ci < b[1].len: b[1][ci] else: ""
     var na, nb: float64 = 0.0
     let isA = tryParseNumericCell(sa, na); let isB = tryParseNumericCell(sb, nb)
     var c =
@@ -82,13 +84,12 @@ proc sortTableByColumn*(node: var InteractiveNode; colIdx: int32) =
       elif isA != isB: (if isA: -1 else: 1)
       else: cmp(toLower(sa), toLower(sb))
     if desc: c = -c
-    c
+    if c == 0: cmp(a[0], b[0]) else: c
   )
-  if hadSel:
-    node.tableState.selectedRow = NoRow
-    for newIdx, r in node.tableState.rows:
-      if r == selRowCopy:
-        node.tableState.selectedRow = int32(newIdx); break
+  for i, item in indexed:
+    node.tableState.rows[i] = item[1]
+    if oldSel >= 0'i32 and item[0] == oldSel:
+      node.tableState.selectedRow = int32(i)
 
 proc updateTable*(node: var InteractiveNode; state: UiInputState; events: var seq[UiEvent]) =
   if node.kind != nkTable or node.disabled or not node.visible:

@@ -38,7 +38,8 @@ proc decayFriction*(value: float32; velocity: var float32;
                     friction: float32; dt: float32): float32 =
   ## Exponential friction decay; returns the new position.
   let dtC = clamp(dt, 0.0'f32, 0.05'f32)
-  velocity *= exp(-friction * dtC)
+  let f = max(0.0'f32, friction)
+  velocity *= exp(-f * dtC)
   let newValue = value + velocity * dtC
   if abs(velocity) < 0.01'f32:
     velocity = 0.0'f32
@@ -47,7 +48,8 @@ proc decayFriction*(value: float32; velocity: var float32;
 proc ballisticPosition*(start: float32; velocity: float32;
                         friction: float32; t: float32): float32 =
   ## Closed-form ballistic position under exponential friction.
-  if friction <= 0.0001'f32:
+  let f = max(0.0'f32, friction)
+  if f <= 0.0001'f32:
     start + velocity * t
   else:
-    start + velocity * (1.0'f32 - exp(-friction * t)) / friction
+    start + velocity * (1.0'f32 - exp(-f * t)) / f

@@ -30,5 +30,15 @@
         ]
       }
     }
+  ],
+  "sliderSelectCases": [
+    {
+      "name": "preserve_slider_select_range_and_scroll_across_rebuild",
+      "window": { "w": 600, "h": 420 },
+      "sliderValue": 0.72,
+      "selectIndex": 1,
+      "selectOpen": true,
+      "scrollY": 160.0
+    }
   ]
 }

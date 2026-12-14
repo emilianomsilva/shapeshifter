@@ -4,7 +4,7 @@
 ## except, exhaustive core enum case statements (variants derived from the enum
 ## declarations), file line limits, and no --hints:off bypasses.
 
-import std/[os, strutils, sets]
+import std/[os, strutils, sets, tables]
 import ./drift_checks
 import ./[module_index, layer_rules, enum_variants, cfg_checks]
 
@@ -15,7 +15,13 @@ const
     "package.json", "package-lock.json", "pnpm-lock.yaml",
     "requirements.txt", "pyproject.toml"
   ]
-  ForbiddenRepoExts = [".mjs", ".cjs", ".py", ".zip"]
+  ForbiddenRepoExts = [".mjs", ".cjs", ".py", ".zip", ".sh", ".bat", ".cmd", ".ts", ".tsx"]
+  PureStdlibAllowlist = [
+    "std/unicode", "std/json", "std/tables", "std/strutils", "std/math",
+    "std/algorithm", "std/sequtils", "std/sets", "std/hashes", "std/options",
+    "std/parseutils", "std/strformat", "std/bitops", "std/endians", "std/base64"
+  ]
+  AppForbiddenFfiTokens = ["importc", "passc", "passl", "emit"]
 
 func hasForbiddenLayerToken(code: string): string =
   for tok in tokenizeIdents(code):
@@ -30,26 +36,13 @@ func hasForbiddenLayerToken(code: string): string =
 
 func stdRuleViolation(layer: LayerKind; rawStd: string): string =
   ## "" when the stdlib import is allowed in `layer`, else the error text.
-  let osStd = rawStd in ["std/os", "std/osproc", "std/net", "std/times",
-                         "std/dynlib", "std/posix", "std/httpclient",
-                         "std/asyncdispatch"]
   case layer
   of lkContracts:
     if rawStd != "std/tables" and rawStd != "std/options":
       result = "forbidden import in src/contracts/: " & rawStd
-  of lkCore, lkWidgets:
-    let denylist: seq[string] =
-      if layer == lkCore: @CoreForbiddenModules else: @WidgetsForbiddenModules
-    for modName in denylist:
-      if rawStd == modName or rawStd == "std/" & modName or rawStd.startsWith(modName & "/"):
-        result = "forbidden import in " & layerLabel(layer) & ": " & rawStd
-        break
-  of lkWasmEngine:
-    if osStd:
-      result = "forbidden import in WASM engine tools/wasm/shapeshifter_wasm.nim: " & rawStd
-  of lkWasmSerialize:
-    if osStd:
-      result = "forbidden import in WASM serialize tools/wasm/wasm_serialize.nim: " & rawStd
+  of lkCore, lkWidgets, lkWasmEngine, lkWasmSerialize:
+    if rawStd notin PureStdlibAllowlist:
+      result = "forbidden import in " & layerLabel(layer) & ": " & rawStd & " (not in pure stdlib allowlist)"
   else:
     result = ""
 
@@ -69,7 +62,8 @@ proc checkModuleTarget(layer: LayerKind; kind, target, resolved, loc: string;
       " (resolves to " & resolved & ")")
 
 proc auditNimFile(relPath: string; lines: seq[string]; idx: ModuleIndex;
-                  variants: HashSet[string]; errors, notes: var seq[string]) =
+                  variants: HashSet[string]; errors, notes: var seq[string];
+                  outIncludes: var seq[string]) =
   let layer = layerOf(relPath)
   let inBackends = relPath.startsWith("src/backends/")
   let inSrcOrTools = relPath.startsWith("src/") or relPath.startsWith("tools/")
@@ -100,6 +94,8 @@ proc auditNimFile(relPath: string; lines: seq[string]; idx: ModuleIndex;
         if stdErr.len > 0: errors.add(loc & ": " & stdErr)
         continue
       let resolved = resolveModule(idx, target, relDir)
+      if kind == "include" and resolved.len > 0:
+        outIncludes.add(resolved & ".nim")
       if kind == "export":
         pendingExports.add((target, loc))
         continue
@@ -133,6 +129,11 @@ proc auditNimFile(relPath: string; lines: seq[string]; idx: ModuleIndex;
         let badTok = hasForbiddenLayerToken(code)
         if badTok.len > 0:
           errors.add(loc & ": forbidden OS/GPU/FFI token `" & badTok & "` in pure layer")
+      elif layer == lkApp:
+        for tok in tokenizeIdents(code):
+          if tok.toLowerAscii() in AppForbiddenFfiTokens:
+            errors.add(loc & ": forbidden raw FFI token `" & tok & "` in src/app/ (must live in src/backends/)")
+            break
 
     if pendDir.len > 0:
       pendDir.add(" " & importLine)
@@ -178,9 +179,11 @@ proc auditRepo*(rootDir: string): AuditReport =
   var widgetKinds = initHashSet[string]()
   for v in variants:
     if v.startsWith("wk"): widgetKinds.incl(v)
+  var fileLoc = initTable[string, int]()
+  var fileIncs = initTable[string, seq[string]]()
   for fullPath in walkDirRec(absRoot, yieldFilter = {pcFile}):
     let relPath = relativePath(fullPath, absRoot).replace("\\", "/")
-    if relPath.startsWith(".git/") or relPath.startsWith("build/") or relPath.startsWith("nimcache/"):
+    if relPath.startsWith(".git/") or relPath.startsWith("build/") or relPath.startsWith("nimcache/") or relPath.startsWith("assets/"):
       continue
     let (_, name, ext) = splitFile(relPath)
     let baseName = name & ext
@@ -199,7 +202,26 @@ proc auditRepo*(rootDir: string): AuditReport =
     if relPath.startsWith("spec/conformance/") and ext == ".json":
       inc confCount
     if ext == ".nim" and (relPath.startsWith("src/") or relPath.startsWith("tools/") or relPath.startsWith("tests/")):
-      auditNimFile(relPath, splitLines(readFile(fullPath)), idx, variants, result.errors, result.notes)
+      let fLines = splitLines(readFile(fullPath))
+      var incs: seq[string] = @[]
+      auditNimFile(relPath, fLines, idx, variants, result.errors, result.notes, incs)
+      fileLoc[relPath] = fLines.len
+      if incs.len > 0:
+        fileIncs[relPath] = incs
+  proc expandedLoc(path: string; seen: var HashSet[string]): int =
+    if path in seen: return 0
+    seen.incl(path)
+    result = fileLoc.getOrDefault(path, 0)
+    if path in fileIncs:
+      for incPath in fileIncs[path]:
+        result += expandedLoc(incPath, seen)
+  for relPath in fileIncs.keys:
+    if (relPath.startsWith("src/") or relPath.startsWith("tools/")) and not relPath.endsWith("_inc.nim"):
+      var seen = initHashSet[string]()
+      let total = expandedLoc(relPath, seen)
+      if total > HardLineLimit:
+        result.notes.add(relPath & ": include-expanded unit exceeds " & $HardLineLimit &
+                         "-line limit (" & $total & " lines)")
   auditDriftChecks(absRoot, confCount, widgetKinds, result.errors)
   auditCfgStrictness(absRoot, result.errors)
 

@@ -53,9 +53,11 @@ proc runeIndexAtX*(field: InteractiveNode; mouseX, paddingLeft: float32;
     let nextPos = nextGraphemeBoundary(field.text, pos)
     if nextPos <= pos: break
     let sub = runeSlice(field.text, 0'i32, nextPos)
-    ## AUDIT §5.1: monospace measurement (was ignored, misclicking carets).
-    let w = measure(sub, field.styleNormal.fontSize, field.styleNormal.fontWeight,
+    ## AUDIT §5.1: monospace + letterSpacing measurement (was ignored, misclicking carets).
+    var w = measure(sub, field.styleNormal.fontSize, field.styleNormal.fontWeight,
                     field.styleNormal.monospace)
+    if field.styleNormal.letterSpacing != 0.0'f32 and nextPos > 1'i32:
+      w += float32(nextPos - 1'i32) * field.styleNormal.letterSpacing
     if localX < (prevWidth + w) * 0.5'f32:
       return pos
     prevWidth = w
@@ -240,12 +242,22 @@ proc processTextInput*(nodes: var openArray[InteractiveNode];
   of kaUp, kaDown, kaEscape, kaNone:
     discard
 
-  if editable and keyEv.textInput.len > 0:
+  if editable and keyEv.isComposing:
+    ## IME preedit: update composing buffer without mutating text or undoStack.
+    nodes[idx].preeditText = keyEv.composingText
+    nodes[idx].preeditCursor = clamp(keyEv.composingCursor, 0'i32, int32(keyEv.composingText.runeLen))
+    cursorMoved = true
+  elif editable and keyEv.textInput.len > 0:
+    nodes[idx].preeditText = ""
+    nodes[idx].preeditCursor = 0'i32
     discard nodes[idx].deleteSelection()
     let insertByte = runeByteOffset(nodes[idx].text, nodes[idx].caretRuneIdx)
     nodes[idx].text.insert(keyEv.textInput, insertByte)
     nodes[idx].moveCaretTo(nodes[idx].caretRuneIdx + int32(keyEv.textInput.runeLen), keepSelection = false)
     textChanged = true
+  elif keyEv.keyAction != kaNone:
+    nodes[idx].preeditText = ""
+    nodes[idx].preeditCursor = 0'i32
 
   if cursorMoved or textChanged:
     state.caretBlinkTimer = 0.0'f32

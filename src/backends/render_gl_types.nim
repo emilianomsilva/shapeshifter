@@ -1,0 +1,143 @@
+## Shared OpenGL 3.3 renderer types and batch-flush helpers (split from
+## render_gl.nim so render_gl_layer.nim is a standalone imported module).
+## Layer 3 (backends): imports contracts/* and sibling backend modules ONLY.
+
+import std/[math, tables]
+import contracts/geometry
+import ./[font_stb, gl_loader, render_gl_images]
+
+const
+  RectFloats* = 34
+  ShadowFloats* = 18 ## pos2 local2 half2 radii4 params4(blur,inset,offX,offY) color4
+  GradFloats* = 4
+  ImageFloats* = 16
+  TextFloats* = 8
+  PathFloats* = 6
+
+type
+  GlClip* = object
+    rect*: Rect
+    radii*: CornerRadii
+    hasRadii*: bool
+
+  GlClipUniforms* = object
+    rectLoc*, radiiLoc*, onLoc*, scaleLoc*, vpLoc*, linearLoc*: GlInt
+
+  GlFbo* = object
+    fbo*, tex*: GlUint
+    w*, h*: int32
+
+  GlLayerState* = object
+    layer*: GlFbo
+    prevFbo*: GlUint
+    rect*: Rect
+    radii*: CornerRadii
+    hasRadii*: bool
+    opacity*: float32
+    fallback*: bool ## true when no FBO could be created (children drew direct)
+
+  GlRenderer* = ref object
+    gl*: GlProcs
+    font*: FontEngine
+    rectProg*, shadowProg*, gradProg*, imageProg*, textProg*, pathProg*, blurProg*: GlUint
+    textLcdProg*: GlUint
+    copyProg*: GlUint ## Phase 3 final encode blit (surface FBO -> default FB)
+    lcdDual*: bool ## true when LCD dual-source text blending is active
+    encodeFinal*: bool ## Phase 3: render into sRGB surface FBO + encode blit
+    surfaceFbo*: GlFbo ## persistent Phase-3 surface target (never pooled away)
+    uCopyVp*, uCopyTex*, uCopyEncode*: GlInt
+    dumpFrameCount*: int ## env-gated framebuffer PPM dump counter (diagnostics)
+    srgbProbed*: bool ## Phase 3: default-framebuffer sRGB probe done
+    rectVao*, rectVbo*, shadowVao*, shadowVbo*, gradVao*, gradVbo*: GlUint
+    imageVao*, imageVbo*, textVao*, textVbo*, pathVao*, pathVbo*: GlUint
+    atlasTex*: GlUint
+    images*: Table[string, GlImageTex]
+    uRectVp*, uShadowVp*, uTextVp*, uTextAtlas*, uImageVp*, uImageTex*, uPathVp*: GlInt
+    uTextGamma*, uTextLcdGamma*: GlInt
+    linearOn*: bool ## Phase 3: linear-light blending + sRGB tools active
+    uGradVp*, uGradHalf*, uGradRadii*, uGradKind*, uGradAngle*, uGradCenter*: GlInt
+    uGradCount*, uGradOffsets*, uGradColors*: GlInt
+    uBlurVp*, uBlurTex*, uBlurDir*, uBlurRadius*: GlInt
+    rectVerts*, shadowVerts*, textVerts*, pathVerts*: seq[float32]
+    clipStack*: seq[GlClip]
+    clipUniforms*: seq[tuple[prog: GlUint, u: GlClipUniforms]]
+    fboPool*: seq[GlFbo]
+    layerStack*: seq[GlLayerState]
+    boundFbo*: GlUint
+    drawableW*, drawableH*: int32
+    logicalW*, logicalH*, dpiScale*, dpiScaleY*: float32
+
+func intersectRect*(a, b: Rect): Rect =
+  let x0 = max(a.x, b.x); let y0 = max(a.y, b.y)
+  let x1 = min(a.x + a.w, b.x + b.w); let y1 = min(a.y + a.h, b.y + b.h)
+  result = Rect(x: x0, y: y0, w: max(0.0'f32, x1 - x0), h: max(0.0'f32, y1 - y0))
+
+proc setClipUniforms*(r: GlRenderer; prog: GlUint) =
+  ## ADR-015 rounded clip: screen-space SDF mask uniforms (GLSL clipMaskFn).
+  var u = GlClipUniforms()
+  var found = false
+  for entry in r.clipUniforms:
+    if entry.prog == prog:
+      u = entry.u; found = true; break
+  if not found: return
+  if r.clipStack.len == 0 or not r.clipStack[^1].hasRadii:
+    if r.clipStack.len == 0:
+      r.gl.uniform1f(u.onLoc, 0.0'f32); return
+    let c = r.clipStack[^1]
+    r.gl.uniform4f(u.rectLoc, c.rect.x, c.rect.y, c.rect.w, c.rect.h)
+    r.gl.uniform4f(u.radiiLoc, 0.0'f32, 0.0'f32, 0.0'f32, 0.0'f32)
+    r.gl.uniform1f(u.onLoc, 1.0'f32)
+  else:
+    let c = r.clipStack[^1]
+    r.gl.uniform4f(u.rectLoc, c.rect.x, c.rect.y, c.rect.w, c.rect.h)
+    r.gl.uniform4f(u.radiiLoc, c.radii.topLeft, c.radii.topRight, c.radii.bottomRight, c.radii.bottomLeft)
+    r.gl.uniform1f(u.onLoc, 1.0'f32)
+  r.gl.uniform2f(u.scaleLoc, r.dpiScale, r.dpiScaleY)
+  r.gl.uniform2f(u.vpLoc, r.logicalW, r.logicalH)
+
+proc flushBuf*(r: GlRenderer; prog, vao, vbo: GlUint; uVp: GlInt;
+               verts: var seq[float32]; floatsPerVert: int) =
+  if verts.len == 0: return
+  r.gl.useProgram(prog)
+  r.gl.uniform2f(uVp, r.logicalW, r.logicalH)
+  r.setClipUniforms(prog)
+  r.gl.bindVertexArray(vao); r.gl.bindBuffer(GlArrayBuffer, vbo)
+  r.gl.bufferData(GlArrayBuffer, verts.len * sizeof(float32), addr verts[0], GlDynamicDraw)
+  r.gl.drawArrays(GlTriangles, 0, GlSizei(verts.len div floatsPerVert))
+  verts.setLen(0)
+
+proc flushText*(r: GlRenderer) =
+  if r.textVerts.len == 0: return
+  r.gl.useProgram(r.textProg); r.gl.uniform1i(r.uTextAtlas, 0)
+  ## Phase 4: fontconfig/env display gamma scales the coverage exponent.
+  let gammaLoc = if r.lcdDual: r.uTextLcdGamma else: r.uTextGamma
+  let gammaVal = if r.font != nil: r.font.textGamma else: 1.0'f32
+  if gammaLoc >= 0'i32 and r.gl.uniform1f != nil:
+    r.gl.uniform1f(gammaLoc, gammaVal)
+  r.gl.activeTexture(GlTexture0); r.gl.bindTexture(GlTexture2D, r.atlasTex)
+  if r.lcdDual:
+    ## Dual-source LCD blending for this draw only (restored right after).
+    r.gl.blendFunc(GlSrc1ColorExt, GlOneMinusSrc1ColorExt)
+    r.flushBuf(r.textProg, r.textVao, r.textVbo, r.uTextVp, r.textVerts, TextFloats)
+    r.gl.blendFunc(GlSrcAlpha, GlOneMinusSrcAlpha)
+  else:
+    r.flushBuf(r.textProg, r.textVao, r.textVbo, r.uTextVp, r.textVerts, TextFloats)
+
+proc flushAll*(r: GlRenderer) =
+  r.flushBuf(r.shadowProg, r.shadowVao, r.shadowVbo, r.uShadowVp, r.shadowVerts, ShadowFloats)
+  r.flushBuf(r.rectProg, r.rectVao, r.rectVbo, r.uRectVp, r.rectVerts, RectFloats)
+  r.flushBuf(r.pathProg, r.pathVao, r.pathVbo, r.uPathVp, r.pathVerts, PathFloats)
+  r.flushText()
+
+proc applyScissor*(r: GlRenderer; rect: Rect) =
+  r.gl.enable(GlScissorTest)
+  r.gl.scissor(GlInt(floor(rect.x * r.dpiScale)),
+               GlInt(floor((r.logicalH - (rect.y + rect.h)) * r.dpiScaleY)),
+               GlSizei(max(0.0'f32, ceil(rect.w * r.dpiScale))),
+               GlSizei(max(0.0'f32, ceil(rect.h * r.dpiScaleY))))
+
+proc snappedEdges*(r: GlRenderer; rect: Rect): tuple[sx, sy, sw, sh: float32] =
+  ## AUDIT §7: edge-based snapping (x0=round(x), x1=round(x+w)): no 1px seams.
+  let x0 = round(rect.x * r.dpiScale); let x1 = max(x0 + 1.0'f32, round((rect.x + rect.w) * r.dpiScale))
+  let y0 = round(rect.y * r.dpiScaleY); let y1 = max(y0 + 1.0'f32, round((rect.y + rect.h) * r.dpiScaleY))
+  result = (x0 / r.dpiScale, y0 / r.dpiScaleY, (x1 - x0) / r.dpiScale, (y1 - y0) / r.dpiScaleY)

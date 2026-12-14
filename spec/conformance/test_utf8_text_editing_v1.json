@@ -373,6 +373,64 @@
           "rowIndex": -1
         }
       ]
+    },
+    {
+      "name": "undo_replaces_selection",
+      "event": {
+        "textInput": "",
+        "keyAction": "undo",
+        "shiftDown": false,
+        "ctrlDown": true
+      },
+      "dt": 0.016,
+      "expectedText": "übecoração linha2 linha3",
+      "expectedCaretRuneIdx": 24,
+      "expectedSelectionAnchor": 0,
+      "expectedClipboard": "coração\r\nlinha2\nlinha3",
+      "expectedEvents": [
+        {
+          "kind": "change",
+          "targetId": "searchBox",
+          "rowIndex": -1
+        }
+      ]
+    },
+    {
+      "name": "redo_replaces_selection",
+      "event": {
+        "textInput": "",
+        "keyAction": "redo",
+        "shiftDown": false,
+        "ctrlDown": true
+      },
+      "dt": 0.016,
+      "expectedText": "ação",
+      "expectedCaretRuneIdx": 4,
+      "expectedSelectionAnchor": 4,
+      "expectedClipboard": "coração\r\nlinha2\nlinha3",
+      "expectedEvents": [
+        {
+          "kind": "change",
+          "targetId": "searchBox",
+          "rowIndex": -1
+        }
+      ]
+    },
+    {
+      "name": "readonly_blocks_typing",
+      "setReadOnly": true,
+      "event": {
+        "textInput": "xyz",
+        "keyAction": "none",
+        "shiftDown": false,
+        "ctrlDown": false
+      },
+      "dt": 0.016,
+      "expectedText": "ação",
+      "expectedCaretRuneIdx": 4,
+      "expectedSelectionAnchor": 4,
+      "expectedClipboard": "coração\r\nlinha2\nlinha3",
+      "expectedEvents": []
     }
   ],
   "clickToCaretCases": [

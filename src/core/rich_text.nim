@@ -1,9 +1,9 @@
 ## Rich inline typography engine (<b>, <i>, <code>, <a> links) with word wrapping & BiDi.
 ## Specification: docs/09_WEBVIEW_PARITY_VISION.md Phase 9 & spec/ir_schema_v2.json.
 
-import std/[math, unicode]
+import std/[math, tables, unicode]
 import contracts/[draw_cmd, geometry, i18n_types, nodes, style, typography_types]
-import ./[bidi, draw_primitives]
+import ./[bidi, draw_primitives, text_utf8]
 
 type
   RichFragment* = object
@@ -53,11 +53,103 @@ proc tokenizeSpans(spans: openArray[RichSpan]): seq[Token] =
         result.add(Token(text: s[i ..< j], spanIdx: int32(idx), span: sp))
         i = j
 
+proc pushRichChunk(tk: Token; chunk: string; chunkW, maxW: float32;
+                   style: VisualStyle; dir: LayoutDirection;
+                   col, defCodeBg: Color;
+                   lines: var seq[seq[RichFragment]];
+                   lineWidths: var seq[float32]) =
+  if lines[^1].len > 0 and not tk.isSpace and lineWidths[^1] + chunkW > maxW:
+    lines.add(@[])
+    lineWidths.add(0.0'f32)
+  let visText =
+    if dir == ldRtl or detectParaDirection(chunk, dir) == ldRtl:
+      reorderBidiLine(chunk, dir).visualText
+    else: chunk
+  lines[^1].add(RichFragment(
+    rect: Rect(x: 0.0'f32, y: 0.0'f32, w: chunkW, h: style.lineHeight),
+    spanIdx: tk.spanIdx, text: visText, bold: tk.span.bold, italic: tk.span.italic,
+    code: tk.span.code, underline: tk.span.underline or tk.span.href.len > 0,
+    href: tk.span.href, color: col,
+    bgColor: if tk.span.hasBgColor: tk.span.bgColor else: defCodeBg,
+    hasBgColor: tk.span.hasBgColor or tk.span.code,
+    fontSize: style.fontSize
+  ))
+  lineWidths[^1] += chunkW
+
+proc appendTokenOrSplit(tk: Token; maxW: float32; style: VisualStyle;
+                              measure: TextMeasurer;
+                              lines: var seq[seq[RichFragment]];
+                              lineWidths: var seq[float32]) =
+  let fw = if tk.span.bold: max(700'i32, style.fontWeight) else: style.fontWeight
+  let padCode = if tk.span.code: 6.0'f32 else: 0.0'f32
+  let col = if tk.span.hasColor: tk.span.color else: style.textColor
+  let txtLum = int(style.textColor.r) * 299 + int(style.textColor.g) * 587 + int(style.textColor.b) * 114
+  let defCodeBg =
+    if txtLum < 128000: Color(r: 226'u8, g: 232'u8, b: 240'u8, a: 255'u8)
+    else: Color(r: 36'u8, g: 46'u8, b: 64'u8, a: 255'u8)
+
+  let w = measure(tk.text, style.fontSize, fw, tk.span.code) + padCode
+  if tk.isSpace or w <= maxW:
+    pushRichChunk(tk, tk.text, w, maxW, style, ldLtr, col, defCodeBg, lines, lineWidths)
+    return
+  # Grapheme-break oversized non-space token so long URLs/words wrap cleanly.
+  let totalRunes = int32(tk.text.runeLen)
+  var cur = GraphemeCursor(byteIdx: 0, runeIdx: 0'i32, riRun: 0'i32)
+  var chunkStart = 0
+  while cur.byteIdx < tk.text.len:
+    let nextStep = advanceGraphemeCursor(tk.text, cur, totalRunes)
+    let candidate = tk.text[chunkStart ..< nextStep.cursor.byteIdx]
+    let cw = measure(candidate, style.fontSize, fw, tk.span.code) + padCode
+    if cw > maxW and cur.byteIdx > chunkStart:
+      let piece = tk.text[chunkStart ..< cur.byteIdx]
+      pushRichChunk(tk, piece, measure(piece, style.fontSize, fw, tk.span.code) + padCode,
+                    maxW, style, ldLtr, col, defCodeBg, lines, lineWidths)
+      chunkStart = cur.byteIdx
+    else:
+      cur = nextStep.cursor
+  if chunkStart < tk.text.len:
+    let piece = tk.text[chunkStart .. ^1]
+    pushRichChunk(tk, piece, measure(piece, style.fontSize, fw, tk.span.code) + padCode,
+                  maxW, style, ldLtr, col, defCodeBg, lines, lineWidths)
+
+type
+  RichCacheKey = object
+    spans: seq[RichSpan]
+    w: float32
+    padLeft, padRight, padTop: float32
+    fontSize: float32
+    fontWeight: int32
+    lineHeight: float32
+    textAlign: TextAlign
+    textColor: Color
+    dir: LayoutDirection
+    procPtr: uint
+    envPtr: uint
+
+var richLayoutCache {.threadvar.}: Table[RichCacheKey, seq[RichFragment]]
+
 proc layoutRichSpans*(spans: openArray[RichSpan]; box: Rect; style: VisualStyle;
                       dir: LayoutDirection; measure: TextMeasurer): seq[RichFragment] =
   ## Wraps and lays out styled inline spans into positioned fragments inside box.
-  result = @[]
-  let contentX = box.x + style.padding.left
+  let key = RichCacheKey(
+    spans: @spans, w: box.w,
+    padLeft: style.padding.left, padRight: style.padding.right, padTop: style.padding.top,
+    fontSize: style.fontSize, fontWeight: style.fontWeight, lineHeight: style.lineHeight,
+    textAlign: style.textAlign, textColor: style.textColor, dir: dir,
+    procPtr: cast[uint](rawProc(measure)), envPtr: cast[uint](rawEnv(measure))
+  )
+  if key in richLayoutCache:
+    let cached = richLayoutCache[key]
+    result = newSeqOfCap[RichFragment](cached.len)
+    for f in cached:
+      var nf = f
+      nf.rect.x += box.x
+      nf.rect.y += box.y
+      result.add(nf)
+    return
+
+  var baseFrags: seq[RichFragment] = @[]
+  let contentX = style.padding.left
   let maxW = max(16.0'f32, box.w - style.padding.left - style.padding.right)
   let lh = style.lineHeight
   let tokens = tokenizeSpans(spans)
@@ -75,6 +167,9 @@ proc layoutRichSpans*(spans: openArray[RichSpan]; box: Rect; style: VisualStyle;
     let fw = if tk.span.bold: max(700'i32, style.fontWeight) else: style.fontWeight
     let padCode = if tk.span.code: 6.0'f32 else: 0.0'f32
     let w = measure(tk.text, style.fontSize, fw, tk.span.code) + padCode
+    if not tk.isSpace and w > maxW:
+      appendTokenOrSplit(tk, maxW, style, measure, lines, lineWidths)
+      continue
     if lines[^1].len > 0 and not tk.isSpace and lineWidths[^1] + w > maxW:
       lines.add(@[])
       lineWidths.add(0.0'f32)
@@ -98,7 +193,7 @@ proc layoutRichSpans*(spans: openArray[RichSpan]; box: Rect; style: VisualStyle;
     ))
     lineWidths[^1] += w
 
-  var yCursor = box.y + style.padding.top
+  var yCursor = style.padding.top
   for lIdx in 0 ..< lines.len:
     let lw = lineWidths[lIdx]
     let effAlign =
@@ -127,15 +222,25 @@ proc layoutRichSpans*(spans: openArray[RichSpan]; box: Rect; style: VisualStyle;
         var nf = f
         nf.rect.x = xCursor; nf.rect.y = yCursor
         xCursor += nf.rect.w
-        result.add(nf)
+        baseFrags.add(nf)
     else:
       for i in 0 .. lines[lIdx].high:
         var f = lines[lIdx][i]
         f.rect.x = xCursor
         f.rect.y = yCursor
         xCursor += f.rect.w
-        result.add(f)
+        baseFrags.add(f)
     yCursor += lh
+
+  if richLayoutCache.len >= 256:
+    richLayoutCache.clear()
+  richLayoutCache[key] = baseFrags
+  result = newSeqOfCap[RichFragment](baseFrags.len)
+  for f in baseFrags:
+    var nf = f
+    nf.rect.x += box.x
+    nf.rect.y += box.y
+    result.add(nf)
 
 proc hitTestRichLink*(node: InteractiveNode; style: VisualStyle; dir: LayoutDirection;
                       measure: TextMeasurer; px, py: float32): string =

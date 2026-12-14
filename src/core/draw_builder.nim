@@ -1,7 +1,7 @@
 ## Pure painter's-order DrawCmd stream emitter (zero steady-state allocations).
 ## Specification: docs/05_INTERACTION_AND_TEXT_ENGINE.md Section 4 & spec/draw_cmd_schema_v1.json.
 
-import std/[math, tables]
+import std/[math, tables, unicode]
 import contracts/[animation_types, draw_cmd, events, geometry, i18n_types, nodes, style]
 import ./[animator, document_view, i18n, interaction, multiline_text, overlay, rich_text,
           text_input, text_utf8, widgets_forms, widgets_table]
@@ -65,11 +65,15 @@ proc emitPanelOrButton(node: InteractiveNode; style: VisualStyle;
 
   let fittedLabel = if label.len > 0 and not node.wrappedText:
                       fitTextToWidth(label, availTextW, style.fontSize, style.fontWeight,
-                                     node.overflowPolicy, node.minFontSize, measure)
+                                     node.overflowPolicy, node.minFontSize, measure,
+                                     style.letterSpacing)
                     else: (fittedText: "", fittedFontSize: style.fontSize, needsClip: false)
   let unitTextW = if fittedLabel.fittedText.len > 0:
                     measure(fittedLabel.fittedText, fittedLabel.fittedFontSize,
-                            style.fontWeight, style.monospace)
+                            style.fontWeight, style.monospace) +
+                    (if style.letterSpacing != 0.0'f32:
+                       float32(max(0, fittedLabel.fittedText.runeLen - 1)) * style.letterSpacing
+                     else: 0.0'f32)
                   else: 0.0'f32
   var buttonIconX = node.rect.x
   if hasButtonIcon:
@@ -167,8 +171,14 @@ proc emitTextInput(node: var InteractiveNode; state: UiInputState;
   let contentW = max(0.0'f32, node.rect.w - style.padding.left - style.padding.right)
   ## AUDIT #11: caret/selection measurement honors style.monospace, and the
   ## scrollback keeps the 1.5px caret (plus 0.5px slack) inside the clip.
+  let isFocused = (state.focusedId == node.id) and not node.disabled
   let caretPrefix = runeSlice(node.text, 0'i32, node.caretRuneIdx)
-  let caretPx = measure(caretPrefix, style.fontSize, style.fontWeight, style.monospace)
+  let preeditVis = if isFocused and node.preeditText.len > 0: node.preeditText else: ""
+  let preeditBeforeCaret = if preeditVis.len > 0: runeSlice(preeditVis, 0'i32, node.preeditCursor) else: ""
+  let caretStr = caretPrefix & preeditBeforeCaret
+  var caretPx = measure(caretStr, style.fontSize, style.fontWeight, style.monospace)
+  if style.letterSpacing != 0.0'f32 and caretStr.len > 0:
+    caretPx += float32(max(0, caretStr.runeLen - 1)) * style.letterSpacing
   let caretSlack = 2.0'f32
   if caretPx - node.scrollOffsetX > contentW - caretSlack:
     node.scrollOffsetX = caretPx - (contentW - caretSlack)
@@ -186,17 +196,36 @@ proc emitTextInput(node: var InteractiveNode; state: UiInputState;
     of tvTop: node.rect.y + style.padding.top
   let bandH = max(2.0'f32, style.lineHeight - 4.0'f32)
 
-  let isFocused = (state.focusedId == node.id) and not node.disabled
   if isFocused and node.hasSelection():
     let (sRune, eRune) = node.selectionRange()
-    let startPx = measure(runeSlice(node.text, 0'i32, sRune), style.fontSize, style.fontWeight, style.monospace)
-    let endPx = measure(runeSlice(node.text, 0'i32, eRune), style.fontSize, style.fontWeight, style.monospace)
+    let sStr = runeSlice(node.text, 0'i32, sRune)
+    let eStr = runeSlice(node.text, 0'i32, eRune)
+    var startPx = measure(sStr, style.fontSize, style.fontWeight, style.monospace)
+    var endPx = measure(eStr, style.fontSize, style.fontWeight, style.monospace)
+    if style.letterSpacing != 0.0'f32:
+      if sRune > 1'i32: startPx += float32(sRune - 1'i32) * style.letterSpacing
+      if eRune > 1'i32: endPx += float32(eRune - 1'i32) * style.letterSpacing
     emitFlatRect(Rect(x: contentX + startPx - node.scrollOffsetX, y: textY + 2.0'f32,
                       w: max(2.0'f32, endPx - startPx), h: bandH),
                  scaleAlpha(style.selectionColor, effOpacity), 2.0'f32, cmds)
 
-  if node.text.len > 0:
-    emitTextLine(contentX - node.scrollOffsetX, textY, style, node.text, style.fontSize, effText, cmds)
+  let displayStr =
+    if preeditVis.len > 0:
+      caretPrefix & preeditVis & runeSlice(node.text, node.caretRuneIdx, int32(node.text.runeLen))
+    else: node.text
+  if displayStr.len > 0:
+    emitTextLine(contentX - node.scrollOffsetX, textY, style, displayStr, style.fontSize, effText, cmds)
+    if preeditVis.len > 0:
+      var preStartPx = measure(caretPrefix, style.fontSize, style.fontWeight, style.monospace)
+      var preEndPx = measure(caretPrefix & preeditVis, style.fontSize, style.fontWeight, style.monospace)
+      if style.letterSpacing != 0.0'f32:
+        if caretPrefix.runeLen > 1: preStartPx += float32(caretPrefix.runeLen - 1) * style.letterSpacing
+        if (caretPrefix & preeditVis).runeLen > 1:
+          preEndPx += float32((caretPrefix & preeditVis).runeLen - 1) * style.letterSpacing
+      emitFlatRect(Rect(x: contentX + preStartPx - node.scrollOffsetX,
+                        y: textY + style.lineHeight - 2.0'f32,
+                        w: max(2.0'f32, preEndPx - preStartPx), h: 1.5'f32),
+                   effText, 0.0'f32, cmds)
   else:
     let ph = if node.displayPlaceholder.len > 0: node.displayPlaceholder else: node.placeholder
     if ph.len > 0:

@@ -3,25 +3,22 @@
 
 import contracts/events
 import core/[animator, scene3d]
-import backends/[font_stb, font_system, icon_system, platform_native, render_gl, render_gl_3d]
-import ./hybrid_state
+import backends/[platform_native, render_gl, render_gl_3d]
+import ./[bootstrap, hybrid_state]
 
 const
   HybridIr = staticRead("../../build/hybrid_widgets_p14.ssir.json")
   MainCardIr = staticRead("../../build/main.ssir.json")
   EnCat = staticRead("../../locales/en-US.json")
   PtCat = staticRead("../../locales/pt-BR.json")
-  InterRegular = staticRead("../vendor/fonts/Inter-Regular.ttf")
-  InterBold = staticRead("../vendor/fonts/Inter-Bold.otf")
 
 proc runHybridApp() =
-  let font = initFontEngine(InterRegular, InterBold)
-  # Embedded weights first (no primary), then system fonts may become primary; icon font fallback.
-  discard registerEmbeddedInterWeights(font)
-  discard registerSystemFonts(font, preferredUiFamilies())
-  discard registerSystemIconFont(font)
-  let measure = font.makeTextMeasurer()
+  let boot = initAppBootstrap()
+  let font = boot.font
+  let measure = boot.measure
   var app = initHybridApp(HybridIr, MainCardIr, EnCat, PtCat, measure)
+  app.animator.reducedMotion = boot.appearance.reducedMotion
+  registerAppIcons(app.screen)
 
   let plat = initNativePlatform(
     title = app.screen.title,

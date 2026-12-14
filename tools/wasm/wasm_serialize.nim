@@ -1,5 +1,5 @@
 ## WASM ABI serialization helpers (ADR-010 Phase C): byte/float buffer
-## copies, KeyAction code mapping, and DrawCmd -> float[28] layout.
+## copies, KeyAction code mapping, and DrawCmd -> float[36] layout.
 ## Layer: tools/wasm engine support; imports contracts ONLY (+ std).
 
 import contracts/[draw_cmd, events, geometry]
@@ -64,7 +64,7 @@ proc serializeCmd*(cmd: DrawCmd; vals: var array[36, float32]) =
   of cmdShadow:
     setRect(vals, cmd.shadowRect)
     setColor(vals, 5, cmd.shadowColor)
-    vals[9] = cmd.blurRadius
+    vals[9] = cmd.shadowRadii.topLeft
     vals[16] = cmd.offsetX
     vals[17] = cmd.offsetY
     vals[18] = cmd.blurRadius

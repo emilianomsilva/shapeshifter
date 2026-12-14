@@ -2,9 +2,9 @@
 ## routing over descendants/panels, scroll ranges, subtree shifting, and
 ## select-open persistence across rebuilds.
 
-import std/[math, tables]
-import contracts/[events, geometry, i18n_types, nodes, style, widget_types]
-import core/[frame_step, virtual_list]
+import std/[math, strutils, tables]
+import contracts/[draw_cmd, events, geometry, i18n_types, nodes, style, widget_types]
+import core/[draw_builder, frame_step, virtual_list]
 import widgets/widgets
 import ./mocks/mock_backends
 
@@ -128,10 +128,116 @@ proc testScrollShiftsSubtree() =
   doAssert btnY1 > 0.0'f32 and btnY1 < btnY0 - 10.0'f32,
     "descendant must shift with scroll: before=" & $btnY0 & " after=" & $btnY1
 
+proc testScrollPhysicsGridAndPickers() =
+  ## IMP-24: spNeverScroll blocks wheel, gridView honors childAspect/crossSpacing,
+  ## horizontal singleChildScroll shifts X, PageView snaps to page width,
+  ## and datePicker/timePicker emit evChange.
+  let meas = makeMockTextMeasurer()
+  # 1. spNeverScroll
+  var vpNever = simpleNodeS("vpn", nkViewport, Rect(x: 0.0'f32, y: 0.0'f32, w: 200.0'f32, h: 100.0'f32),
+                            plainStyleS(PaperCol, InkCol))
+  vpNever.viewport = ViewportSpec(rowHeight: 20.0'f32, rowPaddingX: 8.0'f32,
+                                  scrollbarWidth: 8.0'f32, scrollbarRadius: 4.0'f32)
+  vpNever.list = VirtualListState(itemCount: 50'i32, selectedIndex: NoRow, hoveredIndex: NoRow,
+                                  physics: spNeverScroll)
+  var evNever: seq[UiEvent] = @[]
+  updateVirtualList(vpNever, UiInputState(hoveredId: "vpn", wheelDeltaY: -2.0'f32), evNever, 0.016'f32)
+  doAssert vpNever.list.scrollY == 0.0'f32 and vpNever.list.scrollTargetY == 0.0'f32,
+    "spNeverScroll must prevent wheel scrolling"
+
+  # 2. gridView with childAspect=2.0 -> wide cells (height = cellW / 2)
+  let th = defaultDarkTheme()
+  let gv = gridView(id = "gv1", itemCount = 6'i32, crossCount = 2'i32,
+                    childAspect = 2.0'f32, spacing = 10.0'f32,
+                    fixedW = 210.0'f32, fixedH = 200.0'f32, theme = th)
+  var ret = initRetainedStore()
+  var nodes: seq[InteractiveNode] = @[]
+  var inp = UiInputState()
+  var evs: seq[UiEvent] = @[]
+  reconcileAndLayout(gv, 210.0'f32, 200.0'f32, ret, nodes, inp, evs, meas, theme = th)
+  if nodes.len > 0:
+    nodes[0].list.selectedIndex = 0'i32
+  var cmds: seq[DrawCmd] = @[]
+  var scr = ScreenIR(nodes: nodes)
+  var rowsMap = initTable[string, seq[string]]()
+  rowsMap["gv1"] = @["A", "B", "C", "D", "E", "F"]
+  buildFrameDrawCmds(scr, inp, rowsMap, meas, cmds)
+  var foundCellH = 0.0'f32
+  for c in cmds:
+    case c.kind
+    of cmdRect:
+      if c.rect.w > 90.0'f32 and c.rect.w < 115.0'f32:
+        foundCellH = c.rect.h
+        break
+    of cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage,
+       cmdPath, cmdLayerPush, cmdLayerPop:
+      discard
+  doAssert abs(foundCellH - 50.0'f32) < 5.0'f32,
+    "gridView childAspect=2.0 should yield ~50px height, got " & $foundCellH
+
+  # 3. horizontal singleChildScroll shifts descendant X
+  var wideKids: seq[Widget] = @[]
+  for i in 0 ..< 5:
+    wideKids.add(sizedBox(w = 120.0'f32, h = 40.0'f32, id = "hk" & $i,
+                          child = text(id = "ht" & $i, text = "H" & $i, theme = th)))
+  let hsc = sizedBox(w = 200.0'f32, h = 60.0'f32, id = "hscBox",
+    child = singleChildScroll(id = "hsc", axis = axHorizontal, theme = th,
+      child = row(id = "hrow", gap = 10.0'f32, children = wideKids)))
+  var retH = initRetainedStore()
+  retH["hsc"] = RetainedWidgetState(scrollX: 50.0'f32, seenInFrame: true)
+  var hNodes: seq[InteractiveNode] = @[]
+  reconcileAndLayout(hsc, 250.0'f32, 100.0'f32, retH, hNodes, inp, evs, meas, theme = th)
+  var hk0X = 999.0'f32
+  for n in hNodes:
+    if n.id == "hk0": hk0X = n.rect.x
+  doAssert hk0X < -30.0'f32, "horizontal singleChildScroll should shift child X left: " & $hk0X
+
+  # 4. PageView snaps to page width on settle
+  var pvNode = simpleNodeS("pv1", nkViewport, Rect(x: 0.0'f32, y: 0.0'f32, w: 300.0'f32, h: 200.0'f32),
+                           plainStyleS(PaperCol, InkCol))
+  pvNode.viewport = ViewportSpec(rowHeight: 200.0'f32, rowPaddingX: 0.0'f32)
+  pvNode.list = VirtualListState(itemCount: 3'i32, isPageView: true, axisHorizontal: true,
+                                 scrollX: 0.0'f32, scrollTargetX: 0.0'f32,
+                                 selectedIndex: NoRow, hoveredIndex: NoRow)
+  var evPv: seq[UiEvent] = @[]
+  updateVirtualList(pvNode, UiInputState(hoveredId: "pv1", wheelDeltaX: -1.0'f32), evPv, 0.016'f32)
+  doAssert abs(pvNode.list.scrollTargetX - 300.0'f32) < 1.0'f32,
+    "PageView should snap scrollTargetX to 300, got " & $pvNode.list.scrollTargetX
+
+  # 5. datePicker & timePicker emit evChange callbacks
+  var dpEvs: seq[UiEvent] = @[]
+  var tpEvs: seq[UiEvent] = @[]
+  let pickers = column(id = "pkCol", gap = 8.0'f32, children = @[
+    datePicker(id = "dp1", year = 2026'i32, month = 12'i32, day = 13'i32, theme = th,
+               onEvent = proc (ev: UiEvent) = dpEvs.add(ev)),
+    timePicker(id = "tp1", hour = 10'i32, minute = 30'i32, theme = th,
+               onEvent = proc (ev: UiEvent) = tpEvs.add(ev))
+  ])
+  var retP = initRetainedStore()
+  var pNodes: seq[InteractiveNode] = @[]
+  var router = initWidgetEventRouter()
+  collectWidgetClosures(pickers, router)
+  reconcileAndLayout(pickers, 400.0'f32, 600.0'f32, retP, pNodes, inp, evs, meas, theme = th)
+  var dpBtnId = ""
+  var tpBtnId = ""
+  for n in pNodes:
+    if n.kind == nkButton and n.id.startsWith("dp1:") and dpBtnId.len == 0:
+      dpBtnId = n.id
+    elif n.kind == nkButton and n.id.startsWith("tp1:") and tpBtnId.len == 0:
+      tpBtnId = n.id
+  doAssert dpBtnId.len > 0 and tpBtnId.len > 0
+  discard dispatchEvents(router, @[
+    UiEvent(kind: evClick, targetId: dpBtnId, rowIndex: NoRow),
+    UiEvent(kind: evClick, targetId: tpBtnId, rowIndex: NoRow)
+  ])
+  doAssert dpEvs.len == 1 and dpEvs[0].kind == evChange and dpEvs[0].targetId == "dp1"
+  doAssert tpEvs.len == 1 and tpEvs[0].kind == evChange and tpEvs[0].targetId == "tp1"
+
 proc runAuditScrollTests*() =
   testScrollShiftsSubtree()
   testScrollAndSelectPersistence()
-  echo "test_audit_scroll.nim passed (ancestor wheel routing, subtree shift, scroll range, select persistence)."
+  testScrollPhysicsGridAndPickers()
+  echo "test_audit_scroll.nim passed (ancestor wheel routing, subtree shift, scroll range, select persistence, IMP-24)."
 
 when isMainModule:
   runAuditScrollTests()

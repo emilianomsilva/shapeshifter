@@ -132,9 +132,9 @@ proc rasterGradient(surf: var SoftwareSurface; clip: SoftClip; rc: Rect; rad: Co
           let u = px / rc.w + 0.5'f32; let v = py / rc.h + 0.5'f32
           clamp(sqrt((u - grad.cx) * (u - grad.cx) + (v - grad.cy) * (v - grad.cy)) * 2.0'f32, 0.0'f32, 1.0'f32)
       var col = sampleGradientColor(grad, t)
-      ## AUDIT §2.5: hash dither (matches GL intent; kills dark banding).
-      let hashV = sin(float64(x) * 12.9898 + float64(y) * 78.233) * 43758.5453
-      let dith = float32(hashV - floor(hashV) - 0.5)
+      ## AUDIT §2.5 / IMP-22: fast integer dither hash (zero per-pixel sin).
+      let hv = (uint32(x) * 73856093'u32) xor (uint32(y) * 19349663'u32)
+      let dith = float32((hv xor (hv shr 13)) and 255'u32) / 255.0'f32 - 0.5'f32
       col.r = uint8(clamp(int(col.r) + int(round(dith)), 0, 255))
       col.g = uint8(clamp(int(col.g) + int(round(dith)), 0, 255))
       col.b = uint8(clamp(int(col.b) + int(round(dith)), 0, 255))
@@ -227,7 +227,7 @@ proc rasterTris(surf: var SoftwareSurface; clip: SoftClip; tris: openArray[float
               surf.rgba.blendPxMode(surf.width, x, y, float32(col.r), float32(col.g), float32(col.b), fa * cm, blend)
     i += 6
 
-proc rasterText(surf: var SoftwareSurface; clip: SoftClip; atlas: seq[uint8]; font: FontEngine;
+proc rasterText(surf: var SoftwareSurface; clip: SoftClip; font: FontEngine;
                 tx, ty, lineHeight: float32; text: string; fontSize: float32; fontWeight: int32;
                 color: Color; italic = false; monospace = false; letterSpacing = 0.0'f32) =
   if text.len == 0 or font == nil: return
@@ -242,22 +242,40 @@ proc rasterText(surf: var SoftwareSurface; clip: SoftClip; atlas: seq[uint8]; fo
              clamp(font.textGamma, 0.1'f32, 10.0'f32)
   let atlasBpp = if font.lcdMode: 4 else: 1
   let shaped = font.shapeRun(text, fontSize, fontWeight, monospace)
-  let useShaped = shaped.len > 0 and shaped.len == text.runeLen
+  let useShaped = shaped.len > 0
+  let stepCount = if useShaped: shaped.len else: text.runeLen
   var penX = tx; var prevCp = 0'i32; var hasPrev = false
-  var ri = 0
-  for rune in runes(text):
-    let cp = int32(rune)
-    if hasPrev and not useShaped:
-      penX += font.getKernLogical(prevCp, cp, fontSize, fontWeight, monospace)
-    let glyphPenX = if useShaped: penX + shaped[ri].xOffset else: penX
-    let fractPart = glyphPenX - floor(glyphPenX)
-    let phase = clamp(int32(floor(fractPart * 4.0'f32)), 0'i32, 3'i32)
-    let g = font.ensureGlyph(cp, fontSize, fontWeight, 1.0'f32, italic, monospace, phase)
+  var runeSeq: seq[Rune] = @[]
+  if not useShaped:
+    for r in runes(text): runeSeq.add(r)
+  for ri in 0 ..< stepCount:
+    var glyphPenX = penX
+    var g: GlyphEntry
+    var adv = 0.0'f32
+    var yOff = 0.0'f32
+    if useShaped:
+      let sg = shaped[ri]
+      glyphPenX = penX + sg.xOffset
+      yOff = sg.yOffset
+      let fractPart = glyphPenX - floor(glyphPenX)
+      let phase = clamp(int32(floor(fractPart * 4.0'f32)), 0'i32, 3'i32)
+      g = font.ensureShapedGlyph(sg.glyphId, fontSize, fontWeight, 1.0'f32, italic, monospace, phase, int32(sg.faceIdx))
+      adv = sg.xAdvance
+    else:
+      let cp = int32(runeSeq[ri])
+      if hasPrev:
+        penX += font.getKernLogical(prevCp, cp, fontSize, fontWeight, monospace)
+      glyphPenX = penX
+      let fractPart = glyphPenX - floor(glyphPenX)
+      let phase = clamp(int32(floor(fractPart * 4.0'f32)), 0'i32, 3'i32)
+      g = font.ensureGlyph(cp, fontSize, fontWeight, 1.0'f32, italic, monospace, phase)
+      adv = g.advanceLogical
+      prevCp = cp; hasPrev = true
     if g.bmpW > 0'i32 and g.bmpH > 0'i32:
       let ax0 = int(round(g.u0 * float32(AtlasSize)))
       let ay0 = int(round(g.v0 * float32(AtlasSize)))
       let gx = int32(floor(glyphPenX)) + g.offX
-      let gy = int32(baselineY) + g.offY
+      let gy = int32(round(baselineY - yOff)) + g.offY
       for row in 0'i32 ..< g.bmpH:
         let py = gy + row
         if py < cb.y0 or py >= cb.y1: continue
@@ -268,9 +286,9 @@ proc rasterText(surf: var SoftwareSurface; clip: SoftClip; atlas: seq[uint8]; fo
           if atlasBpp == 4:
             ## LCD subpixel blend: independent coverage per channel.
             let aBase = ((ay0 + int(row)) * int(AtlasSize) + (ax0 + int(colIdx))) * 4
-            let covR = float32(atlas[aBase + 0]) / 255.0'f32
-            let covG = float32(atlas[aBase + 1]) / 255.0'f32
-            let covB = float32(atlas[aBase + 2]) / 255.0'f32
+            let covR = float32(font.swAtlas[aBase + 0]) / 255.0'f32
+            let covG = float32(font.swAtlas[aBase + 1]) / 255.0'f32
+            let covB = float32(font.swAtlas[aBase + 2]) / 255.0'f32
             if max(covR, max(covG, covB)) > 0.002'f32:
               let dOff = (int(py) * int(surf.width) + int(px)) * 4
               let fgC = [float32(color.r), float32(color.g), float32(color.b)]
@@ -283,15 +301,13 @@ proc rasterText(surf: var SoftwareSurface; clip: SoftClip; atlas: seq[uint8]; fo
                     srgbToLinear01(float32(surf.rgba[dOffC])) * (1.0'f32 - cov)
                   surf.rgba[dOffC] = uint8(clamp(int(round(linearToSrgb255(outLin))), 0, 255))
           else:
-            let rawCov = float32(atlas[(ay0 + int(row)) * int(AtlasSize) + (ax0 + int(colIdx))]) / 255.0'f32
+            let rawCov = float32(font.swAtlas[(ay0 + int(row)) * int(AtlasSize) + (ax0 + int(colIdx))]) / 255.0'f32
             if rawCov > 0.002'f32:
               ## AUDIT §1.3: luminance-aware gamma (mirrors TextFragGraySrc).
               let cov = pow(rawCov, expo) * cmBase
               surf.rgba.blendPx(surf.width, px, py, float32(color.r),
                                 float32(color.g), float32(color.b), fa * cov)
-    penX += (if useShaped: shaped[ri].xAdvance else: g.advanceLogical) + letterSpacing
-    prevCp = cp; hasPrev = true
-    inc ri
+    penX += adv + letterSpacing
 
 proc renderToRgba*(logicalW, logicalH: int32; clearColor: Color; cmds: openArray[DrawCmd];
                    font: FontEngine = nil;
@@ -309,30 +325,12 @@ proc renderToRgba*(logicalW, logicalH: int32; clearColor: Color; cmds: openArray
     if a.dataBase64.len > 0:
       images[a.id] = decodeBase64Image(a.dataBase64)
 
-  let atlasBpp = if font != nil and font.lcdMode: 4 else: 1
-  var atlas = newSeq[uint8](int(AtlasSize * AtlasSize) * atlasBpp)
-  var savedUpload: GlyphUploadProc = nil
-  var savedClear: AtlasClearProc = nil
+  var savedAtlas: SwAtlasSnapshot
   if font != nil:
-    savedUpload = font.onUpload
-    savedClear = font.onClear
-    font.setAtlasCallbacks(
-      proc (x, y, w, h: int32; pixels: openArray[uint8]) {.gcsafe, raises: [].} =
-        ## Stride-aware copy (1ch grayscale or 4ch LCD RGBA uploads).
-        let rowBytes = if h > 0'i32: pixels.len div int(h) else: 0
-        for row in 0 ..< int(h):
-          for i in 0 ..< rowBytes:
-            atlas[((int(y) + row) * int(AtlasSize) + int(x)) * atlasBpp + i] =
-              pixels[row * rowBytes + i],
-      proc (y, h: int32) {.gcsafe, raises: [].} =
-        ## ADR-016 band eviction: zero only the evicted band's rows.
-        for row in int(y) ..< int(y + h):
-          for i in 0 ..< int(AtlasSize) * atlasBpp:
-            atlas[row * int(AtlasSize) * atlasBpp + i] = 0'u8
-    )
+    savedAtlas = font.beginSwAtlas()
   defer:
     if font != nil:
-      font.setAtlasCallbacks(savedUpload, savedClear)
+      font.endSwAtlas(savedAtlas)
 
   let fullClip = SoftClip(rect: Rect(x: 0.0'f32, y: 0.0'f32, w: float32(logicalW), h: float32(logicalH)),
                           radii: CornerRadii(), hasRadii: false)
@@ -360,16 +358,18 @@ proc renderToRgba*(logicalW, logicalH: int32; clearColor: Color; cmds: openArray
         surf.rasterTris(curClip, buildStrokeQuads(cmd.points, cmd.closed, cmd.strokeWidth,
                                                   int32(cmd.strokeCap), int32(cmd.strokeJoin),
                                                   cmd.dashArray), cmd.strokeColor, cmd.blend)
-    of cmdText: surf.rasterText(curClip, atlas, font, cmd.x, cmd.y, cmd.lineHeight, cmd.text, cmd.fontSize, cmd.fontWeight, cmd.color, cmd.italic, cmd.monospace, cmd.letterSpacing)
+    of cmdText: surf.rasterText(curClip, font, cmd.x, cmd.y, cmd.lineHeight, cmd.text, cmd.fontSize, cmd.fontWeight, cmd.color, cmd.italic, cmd.monospace, cmd.letterSpacing)
     of cmdClipPush:
       let base = if clipStack.len == 0: fullClip else: clipStack[^1]
       let ix0 = max(base.rect.x, cmd.clipRect.x); let iy0 = max(base.rect.y, cmd.clipRect.y)
       let ix1 = min(base.rect.x + base.rect.w, cmd.clipRect.x + cmd.clipRect.w)
       let iy1 = min(base.rect.y + base.rect.h, cmd.clipRect.y + cmd.clipRect.h)
-      let radii = if cmd.hasClipRadii: cmd.clipRadii else: base.radii
-      let hasR = cmd.hasClipRadii or base.hasRadii
+      var rnd = base.rounded
+      if cmd.hasClipRadii:
+        rnd.add((cmd.clipRect, cmd.clipRadii))
       clipStack.add(SoftClip(rect: Rect(x: ix0, y: iy0, w: max(0.0'f32, ix1 - ix0), h: max(0.0'f32, iy1 - iy0)),
-                             radii: radii, hasRadii: hasR))
+                             radii: (if cmd.hasClipRadii: cmd.clipRadii else: CornerRadii()),
+                             hasRadii: rnd.len > 0, rounded: rnd))
     of cmdClipPop:
       if clipStack.len > 0: discard clipStack.pop()
     of cmdLayerPush:
@@ -381,9 +381,12 @@ proc renderToRgba*(logicalW, logicalH: int32; clearColor: Color; cmds: openArray
       let ix0 = max(base.rect.x, lr.x); let iy0 = max(base.rect.y, lr.y)
       let ix1 = min(base.rect.x + base.rect.w, lr.x + lr.w)
       let iy1 = min(base.rect.y + base.rect.h, lr.y + lr.h)
+      var rnd = base.rounded
+      if cmd.hasLayerRadii:
+        rnd.add((lr, cmd.layerRadii))
       clipStack.add(SoftClip(rect: Rect(x: ix0, y: iy0, w: max(0.0'f32, ix1 - ix0), h: max(0.0'f32, iy1 - iy0)),
-                             radii: (if cmd.hasLayerRadii: cmd.layerRadii else: base.radii),
-                             hasRadii: cmd.hasLayerRadii or base.hasRadii))
+                             radii: (if cmd.hasLayerRadii: cmd.layerRadii else: CornerRadii()),
+                             hasRadii: rnd.len > 0, rounded: rnd))
     of cmdLayerPop:
       popOneSoftwareLayer(surf, layerStack, clipStack, logicalW, logicalH)
   while layerStack.len > 0:

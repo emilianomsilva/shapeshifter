@@ -38,7 +38,7 @@ function mockCtx(record) {
 }
 
 function f32(kind, fill) {
-  const f = new Array(28).fill(0);
+  const f = new Array(36).fill(0);
   f[0] = kind;
   if (fill) Object.assign(f, fill);
   return f;
@@ -68,13 +68,13 @@ assert.strictEqual(cssColor([9, 1, 0.5, 0, 0.25], 1), 'rgba(255,128,0,0.25)');
 
 const cmds = [
   { f: f32(6, { 7: 1 }), text: 'logo', points: [], grad: null }, // image tint alpha slot 8 = 0 here; set below
-  { f: f32(2, { 1: 10, 2: 10, 3: 100, 4: 50 }), text: '', points: [], grad: null },
-  { f: f32(0, { 1: 12, 2: 12, 3: 80, 4: 40, 5: 1, 6: 0, 7: 0, 8: 1, 9: 6, 10: 2, 12: 2 }), text: '', points: [], grad: null },
+  { f: f32(2, { 1: 10, 2: 10, 3: 100, 4: 50, 34: 8 }), text: '', points: [], grad: null },
+  { f: f32(0, { 1: 12, 2: 12, 3: 80, 4: 40, 5: 1, 6: 0, 7: 0, 8: 1, 9: 6, 10: 2, 12: 2, 28: 0, 29: 1, 30: 0, 31: 1 }), text: '', points: [], grad: null },
   { f: f32(1, { 1: 16, 2: 20, 5: 1, 6: 1, 7: 1, 8: 1, 11: 14, 13: 20, 14: 600, 26: 1 }), text: 'Ação €100', points: [], grad: null },
   { f: f32(3), text: '', points: [], grad: null },
-  { f: f32(5, { 1: 0, 2: 0, 3: 50, 4: 50 }), text: '', points: [], grad: { kind: 1, angle: 90, cx: 0.5, cy: 0.5, stops: [{ offset: 0, color: 'rgba(255,0,0,1)' }, { offset: 1, color: 'rgba(0,0,255,1)' }] } },
+  { f: f32(5, { 1: 0, 2: 0, 3: 50, 4: 50, 32: 12 }), text: '', points: [], grad: { kind: 1, angle: 90, cx: 0.5, cy: 0.5, stops: [{ offset: 0, color: 'rgba(255,0,0,1)' }, { offset: 1, color: 'rgba(0,0,255,1)' }] } },
   { f: f32(7, { 5: 0, 8: 1, 15: 2, 20: 1, 22: 1 }), text: '', points: [0, 0, 10, 0, 10, 10], grad: null },
-  { f: f32(4, { 1: 5, 2: 5, 3: 20, 4: 20, 5: 0, 6: 0, 7: 0, 8: 0.5, 16: 3, 17: 4, 18: 9 }), text: '', points: [], grad: null },
+  { f: f32(4, { 1: 5, 2: 5, 3: 20, 4: 20, 5: 0, 6: 0, 7: 0, 8: 0.5, 9: 4, 16: 3, 17: 4, 18: 9 }), text: '', points: [], grad: null },
   { f: f32(99), text: '', points: [], grad: null },
 ];
 cmds[0].f[1] = 200; cmds[0].f[2] = 30; cmds[0].f[3] = 64; cmds[0].f[4] = 64; cmds[0].f[8] = 0.75;
@@ -82,6 +82,10 @@ cmds[0].f[1] = 200; cmds[0].f[2] = 30; cmds[0].f[3] = 64; cmds[0].f[4] = 64; cmd
 const ops = cmdsToOps(cmds);
 assert.strictEqual(ops.length, 8, 'unknown kind 99 must be dropped');
 assert.strictEqual(ops[0].op, 'image');
+assert.strictEqual(ops[1].radius, 8);
+assert.strictEqual(ops[2].border, 'rgba(0,255,0,1)');
+assert.strictEqual(ops[5].radius, 12);
+assert.strictEqual(ops[7].radius, 4);
 assert.strictEqual(ops[2].blend, 'multiply');
 assert.strictEqual(ops[3].italic, true);
 
@@ -96,8 +100,11 @@ assert.ok(flat.includes('font:italic 600 14px sans-serif'), flat);
 assert.ok(flat.includes('createLinearGradient'), flat);
 assert.ok(flat.includes('addColorStop:0:rgba(255,0,0,1)'), flat);
 assert.ok(flat.includes('moveTo:0:0') && flat.includes('lineTo:10:10') && flat.includes('closePath'), flat);
+assert.ok(flat.includes('strokeStyle:rgba(0,255,0,1)'), flat);
+assert.ok(flat.includes('roundRect:10:10:100:50:8'), flat);
+assert.ok(flat.includes('roundRect:0:0:50:50:12'), flat);
 assert.ok(flat.includes('shadowBlur:9'), flat);
-assert.ok(flat.includes('clip') && flat.includes('rect:10:10:100:50'), flat);
+assert.ok(flat.includes('clip') && flat.includes('roundRect:10:10:100:50:8'), flat);
 // save/restore balance must be exact for every op (clipPop pairs clipPush).
 const saves = record.filter((r) => r[0] === 'save').length;
 const restores = record.filter((r) => r[0] === 'restore').length;
@@ -118,9 +125,9 @@ assert.strictEqual(saves, restores, 'save/restore imbalance: ' + saves + ' vs ' 
     free() {},
     ss_drawcmd_count() { return 3; },
     ss_drawcmd_at(i, ptr, cap) {
-      const view = new Float32Array(backing, ptr, Math.min(cap, 28));
+      const view = new Float32Array(backing, ptr, Math.min(cap, 36));
       view.set(cmdFloats[i].slice(0, view.length));
-      return 28;
+      return 36;
     },
     ss_drawcmd_text() { return 0; },
     ss_drawcmd_path(i, ptr, cap) {

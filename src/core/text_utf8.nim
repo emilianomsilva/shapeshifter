@@ -35,15 +35,63 @@ func runeAtIndex*(s: string; targetRune: int32): Rune =
   result = s.runeAt(bIdx)
 
 func isExtendOrMark*(r: Rune): bool {.inline.} =
-  ## Combining marks, variation selectors, and zero-width extenders (UAX #29 Extend).
+  ## Combining marks, variation selectors, ZWNJ, SpacingMark, and extenders (UAX #29 GB9/GB9a).
   let cp = uint32(r)
-  (cp >= 0x0300'u32 and cp <= 0x036F'u32) or (cp >= 0x0483'u32 and cp <= 0x0489'u32) or
+  cp == 0x200C'u32 or
+    (cp >= 0x0300'u32 and cp <= 0x036F'u32) or (cp >= 0x0483'u32 and cp <= 0x0489'u32) or
     (cp >= 0x0591'u32 and cp <= 0x05C7'u32) or (cp >= 0x0610'u32 and cp <= 0x061A'u32) or
     (cp >= 0x064B'u32 and cp <= 0x065F'u32) or cp == 0x0670'u32 or
     (cp >= 0x0900'u32 and cp <= 0x0903'u32) or (cp >= 0x093A'u32 and cp <= 0x094F'u32) or
+    (cp >= 0x0962'u32 and cp <= 0x0963'u32) or (cp >= 0x0981'u32 and cp <= 0x0983'u32) or
+    (cp >= 0x09BC'u32 and cp <= 0x09C4'u32) or (cp >= 0x0B82'u32 and cp <= 0x0BC2'u32) or
+    (cp >= 0x0BC6'u32 and cp <= 0x0BCD'u32) or cp == 0x0E31'u32 or
+    (cp >= 0x0E33'u32 and cp <= 0x0E3A'u32) or (cp >= 0x0E47'u32 and cp <= 0x0E4E'u32) or
     (cp >= 0x1AB0'u32 and cp <= 0x1AFF'u32) or (cp >= 0x1DC0'u32 and cp <= 0x1DFF'u32) or
     (cp >= 0x20D0'u32 and cp <= 0x20FF'u32) or (cp >= 0xFE00'u32 and cp <= 0xFE0F'u32) or
-    (cp >= 0xFE20'u32 and cp <= 0xFE2F'u32) or (cp >= 0x1F3FB'u32 and cp <= 0x1F3FF'u32)
+    (cp >= 0xFE20'u32 and cp <= 0xFE2F'u32) or (cp >= 0x1F3FB'u32 and cp <= 0x1F3FF'u32) or
+    (cp >= 0xE0020'u32 and cp <= 0xE007F'u32) or (cp >= 0xE0100'u32 and cp <= 0xE01EF'u32)
+
+func isPrepend*(r: Rune): bool {.inline.} =
+  ## UAX #29 GB9b Prepend characters.
+  let cp = uint32(r)
+  (cp >= 0x0600'u32 and cp <= 0x0605'u32) or cp == 0x06DD'u32 or
+    cp == 0x070F'u32 or (cp >= 0x0890'u32 and cp <= 0x0891'u32) or
+    cp == 0x08E2'u32 or cp == 0x110BD'u32 or cp == 0x110CD'u32
+
+func isExtendedPictographic*(r: Rune): bool {.inline.} =
+  ## UAX #29 Extended_Pictographic subset for GB11 ZWJ emoji sequences.
+  let cp = uint32(r)
+  (cp >= 0x1F000'u32 and cp <= 0x1FAFF'u32) or
+    (cp >= 0x2600'u32 and cp <= 0x27BF'u32) or
+    (cp >= 0x231A'u32 and cp <= 0x23FF'u32) or
+    (cp >= 0x2B50'u32 and cp <= 0x2B55'u32) or
+    (cp >= 0x25AA'u32 and cp <= 0x25FE'u32) or
+    (cp >= 0x2194'u32 and cp <= 0x21AA'u32) or
+    cp in [0x203C'u32, 0x2049'u32, 0x2122'u32, 0x2139'u32, 0x24C2'u32,
+           0x2934'u32, 0x2935'u32, 0x3030'u32, 0x303D'u32, 0x3297'u32, 0x3299'u32]
+
+type
+  HangulKind = enum
+    hkNone, hkL, hkV, hkT, hkLV, hkLVT
+
+func hangulKind(r: Rune): HangulKind {.inline.} =
+  let cp = uint32(r)
+  if (cp >= 0x1100'u32 and cp <= 0x115F'u32) or (cp >= 0xA960'u32 and cp <= 0xA97C'u32):
+    return hkL
+  if (cp >= 0x1160'u32 and cp <= 0x11A7'u32) or (cp >= 0xD7B0'u32 and cp <= 0xD7C6'u32):
+    return hkV
+  if (cp >= 0x11A8'u32 and cp <= 0x11FF'u32) or (cp >= 0xD7CB'u32 and cp <= 0xD7FB'u32):
+    return hkT
+  if cp >= 0xAC00'u32 and cp <= 0xD7A3'u32:
+    return if ((cp - 0xAC00'u32) mod 28'u32) == 0'u32: hkLV else: hkLVT
+  hkNone
+
+func hangulJoins(prev, next: HangulKind): bool {.inline.} =
+  case prev
+  of hkL: next in {hkL, hkV, hkLV, hkLVT}
+  of hkLV, hkV: next in {hkV, hkT}
+  of hkLVT, hkT: next == hkT
+  of hkNone: false
 
 func isRegionalIndicator*(r: Rune): bool {.inline.} =
   let cp = uint32(r)
@@ -111,10 +159,15 @@ func advanceGraphemeCursor*(s: string; cursor: GraphemeCursor;
   var cur = cursor
   var consumed = 0'i32
   var riSuffix = 0'i32
-  let (afterFirst, firstRune) = consumeCursorRune(s, cur)
+  var (afterFirst, firstRune) = consumeCursorRune(s, cur)
   cur = afterFirst
   result.firstRune = firstRune
   inc consumed
+  while isPrepend(firstRune) and cur.runeIdx < totalRunes and cur.byteIdx < s.len:
+    let (afterNext, nextRune) = consumeCursorRune(s, cur)
+    cur = afterNext
+    firstRune = nextRune
+    inc consumed
   if isRegionalIndicator(firstRune):
     riSuffix = 1'i32
   if int32(firstRune) == int32('\r') and cur.runeIdx < totalRunes and
@@ -125,6 +178,16 @@ func advanceGraphemeCursor*(s: string; cursor: GraphemeCursor;
     cur.riRun = 0'i32
     result.cursor = cur
     return
+  var prevHk = hangulKind(firstRune)
+  while prevHk != hkNone and cur.runeIdx < totalRunes and cur.byteIdx < s.len:
+    let nextHk = hangulKind(s.runeAt(cur.byteIdx))
+    if not hangulJoins(prevHk, nextHk):
+      break
+    let (afterH, _) = consumeCursorRune(s, cur)
+    cur = afterH
+    prevHk = nextHk
+    inc consumed
+    riSuffix = 0'i32
   if isRegionalIndicator(firstRune) and (startRiRun mod 2) == 0 and
      cur.runeIdx < totalRunes and cur.byteIdx < s.len and
      isRegionalIndicator(s.runeAt(cur.byteIdx)):
@@ -133,6 +196,7 @@ func advanceGraphemeCursor*(s: string; cursor: GraphemeCursor;
     inc consumed
     if isRegionalIndicator(pairRune):
       inc riSuffix
+  var hasExtPic = isExtendedPictographic(firstRune)
   while cur.runeIdx < totalRunes and cur.byteIdx < s.len:
     let nxt = s.runeAt(cur.byteIdx)
     if isExtendOrMark(nxt):
@@ -151,10 +215,12 @@ func advanceGraphemeCursor*(s: string; cursor: GraphemeCursor;
         inc riSuffix
       else:
         riSuffix = 0'i32
-      if cur.runeIdx < totalRunes and cur.byteIdx < s.len:
+      if hasExtPic and cur.runeIdx < totalRunes and cur.byteIdx < s.len and
+         isExtendedPictographic(s.runeAt(cur.byteIdx)):
         let (afterNext, nextRune) = consumeCursorRune(s, cur)
         cur = afterNext
         inc consumed
+        hasExtPic = true
         if isRegionalIndicator(nextRune):
           inc riSuffix
         else:

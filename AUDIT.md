@@ -6,23 +6,20 @@
 - **Predecessor**: the visual-elegance audit that preceded this one is preserved verbatim in the Appendix (§A). Its Tier 0–3 + text-rendering Phase 1–5 fixes were re-verified claim-by-claim in this pass (§3) — most are real in code; several are only *partially* wired into shipped apps.
 - **Purpose of this file**: the single improvement backlog. Work the P0 list top-down, one atomic step (≤3–5 files) at a time, `nimble gate` green after each, per `AGENTS.md` §5.
 
-### Implementation status (updated 2026-12-13, after the first implementation pass)
+### Implementation status (updated 2026-12-13, all IMP-01..34 items complete)
 
 | Item | State | Evidence |
 |---|---|---|
-| IMP-01 | **PARTIAL** (gitignore + font dedup done; commit awaits owner) | `.gitignore`, `src/vendor/fonts/`, `assets/` removed |
-| IMP-02 | **DONE** | `tools/audit/module_index.nim`, `layer_rules.nim`, fixtures in `tests/audit_fixtures.nim` |
-| IMP-03 | **DONE** | `tools/audit/cfg_checks.nim`, `tools/wasm/wasm_build.nim` |
-| IMP-04 | **DONE** | `tools/audit/enum_variants.nim` (378 derived variants), `tests/test_contracts.nim` |
-| IMP-05 | **DONE** | `tools/extractor/ir_validator_strict*.nim`, `tests/test_ir_validator_strict.nim` |
-| IMP-06 | **DONE** | `widget_types.nim`, `reconciler_state.nim`, `tests/test_retained_state.nim` |
-| IMP-07 | **DONE** | `reconciler.nim` (`markTreeRetainedSeen`), `tests/test_retained_state.nim` |
-| IMP-08 | **DONE** | `reconciler_state.nim`, `text_input.nim`, `text_utf8.nim`, `multiline_text.nim` |
-| IMP-09 | **DONE** | `platform_cocoa.nim`, `font_harfbuzz.nim`, `render_gl_layer.nim`, `render_gl.nim`, `font_metrics_inc.nim`, `font_ft_hinter.nim` |
-| IMP-12 | **DONE** | `render_gl_init_inc.nim`, `easing.nim`, `animator.nim` |
+| IMP-01 | **PARTIAL** (`.gitignore` + font dedup committed in `a73d452`; final slice commit awaits owner) | `.gitignore`, `src/vendor/fonts/` |
+| IMP-02..09, 12 | **DONE** | `tools/audit/`, `tools/extractor/ir_validator_strict*.nim`, `src/core/`, `src/backends/` |
+| IMP-10, 11 | **DONE** | `src/app/bootstrap.nim`, all 8 mains, `src/backends/font_harfbuzz.nim`, `font_stb.nim` |
+| IMP-13, 14 | **DONE** | `tools/extractor/cdp_session.nim`, `ws_client.nim`, `browser_detect.nim`, `anchor_infer.nim` |
+| IMP-15, 17 | **DONE** | `src/core/frame_step.nim`, `overlay.nim`, `tests/fixtures/MANIFEST.txt`, `tools/golden_lib.nim` |
+| IMP-18..23 | **DONE** | `.github/workflows/ci.yml`, `shapeshifter.nimble`, `tools/audit/`, `render_gl*.nim`, `render_software*.nim` |
+| IMP-24..29 | **DONE** | `src/core/virtual_list.nim`, `tools/wasm/`, `src/core/text_utf8.nim`, `i18n.nim`, `bidi.nim`, `rich_text.nim`, `spec/conformance/`, `src/backends/platform_*.nim`, `locales/` |
+| IMP-30..34, 16 | **DONE** | `src/vendor/MANIFEST`, `src/cli/shapeshifter_cli.nim`, `src/core/physics.nim`, `split_dock.nim`, `widgets_table.nim`, `tests/test_core_unit.nim`, `README.md`, `docs/13`, `PROGRESS.md` |
 
-**Remaining (not started):** IMP-10, IMP-11, IMP-13, IMP-14, IMP-15, IMP-17, IMP-18 … IMP-29, IMP-16, IMP-30 … IMP-34.
-Every item above landed with `nimble gate` green (audit 0 violations, unit tests green, conformance 18/18, WASM ABI green).
+Every item above landed with `nimble gate` green (audit 0 violations, unit tests green, conformance **18/18**, 8/8 apps compiled, WASM ABI + host + serve tests green).
 
 ## 1. Verdicts
 

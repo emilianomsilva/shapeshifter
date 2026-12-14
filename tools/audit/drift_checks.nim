@@ -230,7 +230,49 @@ proc auditDriftChecks*(rootDir: string; confCount: int; widgetKinds: HashSet[str
           errors.add("README.md: anti-drift: conformance fraction " & $a & "/" & $b &
             " != " & $confCount & " spec/conformance/*.json suites")
   # Fixture/build drift: committed clean-checkout fixtures must byte-match
-  # fresh extractor output whenever build/ exists (auditor E-M4).
+  # fresh extractor output whenever build/ exists (auditor E-M4), AND
+  # must match tests/fixtures/MANIFEST.txt alongside ui/*.html (IMP-17).
+  proc fnv1a64Str(data: string): string =
+    var h = 14695981039346656037'u64
+    for ch in data:
+      h = h xor uint64(ord(ch))
+      h *= 1099511628211'u64
+    result = ""
+    var shift = 60
+    while shift >= 0:
+      result.add("0123456789abcdef"[int((h shr shift) and 0xf'u64)])
+      shift -= 4
+
+  let fixturesDir = rootDir / "tests" / "fixtures"
+  let manifestPath = fixturesDir / "MANIFEST.txt"
+  if dirExists(fixturesDir):
+    if not fileExists(manifestPath):
+      errors.add("tests/fixtures/MANIFEST.txt: missing fixture hash manifest")
+    else:
+      var seenScreens: seq[string] = @[]
+      for rawLine in readFile(manifestPath).splitLines():
+        let line = rawLine.strip()
+        if line.len == 0 or line.startsWith("#"): continue
+        let parts = line.splitWhitespace()
+        if parts.len != 3:
+          errors.add("tests/fixtures/MANIFEST.txt: malformed entry `" & line & "`")
+          continue
+        let sName = parts[0]
+        seenScreens.add(sName)
+        let htmlPath = rootDir / "ui" / (sName & ".html")
+        let fixPath = fixturesDir / (sName & ".ssir.json")
+        if not fileExists(htmlPath) or not fileExists(fixPath):
+          errors.add("tests/fixtures/MANIFEST.txt: missing ui/ or fixture for `" & sName & "`")
+          continue
+        if fnv1a64Str(readFile(htmlPath)) != parts[1]:
+          errors.add("ui/" & sName & ".html: changed vs tests/fixtures/MANIFEST.txt (re-extract and update fixture + manifest)")
+        if fnv1a64Str(readFile(fixPath)) != parts[2]:
+          errors.add("tests/fixtures/" & sName & ".ssir.json: stale or modified vs MANIFEST.txt")
+      for sName in ["main", "showcase_phase9", "cloud_pipeline_p10", "media_vault_p11",
+                    "quant_desk_p12", "studio_3d_table_p13", "hybrid_widgets_p14"]:
+        if sName notin seenScreens:
+          errors.add("tests/fixtures/MANIFEST.txt: missing required screen `" & sName & "`")
+
   for screenName in ["main", "showcase_phase9", "cloud_pipeline_p10", "media_vault_p11",
                      "quant_desk_p12", "studio_3d_table_p13", "hybrid_widgets_p14"]:
     let built = rootDir / "build" / (screenName & ".ssir.json")

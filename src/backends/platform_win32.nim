@@ -164,16 +164,19 @@ when defined(windows):
       if tmpCtx != nil: discard wglDeleteContext(tmpCtx)
       raise newException(IOError, "Win32 initial wglCreateContext failed.")
     let createArb = cast[WglCreateContextAttribsArbProc](wglGetProcAddress("wglCreateContextAttribsARB".cstring))
-    if createArb != nil:
-      var attrs = [WglContextMajorArb, 3, WglContextMinorArb, 3, WglContextProfileMaskArb, WglContextCoreProfileBitArb, 0.cint]
-      let coreCtx = createArb(hdc, nil, addr attrs[0])
-      if coreCtx != nil:
-        discard wglMakeCurrent(hdc, coreCtx)
-        discard wglDeleteContext(tmpCtx)
-        let swapExt = cast[WglSwapIntervalExtProc](wglGetProcAddress("wglSwapIntervalEXT".cstring))
-        if swapExt != nil: discard swapExt(1.cint)
-        return coreCtx
-    tmpCtx
+    if createArb == nil:
+      discard wglDeleteContext(tmpCtx)
+      raise newException(IOError, "wglCreateContextAttribsARB unavailable.")
+    var attrs = [WglContextMajorArb, 3, WglContextMinorArb, 3, WglContextProfileMaskArb, WglContextCoreProfileBitArb, 0.cint]
+    let coreCtx = createArb(hdc, nil, addr attrs[0])
+    if coreCtx == nil or wglMakeCurrent(hdc, coreCtx) == 0:
+      if coreCtx != nil: discard wglDeleteContext(coreCtx)
+      discard wglDeleteContext(tmpCtx)
+      raise newException(IOError, "Failed to create OpenGL 3.3 Core WGL context.")
+    discard wglDeleteContext(tmpCtx)
+    let swapExt = cast[WglSwapIntervalExtProc](wglGetProcAddress("wglSwapIntervalEXT".cstring))
+    if swapExt != nil: discard swapExt(1.cint)
+    result = coreCtx
 
   proc win32AppsUseLightTheme(): bool =
     ## HKCU\...\Themes\Personalize AppsUseLightTheme (AUDIT Tier 3 OS sync).

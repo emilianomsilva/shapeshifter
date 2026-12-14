@@ -62,8 +62,8 @@ Verified on Linux x86_64 (Nim 2.4.2, zero warnings, zero errors under strict `ni
 
 | Check / Artifact | Measured Result |
 |---|---|
-| `nimble audit` | **0 violations, 0 notes** (all `.nim` files in `src/` & `tools/` `<= 349` LOC) |
-| `nimble test` | **16/16** headless unit test suites passing |
+| `nimble audit` | **0 violations** (strict `nim.cfg`, layer allowlists, derived enum exhaustiveness) |
+| `nimble test` | **100% passing** headless unit test suites |
 | `nimble conformance` | **18/18** language-agnostic JSON conformance suites passing |
 | Live GPU & Chrome CDP Suites | `test_native_gl_smoke.nim` (X11/GLX + Wayland/EGL, 4K, 120Hz), `test_gpu_smoke.nim`, `test_extractor_cdp.nim` all passing |
 | `build/bin/shapeshifter_app` | **1,064,736 B (1.02 MiB)** (`-d:release`, `ldd`: only `libm`/`libc`, zero `libSDL2`) |
@@ -188,7 +188,7 @@ uniform corner radius in the Canvas2D host. Full rationale: `adr/ADR-010-wasm-ta
 
 Documented transparently in [docs/13_FLUTTER_STYLE_WIDGET_SPEC.md](docs/13_FLUTTER_STYLE_WIDGET_SPEC.md#10-theme-parity-2d3d-engine-parity--current-limitations) and [docs/09_WEBVIEW_PARITY_VISION.md](docs/09_WEBVIEW_PARITY_VISION.md#4-current-implementation-status--known-limitations):
 
-- **Media Formats**: Runtime image decoding (`src/src/vendor/stb_image.h`) covers **PNG, JPEG, and GIF (first frame only)** (no runtime PDF, WebP, animated GIF playback, or arbitrary SVG XML DOM parsing); GPU image textures use trilinear mipmaps (Phase 18.2), glyph atlases stay un-mipmapped. `<ss-sprite kind="image" src=...>` local/data-URI sources are inlined at bake time (Phase 18.4); remote http(s) sprite sources are not fetched.
+- **Media Formats**: Runtime image decoding (`src/vendor/stb_image.h`) covers **PNG, JPEG, and GIF (first frame only)** (no runtime PDF, WebP, animated GIF playback, or arbitrary SVG XML DOM parsing); GPU image textures use trilinear mipmaps (Phase 18.2), glyph atlases stay un-mipmapped. `<ss-sprite kind="image" src=...>` local/data-URI sources are inlined at bake time (Phase 18.4); remote http(s) sprite sources are not fetched. (For offline/CI builds without Chrome, copy committed fixtures: `mkdir -p build && cp tests/fixtures/*.ssir.json build/`.)
 - **3D & 2D Feature Ceiling**: 3D supports Blinn-Phong + PBR metallic/roughness terms (Phase 20.4), hemisphere/rim lighting, wireframe, directional shadow mapping (Phase 20.3, opt-in `castShadow`/`receiveShadow`), and a 4x MSAA resolve (Phase 20.1) in the GL renderer (software renderer: shadows + PBR terms, no MSAA). Still absent: shadow-casting wireframes, glTF skeletal animation, and spatial audio. `Sprite2DNode.blend` additive/multiply modes are implemented in both renderers (Phase 18.1).
 - **OS Backends**: Native Linux X11/GLX and Wayland/EGL paths run live GPU tests. Wayland clipboard via `wl_data_device` (selection source/offer, `src/backends/wayland_clipboard.nim`) and `wp_cursor_shape_manager_v1` cursor shapes are implemented (Phase 19.1, live-verified on this compositor; serve-on-poll semantics). Win32 and Cocoa adapters remain ABI-checked on Linux and **unverified on physical Windows/macOS hardware** per ADR-007 decision D2 — CI runs them non-blocking (`.github/workflows/ci.yml`).
 - **Widget Event Handling**: Widgets are descriptive trees; events are dispatched by widget `id` from the `seq[UiEvent]` stream. ADR-008 (accepted 2026-12-11, implementation in Phase 17) adds both a portable event-by-ID router and Nim closure sugar (`onPress`-style fields) on top of it.

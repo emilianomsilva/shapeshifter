@@ -4,11 +4,7 @@
 
 import std/[dynlib, math, os, posix, strutils, times]
 import contracts/events
-import ./wayland_abi
-import ./wayland_clipboard
-import ./wayland_load
-import ./platform_wayland_win
-import ./gl_loader
+import ./[wayland_abi, wayland_clipboard, wayland_load, wayland_text_input, platform_wayland_win, gl_loader]
 
 
 
@@ -228,6 +224,8 @@ proc onRegGlobal(data, reg: pointer; name: uint32; iface: cstring; ver: uint32) 
     wlBindDataManager(wp, name, ver)
   elif s == "wp_cursor_shape_manager_v1":
     wlBindCursorManager(wp, name, ver)
+  elif s == "zwp_text_input_manager_v3":
+    wlBindTextInputManager(wp, name, ver)
   elif s == "wl_output" and wp.outputObj == nil and wp.libs.wl.ifaceOutput != nil:
     let v = min(ver, 4'u32); var args = [wlArgU(name), wlArgS(wp.libs.wl.ifaceOutput.name), wlArgU(v), wlArgP(nil)]
     wp.outputObj = wp.wlMarshal(reg, WlRegistryBind, wp.libs.wl.ifaceOutput, v, 0'u32, addr args[0])
@@ -370,11 +368,12 @@ proc initWaylandPlatform*(title: string; width, height, minW, minH: int32; hidde
   if cfg == nil:
     wp.destroy(); raise newException(IOError, "eglChooseConfig failed on Wayland.")
   var ctxAttrs = [EglContextMajorVersion, 3, EglContextMinorVersion, 3, EglContextOpenGlProfileMask, EglContextCoreProfileBit, EglNone]
+  wp.eglCfg = cfg
   wp.eglCtx = libs.egl.eglCreateCtx(wp.eglDpy, cfg, nil, addr ctxAttrs[0])
   wp.eglSurf = libs.egl.eglCreateWinSurf(wp.eglDpy, cfg, wp.eglWin, nil)
   if wp.eglCtx == nil or wp.eglSurf == nil or libs.egl.eglMakeCurrent(wp.eglDpy, wp.eglSurf, wp.eglSurf, wp.eglCtx) == 0:
     wp.destroy(); raise newException(IOError, "Wayland EGL 3.3 Core context creation failed.")
-  discard libs.egl.eglSwapInterval(wp.eglDpy, 1)
+  initWlFramePacing(wp)
   if wp.envDebugScale:
     echo "[sscale] dpi=", wp.dpiScale, " frac120=", wp.fracScale120,
          " output=", wp.outputScaleF, " samples=", wp.chosenSamples,
@@ -386,7 +385,9 @@ proc initWaylandPlatform*(title: string; width, height, minW, minH: int32; hidde
 proc getSizes*(wp: WaylandPlatform): tuple[logicalW, logicalH, drawableW, drawableH: int32] =
   (wp.winW, wp.winH, physDim(wp, wp.winW), physDim(wp, wp.winH))
 
-proc swapBuffers*(wp: WaylandPlatform) = discard wp.libs.egl.eglSwapBuffers(wp.eglDpy, wp.eglSurf)
+proc swapBuffers*(wp: WaylandPlatform) =
+  requestWlFrame(wp)
+  discard wp.libs.egl.eglSwapBuffers(wp.eglDpy, wp.eglSurf)
 proc setSwapInterval*(wp: WaylandPlatform; interval: int32) = discard wp.libs.egl.eglSwapInterval(wp.eglDpy, cint(interval))
 proc setWindowTitle*(wp: WaylandPlatform; title: string) =
   var tArg = [wlArgS(title.cstring)]
@@ -424,13 +425,14 @@ proc destroy*(wp: WaylandPlatform) =
   if wp == nil or wp.dpy == nil: return
   gWaylandEglGetProc = nil
   let L = wp.libs
+  cancelWlFrame(wp)
   if wp.eglDpy != nil:
     discard L.egl.eglMakeCurrent(wp.eglDpy, nil, nil, nil)
     if wp.eglSurf != nil: discard L.egl.eglDestroySurf(wp.eglDpy, wp.eglSurf)
     if wp.eglCtx != nil: discard L.egl.eglDestroyCtx(wp.eglDpy, wp.eglCtx)
     discard L.egl.eglTerminate(wp.eglDpy)
   if wp.eglWin != nil: L.egl.eglWinDestroy(wp.eglWin)
-  for p in [wp.clipSource, wp.selectionOffer, wp.dataDevice, wp.dataManager, wp.cursorDevice, wp.cursorManager, wp.decorationObj, wp.viewportObj, wp.fracScaleObj, wp.fracManager, wp.viewporter, wp.decorationMgr, wp.outputObj, wp.xdgTop, wp.xdgSurf, wp.wlSurf, wp.pointerObj, wp.kbdObj, wp.seat, wp.wmBase, wp.compositor, wp.reg]:
+  for p in [wp.dndOffer, wp.textInputObj, wp.textInputMgr, wp.clipSource, wp.selectionOffer, wp.dataDevice, wp.dataManager, wp.cursorDevice, wp.cursorManager, wp.decorationObj, wp.viewportObj, wp.fracScaleObj, wp.fracManager, wp.viewporter, wp.decorationMgr, wp.outputObj, wp.xdgTop, wp.xdgSurf, wp.wlSurf, wp.pointerObj, wp.kbdObj, wp.seat, wp.wmBase, wp.compositor, wp.reg]:
     if p != nil: L.wl.wlProxyDestroy(p)
   if wp.xkbState != nil: L.xkb.xkbStateUnref(wp.xkbState)
   if wp.xkbKeymap != nil: L.xkb.xkbKeymapUnref(wp.xkbKeymap)

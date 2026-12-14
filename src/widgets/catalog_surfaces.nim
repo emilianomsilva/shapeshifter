@@ -123,7 +123,8 @@ func firstWeekday*(year: int32; month: int32): int32 =
   (h + 6'i32) mod 7'i32
 
 proc datePicker*(id: string; year: int32; month: int32; day: int32;
-                 theme = defaultDarkTheme()): Widget =
+                 theme = defaultDarkTheme();
+                 onEvent: proc (ev: UiEvent) {.closure.} = nil): Widget =
   requireWidgetId(id, "datePicker")
   let y = max(1'i32, year)
   let mo = clamp(month, 1'i32, 12'i32)
@@ -142,8 +143,15 @@ proc datePicker*(id: string; year: int32; month: int32; day: int32;
     cur.add(sizedBox(36.0'f32, 28.0'f32))
   for d in 1'i32 .. dim:
     ## AUDIT bug #13: tight cell padding (button defaults left 4px of text).
+    let dayVal = d
+    let dayCb = onEvent
+    let pickerId = id
     var dayBtn = button(id & ":day:" & $d, $d, "", selVariant(d == dSel),
-                        fixedW = 36.0'f32, fixedH = 28.0'f32, theme = theme)
+                        fixedW = 36.0'f32, fixedH = 28.0'f32,
+                        onPress = (if dayCb != nil:
+                                     proc () {.closure.} = dayCb(UiEvent(kind: evChange, targetId: pickerId, rowIndex: dayVal))
+                                   else: nil),
+                        theme = theme)
     let cellPad = padAll(2.0'f32)
     dayBtn.styleNormal.padding = cellPad
     dayBtn.styleHover.padding = cellPad
@@ -177,13 +185,22 @@ func twoDigit(v: int32): string {.inline.} =
   if v < 10'i32: "0" & $v else: $v
 
 proc timePicker*(id: string; hour: int32; minute: int32;
-                 theme = defaultDarkTheme()): Widget =
+                 theme = defaultDarkTheme();
+                 onEvent: proc (ev: UiEvent) {.closure.} = nil): Widget =
   requireWidgetId(id, "timePicker")
   let hSel = clamp(hour, 0'i32, 23'i32)
   let mSel = clamp(minute, 0'i32, 59'i32)
+  let tpCb = onEvent
+  let tpId = id
   ## AUDIT §5.2: full hour/minute grids (was 4 hardcoded hours/minutes).
-  proc cellBtn(cid, label: string; sel: bool): Widget =
-    result = button(cid, label, "", selVariant(sel), fixedW = 40.0'f32, fixedH = 28.0'f32, theme = theme)
+  proc cellBtn(cid, label: string; sel: bool; packedVal: int32): Widget =
+    let cb = tpCb
+    let pid = tpId
+    result = button(cid, label, "", selVariant(sel), fixedW = 40.0'f32, fixedH = 28.0'f32,
+                    onPress = (if cb != nil:
+                                 proc () {.closure.} = cb(UiEvent(kind: evChange, targetId: pid, rowIndex: packedVal))
+                               else: nil),
+                    theme = theme)
     let cellPad = padAll(2.0'f32)
     result.styleNormal.padding = cellPad
     result.styleHover.padding = cellPad
@@ -192,7 +209,7 @@ proc timePicker*(id: string; hour: int32; minute: int32;
   var hourRows: seq[Widget] = @[]
   var hRow: seq[Widget] = @[]
   for h in 0'i32 .. 23'i32:
-    hRow.add(cellBtn(id & ":hour:" & $h, twoDigit(h), h == hSel))
+    hRow.add(cellBtn(id & ":hour:" & $h, twoDigit(h), h == hSel, h * 60'i32 + mSel))
     if hRow.len == 8:
       hourRows.add(row(id = id & ":hours:" & $hourRows.len, gap = 4.0'f32, children = hRow))
       hRow = @[]
@@ -202,7 +219,7 @@ proc timePicker*(id: string; hour: int32; minute: int32;
   var mRow: seq[Widget] = @[]
   for m in 0'i32 .. 55'i32:
     if m mod 5'i32 != 0'i32: continue
-    mRow.add(cellBtn(id & ":min:" & $m, twoDigit(m), m == mSel))
+    mRow.add(cellBtn(id & ":min:" & $m, twoDigit(m), m == mSel, hSel * 60'i32 + m))
     if mRow.len == 6:
       minRows.add(row(id = id & ":mins:" & $minRows.len, gap = 4.0'f32, children = mRow))
       mRow = @[]

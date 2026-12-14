@@ -144,8 +144,8 @@ void main() {
 in vec2 vUv;
 in vec4 vColor;
 uniform sampler2D uAtlas;
-layout(location = 0) out vec4 outFg;
-layout(location = 1) out vec4 outCov;
+layout(location = 0, index = 0) out vec4 outFg;
+layout(location = 0, index = 1) out vec4 outCov;
 uniform vec4 uClipRect;
 uniform vec4 uClipRadii;
 uniform float uClipOn;

@@ -1,7 +1,7 @@
 ## Pure UI screen IR and node contracts mirroring spec/ir_schema_v1.json & v2.0.0.
 ## Layer 1 (contracts): imports geometry and style only.
 
-import ./[animation_types, geometry, layout_types, reactive_types, scene_types, style, typography_types, widget_types]
+import ./[animation_types, geometry, layout_ext_types, layout_types, reactive_types, scene_types, style, typography_types, widget_types]
 
 const
   IrSchemaVersion* = "1.0.0"   ## spec/ir_schema_v1.json
@@ -144,6 +144,11 @@ type
     axisHorizontal*: bool ## true for horizontal list/grid/page viewports
     pageIndex*: int32 ## wkPageView current page (0-based)
     crossCount*: int32 ## wkGridView column count; 0 = single-column list
+    crossSpacing*: float32 ## wkGridView cell spacing px
+    childAspect*: float32 ## wkGridView cell w/h ratio (0 = uses rowHeight)
+    isPageView*: bool ## wkPageView full-width page items + snap
+    hasScrollContent*: bool ## wkSingleChildScroll draws scrollbar from itemCount even with rows.len == 0
+    physics*: ScrollPhysics ## spClamping / spBouncing / spNeverScroll
     selectedIndex*: int32 ## NoRow when nothing is selected
     hoveredIndex*: int32  ## NoRow when the pointer is not over a row
     draggingScrollbar*: bool
@@ -230,6 +235,8 @@ type
     caretRuneIdx*: int32        ## caret position in Unicode code points
     selectionAnchor*: int32     ## == caretRuneIdx means "no selection"
     scrollOffsetX*: float32     ## horizontal text scroll of a textInput
+    preeditText*: string        ## runtime-only active IME composition preedit
+    preeditCursor*: int32       ## caret rune offset within preeditText
     list*: VirtualListState     ## nkViewport only
     taState*: TextAreaState     ## nkTextArea only
 

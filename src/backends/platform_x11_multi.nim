@@ -24,6 +24,9 @@ proc openDetachedWindow*(p: X11Platform; title: string; width, height: int32): D
     colormap: p.cmap, borderPixel: 0'u64, backgroundPixel: 0x090e1a'u64,
     eventMask: ExposureMask or KeyPressMask or StructureNotifyMask or PointerMotionMask or ButtonPressMask or ButtonReleaseMask
   )
+  if p.auxWin != 0'u64:
+    discard xDestroyWindow(p.dpy, p.auxWin)
+    p.auxWin = 0'u64
   let w = xCreateWindow(p.dpy, root, 60, 60, cuint(pw), cuint(ph), 0, p.viDepth, InputOutput,
                         p.visualPtr, CwBorderPixel or CwBackPixel or CwColormap or CwEventMask, addr swa)
   if w == 0'u64:

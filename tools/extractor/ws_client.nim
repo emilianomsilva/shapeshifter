@@ -1,7 +1,7 @@
 ## Minimal, strict RFC 6455 client-only WebSocket over std/net (loopback only).
 ## Zero external packages; uses sha1_pure for Sec-WebSocket-Accept validation.
 
-import std/[base64, net, strformat, strutils, sysrand]
+import std/[base64, net, strformat, strutils, sysrand, times, unicode]
 import ./sha1_pure
 
 const
@@ -11,6 +11,8 @@ const
 type
   WsFrame* = object
     fin*: bool
+    rsv*: uint8
+    masked*: bool
     opcode*: uint8
     payload*: string
 
@@ -77,12 +79,30 @@ proc encodeClientFrame*(opcode: uint8; payload: string; fin = true): string =
   let maskKey = [uint8(rnd[0]), uint8(rnd[1]), uint8(rnd[2]), uint8(rnd[3])]
   result = encodeWsFrameWithMask(opcode, payload, masked = true, maskKey, fin)
 
+proc sendAll*(sock: Socket; data: string) =
+  ## Sends the entire buffer over sock, looping on partial writes.
+  if data.len == 0:
+    return
+  var sent = 0
+  while sent < data.len:
+    let n = sock.send(unsafeAddr data[sent], data.len - sent)
+    if n <= 0:
+      raise newException(IOError, "WebSocket send failed (connection closed).")
+    inc sent, n
+
+proc remainingMs(deadline: float): int =
+  let rem = int((deadline - epochTime()) * 1000.0)
+  if rem <= 0:
+    raise newException(IOError, "WebSocket operation timed out.")
+  result = rem
+
 proc readHttpHeaders(sock: Socket; timeoutMs: int): string =
-  ## Reads byte-by-byte until CRLFCRLF so frame bytes after headers stay untouched.
+  ## Reads byte-by-byte until CRLFCRLF using an absolute deadline.
+  let deadline = epochTime() + float(max(1, timeoutMs)) / 1000.0
   var buf = newStringOfCap(512)
   var ch = ""
   while buf.len < MaxHeaderBytes:
-    let got = sock.recv(ch, 1, timeoutMs)
+    let got = sock.recv(ch, 1, remainingMs(deadline))
     if got <= 0:
       raise newException(IOError, "Unexpected EOF during WebSocket HTTP upgrade handshake.")
     buf.add(ch[0])
@@ -90,24 +110,28 @@ proc readHttpHeaders(sock: Socket; timeoutMs: int): string =
       return buf
   raise newException(IOError, "WebSocket HTTP upgrade response exceeded 16 KB.")
 
-proc readExactBytes(sock: Socket; nBytes, timeoutMs: int): string =
+proc readExactBytesDeadline(sock: Socket; nBytes: int; deadline: float): string =
   if nBytes == 0:
     return ""
   var buf = newStringOfCap(nBytes)
   var chunk = ""
   while buf.len < nBytes:
-    let got = sock.recv(chunk, nBytes - buf.len, timeoutMs)
+    let got = sock.recv(chunk, nBytes - buf.len, remainingMs(deadline))
     if got <= 0:
       raise newException(IOError, "Unexpected EOF reading WebSocket frame payload.")
     buf.add(chunk)
   result = buf
 
 proc readRawFrame*(sock: Socket; timeoutMs: int): WsFrame =
-  ## Decodes one RFC 6455 frame (7-bit, 16-bit, or 64-bit length; masked or unmasked).
-  let hdr = readExactBytes(sock, 2, timeoutMs)
+  ## Decodes one RFC 6455 frame with an absolute deadline and structural validation.
+  let deadline = epochTime() + float(max(1, timeoutMs)) / 1000.0
+  let hdr = readExactBytesDeadline(sock, 2, deadline)
   let b0 = uint8(ord(hdr[0]))
   let b1 = uint8(ord(hdr[1]))
   let fin = (b0 and 0x80'u8) != 0'u8
+  let rsv = b0 and 0x70'u8
+  if rsv != 0'u8:
+    raise newException(IOError, fmt"WebSocket frame has non-zero RSV bits: 0x{rsv:02x}")
   let opcode = b0 and 0x0F'u8
   let masked = (b1 and 0x80'u8) != 0'u8
   let lenCode = uint64(b1 and 0x7F'u8)
@@ -116,28 +140,30 @@ proc readRawFrame*(sock: Socket; timeoutMs: int): WsFrame =
   if lenCode <= 125'u64:
     payloadLen = lenCode
   elif lenCode == 126'u64:
-    let ext = readExactBytes(sock, 2, timeoutMs)
+    let ext = readExactBytesDeadline(sock, 2, deadline)
     payloadLen = (uint64(ord(ext[0])) shl 8) or uint64(ord(ext[1]))
   else:
-    let ext = readExactBytes(sock, 8, timeoutMs)
+    let ext = readExactBytesDeadline(sock, 8, deadline)
     for i in 0 ..< 8:
       payloadLen = (payloadLen shl 8) or uint64(ord(ext[i]))
 
+  if (opcode and 0x08'u8) != 0'u8 and (not fin or payloadLen > 125'u64):
+    raise newException(IOError, "Invalid or oversized WebSocket control frame.")
   if payloadLen > uint64(MaxPayloadBytes):
     raise newException(IOError, fmt"WebSocket frame too large: {payloadLen} bytes.")
 
   var maskKey: array[4, uint8] = [0'u8, 0'u8, 0'u8, 0'u8]
   if masked:
-    let mBytes = readExactBytes(sock, 4, timeoutMs)
+    let mBytes = readExactBytesDeadline(sock, 4, deadline)
     for i in 0 ..< 4:
       maskKey[i] = uint8(ord(mBytes[i]))
 
-  var payload = readExactBytes(sock, int(payloadLen), timeoutMs)
+  var payload = readExactBytesDeadline(sock, int(payloadLen), deadline)
   if masked:
     for i in 0 ..< payload.len:
       payload[i] = char(uint8(ord(payload[i])) xor maskKey[i and 3])
 
-  result = WsFrame(fin: fin, opcode: opcode, payload: payload)
+  result = WsFrame(fin: fin, rsv: rsv, masked: masked, opcode: opcode, payload: payload)
 
 proc close*(ws: WsClient) =
   if ws != nil and ws.connected:
@@ -169,7 +195,7 @@ proc wsConnect*(wsUrl: string; timeoutMs = 5000): WsClient =
     "Connection: Upgrade\r\n" &
     "Sec-WebSocket-Key: " & clientKey & "\r\n" &
     "Sec-WebSocket-Version: 13\r\n\r\n"
-  sock.send(req)
+  sendAll(sock, req)
 
   let rawHeaders = readHttpHeaders(sock, timeoutMs)
   let headerLines = splitLines(rawHeaders)
@@ -197,7 +223,7 @@ proc wsConnect*(wsUrl: string; timeoutMs = 5000): WsClient =
 proc sendText*(ws: WsClient; text: string) =
   if ws == nil or not ws.connected:
     raise newException(IOError, "Cannot send on closed WebSocket client.")
-  ws.sock.send(encodeClientFrame(0x1'u8, text, fin = true))
+  sendAll(ws.sock, encodeClientFrame(0x1'u8, text, fin = true))
 
 proc recvText*(ws: WsClient): string =
   ## Reads a complete UTF-8 text message, assembling fragmented frames and
@@ -206,20 +232,23 @@ proc recvText*(ws: WsClient): string =
     raise newException(IOError, "Cannot read from closed WebSocket client.")
   var assembled = ""
   var inFragment = false
+  var isTextMsg = true
   var frameCount = 0
   while true:
     inc frameCount
     if frameCount > 100_000:
       raise newException(IOError, "WebSocket frame budget exceeded (broken/looping peer).")
     let frame = readRawFrame(ws.sock, ws.timeoutMs)
+    if frame.masked:
+      raise newException(IOError, "Server sent masked WebSocket frame (RFC 6455 violation).")
     case frame.opcode
     of 0x9'u8:
-      ws.sock.send(encodeClientFrame(0xA'u8, frame.payload, fin = true))
+      sendAll(ws.sock, encodeClientFrame(0xA'u8, frame.payload, fin = true))
     of 0xA'u8:
       discard
     of 0x8'u8:
       try:
-        ws.sock.send(encodeClientFrame(0x8'u8, "", fin = true))
+        sendAll(ws.sock, encodeClientFrame(0x8'u8, "", fin = true))
       except CatchableError:
         discard
       ws.close()
@@ -227,10 +256,13 @@ proc recvText*(ws: WsClient): string =
     of 0x1'u8, 0x2'u8:
       if inFragment:
         raise newException(IOError, "Unexpected non-continuation data frame during fragmented message.")
+      isTextMsg = frame.opcode == 0x1'u8
       assembled = frame.payload
       if assembled.len > 64 * 1024 * 1024:
         raise newException(IOError, "WebSocket message exceeds 64 MiB assembly cap.")
       if frame.fin:
+        if isTextMsg and validateUtf8(assembled) != -1:
+          raise newException(IOError, "Invalid UTF-8 in WebSocket text frame.")
         return assembled
       inFragment = true
     of 0x0'u8:
@@ -240,6 +272,8 @@ proc recvText*(ws: WsClient): string =
       if assembled.len > 64 * 1024 * 1024:
         raise newException(IOError, "WebSocket message exceeds 64 MiB assembly cap.")
       if frame.fin:
+        if isTextMsg and validateUtf8(assembled) != -1:
+          raise newException(IOError, "Invalid UTF-8 in WebSocket text frame.")
         return assembled
     else:
       raise newException(IOError, fmt"Unsupported WebSocket opcode: 0x{frame.opcode:02x}")

@@ -37,3 +37,24 @@ func inferAnchor*(r1, r2: Rect; refW1, refH1, refW2, refH2: float32;
     minW: minW,
     minH: minH
   )
+
+func evalInferredRect*(anc: AnchorSpec; r1: Rect; refW1, refH1, w, h: float32): Rect =
+  ## Evaluates an inferred AnchorSpec at a given viewport size (w, h).
+  let dW = w - refW1
+  let dH = h - refH1
+  result = Rect(
+    x: r1.x + anc.ax * dW,
+    y: r1.y + anc.ay * dH,
+    w: max(anc.minW, r1.w + anc.aw * dW),
+    h: max(anc.minH, r1.h + anc.ah * dH)
+  )
+
+func maxAnchorResidual*(anc: AnchorSpec; r1, r3: Rect;
+                        refW1, refH1, refW3, refH3: float32): float32 =
+  ## Returns the max pixel residual between the linear anchor prediction at
+  ## (refW3, refH3) and the observed 3rd-sample rect r3.
+  let pred = evalInferredRect(anc, r1, refW1, refH1, refW3, refH3)
+  result = max(
+    max(abs(pred.x - r3.x), abs(pred.y - r3.y)),
+    max(abs(pred.w - r3.w), abs(pred.h - r3.h))
+  )

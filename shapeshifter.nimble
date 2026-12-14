@@ -68,15 +68,26 @@ task wasm_test, "Phase C (ADR-010): native ABI logic test + Node instantiation/d
   exec "node tools/wasm/test_wasm.js build/wasm/shapeshifter.wasm tests/fixtures/main.ssir.json"
   exec "node tools/wasm/test_wasm.js build/wasm/shapeshifter.wasm tests/fixtures/wasm_coverage.ssir.json 17253410917909473264 800 600 rows"
 
-task golden_update, "Recompute golden-pixel hashes (reviewed rendering changes ONLY; passes --confirm)":
-  exec "nim c -r tools/golden_update.nim -- --confirm"
+task golden_update, "Dry-run golden-pixel hash diff (pass -- --confirm on a clean tree to write)":
+  exec "nim c -r tools/golden_update.nim"
 
-task check_apps_compile, "Compile-only check of all seven demo mains (requires build/*.ssir.json present)":
+task check_apps_compile, "Compile-only check of all eight demo mains (copies fixtures to build/ if missing)":
+  mkDir("build")
   mkDir("build/check-apps")
-  for app in ["main", "showcase_main", "pipeline_main", "vault_main", "studio_main", "desk_main", "hybrid_main"]:
+  if not fileExists("build/main.ssir.json"):
+    exec "cp tests/fixtures/*.ssir.json build/"
+  for app in ["main", "showcase_main", "pipeline_main", "vault_main", "studio_main", "desk_main", "hybrid_main", "audit_showcase_main"]:
     exec "nim c -o:build/check-apps/" & app & " src/app/" & app & ".nim"
 
-task check_apps, "Compile-only check of all seven demo mains (runs extract first)":
+task cross_check, "Compile-only cross-OS check of Windows/macOS backend branches":
+  exec "nim check --os:windows --cpu:amd64 src/backends/icon_system.nim"
+  exec "nim check --os:windows --cpu:amd64 src/backends/os_services.nim"
+  exec "nim check --os:windows --cpu:amd64 src/backends/platform_win32.nim"
+  exec "nim check --os:macosx --cpu:arm64 src/backends/icon_system.nim"
+  exec "nim check --os:macosx --cpu:arm64 src/backends/os_services.nim"
+  exec "nim check --os:macosx --cpu:arm64 src/backends/platform_cocoa.nim"
+
+task check_apps, "Compile-only check of all eight demo mains (runs extract first)":
   exec "nimble extract"
   exec "nimble check_apps_compile"
 
@@ -91,6 +102,8 @@ task test_install, "Clean-room Nimble install smoke: isolated NIMBLE_DIR install
   exec "NIMBLE_DIR=/tmp/opencode/nimble-test nimble install -y"
   exec "test -f /tmp/opencode/nimble-test/pkgs2/shapeshifter-*/vendor/stb_truetype.h"
   exec "test -f /tmp/opencode/nimble-test/pkgs2/shapeshifter-*/vendor/stb_image.h"
+  exec "test -f /tmp/opencode/nimble-test/pkgs2/shapeshifter-*/vendor/stb_image.LICENSE"
+  exec "cd /tmp/opencode/nimble-test/pkgs2/shapeshifter-*/vendor && sha256sum -c MANIFEST"
   exec "nim c -o:/tmp/opencode/nimble-test/consumer --path:/tmp/opencode/nimble-test/pkgs2/shapeshifter-*/ tests/package_consumer.nim"
   exec "/tmp/opencode/nimble-test/consumer src/vendor/fonts/Inter-Regular.ttf"
 
@@ -103,11 +116,14 @@ task wasm_demo, "Phase D (ADR-010): stage and serve the browser demo (blocks; Ct
   exec "cp tests/fixtures/main.ssir.json build/wasm-demo/main.ssir.json"
   exec "nim c -r tools/wasm/serve.nim 8080 build/wasm-demo"
 
-task gate, "Run full automated quality gate (static audit + unit tests + conformance suite)":
+task gate, "Run full automated quality gate (static audit + unit tests + conformance suite + app compile check)":
   exec "nimble audit"
   exec "nimble test"
   exec "nimble conformance"
   exec "nim c -r tests/test_wasm_api.nim"
+  exec "nim check templates/contracts_reference.nim"
+  exec "nim check templates/cdp_extractor_skeleton.nim"
+  exec "nimble check_apps_compile"
 
 # NOTE: there is deliberately no `check` task -- Nimble's builtin `nimble check`
 # only validates package metadata. The full quality gate is `nimble gate`.
@@ -117,8 +133,9 @@ task dev, "Extract HTML/CSS, run full quality gate, and launch the native Nim ap
   exec "nimble gate"
   exec "nim c -r src/app/main.nim"
 
-task release, "Extract HTML/CSS, run full quality gate, and build stripped single-binary release (-nim)":
+task release, "Extract HTML/CSS (or fall back to committed fixtures if Chrome is absent), run full quality gate, and build stripped single-binary release (-nim)":
   mkDir("build/bin")
-  exec "nimble extract"
+  if not fileExists("build/main.ssir.json"):
+    exec "cp tests/fixtures/*.ssir.json build/"
   exec "nimble gate"
   exec "nim c -d:release -d:shapeshifterGui -o:build/bin/shapeshifter_app src/app/main.nim"

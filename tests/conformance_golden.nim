@@ -4,13 +4,16 @@
 
 import std/json
 import contracts/geometry
-import backends/render_software
+import backends/[font_stb, render_software]
 import golden_lib
 
-const SuiteGoldenJson = staticRead("../spec/conformance/test_golden_pixels_v1.json")
+const
+  SuiteGoldenJson = staticRead("../spec/conformance/test_golden_pixels_v1.json")
+  GoldenInterRegular = staticRead("../src/vendor/fonts/Inter-Regular.ttf")
 
 proc runGoldenPixelsV1Suite*() =
   let rootDoc = parseJson(SuiteGoldenJson)
+  var gFont: FontEngine = nil
   for ci in 0 ..< rootDoc["cases"].len:
     let c = rootDoc["cases"][ci]
     let cname = c["name"].getStr()
@@ -18,7 +21,8 @@ proc runGoldenPixelsV1Suite*() =
     let h = int32(c["height"].getInt())
     let built = buildGoldenCmds(c)
     let cmds = built.cmds
-    let surf = renderToRgba(w, h, built.clear, cmds, nil, built.assets)
+    let useFont = if c.hasKey("texts"): (if gFont == nil: gFont = initFontEngine(GoldenInterRegular, ""); gFont) else: nil
+    let surf = renderToRgba(w, h, built.clear, cmds, useFont, built.assets)
     let gotHash = fnv1a64(surf.rgba)
     doAssert gotHash == c["expectedHash"].getStr(),
       cname & " golden hash mismatch: got " & gotHash & " expected " & c["expectedHash"].getStr()

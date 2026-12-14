@@ -24,18 +24,21 @@ proc parseHexColor(s: string): tuple[col: Color, ok: bool] =
   let t = s.strip().toLowerAscii()
   if t == "none" or t == "transparent":
     return (SvgClear, true)
-  if t == "currentcolor" or t == "black":
+  if t == "currentcolor" or t == "white":
     return (SvgWhite, true)
-  if t == "white":
-    return (SvgWhite, true)
+  if t == "black":
+    return (Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 255'u8), true)
   if t.startsWith("#"):
     let h = t[1 .. ^1]
-    if h.len == 3:
-      let r = parseHexInt(h[0] & h[0]); let g = parseHexInt(h[1] & h[1]); let b = parseHexInt(h[2] & h[2])
-      return (Color(r: uint8(r), g: uint8(g), b: uint8(b), a: 255'u8), true)
-    if h.len >= 6:
-      let r = parseHexInt(h[0 .. 1]); let g = parseHexInt(h[2 .. 3]); let b = parseHexInt(h[4 .. 5])
-      return (Color(r: uint8(r), g: uint8(g), b: uint8(b), a: 255'u8), true)
+    try:
+      if h.len == 3:
+        let r = parseHexInt(h[0] & h[0]); let g = parseHexInt(h[1] & h[1]); let b = parseHexInt(h[2] & h[2])
+        return (Color(r: uint8(r), g: uint8(g), b: uint8(b), a: 255'u8), true)
+      if h.len >= 6:
+        let r = parseHexInt(h[0 .. 1]); let g = parseHexInt(h[2 .. 3]); let b = parseHexInt(h[4 .. 5])
+        return (Color(r: uint8(r), g: uint8(g), b: uint8(b), a: 255'u8), true)
+    except ValueError:
+      return result
     return result
   if t.startsWith("rgb"):
     var nums: seq[int] = @[]

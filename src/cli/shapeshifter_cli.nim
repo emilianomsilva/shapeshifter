@@ -7,19 +7,40 @@ import core/ir_loader
 import extractor/[extractor_main, ir_validator]
 
 const
+  ShapeshifterVersion* = "0.1.0"
   FutureTargetGuide =
     "shapeshifter is Nim-only (ADR-007, superseding ADR-003). " &
     "See adr/ADR-007-nim-only-target.md; docs/10_MULTI_LANGUAGE_TARGET_SPEC.md is retained as a frozen contract reference only."
+
+proc resolveRepoHome*(): string =
+  ## Resolves repository root for `check`/`build` when run outside the repo cwd.
+  let fromEnv = getEnv("SHAPESHIFTER_HOME")
+  if fromEnv.len > 0 and fileExists(fromEnv / "tools" / "audit" / "audit.nim"):
+    return fromEnv
+  let cwd = getCurrentDir()
+  if fileExists(cwd / "tools" / "audit" / "audit.nim"):
+    return cwd
+  var dir = parentDir(getAppFilename())
+  for _ in 0 ..< 4:
+    if dir.len == 0: break
+    if fileExists(dir / "tools" / "audit" / "audit.nim"):
+      return dir
+    dir = parentDir(dir)
+  result = ""
 
 proc printHelp*() =
   echo """shapeshifter - Build-time baked HTML/CSS native desktop UI compiler (-nim MVP)
 
 Usage:
-  shapeshifter extract <input.html> [-o <out.ssir.json>] [--browser=<path>] [--w1=1000 --h1=700 --w2=1200 --h2=800] [--port=0]
+  shapeshifter extract <input.html> [-o <out.ssir.json>] [--browser <path>] [--w1=1000 --h1=700 --w2=1200 --h2=800] [--port=0]
   shapeshifter validate <file.ssir.json>
   shapeshifter build [-nim | --target=<lang>] [--release]
   shapeshifter check [-nim | --target=<lang>]
+  shapeshifter --version | -v
   shapeshifter --help | -h
+
+Security note: only extract HTML you trust (extraction executes page JS).
+Exit codes: 0 = ok, 1 = error, 2 = unsupported target (ADR-007).
 
 Targets (-<lang> or --target=<lang>):
   -nim   Flagship pure-Nim 2.x target (default, implemented)
@@ -85,6 +106,12 @@ proc cmdExtract(args: seq[string]): int =
         opts.outputIr = arg[6 .. ^1]
       elif arg.startsWith("--theme-out=") or arg.startsWith("--theme-out:"):
         opts.themeOut = arg[12 .. ^1]
+      elif arg == "--browser":
+        if i + 1 >= args.len:
+          stderr.writeLine("ERROR: --browser requires a browser executable path.")
+          return 1
+        inc i
+        opts.browserPath = args[i]
       elif arg.startsWith("--browser="):
         opts.browserPath = arg[10 .. ^1]
       elif arg.startsWith("--w1="):
@@ -180,11 +207,15 @@ proc cmdCheck(args: seq[string]): int =
     return parsed.exitCode
   case parsed.target
   of tlNim:
-    let rcAudit = runNimStep(["c", "-r", "tools/audit/audit.nim"])
+    let home = resolveRepoHome()
+    if home.len == 0:
+      stderr.writeLine("ERROR: Cannot locate shapeshifter repo root (set SHAPESHIFTER_HOME).")
+      return 1
+    let rcAudit = runNimStep(["c", "-r", home / "tools" / "audit" / "audit.nim"])
     if rcAudit != 0: return rcAudit
-    let rcUnit = runNimStep(["c", "-r", "tests/test_all.nim"])
+    let rcUnit = runNimStep(["c", "-r", home / "tests" / "test_all.nim"])
     if rcUnit != 0: return rcUnit
-    let rcConf = runNimStep(["c", "-r", "tests/test_conformance.nim"])
+    let rcConf = runNimStep(["c", "-r", home / "tests" / "test_conformance.nim"])
     return rcConf
   of tlRust: return unimplementedTargetExit(tlRust)
   of tlPy: return unimplementedTargetExit(tlPy)
@@ -227,6 +258,9 @@ proc cmdBuild(args: seq[string]): int =
 proc runCli*(params: seq[string]): int =
   if params.len == 0 or params[0] in ["-h", "--help", "help"]:
     printHelp()
+    return 0
+  if params[0] in ["-v", "--version", "version"]:
+    echo "shapeshifter " & ShapeshifterVersion
     return 0
   let sub = params[0]
   let rest = if params.len > 1: params[1 .. ^1] else: @[]

@@ -54,17 +54,28 @@ proc findSysroot(): string =
       return cand
   result = ""
 
-proc assembleDebianSysroot(): string =
+proc clangVersionStamp(clang: string): string =
+  try:
+    result = execProcess(clang, args = ["--version"], options = {poUsePath}).strip()
+  except CatchableError:
+    result = ""
+
+proc assembleDebianSysroot(clangVer: string): string =
   ## Debian/Ubuntu wasi-libc splits the sysroot (/usr/lib/wasm32-wasi for
   ## libs, /usr/include/wasm32-wasi for headers). Assemble a conventional
-  ## sysroot tree of symlinks under build/wasm-sysroot (idempotent).
+  ## sysroot tree of symlinks under build/wasm-sysroot (keyed on clang --version).
   let libDir = "/usr/lib/wasm32-wasi"
   let incDir = "/usr/include/wasm32-wasi"
   if not fileExists(libDir / "libc.a") or not fileExists(incDir / "stdio.h"):
     return ""
   result = "build/wasm-sysroot"
-  if fileExists(result / "include" / "stdio.h") and fileExists(result / "lib" / "libc.a"):
+  let stampPath = result / ".clang-version"
+  if fileExists(result / "include" / "stdio.h") and
+     fileExists(result / "lib" / "libc.a") and
+     fileExists(stampPath) and readFile(stampPath) == clangVer:
     return result
+  if dirExists(result):
+    removeDir(result)
   createDir(result / "lib" / "wasm32-wasi")
   createSymlink(absolutePath(incDir), result / "include")
   for kind, path in walkDir(libDir):
@@ -72,10 +83,11 @@ proc assembleDebianSysroot(): string =
       let name = extractFilename(path)
       createSymlink(absolutePath(path), result / "lib" / name)
       createSymlink(absolutePath(path), result / "lib" / "wasm32-wasi" / name)
+  writeFile(stampPath, clangVer)
 
 proc clangMajor(clang: string): string =
-  let (output, code) = execCmdEx(clang & " --version")
-  if code != 0:
+  let output = clangVersionStamp(clang)
+  if output.len == 0:
     return ""
   for tok in output.split(' '):
     let clean = tok.strip(chars = {'\n', '\r'})
@@ -157,7 +169,7 @@ proc main() =
     quit(1)
   var sysroot = findSysroot()
   if sysroot.len == 0:
-    sysroot = assembleDebianSysroot()
+    sysroot = assembleDebianSysroot(clangVersionStamp(clang))
   if sysroot.len == 0:
     stderr.writeLine("wasm_build: no WASI sysroot found (set SS_WASM_SYSROOT); see ADR-010")
     quit(1)

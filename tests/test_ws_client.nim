@@ -73,7 +73,20 @@ proc serverWorker(args: LoopbackServerArgs) {.thread.} =
   sendServerFrame(client, 0x8'u8, "", fin = true)
   discard readRawFrame(client, 5000)
 
+proc hexDigest(data: string): string =
+  let d = sha1Digest(data)
+  result = newStringOfCap(40)
+  for b in d:
+    result.add(toHex(int(b), 2).toLowerAscii())
+
 proc testSha1AndUrlGuards() =
+  # FIPS 180-4 SHA-1 standard test vectors
+  doAssert hexDigest("") == "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+  doAssert hexDigest("abc") == "a9993e364706816aba3e25717850c26c9cd0d89d"
+  doAssert hexDigest("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") ==
+    "84983e441c3bd26ebaae4aa1f95129e5e54670f1"
+  doAssert hexDigest(repeat('a', 1_000_000)) == "34aa973cd4c4daa4f61eeb2bdbad27316534016f"
+
   doAssert computeWebSocketAccept("dGhlIHNhbXBsZSBub25jZQ==") == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
   var rejected = false
   try:
@@ -122,9 +135,62 @@ proc testLoopbackRoundTrip() =
 
   joinThread(thr)
 
+proc testFrameValidationGuards() =
+  # 1. RSV != 0 rejected by readRawFrame
+  let srv1 = newSocket()
+  srv1.setSockOpt(OptReuseAddr, true)
+  srv1.bindAddr(Port(0), "127.0.0.1")
+  srv1.listen()
+  let (_, p1) = srv1.getLocalAddr()
+  var cli1 = newSocket()
+  cli1.connect("127.0.0.1", p1)
+  var acc1: Socket = nil
+  new(acc1)
+  srv1.accept(acc1)
+  defer:
+    cli1.close(); acc1.close(); srv1.close()
+
+  # RSV1 bit set (0xC1)
+  acc1.send("\xC1\x02hi")
+  var rsvErr = false
+  try:
+    discard readRawFrame(cli1, 2000)
+  except IOError:
+    rsvErr = true
+  doAssert rsvErr, "RSV != 0 frame must be rejected"
+
+  # 2. Oversized control frame (>125 bytes) rejected
+  acc1.send("\x89\x7E\x00\x7E" & repeat('p', 126))
+  var ctrlErr = false
+  try:
+    discard readRawFrame(cli1, 2000)
+  except IOError:
+    ctrlErr = true
+  doAssert ctrlErr, "Oversized control frame must be rejected"
+
+  # 3. Masked server frame rejected by WsClient.recvText
+  let wsFake = WsClient(sock: cli1, timeoutMs: 2000, connected: true)
+  acc1.send(encodeWsFrameWithMask(0x1'u8, "masked", masked = true, [1'u8, 2'u8, 3'u8, 4'u8]))
+  var maskErr = false
+  try:
+    discard wsFake.recvText()
+  except IOError:
+    maskErr = true
+  doAssert maskErr, "Masked server frame must be rejected"
+
+  # 4. Invalid UTF-8 in text frame rejected by WsClient.recvText
+  acc1.send(encodeWsFrameWithMask(0x1'u8, "\xFF\xFE\xFD", masked = false, [0'u8, 0'u8, 0'u8, 0'u8]))
+  var utf8Err = false
+  try:
+    discard wsFake.recvText()
+  except IOError:
+    utf8Err = true
+  doAssert utf8Err, "Invalid UTF-8 text frame must be rejected"
+
 proc runWsClientTests*() =
   testSha1AndUrlGuards()
   testLoopbackRoundTrip()
+  testFrameValidationGuards()
   echo "test_ws_client.nim passed (RFC 6455 0B..70KB, fragmentation, Ping/Pong, Close)."
 
 when isMainModule:

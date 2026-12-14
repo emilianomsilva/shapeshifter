@@ -5,12 +5,18 @@
     { "name": "combining_acute", "text": "cafe\u0301", "expectedClusters": 4, "caretStart": 4, "prev": 3 },
     { "name": "zwj_emoji", "text": "a\uD83D\uDC68\u200D\uD83D\uDCBBb", "expectedClusters": 3, "caretStart": 4, "prev": 1 },
     { "name": "flag_pair", "text": "\uD83C\uDDE7\uD83C\uDDF7!", "expectedClusters": 2, "caretStart": 2, "prev": 0 },
-    { "name": "utf8_acao", "text": "ação", "expectedClusters": 4, "caretStart": 4, "prev": 3 }
+    { "name": "utf8_acao", "text": "ação", "expectedClusters": 4, "caretStart": 4, "prev": 3 },
+    { "name": "hangul_jamo_lvt", "text": "\u1100\u1161\u11A8!", "expectedClusters": 2, "caretStart": 3, "prev": 0 },
+    { "name": "zwnj_gb9", "text": "a\u200Cb", "expectedClusters": 2, "caretStart": 2, "prev": 0 },
+    { "name": "thai_combining", "text": "\u0E01\u0E31!", "expectedClusters": 2, "caretStart": 2, "prev": 0 },
+    { "name": "keycap_sequence", "text": "1\uFE0F\u20E3!", "expectedClusters": 2, "caretStart": 3, "prev": 0 },
+    { "name": "skin_tone_modifier", "text": "\uD83D\uDC4B\uD83C\uDFFD!", "expectedClusters": 2, "caretStart": 2, "prev": 0 }
   ],
   "bidiCases": [
-    { "name": "rtl_arabic_word", "text": "مرحبا", "baseDir": "rtl", "expectedFirstChar": "ا" },
+    { "name": "rtl_arabic_word", "text": "مرحبا", "baseDir": "rtl", "expectedFirstChar": "ا", "expectedVisualText": "ابحرم" },
     { "name": "mixed_rtl_digits", "text": "عدد 42 اليوم", "baseDir": "rtl", "mustContainSubstr": "42" },
-    { "name": "rtl_mirror_bracket", "text": "(مرحبا)", "baseDir": "rtl", "mustContainSubstr": ")" }
+    { "name": "rtl_mirror_bracket", "text": "(مرحبا)", "baseDir": "rtl", "mustContainSubstr": ")" },
+    { "name": "rtl_n1_ltr_run", "text": "שלום hello world", "baseDir": "rtl", "mustContainSubstr": "hello world" }
   ],
   "cldrPluralCases": [
     { "locale": "ar-SA", "count": 0, "expectedCat": "zero" },
@@ -21,7 +27,11 @@
     { "locale": "ar-SA", "count": 100, "expectedCat": "other" },
     { "locale": "ru-RU", "count": 21, "expectedCat": "one" },
     { "locale": "ru-RU", "count": 23, "expectedCat": "few" },
-    { "locale": "ru-RU", "count": 14, "expectedCat": "many" }
+    { "locale": "ru-RU", "count": 14, "expectedCat": "many" },
+    { "locale": "pl-PL", "count": 1, "expectedCat": "one" },
+    { "locale": "pl-PL", "count": 3, "expectedCat": "few" },
+    { "locale": "pl-PL", "count": 5, "expectedCat": "many" },
+    { "locale": "ja-JP", "count": 1, "expectedCat": "other" }
   ],
   "rtlMirrorCase": {
     "windowW": 1000,

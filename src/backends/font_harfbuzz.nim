@@ -20,13 +20,25 @@ else:
 const
   HbDirectionLtr* = 4.cint
   HbDirectionRtl* = 5.cint
-  FtLoadDefault = 0'i32
-  FtRenderModeNormal = 0.cint
-  # Verified LP64 offsets on Linux x86_64 FreeType 2.13 headers:
-  FtFaceGlyphOff = 152
-  FtSlotBmpOff = 152
-  FtSlotBmpLeftOff = 192
-  FtSlotBmpTopOff = 196
+when defined(linux) and defined(amd64):
+  const
+    FtLoadDefault = 0'i32
+    FtRenderModeNormal = 0.cint
+    # Verified LP64 offsets on Linux x86_64 FreeType 2.13 headers:
+    FtFaceGlyphOff = 152
+    FtSlotBmpOff = 152
+    FtSlotBmpLeftOff = 192
+    FtSlotBmpTopOff = 196
+
+when defined(linux) and defined(amd64):
+  type
+    FtBitmap {.bycopy.} = object
+      rows*, width*: uint32
+      pitch*: int32
+      buffer*: ptr uint8
+      numGrays*: uint16
+      pixelMode*, paletteMode*: uint8
+      palette*: pointer
 
 type
   FtLib = pointer
@@ -40,14 +52,6 @@ type
   HbGlyphPos* {.bycopy.} = object
     xAdv*, yAdv*, xOff*, yOff*: int32
     var1*: uint32
-
-  FtBitmap {.bycopy.} = object
-    rows*, width*: uint32
-    pitch*: int32
-    buffer*: ptr uint8
-    numGrays*: uint16
-    pixelMode*, paletteMode*: uint8
-    palette*: pointer
 
   HbFaceSlot = object
     memBytes: string
@@ -64,8 +68,8 @@ type
   HbFontEngineObj = object
     ftLib: FtLib
     faces: seq[HbFaceSlot]
-    boldFaceIdx: int
-    monoFaceIdx: int
+    boldFaceIdx*: int
+    monoFaceIdx*: int
 
   HbFontEngine* = ref HbFontEngineObj
 
@@ -78,10 +82,12 @@ proc ftNewFace(library: FtLib; pathName: cstring; faceIdx: clong;
 proc ftDoneFace(face: FtFace): cint {.importc: "FT_Done_Face", dynlib: FtLibName.}
 proc ftSetPixelSizes(face: FtFace; w, h: uint32): cint {.importc: "FT_Set_Pixel_Sizes", dynlib: FtLibName.}
 proc ftGetCharIndex(face: FtFace; charCode: culong): cuint {.importc: "FT_Get_Char_Index", dynlib: FtLibName.}
-proc ftLoadGlyph(face: FtFace; glyphIdx: cuint; flags: int32): cint {.importc: "FT_Load_Glyph", dynlib: FtLibName.}
-proc ftRenderGlyph(slot: pointer; mode: cint): cint {.importc: "FT_Render_Glyph", dynlib: FtLibName.}
+when defined(linux) and defined(amd64):
+  proc ftLoadGlyph(face: FtFace; glyphIdx: cuint; flags: int32): cint {.importc: "FT_Load_Glyph", dynlib: FtLibName.}
+  proc ftRenderGlyph(slot: pointer; mode: cint): cint {.importc: "FT_Render_Glyph", dynlib: FtLibName.}
 
 proc hbFtFontCreate(ftFace: FtFace; destroyCb: pointer): HbFont {.importc: "hb_ft_font_create", dynlib: HbLibName.}
+proc hbFtFontChanged(font: HbFont) {.importc: "hb_ft_font_changed", dynlib: HbLibName.}
 proc hbFtFontSetLoadFlags(font: HbFont; flags: cint): void {.importc: "hb_ft_font_set_load_flags", dynlib: HbLibName.}
 proc hbFontDestroy(font: HbFont) {.importc: "hb_font_destroy", dynlib: HbLibName.}
 proc hbBufferCreate(): HbBuffer {.importc: "hb_buffer_create", dynlib: HbLibName.}
@@ -189,15 +195,23 @@ proc pickFaceForText(eng: HbFontEngine; text: string; fontWeight: int32; mono: b
 proc ensureFacePx(eng: HbFontEngine; faceIdx: int; px: uint32) =
   if eng.faces[faceIdx].lastPx != px:
     discard ftSetPixelSizes(eng.faces[faceIdx].ftFace, 0'u32, px)
+    if eng.faces[faceIdx].hbFont != nil:
+      hbFtFontChanged(eng.faces[faceIdx].hbFont)
     eng.faces[faceIdx].lastPx = px
 
-proc shapeText*(eng: HbFontEngine; text: string; fontSize: float32;
-                fontWeight = 400'i32; mono = false; rtl = false): seq[ShapedGlyph] =
-  ## Shapes UTF-8 text via HarfBuzz with FreeType glyph metrics & fallback face selection.
-  if eng == nil or text.len == 0 or eng.faces.len == 0 or eng.faces[0].hbFont == nil:
+proc addMemFacePublic*(eng: HbFontEngine; bytes: string): int =
+  ## Registers an in-memory TTF/OTF buffer as a HarfBuzz face and returns its index.
+  if eng == nil or eng.ftLib == nil: return -1
+  result = eng.addMemFace(bytes)
+
+proc shapeWithFace*(eng: HbFontEngine; fIdx: int; text: string; fontSize: float32;
+                    rtl = false): seq[ShapedGlyph] =
+  ## Shapes UTF-8 text against an explicit HarfBuzz face index.
+  if eng == nil or text.len == 0 or fIdx < 0 or fIdx > eng.faces.high or
+     eng.faces[fIdx].hbFont == nil:
     return @[]
   let px = uint32(max(1, int(round(fontSize))))
-  let fIdx = eng.pickFaceForText(text, fontWeight, mono)
+  let pxScale = fontSize / float32(px)
   eng.ensureFacePx(fIdx, px)
   let buf = hbBufferCreate()
   defer: hbBufferDestroy(buf)
@@ -218,10 +232,18 @@ proc shapeText*(eng: HbFontEngine; text: string; fontSize: float32;
       glyphId: iArr[i].codepoint,
       cluster: iArr[i].cluster,
       faceIdx: fIdx,
-      xAdvance: float32(pArr[i].xAdv) / 64.0'f32,
-      xOffset: float32(pArr[i].xOff) / 64.0'f32,
-      yOffset: float32(pArr[i].yOff) / 64.0'f32
+      xAdvance: (float32(pArr[i].xAdv) / 64.0'f32) * pxScale,
+      xOffset: (float32(pArr[i].xOff) / 64.0'f32) * pxScale,
+      yOffset: (float32(pArr[i].yOff) / 64.0'f32) * pxScale
     ))
+
+proc shapeText*(eng: HbFontEngine; text: string; fontSize: float32;
+                fontWeight = 400'i32; mono = false; rtl = false): seq[ShapedGlyph] =
+  ## Shapes UTF-8 text via HarfBuzz with FreeType glyph metrics & fallback face selection.
+  if eng == nil or text.len == 0 or eng.faces.len == 0 or eng.faces[0].hbFont == nil:
+    return @[]
+  let fIdx = eng.pickFaceForText(text, fontWeight, mono)
+  result = eng.shapeWithFace(fIdx, text, fontSize, rtl)
 
 proc rasterizeHbGlyph*(eng: HbFontEngine; faceIdx: int; glyphId: uint32; fontSize: float32): tuple[
     w, h, left, top: int32, alpha: seq[uint8]] =
@@ -230,30 +252,31 @@ proc rasterizeHbGlyph*(eng: HbFontEngine; faceIdx: int; glyphId: uint32; fontSiz
     # LP64 Linux x86_64 FreeType 2.13. Elsewhere return an empty glyph
     # (callers degrade to the stb measurer) instead of reading garbage.
     discard eng; discard faceIdx; discard glyphId; discard fontSize
-    return (0'i32, 0'i32, 0'i32, 0'i32, @[])
-  let px = uint32(max(1, int(round(fontSize))))
-  eng.ensureFacePx(faceIdx, px)
-  let ftFace = eng.faces[faceIdx].ftFace
-  if ftLoadGlyph(ftFace, cuint(glyphId), FtLoadDefault) != 0:
-    return (0'i32, 0'i32, 0'i32, 0'i32, @[])
-  let slot = cast[ptr pointer](cast[uint](ftFace) + uint(FtFaceGlyphOff))[]
-  if slot == nil or ftRenderGlyph(slot, FtRenderModeNormal) != 0:
-    return (0'i32, 0'i32, 0'i32, 0'i32, @[])
-  let bmp = cast[ptr FtBitmap](cast[uint](slot) + uint(FtSlotBmpOff))[]
-  let left = cast[ptr int32](cast[uint](slot) + uint(FtSlotBmpLeftOff))[]
-  let top = cast[ptr int32](cast[uint](slot) + uint(FtSlotBmpTopOff))[]
-  let bw = int32(bmp.width)
-  let bh = int32(bmp.rows)
-  if bw <= 0'i32 or bh <= 0'i32 or bw > 4096'i32 or bh > 4096'i32 or bmp.buffer == nil:
-    return (0'i32, 0'i32, left, top, @[])
-  var alpha = newSeq[uint8](int(bw * bh))
-  let buf = cast[ptr UncheckedArray[uint8]](bmp.buffer)
-  let pitch = abs(bmp.pitch)
-  for r in 0 ..< int(bh):
-    let srcRow = if bmp.pitch < 0: int(bh) - 1 - r else: r
-    for c in 0 ..< int(bw):
-      alpha[r * int(bw) + c] = buf[srcRow * pitch + c]
-  result = (bw, bh, left, top, alpha)
+    result = (0'i32, 0'i32, 0'i32, 0'i32, @[])
+  else:
+    let px = uint32(max(1, int(round(fontSize))))
+    eng.ensureFacePx(faceIdx, px)
+    let ftFace = eng.faces[faceIdx].ftFace
+    if ftLoadGlyph(ftFace, cuint(glyphId), FtLoadDefault) != 0:
+      return (0'i32, 0'i32, 0'i32, 0'i32, @[])
+    let slot = cast[ptr pointer](cast[uint](ftFace) + uint(FtFaceGlyphOff))[]
+    if slot == nil or ftRenderGlyph(slot, FtRenderModeNormal) != 0:
+      return (0'i32, 0'i32, 0'i32, 0'i32, @[])
+    let bmp = cast[ptr FtBitmap](cast[uint](slot) + uint(FtSlotBmpOff))[]
+    let left = cast[ptr int32](cast[uint](slot) + uint(FtSlotBmpLeftOff))[]
+    let top = cast[ptr int32](cast[uint](slot) + uint(FtSlotBmpTopOff))[]
+    let bw = int32(bmp.width)
+    let bh = int32(bmp.rows)
+    if bw <= 0'i32 or bh <= 0'i32 or bw > 4096'i32 or bh > 4096'i32 or bmp.buffer == nil:
+      return (0'i32, 0'i32, left, top, @[])
+    var alpha = newSeq[uint8](int(bw * bh))
+    let buf = cast[ptr UncheckedArray[uint8]](bmp.buffer)
+    let pitch = abs(bmp.pitch)
+    for r in 0 ..< int(bh):
+      let srcRow = if bmp.pitch < 0: int(bh) - 1 - r else: r
+      for c in 0 ..< int(bw):
+        alpha[r * int(bw) + c] = buf[srcRow * pitch + c]
+    result = (bw, bh, left, top, alpha)
 
 proc makeTextMeasurer*(eng: HbFontEngine): TextMeasurer =
   result = proc (text: string; fontSize: float32; fontWeight: int32; mono: bool): float32 {.gcsafe, raises: [].} =

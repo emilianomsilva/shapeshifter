@@ -234,14 +234,10 @@ proc runWidgetReconcilerV1Suite*() =
       items.add(expanded(child = virtualList(id = "vList", itemCount = rowCnt, rowHeight = rowH, theme = th)))
       column(id = "colRec", gap = 8.0'f32, padding = padAll(10.0'f32), children = items)
 
-    var retained = initRetainedStore()
-    var nodes: seq[InteractiveNode] = @[]
-    var input = UiInputState(focusedId: "inFilter", hoveredId: "chkRetain")
-    var evs: seq[UiEvent] = @[]
+    var retained = initRetainedStore(); var nodes: seq[InteractiveNode] = @[]
+    var input = UiInputState(focusedId: "inFilter", hoveredId: "chkRetain"); var evs: seq[UiEvent] = @[]
     reconcileAndLayout(build(true), winW, winH, retained, nodes, input, evs, meas, theme = th)
-    let inIdx = findNodeIndex(nodes, "inFilter")
-    let chkIdx = findNodeIndex(nodes, "chkRetain")
-    let vlIdx = findNodeIndex(nodes, "vList")
+    let (inIdx, chkIdx, vlIdx) = (findNodeIndex(nodes, "inFilter"), findNodeIndex(nodes, "chkRetain"), findNodeIndex(nodes, "vList"))
     nodes[inIdx].caretRuneIdx = int32(c["initialCaretRuneIdx"].getInt())
     nodes[inIdx].selectionAnchor = int32(c["initialSelectionAnchor"].getInt())
     nodes[inIdx].scrollOffsetX = jWFloat(c["initialScrollOffsetX"])
@@ -249,19 +245,16 @@ proc runWidgetReconcilerV1Suite*() =
     nodes[vlIdx].list.scrollY = jWFloat(c["initialScrollY"])
     nodes[vlIdx].list.selectedIndex = int32(c["initialSelectedRow"].getInt())
     syncRetainedState(nodes, retained, "chkRetain", 0.05'f32)
-
     reconcileAndLayout(build(true), winW + 80.0'f32, winH + 60.0'f32, retained, nodes, input, evs, meas, theme = th)
     let expR = c["expectedRetainedAfterRebuild"]
-    let in2 = findNodeIndex(nodes, "inFilter")
-    let chk2 = findNodeIndex(nodes, "chkRetain")
-    let vl2 = findNodeIndex(nodes, "vList")
-    doAssert nodes[in2].caretRuneIdx == int32(expR["caretRuneIdx"].getInt())
-    doAssert nodes[in2].selectionAnchor == int32(expR["selectionAnchor"].getInt())
-    doAssert abs(nodes[in2].scrollOffsetX - jWFloat(expR["scrollOffsetX"])) <= 0.01'f32
+    let (in2, chk2, vl2) = (findNodeIndex(nodes, "inFilter"), findNodeIndex(nodes, "chkRetain"), findNodeIndex(nodes, "vList"))
+    doAssert nodes[in2].caretRuneIdx == int32(expR["caretRuneIdx"].getInt()) and
+             nodes[in2].selectionAnchor == int32(expR["selectionAnchor"].getInt()) and
+             abs(nodes[in2].scrollOffsetX - jWFloat(expR["scrollOffsetX"])) <= 0.01'f32
     doAssert nodes[chk2].form.checked and retained["chkRetain"].hoverT > 0.1'f32
-    doAssert abs(nodes[vl2].list.scrollY - jWFloat(expR["scrollY"])) <= 0.01'f32
-    doAssert nodes[vl2].list.selectedIndex == int32(expR["selectedRow"].getInt())
-    doAssert input.focusedId == expR["focusedId"].getStr()
+    doAssert abs(nodes[vl2].list.scrollY - jWFloat(expR["scrollY"])) <= 0.01'f32 and
+             nodes[vl2].list.selectedIndex == int32(expR["selectedRow"].getInt()) and
+             input.focusedId == expR["focusedId"].getStr()
 
     evs.setLen(0)
     reconcileAndLayout(build(false), winW + 80.0'f32, winH + 60.0'f32, retained, nodes, input, evs, meas, theme = th)
@@ -269,6 +262,28 @@ proc runWidgetReconcilerV1Suite*() =
     doAssert input.focusedId == expS["focusedId"].getStr()
     doAssert ("inFilter" in retained) == expS["inRetained"].getBool()
     doAssert evs.len == 1 and evs[0].kind == evBlur and evs[0].targetId == "inFilter"
+  if rootDoc.hasKey("sliderSelectCases"):
+    for sc in rootDoc["sliderSelectCases"]:
+      let (winW, winH) = (jWFloat(sc["window"]["w"]), jWFloat(sc["window"]["h"]))
+      let tree = column(id = "colForm", gap = 8.0'f32, padding = padAll(10.0'f32), children = @[
+        slider(id = "sl1", minValue = 0.0'f32, maxValue = 1.0'f32, value = 0.2'f32, theme = th),
+        select(id = "sel1", options = @["A", "B", "C"], selectedIndex = 0'i32, theme = th),
+        expanded(child = virtualList(id = "vl1", itemCount = 50'i32, rowHeight = 24.0'f32, theme = th))])
+      var ret = initRetainedStore(); var nds: seq[InteractiveNode] = @[]
+      var inp = UiInputState(); var fEvs: seq[UiEvent] = @[]
+      reconcileAndLayout(tree, winW, winH, ret, nds, inp, fEvs, meas, theme = th)
+      nds[findNodeIndex(nds, "sl1")].form.sliderValue = jWFloat(sc["sliderValue"])
+      let selIdx = findNodeIndex(nds, "sel1")
+      nds[selIdx].form.selectedIndex = int32(sc["selectIndex"].getInt())
+      nds[selIdx].form.open = sc["selectOpen"].getBool()
+      nds[findNodeIndex(nds, "vl1")].list.scrollY = jWFloat(sc["scrollY"])
+      syncRetainedState(nds, ret, "", 0.016'f32)
+      reconcileAndLayout(tree, winW + 20.0'f32, winH, ret, nds, inp, fEvs, meas, theme = th)
+      let (s2, sel2, v2) = (findNodeIndex(nds, "sl1"), findNodeIndex(nds, "sel1"), findNodeIndex(nds, "vl1"))
+      doAssert abs(nds[s2].form.sliderValue - jWFloat(sc["sliderValue"])) < 0.01'f32
+      doAssert nds[sel2].form.selectedIndex == int32(sc["selectIndex"].getInt()) and
+               nds[sel2].form.open == sc["selectOpen"].getBool()
+      doAssert abs(nds[v2].list.scrollY - jWFloat(sc["scrollY"])) < 0.01'f32
   echo "  widget_reconciler_v1 passed"
 
 proc nodeKindName(k: NodeKind): string =

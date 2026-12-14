@@ -20,6 +20,7 @@ type
     atomXdndAware, atomXdndEnter, atomXdndPosition, atomXdndStatus: XAtom
     atomXdndDrop, atomXdndFinished, atomXdndSel, atomUriList, atomActionCopy: XAtom
     curArrow*, curHand*, curIbeam*: XCursor
+    curCache: array[CursorKind, XCursor]
     currentCursor: CursorKind
     winW, winH: int32
     dpiScale*: float32
@@ -149,7 +150,10 @@ proc initX11Platform*(title: string; width, height, minW, minH: int32; hidden = 
   if ctx == nil:
     discard xDestroyWindow(dpy, win); discard xFreeColormap(dpy, cmap); discard xCloseDisplay(dpy)
     raise newException(IOError, "Failed to create OpenGL 3.3 Core GLX context.")
-  discard glXMakeCurrent(dpy, win, ctx)
+  if glXMakeCurrent(dpy, win, ctx) == 0:
+    glXDestroyContext(dpy, ctx)
+    discard xDestroyWindow(dpy, win); discard xFreeColormap(dpy, cmap); discard xCloseDisplay(dpy)
+    raise newException(IOError, "glXMakeCurrent failed for OpenGL 3.3 Core GLX context.")
   let swapExt = cast[GlxSwapIntervalExtProc](glXGetProcAddressArb("glXSwapIntervalEXT".cstring))
   if swapExt != nil: swapExt(dpy, win, 1.cint)
   if not hidden: discard xMapWindow(dpy, win); discard xFlush(dpy)
@@ -341,19 +345,22 @@ proc syncCursor*(p: X11Platform; hoveredId: string; nodes: openArray[Interactive
       if nodes[i].id == hoveredId: want = nodes[i].cursor; break
   if want != p.currentCursor:
     p.currentCursor = want
-    case want
-    of ckDefault: discard xDefineCursor(p.dpy, p.win, p.curArrow)
-    of ckPointer: discard xDefineCursor(p.dpy, p.win, p.curHand)
-    of ckText: discard xDefineCursor(p.dpy, p.win, p.curIbeam)
-    of ckResizeEW: discard xDefineCursor(p.dpy, p.win, xCreateFontCursor(p.dpy, 108.cuint)) ## XC_sb_h_double_arrow
-    of ckResizeNS: discard xDefineCursor(p.dpy, p.win, xCreateFontCursor(p.dpy, 116.cuint)) ## XC_sb_v_double_arrow
-    of ckResizeNWSE: discard xDefineCursor(p.dpy, p.win, xCreateFontCursor(p.dpy, 134.cuint)) ## XC_top_left_corner
-    of ckResizeNESW: discard xDefineCursor(p.dpy, p.win, xCreateFontCursor(p.dpy, 136.cuint)) ## XC_top_right_corner
-    of ckGrab, ckGrabbing: discard xDefineCursor(p.dpy, p.win, xCreateFontCursor(p.dpy, 52.cuint)) ## XC_fleur
-    of ckNotAllowed: discard xDefineCursor(p.dpy, p.win, xCreateFontCursor(p.dpy, 92.cuint)) ## XC_question_arrow
-    of ckWait: discard xDefineCursor(p.dpy, p.win, xCreateFontCursor(p.dpy, 150.cuint)) ## XC_watch
-    of ckCrosshair: discard xDefineCursor(p.dpy, p.win, xCreateFontCursor(p.dpy, 34.cuint)) ## XC_crosshair
-    of ckMove: discard xDefineCursor(p.dpy, p.win, xCreateFontCursor(p.dpy, 52.cuint)) ## XC_fleur
+    if p.curCache[want] == 0'u64:
+      p.curCache[want] =
+        case want
+        of ckDefault: p.curArrow
+        of ckPointer: p.curHand
+        of ckText: p.curIbeam
+        of ckResizeEW: xCreateFontCursor(p.dpy, 108.cuint)
+        of ckResizeNS: xCreateFontCursor(p.dpy, 116.cuint)
+        of ckResizeNWSE: xCreateFontCursor(p.dpy, 134.cuint)
+        of ckResizeNESW: xCreateFontCursor(p.dpy, 136.cuint)
+        of ckGrab, ckGrabbing, ckMove: xCreateFontCursor(p.dpy, 52.cuint)
+        of ckNotAllowed: xCreateFontCursor(p.dpy, 92.cuint)
+        of ckWait: xCreateFontCursor(p.dpy, 150.cuint)
+        of ckCrosshair: xCreateFontCursor(p.dpy, 34.cuint)
+    if p.curCache[want] != 0'u64:
+      discard xDefineCursor(p.dpy, p.win, p.curCache[want])
 
 proc syncIme*(p: X11Platform; focusedId: string; nodes: openArray[InteractiveNode]) =
   discard p; discard focusedId; discard nodes
@@ -362,6 +369,11 @@ proc destroy*(p: X11Platform) =
   if p == nil or p.dpy == nil: return
   if p.xic != nil: xDestroyIc(p.xic); p.xic = nil
   if p.xim != nil: discard xCloseIm(p.xim); p.xim = nil
+  for k in CursorKind:
+    let c = p.curCache[k]
+    if c != 0'u64 and c != p.curArrow and c != p.curHand and c != p.curIbeam:
+      discard xFreeCursor(p.dpy, c)
+    p.curCache[k] = 0'u64
   discard xFreeCursor(p.dpy, p.curArrow); discard xFreeCursor(p.dpy, p.curHand); discard xFreeCursor(p.dpy, p.curIbeam)
   discard glXMakeCurrent(p.dpy, 0'u64, nil)
   if p.glxCtx != nil: glXDestroyContext(p.dpy, p.glxCtx)

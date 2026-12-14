@@ -35,7 +35,7 @@ proc navigator*(id: string; initialRoute: string; pages: seq[Widget]): Widget =
          initialRoute: initialRoute, visible: true, children: pages)
 
 proc dialog*(id: string; child: Widget; title = "";
-             theme = defaultDarkTheme()): Widget =
+             theme = defaultDarkTheme(); open = true; triggerId = ""): Widget =
   requireWidgetId(id, "dialog")
   let sty = withElevation(baseVisualStyle(theme, theme.bgElevated, theme.border,
                           theme.textMain, 400'i32, 0.0'f32, 1.0'f32, theme.radiusXl), 3'i32)
@@ -50,17 +50,21 @@ proc dialog*(id: string; child: Widget; title = "";
     body = column(id = id & ":col", gap = 8.0'f32, children = @[titleW, child])
   Widget(id: id, kind: wkDialog, fixedW: -1.0'f32, fixedH: -1.0'f32,
          styleNormal: sty, hasExplicitStyle: true,
-         text: title, visible: true, children: @[body])
+         text: title, visible: true, overlayOpen: open, hasOverlayOpen: true,
+         triggerId: triggerId, children: @[body])
 
-proc bottomSheet*(id: string; child: Widget; theme = defaultDarkTheme()): Widget =
+proc bottomSheet*(id: string; child: Widget; theme = defaultDarkTheme();
+                  open = true; triggerId = ""): Widget =
   requireWidgetId(id, "bottomSheet")
   let sty = withElevation(baseVisualStyle(theme, theme.bgElevated, theme.border,
                           theme.textMain, 400'i32, 0.0'f32, 1.0'f32, theme.radiusLg), 2'i32)
   Widget(id: id, kind: wkBottomSheet, fixedW: -1.0'f32, fixedH: -1.0'f32,
          styleNormal: sty, hasExplicitStyle: true,
-         visible: true, children: @[child])
+         visible: true, overlayOpen: open, hasOverlayOpen: true,
+         triggerId: triggerId, children: @[child])
 
-proc popupMenu*(id: string; items: seq[string]; theme = defaultDarkTheme()): Widget =
+proc popupMenu*(id: string; items: seq[string]; theme = defaultDarkTheme();
+                open = true; triggerId = ""): Widget =
   requireWidgetId(id, "popupMenu")
   var btns: seq[Widget] = @[]
   for i, item in items:
@@ -82,9 +86,12 @@ proc popupMenu*(id: string; items: seq[string]; theme = defaultDarkTheme()): Wid
                                 theme.textMain, 400'i32, 0.0'f32, 1.0'f32, theme.radiusLg), 2'i32)
   menuCol.hasExplicitStyle = true
   Widget(id: id, kind: wkPopupMenu, fixedW: -1.0'f32, fixedH: -1.0'f32,
-         visible: true, children: @[menuCol])
+         visible: true, overlayOpen: open, hasOverlayOpen: true,
+         triggerId: triggerId, children: @[menuCol])
 
-proc toolTip*(id: string; child: Widget; text: string): Widget =
+proc toolTip*(id: string; child: Widget; text: string;
+              triggerId = ""; open = false): Widget =
   requireWidgetId(id, "toolTip")
   Widget(id: id, kind: wkTooltip, fixedW: -1.0'f32, fixedH: -1.0'f32,
-         text: text, visible: true, children: @[child])
+         text: text, visible: true, overlayOpen: open, hasOverlayOpen: true,
+         triggerId: triggerId, children: @[child])

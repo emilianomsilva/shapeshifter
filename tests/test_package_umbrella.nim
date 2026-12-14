@@ -37,6 +37,7 @@ proc testUmbrellaSurface() =
   doAssert abs(BezierEase.x1 - 0.25'f32) < 0.001'f32        # animation_types
   doAssert DrawCmdSchemaVersionV2 == "2.0.0"                 # draw_cmd
   doAssert ord(lmFlex) == 1                                  # layout_types
+  doAssert ord(spClamping) == 0                              # layout_ext_types
   doAssert ord(arButton) == 2                                # os_types (A11yRole)
   doAssert ord(btValue) == 1                                 # reactive_types (BindTarget)
   let v2 = Vec2(x: 1.0'f32, y: 2.0'f32)                       # scene_types

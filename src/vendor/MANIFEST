@@ -1,0 +1,4 @@
+# Pinned single-header C vendor files (sha256sum -c compatible + upstream metadata)
+# Upstream: https://github.com/nothings/stb
+deb4f18c9ca21b751a1323019031c94c0bf5ca1d2929ef5913cc56f00aab6e91  stb_image.h
+428cfe93520f2aed5e413a220b0db5bba5b17e2ebe5a64e4a8efa9eeeb67ec5f  stb_truetype.h

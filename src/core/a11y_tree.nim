@@ -252,14 +252,18 @@ proc handleA11yKeyActivation*(screen: var ScreenIR; overlays: var OverlayState;
       let sMax = max(sMin + 0.0001'f32, f.sliderMax)
       let span = max(0.0001'f32, sMax - sMin)
       let step = if f.sliderStep > 0.0001'f32: f.sliderStep else: span * 0.05'f32
-      var newVal = clamp(f.sliderValue + (if keyEv.keyAction == kaRight: step else: -step),
-                         sMin, sMax)
+      let curVal = if f.isRange: f.rangeMax else: f.sliderValue
+      let loBound = if f.isRange: clamp(f.rangeMin, sMin, sMax) else: sMin
+      var newVal = clamp(curVal + (if keyEv.keyAction == kaRight: step else: -step),
+                         loBound, sMax)
       if f.sliderStep > 0.0001'f32:
         # Snap to the explicit step grid relative to min (mirrors
         # quantizeSliderValue in core/widgets_forms), then clamp again.
         newVal = clamp(sMin + round((newVal - sMin) / f.sliderStep) * f.sliderStep,
-                       sMin, sMax)
-      if abs(newVal - f.sliderValue) > 0.0001'f32:
+                       loBound, sMax)
+      if abs(newVal - curVal) > 0.0001'f32:
+        if f.isRange:
+          screen.nodes[fIdx].form.rangeMax = newVal
         screen.nodes[fIdx].form.sliderValue = newVal
         let ratio = clamp((newVal - sMin) / span, 0.0'f32, 1.0'f32)
         # Payload mirrors widgets_forms: round(sliderRatio * 1000).

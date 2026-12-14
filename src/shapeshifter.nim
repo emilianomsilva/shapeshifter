@@ -22,15 +22,15 @@
 ## `widgets.widget_types.Widget` if ambiguity ever bites downstream.
 
 import contracts/[animation_types, draw_cmd, events, geometry, i18n_types,
-                  layout_types, nodes, os_types, reactive_types, scene_types,
-                  style, target_types, typography_types, widget_types]
+                  layout_ext_types, layout_types, nodes, os_types, reactive_types,
+                  scene_types, style, target_types, typography_types, widget_types]
 import core/[document_view, draw_builder, i18n, interaction, ir_loader, text_input,
              text_utf8, virtual_list]
 import widgets/widgets
 
-export animation_types, draw_cmd, events, geometry, i18n_types, layout_types,
-       nodes, os_types, reactive_types, scene_types, style, target_types,
-       typography_types, widget_types
+export animation_types, draw_cmd, events, geometry, i18n_types, layout_ext_types,
+       layout_types, nodes, os_types, reactive_types, scene_types, style,
+       target_types, typography_types, widget_types
 export document_view, draw_builder, i18n, interaction, ir_loader, text_input, text_utf8,
        virtual_list
 export widgets

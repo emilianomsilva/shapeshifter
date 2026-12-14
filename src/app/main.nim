@@ -1,26 +1,23 @@
 ## Flagship Shapeshifter Studio Native Desktop App (-nim MVP).
-## Layer 4 (app): wires contracts, core, backends, and embedded assets.
+## Layer 4 (app): wires contracts, core, backends (SDL2 reference path), and embedded assets.
 
 import contracts/events
 import core/[animator, draw_builder, flex_solver, overlay]
-import backends/[font_stb, font_system, icon_system, platform_sdl, render_gl]
-import ./demo_state
+import backends/[platform_sdl, render_gl]
+import ./[bootstrap, demo_state]
 
 const
   EmbeddedIr = staticRead("../../build/main.ssir.json")
   EmbeddedLocaleEn = staticRead("../../locales/en-US.json")
   EmbeddedLocalePt = staticRead("../../locales/pt-BR.json")
-  EmbeddedInterRegular = staticRead("../vendor/fonts/Inter-Regular.ttf")
-  InterBold = staticRead("../vendor/fonts/Inter-Bold.otf")
 
 proc runApp() =
-  let font = initFontEngine(EmbeddedInterRegular, InterBold)
-  # Embedded weights first (no primary), then system fonts may become primary; icon font fallback.
-  discard registerEmbeddedInterWeights(font)
-  discard registerSystemFonts(font, preferredUiFamilies())
-  discard registerSystemIconFont(font)
-  let measure = font.makeTextMeasurer()
+  let boot = initAppBootstrap()
+  let font = boot.font
+  let measure = boot.measure
   var app = initDemoApp(EmbeddedIr, EmbeddedLocaleEn, EmbeddedLocalePt)
+  app.animator.reducedMotion = boot.appearance.reducedMotion
+  registerAppIcons(app.screen)
 
   let plat = initPlatformWindow(
     title = app.currentWindowTitle(),

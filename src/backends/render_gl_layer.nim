@@ -1,7 +1,11 @@
 ## Offscreen layer (saveLayer) FBO pool + backdrop-blur passes for render_gl (ADR-015).
-## Textually included by render_gl.nim (shares its private-field scope); not a standalone module.
+## Layer 3 (backends): standalone module imported by render_gl.nim.
 
-proc acquireFbo(r: GlRenderer; w, h: int32): GlFbo =
+import std/os
+import contracts/geometry
+import ./[gl_loader, render_gl_types, visual_math]
+
+proc acquireFbo*(r: GlRenderer; w, h: int32): GlFbo =
   ## Pooled RGBA8 FBO for cmdLayerPush groups (ADR-015); zero on failure.
   for i in countdown(r.fboPool.high, 0):
     if r.fboPool[i].w == w and r.fboPool[i].h == h:
@@ -26,9 +30,14 @@ proc acquireFbo(r: GlRenderer; w, h: int32): GlFbo =
     return GlFbo()
   result = GlFbo(fbo: fbo, tex: tex, w: w, h: h)
 
-proc releaseFbo(r: GlRenderer; f: GlFbo) =
+proc releaseFbo*(r: GlRenderer; f: GlFbo) =
   if f.fbo != 0'u32:
-    r.fboPool.add(f)
+    if r.fboPool.len < 16:
+      r.fboPool.add(f)
+    else:
+      var tex = f.tex; var fbo = f.fbo
+      r.gl.deleteFramebuffers(1, addr fbo)
+      r.gl.deleteTextures(1, addr tex)
 
 proc drawBlurQuad(r: GlRenderer; srcTex: GlUint; dst: GlFbo;
                   dirX, dirY, radius: float32) =
@@ -56,7 +65,7 @@ proc drawBlurQuad(r: GlRenderer; srcTex: GlUint; dst: GlFbo;
   r.gl.drawArrays(GlTriangles, 0, GlSizei(verts.len div ImageFloats))
   r.gl.enable(GlBlend)
 
-proc pushLayer(r: GlRenderer; layerRect: Rect; layerRadii: CornerRadii; hasLayerRadii: bool;
+proc pushLayer*(r: GlRenderer; layerRect: Rect; layerRadii: CornerRadii; hasLayerRadii: bool;
                layerOpacity, backdropBlurRadius: float32) =
   ## ADR-015 saveLayer: children render into a pooled FBO; pop composites once
   ## (true group opacity). Backdrop blur snapshots+blurs the current target
@@ -98,7 +107,7 @@ proc pushLayer(r: GlRenderer; layerRect: Rect; layerRadii: CornerRadii; hasLayer
                                 radii: layerRadii, hasRadii: hasLayerRadii,
                                 opacity: layerOpacity, fallback: false))
 
-proc popLayer(r: GlRenderer) =
+proc popLayer*(r: GlRenderer) =
   r.flushAll()
   if r.layerStack.len == 0: return
   let st = r.layerStack.pop()
@@ -128,7 +137,7 @@ proc popLayer(r: GlRenderer) =
   r.flushBuf(r.imageProg, r.imageVao, r.imageVbo, r.uImageVp, verts, ImageFloats)
   r.releaseFbo(st.layer)
 
-proc ensureSurfaceFbo(r: GlRenderer; w, h: int32): bool =
+proc ensureSurfaceFbo*(r: GlRenderer; w, h: int32): bool =
   ## Phase 3: binds the persistent sRGB surface target (content preserved
   ## across renderFrame + overlay passes). Returns false (and permanently
   ## falls back to the legacy encoded pipeline: uLinear=0 everywhere) when
@@ -159,7 +168,7 @@ proc ensureSurfaceFbo(r: GlRenderer; w, h: int32): bool =
   r.gl.viewport(0, 0, w, h)
   result = true
 
-proc dumpGlPpm(r: GlRenderer; path: string; w, h: int32) =
+proc dumpGlPpm*(r: GlRenderer; path: string; w, h: int32) =
   ## Env-gated diagnostics: reads the currently bound target into a PPM
   ## (rows flipped so the file views top-down like the screen).
   if r.gl.readPixels == nil or w <= 0'i32 or h <= 0'i32: return
@@ -261,7 +270,7 @@ proc probeSrgbDecode(r: GlRenderer) =
   r.gl.bindFramebuffer(GlFramebuffer, 0'u32); r.boundFbo = 0'u32
   r.gl.enable(GlBlend)
 
-proc probeDefaultFramebuffer(r: GlRenderer): bool =
+proc probeDefaultFramebuffer*(r: GlRenderer): bool =
   ## Phase 3 detection: some drivers (Mesa Wayland EGL) reject the
   ## EGL_GL_COLORSPACE config attribute yet still hand out an sRGB default
   ## framebuffer, where GL_FRAMEBUFFER_SRGB encodes shader output in
@@ -311,7 +320,7 @@ proc probeDefaultFramebuffer(r: GlRenderer): bool =
   r.gl.deleteTextures(1, addr tex)
   r.gl.enable(GlBlend)
 
-proc maybeSwitchToDirectSrgb(r: GlRenderer) =
+proc maybeSwitchToDirectSrgb*(r: GlRenderer) =
   ## Phase 3: one-time probe; on sRGB-capable default framebuffers the
   ## surface-FBO detour is disabled (direct MSAA rendering, hardware
   ## encodes linear shader output). Plain framebuffers keep encodeFinal.
@@ -322,7 +331,7 @@ proc maybeSwitchToDirectSrgb(r: GlRenderer) =
     r.gl.bindFramebuffer(GlFramebuffer, 0'u32); r.boundFbo = 0'u32
     r.gl.viewport(0, 0, r.drawableW, r.drawableH)
 
-proc drawEncodeBlit(r: GlRenderer) =
+proc drawEncodeBlit*(r: GlRenderer) =
   ## Phase 3 final pass: copies the sRGB surface FBO to the default
   ## framebuffer, encoding linear->sRGB in the copy shader (the surface
   ## texture samples back as linear; the default FB stores encoded bytes).
@@ -331,7 +340,7 @@ proc drawEncodeBlit(r: GlRenderer) =
   if r.dumpFrameCount < 2 and getEnv("SHAPESHIFTER_DUMP_FRAME").len > 0:
     inc r.dumpFrameCount
     r.gl.bindFramebuffer(GlFramebuffer, r.surfaceFbo.fbo)
-    r.dumpGlPpm("/tmp/opencode/surface.ppm", r.surfaceFbo.w, r.surfaceFbo.h)
+    r.dumpGlPpm(getTempDir() / "shapeshifter_surface.ppm", r.surfaceFbo.w, r.surfaceFbo.h)
     if getEnv("SHAPESHIFTER_SRGB_PROBE").len > 0:
       r.probeSrgbDecode()
   let dw = float32(max(1'i32, r.drawableW)); let dh = float32(max(1'i32, r.drawableH))
@@ -357,7 +366,7 @@ proc drawEncodeBlit(r: GlRenderer) =
   r.gl.bufferData(GlArrayBuffer, verts.len * sizeof(float32), addr verts[0], GlDynamicDraw)
   r.gl.drawArrays(GlTriangles, 0, GlSizei(verts.len div ImageFloats))
   if r.dumpFrameCount == 1 and getEnv("SHAPESHIFTER_DUMP_FRAME").len > 0:
-    r.dumpGlPpm("/tmp/opencode/default.ppm", r.drawableW, r.drawableH)
+    r.dumpGlPpm(getTempDir() / "shapeshifter_default.ppm", r.drawableW, r.drawableH)
   r.gl.enable(GlBlend)
   r.gl.blendFunc(GlSrcAlpha, GlOneMinusSrcAlpha)
 

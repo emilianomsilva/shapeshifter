@@ -72,4 +72,60 @@ function ssApplyP11AndP12(el, out, probe) {
     if (!Number.isNaN(sr) && sr > 0 && sr <= 1) out.splitRatio = sr;
   }
 }
+
+function ssNodeDesc(el) {
+  return el.id || el.getAttribute("data-panel") || el.getAttribute("data-id") ||
+    el.getAttribute("data-input") || el.getAttribute("data-viewport") ||
+    el.getAttribute("data-table") || el.tagName.toLowerCase();
+}
+
+function ssIsInteractiveKind(kind) {
+  return ["button", "textInput", "textArea", "checkbox", "radio", "select", "slider"].includes(kind);
+}
+
+function ssCollectExtractionWarnings() {
+  const warnings = [];
+  for (const el of document.querySelectorAll("*")) {
+    if (el.shadowRoot) {
+      warnings.push("Shadow DOM root ignored on '" + ssNodeDesc(el) + "' (shadow DOM content is not extracted)");
+    }
+    const cs = getComputedStyle(el);
+    if (cs.boxShadow && cs.boxShadow !== "none" && ssSplitTopLevel(cs.boxShadow, ",").length > 1) {
+      warnings.push("Multiple box-shadows on '" + ssNodeDesc(el) + "': only the first shadow is extracted");
+    }
+    if (cs.backgroundImage && cs.backgroundImage !== "none" &&
+        !/^(linear|radial)-gradient\(/i.test(cs.backgroundImage.trim())) {
+      warnings.push("Unsupported background-image on '" + ssNodeDesc(el) + "': " + cs.backgroundImage.slice(0, 48));
+    }
+    if (cs.transform && cs.transform !== "none") {
+      const m2 = cs.transform.match(/^matrix\(([^)]+)\)$/);
+      if (m2) {
+        const p = m2[1].split(",").map(v => parseFloat(v.trim()) || 0);
+        if (p.length >= 4 && (Math.abs(p[1]) > 1e-3 || Math.abs(p[2]) > 1e-3)) {
+          warnings.push("Rotation/skew transform on '" + ssNodeDesc(el) + "' approximated as scale+translate");
+        }
+      }
+    }
+    if (el.tagName === "IMG" && (el.naturalWidth > 2048 || el.naturalHeight > 2048)) {
+      warnings.push("Oversized <img> (" + el.naturalWidth + "x" + el.naturalHeight + ") on '" + ssNodeDesc(el) + "' re-encoded full-res");
+    }
+    for (const pseudo of ["::before", "::after"]) {
+      const pcs = getComputedStyle(el, pseudo);
+      const c = pcs.content;
+      if (c && c !== "none" && c !== "normal" && c !== "\"\"" && c !== "''") {
+        warnings.push("CSS " + pseudo + " content (" + c + ") ignored on '" + ssNodeDesc(el) + "'");
+      }
+    }
+  }
+  for (const ifr of document.querySelectorAll("iframe")) {
+    const desc = ifr.id || ifr.getAttribute("src") || "iframe";
+    warnings.push("Iframe ignored: '" + desc + "' (cross-document frames are not extracted)");
+  }
+  for (const cv of document.querySelectorAll("canvas")) {
+    if (!cv.hasAttribute("data-scene2d") && !cv.hasAttribute("data-scene3d")) {
+      warnings.push("Canvas bitmap ignored on '" + ssNodeDesc(cv) + "' (use data-scene2d/data-scene3d or <img>)");
+    }
+  }
+  return warnings;
+}
 """

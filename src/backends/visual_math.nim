@@ -44,18 +44,21 @@ func boxShadowCoverage2*(lx, ly, offX, offY, hw, hh: float32; radii: CornerRadii
   var acc = 0.0'f32
   if high > low:
     let stepY = (high - low) / 8.0'f32
+    let invRoot2Sig = 0.70710678'f32 / sigma
+    let invTwoSig2 = -0.5'f32 / (sigma * sigma)
+    let normFactor = stepY / (2.506628'f32 * sigma)
+    let minHwHh = min(hw, hh)
     for i in 0 ..< 8:
       let sampleY = low + (float32(i) + 0.5'f32) * stepY
       let syRel = sampleY + offY
-      let r = min(pickCornerR(bx, syRel, radii), min(hw, hh))
+      let r = min(pickCornerR(bx, syRel, radii), minHwHh)
       let delta = min(hh - r - abs(syRel), 0.0'f32)
       let curved = hw - r + sqrt(max(0.0'f32, r * r - delta * delta))
-      let invRoot2Sig = 0.70710678'f32 / sigma
       let bx0 = 0.5'f32 + 0.5'f32 * erfApproxF32((bx - curved) * invRoot2Sig)
       let bx1 = 0.5'f32 + 0.5'f32 * erfApproxF32((bx + curved) * invRoot2Sig)
       let dy = ly - sampleY
-      let weight = exp(-0.5'f32 * (dy * dy) / (sigma * sigma)) / (2.506628'f32 * sigma)
-      acc += (bx1 - bx0) * weight * stepY
+      let weight = exp(dy * dy * invTwoSig2) * normFactor
+      acc += (bx1 - bx0) * weight
   acc = clamp(acc, 0.0'f32, 1.0'f32)
   let dBox = sdBox4(bx, by, hw, hh, radii)
   let inside = 1.0'f32 - clamp((dBox + 0.5'f32) / 1.0'f32, 0.0'f32, 1.0'f32)

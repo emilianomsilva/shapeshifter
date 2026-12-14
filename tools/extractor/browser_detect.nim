@@ -1,7 +1,9 @@
 ## Cross-platform browser discovery and isolated headless browser lifecycle.
 ## Layer: tools/extractor (pure Nim stdlib only; no Node.js or Python).
 
-import std/[os, osproc, strformat, strutils, times]
+import std/[exitprocs, os, osproc, strformat, strutils, sysrand, times]
+when not defined(windows):
+  import std/posix
 
 type
   BrowserConfig* = object
@@ -29,8 +31,13 @@ proc detectBrowser*(overridePath = ""): string =
     )
 
   let envBrowser = getEnv("SHAPESHIFTER_BROWSER")
-  if envBrowser.len > 0 and fileExists(envBrowser):
-    return envBrowser
+  if envBrowser.len > 0:
+    if fileExists(envBrowser):
+      return envBrowser
+    raise newException(
+      IOError,
+      fmt"SHAPESHIFTER_BROWSER does not exist: {envBrowser}"
+    )
 
   when defined(windows):
     let candidates = [
@@ -48,14 +55,24 @@ proc detectBrowser*(overridePath = ""): string =
       if found.len > 0:
         return found
   elif defined(macosx):
+    let home = getHomeDir()
     let candidates = [
       "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      home / "Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
       "/Applications/Chromium.app/Contents/MacOS/Chromium",
-      "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"
+      home / "Applications/Chromium.app/Contents/MacOS/Chromium",
+      "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+      home / "Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+      "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+      home / "Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"
     ]
     for path in candidates:
       if fileExists(path):
         return path
+    for exe in ["google-chrome", "chromium", "brave-browser", "microsoft-edge"]:
+      let found = findExe(exe)
+      if found.len > 0:
+        return found
   else:
     for exe in ["chromium", "chromium-browser", "google-chrome",
                 "google-chrome-stable", "brave-browser", "microsoft-edge"]:
@@ -98,13 +115,67 @@ proc waitForActivePort*(process: Process; profileDir: string;
     fmt"Timed out waiting for Chrome DevToolsActivePort at {portFile}."
   )
 
+var
+  gActiveBrowsers: seq[LaunchedBrowser] = @[]
+  gCleanupRegistered = false
+
+proc trackLaunched(b: LaunchedBrowser) =
+  gActiveBrowsers.add(b)
+
+proc untrackLaunched(profileDir: string) =
+  var i = gActiveBrowsers.high
+  while i >= 0:
+    if gActiveBrowsers[i].profileDir == profileDir:
+      gActiveBrowsers.del(i)
+    dec i
+
+proc encodeFileUrl*(htmlPath: string): string =
+  ## Converts a local filesystem path to a properly percent-encoded file:// URL.
+  let normalized = absolutePath(htmlPath).replace("\\", "/")
+  var enc = newStringOfCap(normalized.len + 16)
+  for i, ch in normalized:
+    if ch in {'A'..'Z', 'a'..'z', '0'..'9', '-', '_', '.', '~', '/'}:
+      enc.add(ch)
+    elif ch == ':' and i == 1 and normalized.len >= 3 and normalized[0] in {'A'..'Z', 'a'..'z'}:
+      enc.add(ch)
+    else:
+      enc.add('%')
+      enc.add(toHex(ord(ch), 2))
+  if enc.startsWith("/"):
+    result = "file://" & enc
+  else:
+    result = "file:///" & enc
+
+proc makeExclusiveProfileDir(): string =
+  let tmp = getTempDir()
+  for _ in 0 ..< 16:
+    let rnd = urandom(8)
+    var hexStr = newStringOfCap(16)
+    for b in rnd:
+      hexStr.add(toHex(int(b), 2).toLowerAscii())
+    let cand = tmp / ("shapeshifter_cdp_" & $getCurrentProcessId() & "_" & hexStr)
+    if not dirExists(cand):
+      createDir(cand)
+      return cand
+  raise newException(IOError, "Failed to allocate exclusive temporary Chrome profile directory.")
+
 proc closeBrowser*(launched: LaunchedBrowser) =
-  ## Terminates the browser subprocess and deletes its temporary profile dir.
+  ## Terminates the browser subprocess (and POSIX process group if separate)
+  ## and deletes its temporary profile dir.
+  untrackLaunched(launched.profileDir)
   try:
     if launched.process != nil:
+      when not defined(windows):
+        let pid = Pid(launched.process.processID)
+        if pid > 0 and getpgid(pid) == pid:
+          discard posix.kill(-pid, SIGTERM)
       if launched.process.waitForExit(timeout = 1200) == -1 and launched.process.running():
         launched.process.terminate()
         if launched.process.waitForExit(timeout = 1500) == -1 and launched.process.running():
+          when not defined(windows):
+            let pid = Pid(launched.process.processID)
+            if pid > 0 and getpgid(pid) == pid:
+              discard posix.kill(-pid, SIGKILL)
           launched.process.kill()
           discard launched.process.waitForExit(timeout = 1000)
       launched.process.close()
@@ -120,20 +191,29 @@ proc closeBrowser*(launched: LaunchedBrowser) =
         if attempt < 39:
           sleep(50)
 
+proc cleanupAllBrowsers() {.noconv.} =
+  let snapshot = gActiveBrowsers
+  for b in snapshot:
+    closeBrowser(b)
+
+proc cleanupExit() =
+  cleanupAllBrowsers()
+
+proc ensureSignalCleanup() =
+  if not gCleanupRegistered:
+    gCleanupRegistered = true
+    setControlCHook(cleanupAllBrowsers)
+    addExitProc(cleanupExit)
+
 proc launchHeadlessBrowser*(cfg: BrowserConfig; htmlPath: string): LaunchedBrowser =
   ## Launches headless Chrome/Chromium pointed at htmlPath using an isolated
   ## temporary profile. Caller MUST call closeBrowser(launched) inside defer:.
   if not fileExists(htmlPath):
     raise newException(IOError, fmt"Input HTML file does not exist: {htmlPath}")
 
-  let normalized = absolutePath(htmlPath).replace("\\", "/")
-  let fileUrl =
-    if normalized.startsWith("/"): "file://" & normalized
-    else: "file:///" & normalized
-
-  let stamp = int64(epochTime() * 1000.0)
-  let profileDir = getTempDir() / fmt"shapeshifter_cdp_{getCurrentProcessId()}_{stamp}"
-  createDir(profileDir)
+  ensureSignalCleanup()
+  let fileUrl = encodeFileUrl(htmlPath)
+  let profileDir = makeExclusiveProfileDir()
 
   var args = @[
     "--headless=new",
@@ -159,6 +239,7 @@ proc launchHeadlessBrowser*(cfg: BrowserConfig; htmlPath: string): LaunchedBrows
     except CatchableError: discard
     raise e
   var launched = LaunchedBrowser(process: process, profileDir: profileDir, port: cfg.port)
+  trackLaunched(launched)
   try:
     if cfg.port == 0:
       launched.port = waitForActivePort(process, profileDir, cfg.timeoutMs)

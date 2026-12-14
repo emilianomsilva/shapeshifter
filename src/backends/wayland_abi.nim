@@ -3,18 +3,21 @@
 ## Layer 3 (backends): imports std/dynlib ONLY.
 
 import std/dynlib
-import contracts/events
+import contracts/[events, os_types]
 
 const
   WlRegistryBind* = 0'u32
   WlCompositorCreateSurface* = 0'u32
   WlSeatGetPointer* = 0'u32
   WlSeatGetKeyboard* = 1'u32
+  WlSurfaceFrame* = 3'u32
   WlSurfaceCommit* = 6'u32
   WlSurfaceSetBufferScale* = 8'u32
+  XdgWmBaseCreatePositioner* = 1'u32
   XdgWmBaseGetXdgSurface* = 2'u32
   XdgWmBasePong* = 3'u32
   XdgSurfaceGetToplevel* = 1'u32
+  XdgSurfaceGetPopup* = 2'u32
   XdgSurfaceAckConfigure* = 4'u32
   XdgToplevelSetTitle* = 2'u32
   XdgToplevelSetAppId* = 3'u32
@@ -34,7 +37,10 @@ const
   WlDataDeviceStartDrag* = 0'u32
   WlDataDeviceSetSelection* = 1'u32
   WlDataSourceOffer* = 0'u32
+  WlDataOfferAccept* = 0'u32
   WlDataOfferReceive* = 1'u32
+  WlDataOfferFinish* = 3'u32
+  WlDataOfferSetActions* = 4'u32
   WpCursorShapeManagerGetPointer* = 1'u32
   WpCursorShapeDeviceSetShape* = 1'u32
   WpCursorShapeDefault* = 1'u32
@@ -111,6 +117,11 @@ type
     configure*: proc (data, top: pointer; w, h: int32; states: ptr WlArrayObj) {.cdecl.}
     close*: proc (data, top: pointer) {.cdecl.}
 
+  XdgPopupListener* {.bycopy.} = object
+    configure*: proc (data, popup: pointer; x, y, w, h: int32) {.cdecl.}
+    popupDone*: proc (data, popup: pointer) {.cdecl.}
+    repositioned*: proc (data, popup: pointer; token: uint32) {.cdecl.}
+
   WlSeatListener* {.bycopy.} = object
     capabilities*: proc (data, seat: pointer; caps: uint32) {.cdecl.}
     name*: proc (data, seat: pointer; n: cstring) {.cdecl.}
@@ -131,6 +142,17 @@ type
 
   WpFractionalScaleListener* {.bycopy.} = object
     preferredScale*: proc (data, obj: pointer; scale: uint32) {.cdecl.}
+
+  ZwpTextInputV3Listener* {.bycopy.} = object
+    enter*: proc (data, ti, surf: pointer) {.cdecl.}
+    leave*: proc (data, ti, surf: pointer) {.cdecl.}
+    preeditString*: proc (data, ti: pointer; text: cstring; cursorBegin, cursorEnd: int32) {.cdecl.}
+    commitString*: proc (data, ti: pointer; text: cstring) {.cdecl.}
+    deleteSurroundingText*: proc (data, ti: pointer; beforeLen, afterLen: uint32) {.cdecl.}
+    done*: proc (data, ti: pointer; serial: uint32) {.cdecl.}
+
+  WlCallbackListener* {.bycopy.} = object
+    done*: proc (data, cb: pointer; cbData: uint32) {.cdecl.}
 
   WlDataDeviceListener* {.bycopy.} = object
     dataOffer*: proc (data, dev, offer: pointer) {.cdecl.}
@@ -199,7 +221,7 @@ type
   WlCoreLibs* = ref object
     hWl*: LibHandle
     ifaceRegistry*, ifaceCompositor*, ifaceSurface*, ifaceSeat*, ifacePointer*, ifaceKeyboard*: WlInterfacePtr
-    ifaceOutput*: WlInterfacePtr
+    ifaceOutput*, ifaceCallback*: WlInterfacePtr
     ifaceDataDeviceManager*, ifaceDataDevice*, ifaceDataOffer*, ifaceDataSource*: WlInterfacePtr
     wlConnect*: WlDisplayConnectProc
     wlDisconnect*: WlDisplayDisconnectProc
@@ -216,12 +238,13 @@ type
     wlProxyVersion*: WlProxyGetVersionProc
 
   XdgLibs* = ref object
-    ifaceXdgBase*, ifaceXdgPos*, ifaceXdgSurface*, ifaceXdgToplevel*: WlInterfacePtr
+    ifaceXdgBase*, ifaceXdgPos*, ifaceXdgSurface*, ifaceXdgToplevel*, ifaceXdgPopup*: WlInterfacePtr
     xdgNullTypes*: array[6, WlInterfacePtr]
     xdgBaseGetTypes*: array[2, WlInterfacePtr]
     xdgSurfTopTypes*: array[1, WlInterfacePtr]
-    xdgWmReq*, xdgWmEv*, xdgSurfReq*, xdgSurfEv*, xdgTopReq*, xdgTopEv*: seq[WlMessageObj]
-    xdgWmIfaceObj*, xdgPosIfaceObj*, xdgSurfIfaceObj*, xdgTopIfaceObj*: WlInterfaceObj
+    xdgSurfPopupTypes*: array[3, WlInterfacePtr]
+    xdgWmReq*, xdgWmEv*, xdgPosReq*, xdgSurfReq*, xdgSurfEv*, xdgTopReq*, xdgTopEv*, xdgPopupReq*, xdgPopupEv*: seq[WlMessageObj]
+    xdgWmIfaceObj*, xdgPosIfaceObj*, xdgSurfIfaceObj*, xdgTopIfaceObj*, xdgPopupIfaceObj*: WlInterfaceObj
 
   CursorLibs* = ref object
     ifaceCursorManagerObj*, ifaceCursorDeviceObj*, ifaceCursorTabletObj*: WlInterfaceObj
@@ -244,6 +267,12 @@ type
     fracMgrReq*, fracScaleReq*, fracScaleEv*: seq[WlMessageObj]
     viewporterReq*, viewportReq*, viewportEv*: seq[WlMessageObj]
     decorMgrReq*, decorReq*, decorEv*: seq[WlMessageObj]
+
+  TextInputLibs* = ref object
+    ifaceTextInputMgrObj*, ifaceTextInputObj*: WlInterfaceObj
+    ifaceTextInputMgr*, ifaceTextInput*: WlInterfacePtr
+    tiGetTypes*: array[2, WlInterfacePtr]
+    tiMgrReq*, tiReq*, tiEv*: seq[WlMessageObj]
 
   EglLibs* = ref object
     hWlEgl*, hEgl*: LibHandle
@@ -281,6 +310,7 @@ type
     xdg*: XdgLibs
     cursor*: CursorLibs
     frac*: FractionalLibs
+    textInput*: TextInputLibs
     egl*: EglLibs
     xkb*: XkbLibs
 
@@ -289,7 +319,7 @@ type
     libs*: WaylandLibs
     dpy*, reg*, compositor*, wmBase*, seat*, pointerObj*, kbdObj*: pointer
     wlSurf*, xdgSurf*, xdgTop*, eglWin*: pointer
-    eglDpy*, eglSurf*, eglCtx*: pointer
+    eglDpy*, eglSurf*, eglCtx*, eglCfg*: pointer
     xkbCtx*, xkbKeymap*, xkbState*: pointer
     regL*: WlRegistryListener
     wmL*: XdgWmBaseListener
@@ -317,11 +347,27 @@ type
     outL*: WlOutputListener
     fracL*: WpFractionalScaleListener
     offeredMimes*: seq[string]
+    dndMimes*, pendingMimes*: seq[string]
+    dndOffer*: pointer
+    dndSerial*, lastFrameTimeMs*: uint32
+    dndX*, dndY*: float32
+    pendingDrops*: seq[DropFileEvent]
+    frameCallback*: pointer
+    frameL*: WlCallbackListener
+    framePending*, framePacingEnabled*: bool
     lastSerial*, lastCursorShape*, enterSerial*: uint32
     dataDevL*: WlDataDeviceListener
     dataOfferL*: WlDataOfferListener
     dataSrcL*: WlDataSourceListener
     lastNs*: int64
+    textInputMgr*, textInputObj*: pointer
+    tiL*: ZwpTextInputV3Listener
+    imeEnabled*, imeActiveSurface*: bool
+    imeFocusedId*: string
+    imeLastRect*: tuple[x, y, w, h: int32]
+    imePendingPreedit*, imePendingCommit*: string
+    imePendingCursorBytes*: int32
+    imeHasPreedit*, imeHasCommit*: bool
 
 
 proc wlMarshal*(p: WaylandPlatform; proxy: pointer; op: uint32; iface: WlInterfacePtr; ver, flags: uint32; args: ptr WlArgument): pointer {.gcsafe, raises: [].} =
@@ -334,61 +380,6 @@ proc wlArgU*(v: uint32): WlArgument {.inline.} = WlArgument(raw: uint64(v))
 proc wlArgI*(v: int32): WlArgument {.inline.} = WlArgument(raw: cast[uint64](int64(v)))
 proc wlArgP*(v: pointer): WlArgument {.inline.} = WlArgument(raw: cast[uint64](v))
 proc wlArgS*(v: cstring): WlArgument {.inline.} = WlArgument(raw: cast[uint64](v))
-
-proc initXdgProtocolDescriptors*(libs: WaylandLibs) =
-  libs.xdg.ifaceXdgPos = addr libs.xdg.xdgPosIfaceObj
-  libs.xdg.ifaceXdgSurface = addr libs.xdg.xdgSurfIfaceObj
-  libs.xdg.ifaceXdgToplevel = addr libs.xdg.xdgTopIfaceObj
-  libs.xdg.ifaceXdgBase = addr libs.xdg.xdgWmIfaceObj
-  libs.xdg.xdgBaseGetTypes = [libs.xdg.ifaceXdgSurface, libs.wl.ifaceSurface]
-  libs.xdg.xdgSurfTopTypes = [libs.xdg.ifaceXdgToplevel]
-  let n0 = addr libs.xdg.xdgNullTypes[0]
-  libs.xdg.xdgWmReq = @[
-    WlMessageObj(name: "destroy", signature: "", types: n0),
-    WlMessageObj(name: "create_positioner", signature: "n", types: addr libs.xdg.ifaceXdgPos),
-    WlMessageObj(name: "get_xdg_surface", signature: "no", types: addr libs.xdg.xdgBaseGetTypes[0]),
-    WlMessageObj(name: "pong", signature: "u", types: n0)
-  ]
-  libs.xdg.xdgWmEv = @[WlMessageObj(name: "ping", signature: "u", types: n0)]
-  libs.xdg.xdgPosIfaceObj = WlInterfaceObj(name: "xdg_positioner", version: 1, methodCount: 0, methods: nil, eventCount: 0, events: nil)
-  libs.xdg.xdgWmIfaceObj = WlInterfaceObj(name: "xdg_wm_base", version: 3,
-    methodCount: cint(libs.xdg.xdgWmReq.len), methods: addr libs.xdg.xdgWmReq[0],
-    eventCount: cint(libs.xdg.xdgWmEv.len), events: addr libs.xdg.xdgWmEv[0])
-  libs.xdg.xdgSurfReq = @[
-    WlMessageObj(name: "destroy", signature: "", types: n0),
-    WlMessageObj(name: "get_toplevel", signature: "n", types: addr libs.xdg.xdgSurfTopTypes[0]),
-    WlMessageObj(name: "get_popup", signature: "n?oo", types: n0),
-    WlMessageObj(name: "set_window_geometry", signature: "iiii", types: n0),
-    WlMessageObj(name: "ack_configure", signature: "u", types: n0)
-  ]
-  libs.xdg.xdgSurfEv = @[WlMessageObj(name: "configure", signature: "u", types: n0)]
-  libs.xdg.xdgSurfIfaceObj = WlInterfaceObj(name: "xdg_surface", version: 3,
-    methodCount: cint(libs.xdg.xdgSurfReq.len), methods: addr libs.xdg.xdgSurfReq[0],
-    eventCount: cint(libs.xdg.xdgSurfEv.len), events: addr libs.xdg.xdgSurfEv[0])
-  libs.xdg.xdgTopReq = @[
-    WlMessageObj(name: "destroy", signature: "", types: n0),
-    WlMessageObj(name: "set_parent", signature: "?o", types: n0),
-    WlMessageObj(name: "set_title", signature: "s", types: n0),
-    WlMessageObj(name: "set_app_id", signature: "s", types: n0),
-    WlMessageObj(name: "show_window_menu", signature: "ouii", types: n0),
-    WlMessageObj(name: "move", signature: "ou", types: n0),
-    WlMessageObj(name: "resize", signature: "ouu", types: n0),
-    WlMessageObj(name: "set_max_size", signature: "ii", types: n0),
-    WlMessageObj(name: "set_min_size", signature: "ii", types: n0),
-    WlMessageObj(name: "set_maximized", signature: "", types: n0),
-    WlMessageObj(name: "unset_maximized", signature: "", types: n0),
-    WlMessageObj(name: "set_fullscreen", signature: "", types: n0),
-    WlMessageObj(name: "unset_fullscreen", signature: "", types: n0),
-    WlMessageObj(name: "set_minimized", signature: "", types: n0)
-  ]
-  libs.xdg.xdgTopEv = @[
-    WlMessageObj(name: "configure", signature: "iia", types: n0),
-    WlMessageObj(name: "close", signature: "", types: n0)
-  ]
-  libs.xdg.xdgTopIfaceObj = WlInterfaceObj(name: "xdg_toplevel", version: 3,
-    methodCount: cint(libs.xdg.xdgTopReq.len), methods: addr libs.xdg.xdgTopReq[0],
-    eventCount: cint(libs.xdg.xdgTopEv.len), events: addr libs.xdg.xdgTopEv[0])
-
 
 proc waylandGlGetProc*(name: cstring): pointer {.cdecl.} =
   if gWaylandEglGetProc != nil: gWaylandEglGetProc(name) else: nil

@@ -172,3 +172,24 @@ Because `src/core/` has zero references to SDL2, OpenGL, or `stb_truetype`:
 | Phase 9 | `src/backends/font_harfbuzz.nim` | HarfBuzz + FreeType shaping, Arabic/Hebrew BiDi, emoji & CJK fallback | **0 lines** (`TextMeasurer` unchanged) |
 | Phase 11 | `src/backends/platform_win32.nim`, `platform_wayland.nim`, `platform_cocoa.nim` | Zero-DLL native OS windowing, dialogs, tray, drag-and-drop, Accessibility | **0 lines** |
 | Phase 11 | `src/backends/render_vulkan.nim` / `render_d3d11.nim` / `render_metal.nim` | Modern GPU backends behind `DrawCmd` | **0 lines** |
+
+---
+
+## 6. Native OS Backends, Wayland Protocols & Native Popups
+
+Beyond the legacy SDL2 adapter, `src/backends/platform_native.nim` provides zero-SDL2 native backends on Linux (Wayland/EGL and X11/GLX), Windows (Win32/WGL), and macOS (Cocoa/NSOpenGL):
+
+1. **Wayland Frame Pacing (`wl_surface.frame`)**:
+   - `platform_wayland_win.nim` registers a `wl_surface.frame` callback (`requestWlFrame`) before `eglSwapBuffers` with `eglSwapInterval(0)` when `wl_callback_interface` is present, preventing swap stalls on occluded/minimized surfaces while pacing frames to the compositor.
+2. **Wayland Drag-and-Drop Receive (`wl_data_device`)**:
+   - `wayland_clipboard.nim` and `wayland_descriptors.nim` handle `data_offer`, `enter`, `motion`, `leave`, and `drop`, reading `text/uri-list` over a pipe and decoding UTF-8 percent-escaped `file://` URIs (`parseUriList`) into `popDroppedFiles()`.
+3. **Wayland IME (`zwp_text_input_manager_v3` / `zwp_text_input_v3`)**:
+   - `wayland_text_input.nim` manages `enable`/`disable`, `set_content_type`, `set_cursor_rectangle`, `preedit_string` (converting UTF-8 byte offsets to rune indices via `byteOffsetToRune`), and `commit_string`, reporting `canImeSync` dynamically when the compositor advertises `zwp_text_input_manager_v3`.
+4. **Cross-Platform Native OS Popups (`NativePopupSpec`)**:
+   - `native_popup.nim` + `platform_native.nim` (`openPopup`, `getPopupSizes`, `makeCurrentPopup`, `makeCurrentParent`, `swapPopupBuffers`, `isPopupDismissed`, `closePopup`) open OS-managed popup surfaces sharing the parent OpenGL context:
+     - **Wayland**: `xdg_popup` + `xdg_positioner` (`wayland_popup.nim`), with optional `grab`.
+     - **X11**: `override_redirect` window (`platform_x11_popup.nim`).
+     - **Windows**: `WS_POPUP` (`platform_win32_popup.nim`).
+     - **macOS**: `NSPanel` (`platform_cocoa_popup.nim`).
+5. **Showcase Launcher**:
+   - `./scripts/showcase.nim` (`--rebuild`, `--build-only`) builds and launches `src/app/audit_showcase_main.nim` with `-d:release -d:shapeshifterGui`.

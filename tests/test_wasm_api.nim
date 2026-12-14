@@ -159,7 +159,7 @@ proc testCoverageFixture() =
   doAssert sawTyped, "typed text must appear in the next frame's DrawCmds"
 
 proc runWasmApiTests*() =
-  doAssert ss_abi_version() == 1'i32
+  doAssert ss_abi_version() == 2'i32
   doAssert ss_frame(16.0'f32) == -1'i32, "frame without screen must fail"
   doAssert ss_load_ir(nil, 0'i32) == -3'i32
   doAssert loadMain() == 0'i32

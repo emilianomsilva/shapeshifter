@@ -29,9 +29,9 @@ proc uploadRgbaImage*(gl: GlProcs; images: var Table[string, GlImageTex];
   if id.len == 0 or w <= 0 or h <= 0 or rgba.len < int(w) * int(h) * 4: return
   if id in images and images[id].w == w and images[id].h == h:
     gl.bindTexture(GlTexture2D, images[id].texId)
+    gl.texParameteri(GlTexture2D, GlTextureMinFilter, GlLinear)
     gl.texSubImage2D(GlTexture2D, 0, 0, 0, GlInt(w), GlInt(h), GlRgba,
       GlUnsignedByte, unsafeAddr rgba[0])
-    gl.generateMipmap(GlTexture2D)
     return
   deleteGlImage(gl, images, id)
   var tid: GlUint = 0

@@ -1,7 +1,7 @@
 // shapeshifter WASM browser demo host (ADR-010 Phase D): Canvas2D renderer.
 // The translator (cmdsToOps/renderOps) is pure and Node-testable with a mock
 // 2D context; browser-only glue (WASI shim, engine reads, input, rAF loop)
-// runs only when `document` exists. v1 limits: uniform corner radius (ABI
+// runs only when `document` exists. v2 limits: uniform corner radius (ABI
 // slot 32), radial gradients circular-approximated, per-corner radii/edge
 // borders approximated, layer backdrop blur skipped (group opacity via
 // globalAlpha), image tint is alpha-only.
@@ -358,7 +358,7 @@ if (typeof document !== 'undefined') {
     const { instance } = await WebAssembly.instantiate(wasmBytes, { wasi_snapshot_preview1: wasiShim });
     ex = instance.exports;
     if (ex._initialize) ex._initialize();
-    if (ex.ss_abi_version() !== 1) throw new Error('ABI version mismatch');
+    if (ex.ss_abi_version() !== 2) throw new Error('ABI version mismatch: expected 2, got ' + ex.ss_abi_version());
     const irBytes = new Uint8Array(await (await fetch('main.ssir.json')).arrayBuffer());
     const irPtr = ex.malloc(irBytes.length);
     new Uint8Array(ex.memory.buffer).set(irBytes, irPtr);

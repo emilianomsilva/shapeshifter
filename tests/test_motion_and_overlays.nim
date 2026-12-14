@@ -3,7 +3,7 @@
 
 import std/tables
 import contracts/[animation_types, draw_cmd, events, geometry, nodes, style]
-import core/[animator, draw_builder, overlay]
+import core/[animator, draw_builder, gesture_arena, overlay]
 import backends/[font_stb, render_software]
 import ./mocks/mock_backends
 
@@ -150,9 +150,37 @@ proc testOverlayTriggerTooltipEscAndRender() =
   let closedChild = resolveNodeMotion(anim, screen, 2, input)
   doAssert not closedChild.visible
 
+proc testGestureArena() =
+  var mgr = initGestureArenaManager()
+  var log: seq[string] = @[]
+  let m1 = GestureArenaMember(id: "tap",
+    onAccept: proc (p: int32) = log.add("accept:tap:" & $p),
+    onReject: proc (p: int32) = log.add("reject:tap:" & $p))
+  let m2 = GestureArenaMember(id: "drag",
+    onAccept: proc (p: int32) = log.add("accept:drag:" & $p),
+    onReject: proc (p: int32) = log.add("reject:drag:" & $p))
+  let e1 = mgr.add(1'i32, m1)
+  discard mgr.add(1'i32, m2)
+  mgr.close(1'i32)
+  e1.resolve(gdAccepted)
+  doAssert log == @["accept:tap:1", "reject:drag:1"]
+
+  # Rejecting until 1 remains auto-accepts the survivor when closed & unheld
+  log.setLen(0)
+  let e3 = mgr.add(2'i32, m1)
+  discard mgr.add(2'i32, m2)
+  mgr.close(2'i32)
+  mgr.hold(2'i32)
+  e3.resolve(gdRejected)
+  doAssert log == @["reject:tap:2"]
+  mgr.release(2'i32)
+  mgr.sweep(2'i32)
+  doAssert log == @["reject:tap:2", "accept:drag:2"]
+
 proc runMotionAndOverlayTests*() =
   testBezierTransitionsAndKeyframes()
   testOverlayTriggerTooltipEscAndRender()
+  testGestureArena()
   echo "test_motion_and_overlays.nim passed (bezier, retarget, keyframes, drawer/tooltip/Esc, CPU render)."
 
 when isMainModule:

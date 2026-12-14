@@ -3,22 +3,20 @@
 
 import std/times
 import contracts/[events, geometry]
-import backends/[font_stb, font_system, icon_system, platform_native, render_gl, render_gl_3d]
-import ./studio_state
+import backends/[platform_native, render_gl, render_gl_3d]
+import ./[bootstrap, studio_state]
 
 const
   StudioIr = staticRead("../../build/studio_3d_table_p13.ssir.json")
-  InterRegular = staticRead("../vendor/fonts/Inter-Regular.ttf")
-  InterBold = staticRead("../vendor/fonts/Inter-Bold.otf")
 
 proc runStudioApp() =
-  let font = initFontEngine(InterRegular, InterBold)
-  # Embedded weights first (no primary), then system fonts may become primary; icon font fallback.
-  discard registerEmbeddedInterWeights(font)
-  discard registerSystemFonts(font, preferredUiFamilies())
-  discard registerSystemIconFont(font)
-  let measure = font.makeTextMeasurer()
+  let boot = initAppBootstrap()
+  let font = boot.font
+  let measure = boot.measure
   var app = initStudioApp(StudioIr)
+  if boot.appearance.reducedMotion:
+    app.autoOrbit = false
+  registerAppIcons(app.screen)
 
   let plat = initNativePlatform(
     title = app.screen.title,

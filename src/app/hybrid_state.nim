@@ -170,8 +170,10 @@ proc stepHybridFrame*(app: var HybridApp; winW, winH: float32; keyEv: TextInputE
   let prevCaret = app.input.caretVisible
   let fIdx = findNodeIndex(app.screen.nodes, "wFilterInput")
   let beforeTxt = if fIdx >= 0: app.screen.nodes[fIdx].text else: app.filterQuery
-  let stepped = stepCoreFrame(app.screen.nodes, app.input, keyEv, clipboard, dt, measure, winH, app.events)
-  if stepped.navHandled or stepped.formsChanged or stepped.viewportsChanged: result = true
+  let stepped = stepCoreFrameWithOverlays(app.screen, app.overlays, app.animator,
+                                          app.input, keyEv, clipboard, dt, measure, winH, app.events)
+  if stepped.navHandled or stepped.formsChanged or stepped.viewportsChanged or stepped.consumedOverlay:
+    result = true
   if fIdx >= 0 and app.screen.nodes[fIdx].text != beforeTxt:
     app.filterQuery = app.screen.nodes[fIdx].text
     app.uiDirty = true

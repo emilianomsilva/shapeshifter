@@ -27,6 +27,7 @@ const
   ControlMask* = 4'u32
   CwBackPixel* = 1'u64 shl 1
   CwBorderPixel* = 1'u64 shl 3
+  CwOverrideRedirect* = 1'u64 shl 9
   CwColormap* = 1'u64 shl 13
   CwEventMask* = 1'u64 shl 11
 

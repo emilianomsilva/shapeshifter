@@ -213,6 +213,27 @@
             "strokeColor": { "$ref": "#/$defs/Color" },
             "strokeWidth": { "type": "number", "minimum": 0 }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "layerRect", "layerOpacity"],
+          "properties": {
+            "kind": { "const": "layerPush" },
+            "layerRect": { "$ref": "#/$defs/Rect" },
+            "layerOpacity": { "type": "number", "minimum": 0, "maximum": 1 },
+            "backdropBlurRadius": { "type": "number", "minimum": 0 },
+            "hasLayerRadii": { "type": "boolean" },
+            "layerRadii": { "$ref": "#/$defs/CornerRadii" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "const": "layerPop" }
+          }
         }
       ]
     }

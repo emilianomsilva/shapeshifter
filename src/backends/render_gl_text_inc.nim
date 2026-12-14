@@ -12,20 +12,35 @@ proc emitTextCmd(r: GlRenderer; x, y, lineHeight: float32; text: string; fontSiz
   let rawBaseline = y + (lineHeight - (asc - desc)) * 0.5'f32 + asc
   let baselineY = round(rawBaseline * r.dpiScaleY) / r.dpiScaleY
   let col = colorF4(color)
-  ## Phase 2: HarfBuzz shaped advances when glyph count == rune count
-  ## (GPOS kerning; ligature/cluster merges fall back to per-rune pens).
+  ## Phase 2 / IMP-11: HarfBuzz shaped glyph IDs (GPOS kerning, ligatures,
+  ## and Arabic/RTL joining) when shaping is active; else per-rune fallback.
   let shaped = r.font.shapeRun(text, fontSize, fontWeight, monospace)
-  let useShaped = shaped.len > 0 and shaped.len == text.runeLen
-  var penX = x; var prevCp = 0'i32; var hasPrev = false
-  var ri = 0
+  var penX = x
+  if shaped.len > 0:
+    for sg in shaped:
+      let glyphPenX = penX + sg.xOffset
+      let physPen = glyphPenX * r.dpiScale
+      let fractPart = physPen - floor(physPen)
+      let phase = clamp(int32(floor(fractPart * 4.0'f32)), 0'i32, 3'i32)
+      let g = r.font.ensureShapedGlyph(sg.glyphId, fontSize, fontWeight, r.dpiScale,
+                                       italic, monospace, phase, int32(sg.faceIdx))
+      if g.bmpW > 0'i32 and g.bmpH > 0'i32:
+        let snapPen = floor(physPen) / r.dpiScale
+        let gx = snapPen + float32(g.offX) / r.dpiScale
+        let gy = baselineY + float32(g.offY) / r.dpiScaleY - sg.yOffset
+        let gw = float32(g.bmpW) / r.dpiScale; let gh = float32(g.bmpH) / r.dpiScaleY
+        for v in [(gx, gy, g.u0, g.v0), (gx + gw, gy, g.u1, g.v0), (gx + gw, gy + gh, g.u1, g.v1),
+                  (gx, gy, g.u0, g.v0), (gx + gw, gy + gh, g.u1, g.v1), (gx, gy + gh, g.u0, g.v1)]:
+          r.textVerts.add([v[0], v[1], v[2], v[3], col[0], col[1], col[2], col[3]])
+      penX += sg.xAdvance + letterSpacing
+    return
+
+  var prevCp = 0'i32; var hasPrev = false
   for rune in runes(text):
     let cp = int32(rune)
-    if hasPrev and not useShaped:
+    if hasPrev:
       penX += r.font.getKernLogical(prevCp, cp, fontSize, fontWeight, monospace)
-    let glyphPenX = if useShaped: penX + shaped[ri].xOffset else: penX
-    ## WebView parity: phase-keyed glyphs rasterized at this quarter-pixel
-    ## phase (FT_Set_Transform); placement snaps to the integer grid.
-    let physPen = glyphPenX * r.dpiScale
+    let physPen = penX * r.dpiScale
     let fractPart = physPen - floor(physPen)
     let phase = clamp(int32(floor(fractPart * 4.0'f32)), 0'i32, 3'i32)
     let g = r.font.ensureGlyph(cp, fontSize, fontWeight, r.dpiScale, italic, monospace, phase)
@@ -37,6 +52,5 @@ proc emitTextCmd(r: GlRenderer; x, y, lineHeight: float32; text: string; fontSiz
       for v in [(gx, gy, g.u0, g.v0), (gx + gw, gy, g.u1, g.v0), (gx + gw, gy + gh, g.u1, g.v1),
                 (gx, gy, g.u0, g.v0), (gx + gw, gy + gh, g.u1, g.v1), (gx, gy + gh, g.u0, g.v1)]:
         r.textVerts.add([v[0], v[1], v[2], v[3], col[0], col[1], col[2], col[3]])
-    penX += (if useShaped: shaped[ri].xAdvance else: g.advanceLogical) + letterSpacing
+    penX += g.advanceLogical + letterSpacing
     prevCp = cp; hasPrev = true
-    inc ri

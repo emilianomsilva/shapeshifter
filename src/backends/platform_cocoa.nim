@@ -39,12 +39,18 @@ when defined(macosx):
     discard objcMsg1Ptr(win, selRegisterName("setTitle:".cstring), nsString(title))
     discard objcMsgSize(win, selRegisterName("setMinSize:".cstring), NSSize(w: float64(minW), h: float64(minH)))
     let view = objcMsg0(win, selRegisterName("contentView".cstring))
+    if win == nil or view == nil:
+      raise newException(IOError, "Cocoa NSWindow/contentView creation failed.")
     discard objcMsg1U64(view, selRegisterName("setWantsBestResolutionOpenGLSurface:".cstring), 1'u64)
     var pAttrs = [99'u32, 0x3200'u32, 73'u32, 12'u32, 8'u32, 8'u32, 11'u32, 8'u32, 5'u32, 0'u32] # Core 3.2+, DoubleBuffer, RGBA
     let pfAlloc = objcMsg0(objcGetClass("NSOpenGLPixelFormat".cstring), selRegisterName("alloc".cstring))
     let pf = objcMsg1Ptr(pfAlloc, selRegisterName("initWithAttributes:".cstring), addr pAttrs[0])
+    if pf == nil:
+      raise newException(IOError, "Cocoa NSOpenGLPixelFormat creation failed.")
     let ctxAlloc = objcMsg0(objcGetClass("NSOpenGLContext".cstring), selRegisterName("alloc".cstring))
     let glCtx = objcMsg2Ptr(ctxAlloc, selRegisterName("initWithFormat:shareContext:".cstring), pf, nil)
+    if glCtx == nil:
+      raise newException(IOError, "Cocoa OpenGL 3.2+ context creation failed.")
     discard objcMsg1Ptr(glCtx, selRegisterName("setView:".cstring), view)
     ## AUDIT Tier 3: enable VSync (was never set — tearing + busy flushBuffer).
     discard objcMsg1U64(glCtx, selRegisterName("setSwapInterval:".cstring), 1'u64)
@@ -142,7 +148,8 @@ when defined(macosx):
       discard objcMsg1Ptr(p.nsApp, selRegisterName("sendEvent:".cstring), ev)
     if p.keyQueue.len > 0: keyEv = p.keyQueue[0]; p.keyQueue.delete(0); hadInput = true
     if objcMsgGetU8(p.nsWin, selRegisterName("isVisible".cstring)) == 0'u8 and
-       objcMsgGetU8(p.nsWin, selRegisterName("isMiniaturized".cstring)) == 0'u8: p.closed = true
+       objcMsgGetU8(p.nsWin, selRegisterName("isMiniaturized".cstring)) == 0'u8 and
+       objcMsgGetU8(p.nsApp, selRegisterName("isHidden".cstring)) == 0'u8: p.closed = true
     discard objcMsg0(pool, selRegisterName("drain".cstring))
     let nowNs = int64(epochTime() * 1e9)
     dt = clamp(float32(nowNs - p.lastNs) / 1.0e9'f32, 0.0'f32, 0.1'f32); p.lastNs = nowNs

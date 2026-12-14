@@ -175,6 +175,8 @@ proc runUtf8TextSuite() =
 
   for step in suite["steps"]:
     let name = step["name"].getStr()
+    if step.hasKey("setReadOnly"):
+      nodes[0].readOnly = step["setReadOnly"].getBool()
     if step.hasKey("presetClipboard"):
       clipState.text = step["presetClipboard"].getStr()
     let jev = step["event"]
@@ -234,9 +236,10 @@ proc runI18nSuite() =
               of "clip": opClip
               of "shrinkToFit": opShrinkToFit
               else: raise newException(ValueError, "Unknown policy")
+    let ls = if c.hasKey("letterSpacing"): jF32(c["letterSpacing"]) else: 0.0'f32
     let (ft, fsz, clip) = fitTextToWidth(
       c["text"].getStr(), jF32(c["maxWidth"]), jF32(c["fontSize"]),
-      400'i32, pol, jF32(c["minFontSize"]), measure
+      400'i32, pol, jF32(c["minFontSize"]), measure, ls
     )
     let exp = c["expected"]
     let name = c["name"].getStr()

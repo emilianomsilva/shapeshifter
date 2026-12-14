@@ -14,6 +14,41 @@ proc wlFlushTop*(wp: WaylandPlatform) =
   if wp != nil and wp.dpy != nil:
     discard wp.libs.wl.wlFlush(wp.dpy)
 
+proc onWlFrameDone(data, cb: pointer; cbData: uint32) {.cdecl.} =
+  let wp = cast[WaylandPlatform](data)
+  if cb != nil and wp != nil and wp.libs != nil and wp.libs.wl.wlProxyDestroy != nil:
+    wp.libs.wl.wlProxyDestroy(cb)
+  if wp != nil:
+    if wp.frameCallback == cb: wp.frameCallback = nil
+    wp.framePending = false
+    wp.lastFrameTimeMs = cbData
+    wp.redrawn = true
+
+proc requestWlFrame*(wp: WaylandPlatform) =
+  ## Registers a wl_surface.frame callback for compositor-paced rendering.
+  if wp == nil or wp.wlSurf == nil or wp.libs.wl.ifaceCallback == nil or wp.frameCallback != nil:
+    return
+  wp.frameL = WlCallbackListener(done: onWlFrameDone)
+  var args = [wlArgP(nil)]
+  wp.frameCallback = wp.wlMarshal(wp.wlSurf, WlSurfaceFrame, wp.libs.wl.ifaceCallback, 1'u32, 0'u32, addr args[0])
+  if wp.frameCallback != nil:
+    discard wp.libs.wl.wlAddListener(wp.frameCallback, addr wp.frameL, cast[pointer](wp))
+    wp.framePending = true
+
+proc initWlFramePacing*(wp: WaylandPlatform) =
+  if wp == nil: return
+  if wp.libs.wl.ifaceCallback != nil:
+    wp.framePacingEnabled = true
+    discard wp.libs.egl.eglSwapInterval(wp.eglDpy, 0)
+  else:
+    discard wp.libs.egl.eglSwapInterval(wp.eglDpy, 1)
+
+proc cancelWlFrame*(wp: WaylandPlatform) =
+  if wp == nil or wp.frameCallback == nil: return
+  wp.libs.wl.wlProxyDestroy(wp.frameCallback)
+  wp.frameCallback = nil
+  wp.framePending = false
+
 proc setWindowMaximizedWl*(wp: WaylandPlatform; on: bool) =
   if wp == nil or wp.xdgTop == nil: return
   let op = if on: XdgToplevelSetMaximized else: XdgToplevelUnsetMaximized

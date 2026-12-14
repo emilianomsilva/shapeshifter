@@ -73,6 +73,7 @@ type
     holder: ref string
     info: StbttFontInfo
     ftIdx: int32
+    hbFaceIdx: int32
     stbOk: bool
 
   GlyphKey = object
@@ -93,6 +94,10 @@ type
 
   GlyphUploadProc* = proc (x, y, w, h: int32; pixels: openArray[uint8]) {.closure, gcsafe, raises: [].}
   AtlasClearProc* = proc (y, h: int32) {.closure, gcsafe, raises: [].}
+
+  SwAtlasSnapshot* = tuple[
+    glyphs: Table[GlyphKey, GlyphEntry], cx, cy, rh, bi: int32,
+    onUp: GlyphUploadProc, onClr: AtlasClearProc]
     ## Zeroes atlas rows [y, y+h) (one band at a time, ADR-016).
 
   FontEngine* = ref object
@@ -106,6 +111,7 @@ type
     fallbackBytes: seq[ref string]
     fallbackInfos: seq[StbttFontInfo]
     fallbackFtIdx: seq[int]
+    fallbackHbIdx: seq[int32]
     namedFaces: seq[NamedFace]
     primaryFamily: string
     regFtIdx, boldFtIdx, monoFtIdx: int
@@ -124,6 +130,10 @@ type
     cursorY: int32
     rowHeight: int32
     bandIdx: int32
+    swAtlas*: seq[uint8] ## IMP-22: persistent CPU atlas buffer (zero per-frame 4-16MB alloc)
+    swGlyphs: Table[GlyphKey, GlyphEntry]
+    swCursorX, swCursorY, swRowHeight, swBandIdx: int32
+    swAtlasBpp: int32
     scratchBuf: seq[uint8]
     onUpload*: GlyphUploadProc
     onClear*: AtlasClearProc
@@ -156,7 +166,7 @@ proc initFontEngine*(regFontBytes: string; boldFontBytes = "";
     fontSettings: renderSettings, textGamma: renderSettings.gamma,
     stemDarkeningVerified: false, stemDarkeningDelta: 0'i32,
     hbOn: getEnv("SHAPESHIFTER_HARFBUZZ") == "1", hbEng: nil,
-    fallbackBytes: @[], fallbackInfos: @[], fallbackFtIdx: @[],
+    fallbackBytes: @[], fallbackInfos: @[], fallbackFtIdx: @[], fallbackHbIdx: @[],
     namedFaces: @[], primaryFamily: "",
     ftHinter: initFtHinter(), regFtIdx: -1, boldFtIdx: -1, monoFtIdx: -1,
     glyphs: initTable[GlyphKey, GlyphEntry](),
@@ -199,7 +209,8 @@ proc registerNamedFont*(eng: FontEngine; family: string; weight: int32;
   ## Registers a named family/weight face (CFF OTF ok: stb metrics + FT raster).
   if eng == nil or fontBytes.len == 0: return false
   var face = NamedFace(family: toLowerAscii(family), weight: weightBucket(weight),
-                       isMono: isMono, holder: new(string), ftIdx: -1'i32, stbOk: false)
+                       isMono: isMono, holder: new(string), ftIdx: -1'i32,
+                       hbFaceIdx: -1'i32, stbOk: false)
   face.holder[] = fontBytes
   let facePtr = cast[ptr uint8](addr face.holder[][0])
   face.stbOk = stbttInitFont(addr face.info, facePtr, stbttFirstFontOffset(facePtr)) != 0
@@ -337,6 +348,10 @@ proc ensureGlyph*(eng: FontEngine; codepoint: int32; fontSize: float32;
                                  ix0, iy0, rawW, bh, srcBmp, ftDidBold, wasLcd,
                                  effPhase, false, false)
   if not gotFt:
+    if not req.stbValid:
+      let emptyEntry = GlyphEntry(advanceLogical: advLogical)
+      eng.glyphs[key] = emptyEntry
+      return emptyEntry
     var c0, c1, c2, c3: cint
     stbttGetCodepointBitmapBox(info, cint(codepoint), cfloat(scale), cfloat(scale),
                                addr c0, addr c1, addr c2, addr c3)

@@ -4,13 +4,11 @@
 ## symlink escape, traversal, and missing files over raw loopback sockets.
 ## Run via `nimble test_serve`.
 
-import std/[net, os, osproc, strutils]
+import std/[net, os, osproc, streams, strutils]
 
-const TestPort = 18231
-
-proc rawGet(path: string): tuple[code: int; body: string] =
+proc rawGet(port: int; path: string): tuple[code: int; body: string] =
   var client = newSocket()
-  client.connect("127.0.0.1", Port(TestPort))
+  client.connect("127.0.0.1", Port(port))
   client.send("GET " & path & " HTTP/1.1\r\nHost: loopback\r\nConnection: close\r\n\r\n")
   var raw = ""
   var buf = newString(4096)
@@ -26,11 +24,25 @@ proc rawGet(path: string): tuple[code: int; body: string] =
   let body = if splitAt >= 0: raw[splitAt + 4 .. ^1] else: ""
   result = (code, body)
 
-proc waitForServer(): bool =
+proc readBoundPort(p: Process): int =
+  let outStream = p.outputStream
+  var line = ""
+  if not outStream.readLine(line):
+    return 0
+  let marker = "127.0.0.1:"
+  let idx = line.find(marker)
+  if idx < 0:
+    return 0
+  let rest = line[idx + marker.len .. ^1]
+  let slash = rest.find('/')
+  let numStr = if slash >= 0: rest[0 ..< slash] else: rest
+  result = parseInt(numStr)
+
+proc waitForServer(port: int): bool =
   for _ in 0 ..< 50:
     try:
       var probe = newSocket()
-      probe.connect("127.0.0.1", Port(TestPort))
+      probe.connect("127.0.0.1", Port(port))
       probe.close()
       return true
     except CatchableError:
@@ -51,24 +63,26 @@ proc main() =
   let serverBin = tmpBase / "ss_serve"
   let (compileOut, compileCode) = execCmdEx("nim c -o:" & serverBin & " tools/wasm/serve.nim")
   doAssert compileCode == 0, "serve.nim failed to compile:\n" & compileOut
-  let serverProc = startProcess(serverBin, args = @[$TestPort, root])
+  let serverProc = startProcess(serverBin, args = @["0", root])
   defer:
     serverProc.terminate()
+    discard serverProc.waitForExit()
     serverProc.close()
-  doAssert waitForServer(), "serve.nim did not start listening"
+  let port = readBoundPort(serverProc)
+  doAssert port > 0 and waitForServer(port), "serve.nim did not start listening"
 
-  let extLess = rawGet("/LICENSE")
+  let extLess = rawGet(port, "/LICENSE")
   doAssert extLess.code == 200 and extLess.body == "hello-extensionless",
     "extensionless file must serve 200 (regression: mimeFor IndexDefect)"
-  let index = rawGet("/")
+  let index = rawGet(port, "/")
   doAssert index.code == 200 and index.body == "idx-body"
-  let link = rawGet("/link.txt")
+  let link = rawGet(port, "/link.txt")
   doAssert link.code == 404, "symlink escape must be blocked"
-  let traversal = rawGet("/../outside.txt")
+  let traversal = rawGet(port, "/../outside.txt")
   doAssert traversal.code == 404, "dotdot traversal must be blocked"
-  let missing = rawGet("/missing.bin")
+  let missing = rawGet(port, "/missing.bin")
   doAssert missing.code == 404
-  let alive = rawGet("/LICENSE")
+  let alive = rawGet(port, "/LICENSE")
   doAssert alive.code == 200, "server must survive malformed requests"
   echo "test_serve.nim passed (loopback serve regression: extensionless/symlink/traversal)."
 

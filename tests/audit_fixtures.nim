@@ -118,6 +118,20 @@ proc runAuditGateFixtures*() =
   let umbrellaRep = auditRepo(driftRoot)
   doAssert "forbidden import in umbrella module src/shapeshifter.nim" in
     umbrellaRep.errors.join("\n"), umbrellaRep.errors.join("\n")
+
+  # 6. Second-ring closure (IMP-19): pure stdlib allowlist, app FFI ban,
+  #    stray .sh script, and third-party nimble requires.
+  createDir(driftRoot / "src" / "app")
+  writeFile(driftRoot / "src" / "core" / "badstd.nim", "import std/random\n")
+  writeFile(driftRoot / "src" / "app" / "badapp.nim", "proc foo() {.importc: \"foo\".}\n")
+  writeFile(driftRoot / "helper.sh", "#!/bin/sh\necho hi\n")
+  writeFile(driftRoot / "shapeshifter.nimble", "requires \"nim >= 2.0.0\", \"jester >= 0.5.0\"\n")
+  let ring2Rep = auditRepo(driftRoot)
+  let ring2Joined = ring2Rep.errors.join("\n")
+  doAssert "forbidden import in src/core/: std/random (not in pure stdlib allowlist)" in ring2Joined, ring2Joined
+  doAssert "forbidden raw FFI token `importc` in src/app/" in ring2Joined, ring2Joined
+  doAssert "helper.sh: Node.js/Python files are forbidden" in ring2Joined, ring2Joined
+  doAssert "third-party nimble `requires` is forbidden" in ring2Joined, ring2Joined
   # 6. Layer-branch regressions (auditor C4): app->cli, cli->core beyond
   #    ir_loader, wasm engine/serialize allowlists.
   createDir(driftRoot / "src" / "app")

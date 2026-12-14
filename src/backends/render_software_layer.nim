@@ -15,6 +15,7 @@ type
     rect*: Rect
     radii*: CornerRadii
     hasRadii*: bool
+    rounded*: seq[tuple[rect: Rect, radii: CornerRadii]]
 
   SoftLayer* = object
     savedRgba*: seq[uint8]
@@ -24,18 +25,36 @@ type
     opacity*: float32
     blurRadius*: float32
 
+const
+  SrgbToLinLut: array[256, float32] = block:
+    var t: array[256, float32]
+    for i in 0 .. 255:
+      let c = float32(i) / 255.0'f32
+      t[i] = if c <= 0.04045'f32: c / 12.92'f32 else: pow((c + 0.055'f32) / 1.055'f32, 2.4'f32)
+    t
+
+  LinToSrgbLut: array[4096, float32] = block:
+    var t: array[4096, float32]
+    for i in 0 .. 4095:
+      let c = float32(i) / 4095.0'f32
+      let s = if c <= 0.0031308'f32: c * 12.92'f32
+              else: pow(c, 1.0'f32 / 2.4'f32) * 1.055'f32 - 0.055'f32
+      t[i] = s * 255.0'f32
+    t
+
 func srgbToLinear01*(v: float32): float32 {.inline.} =
-  ## Phase 3: exact sRGB EOTF (byte-scaled input -> linear 0..1).
+  ## Phase 3 / IMP-22: exact O(1) LUT for integer byte inputs; fallback for fractional.
+  let iv = int(v)
+  if float32(iv) == v and iv >= 0 and iv <= 255:
+    return SrgbToLinLut[iv]
   let c = clamp(v / 255.0'f32, 0.0'f32, 1.0'f32)
   if c <= 0.04045'f32: c / 12.92'f32
   else: pow((c + 0.055'f32) / 1.055'f32, 2.4'f32)
 
 func linearToSrgb255*(v: float32): float32 {.inline.} =
-  ## Phase 3: inverse EOTF, linear 0..1 -> sRGB byte scale (0..255).
-  let c = clamp(v, 0.0'f32, 1.0'f32)
-  let s = if c <= 0.0031308'f32: c * 12.92'f32
-          else: pow(c, 1.0'f32 / 2.4'f32) * 1.055'f32 - 0.055'f32
-  s * 255.0'f32
+  ## Phase 3 / IMP-22: 4096-entry LUT inverse EOTF (zero per-pixel pow).
+  let idx = clamp(int(v * 4095.0'f32 + 0.5'f32), 0, 4095)
+  result = LinToSrgbLut[idx]
 
 func blendPxMode*(dst: var seq[uint8]; w, x, y: int32; r, g, b, alpha: float32; mode: int32) {.inline.} =
   ## mode mirrors DrawCmd.blend / GL blendFunc triples (Phase 18.1):
@@ -55,10 +74,10 @@ func blendPxMode*(dst: var seq[uint8]; w, x, y: int32; r, g, b, alpha: float32; 
   var o0 = s0 * a + d0 * inv
   var o1 = s1 * a + d1 * inv
   var o2 = s2 * a + d2 * inv
-  var outA = 255.0'f32 * (a * a + (float32(dst[off + 3]) / 255.0'f32) * inv)
+  var outA = 255.0'f32 * (a + (float32(dst[off + 3]) / 255.0'f32) * inv)
   if mode == 1'i32:
     o0 = s0 * a + d0; o1 = s1 * a + d1; o2 = s2 * a + d2
-    outA = 255.0'f32 * a * a + float32(dst[off + 3])
+    outA = 255.0'f32 * a + float32(dst[off + 3])
   elif mode == 2'i32:
     # GL DST_COLOR/ZERO in linear space: rgb = src*dst, a = srcA*dstA.
     o0 = d0 * s0
@@ -84,13 +103,19 @@ func clipBounds*(clip: SoftClip; surfW, surfH: int32): tuple[x0, y0, x1, y1: int
 
 func clipMaskAt*(clip: SoftClip; sx, sy: float32): float32 {.inline.} =
   ## ADR-015 rounded clip mask (1 inside, 0 outside, AA band at the SDF edge).
-  if not clip.hasRadii:
-    return 1.0'f32
-  let hw = clip.rect.w * 0.5'f32; let hh = clip.rect.h * 0.5'f32
-  if hw <= 0.0'f32 or hh <= 0.0'f32: return 0.0'f32
-  let px = sx - (clip.rect.x + hw); let py = sy - (clip.rect.y + hh)
-  let d = sdBox4(px, py, hw, hh, clip.radii)
-  result = 1.0'f32 - smoothstep01(-0.5'f32, 0.5'f32, d)
+  result = 1.0'f32
+  if clip.rounded.len > 0:
+    for rc in clip.rounded:
+      let hw = rc.rect.w * 0.5'f32; let hh = rc.rect.h * 0.5'f32
+      if hw <= 0.0'f32 or hh <= 0.0'f32: return 0.0'f32
+      let px = sx - (rc.rect.x + hw); let py = sy - (rc.rect.y + hh)
+      result *= 1.0'f32 - smoothstep01(-0.5'f32, 0.5'f32, sdBox4(px, py, hw, hh, rc.radii))
+      if result <= 0.001'f32: return 0.0'f32
+  elif clip.hasRadii:
+    let hw = clip.rect.w * 0.5'f32; let hh = clip.rect.h * 0.5'f32
+    if hw <= 0.0'f32 or hh <= 0.0'f32: return 0.0'f32
+    let px = sx - (clip.rect.x + hw); let py = sy - (clip.rect.y + hh)
+    result = 1.0'f32 - smoothstep01(-0.5'f32, 0.5'f32, sdBox4(px, py, hw, hh, clip.radii))
 
 
 proc blurRegionInPlace*(rgba: var seq[uint8]; w, h: int32; x0, y0, x1, y1: int32; radius: int32) =

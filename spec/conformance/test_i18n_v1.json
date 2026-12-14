@@ -293,6 +293,20 @@
         "fittedFontSize": 10.0,
         "needsClip": false
       }
+    },
+    {
+      "name": "letter_spacing_triggers_ellipsis",
+      "text": "ABCD",
+      "maxWidth": 30.0,
+      "fontSize": 14.0,
+      "letterSpacing": 4.0,
+      "policy": "ellipsis",
+      "minFontSize": 10.0,
+      "expected": {
+        "fittedText": "...",
+        "fittedFontSize": 14.0,
+        "needsClip": false
+      }
     }
   ]
 }

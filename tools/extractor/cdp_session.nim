@@ -42,7 +42,11 @@ proc sendCdp(cdp: CdpClient; methodName: string; params: JsonNode): JsonNode =
     "params": params
   }
   cdp.ws.sendText($payload)
-  while true:
+  let timeoutSec = float(max(1, cdp.ws.timeoutMs)) / 1000.0
+  let deadline = epochTime() + timeoutSec
+  for _ in 0 ..< 10_000:
+    if epochTime() >= deadline:
+      break
     let raw = cdp.ws.recvText()
     let msg = parseJson(raw)
     if msg.kind == JObject and msg.hasKey("id") and msg["id"].getInt() == reqId:
@@ -51,6 +55,7 @@ proc sendCdp(cdp: CdpClient; methodName: string; params: JsonNode): JsonNode =
         let errMsg = if errObj.hasKey("message"): errObj["message"].getStr() else: $errObj
         raise newException(IOError, fmt"CDP error in {methodName}: {errMsg}")
       return msg.getOrDefault("result")
+  raise newException(IOError, fmt"Timed out waiting for CDP response to {methodName} (id={reqId}).")
 
 proc evalJs(cdp: CdpClient; expression: string; awaitPromise = false): JsonNode =
   let res = cdp.sendCdp("Runtime.evaluate", %*{
@@ -148,14 +153,18 @@ proc inlineSpriteImageSrcs(node: JsonNode; htmlDir: string; images: var seq[Json
         if src.startsWith("data:"):
           let comma = src.find(',')
           if comma > 0 and ";base64" in src[5 ..< comma]:
-            mime = src[5 ..< comma].split(';')[0]
-            b64 = src[comma + 1 ..< src.len]
+            let rawB64 = src[comma + 1 ..< src.len]
+            if rawB64.len <= 22_000_000: # ~16 MiB decoded cap
+              mime = src[5 ..< comma].split(';')[0]
+              b64 = rawB64
         elif not src.startsWith("http://") and not src.startsWith("https://"):
-          # Audit hardening: contain under the HTML directory, regular file,
-          # size cap, and magic-byte sniffing (extension alone is not trusted).
-          let absDir = absolutePath(htmlDir)
-          let absPath = absolutePath(if src.isAbsolute(): src else: htmlDir / src)
-          if absPath.startsWith(absDir & "/") and fileExists(absPath):
+          # Audit hardening: resolve symlinks, contain under the HTML directory,
+          # regular file, size cap, and magic-byte sniffing.
+          let absDir = normalizedPath(absolutePath(htmlDir))
+          var absPath = normalizedPath(absolutePath(if src.isAbsolute(): src else: htmlDir / src))
+          if symlinkExists(absPath):
+            absPath = normalizedPath(expandSymlink(absPath))
+          if absPath.startsWith(absDir & $DirSep) and fileExists(absPath):
             let info = getFileInfo(absPath)
             if info.kind == pcFile and info.size <= 16_000_000'i64:
               let bytes = readFile(absPath)
@@ -223,6 +232,13 @@ proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
     raise newException(ValueError, r1Data["error"].getStr())
 
   let nodes = r1Data["nodes"]
+  let warnNode = r1Data.getOrDefault("warnings")
+  if warnNode != nil and warnNode.kind == JArray:
+    for w in warnNode:
+      if w.kind == JString and w.getStr().len > 0:
+        stderr.writeLine("EXTRACT WARNING: " & w.getStr())
+  if nodes.len == 0:
+    stderr.writeLine("EXTRACT WARNING: no extractable nodes found in " & htmlPath & " (empty ScreenIR)")
   if motionData.kind == JObject and motionData.hasKey("byIdx"):
     let byIdx = motionData["byIdx"]
     if byIdx.kind == JArray and byIdx.len == nodes.len:
@@ -249,6 +265,8 @@ proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
   let rw2 = float32(cfg.w2)
   let rh2 = float32(cfg.h2)
 
+  var anchors: seq[AnchorSpec] = @[]
+  var r1Rects: seq[Rect] = @[]
   for i in 0 ..< nodes.len:
     let node = nodes[i]
     let rect1 = parseRect(node["baseRect"])
@@ -256,6 +274,8 @@ proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
     let minW = float32(node["minW"].getFloat())
     let minH = float32(node["minH"].getFloat())
     let anc = inferAnchor(rect1, rect2, rw1, rh1, rw2, rh2, minW, minH)
+    anchors.add(anc)
+    r1Rects.add(rect1)
     node.delete("minW")
     node.delete("minH")
     node["anchor"] = %*{
@@ -266,6 +286,23 @@ proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
       "minW": float64(anc.minW),
       "minH": float64(anc.minH)
     }
+
+  # 3b. 3rd-sample linearity residual check (midpoint viewport)
+  let w3 = (cfg.w1 + cfg.w2) div 2
+  let h3 = (cfg.h1 + cfg.h2) div 2
+  if nodes.len > 0 and w3 != cfg.w1 and w3 != cfg.w2 and h3 != cfg.h1 and h3 != cfg.h2:
+    cdp.setViewport(w3, h3)
+    let r3Val = cdp.evalJs(SampleR2RectsJs)
+    if r3Val != nil and r3Val.kind == JString:
+      let r3Rects = parseJson(r3Val.getStr())
+      if r3Rects.kind == JArray and r3Rects.len == nodes.len:
+        for i in 0 ..< nodes.len:
+          let errPx = maxAnchorResidual(anchors[i], r1Rects[i], parseRect(r3Rects[i]),
+                                        rw1, rh1, float32(w3), float32(h3))
+          if errPx > 2.0'f32:
+            let errStr = formatFloat(float64(errPx), ffDecimal, 1)
+            let nodeId = nodes[i]["id"].getStr()
+            stderr.writeLine(fmt"EXTRACT WARNING: non-linear anchor residual {errStr}px for node '{nodeId}' at {w3}x{h3}")
 
   # Phase 18.4: inline ss-sprite image sources into baked image assets.
   var spriteImages: seq[JsonNode] = @[]
@@ -292,34 +329,9 @@ proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
   let animsNode =
     if motionData.kind == JObject: motionData.getOrDefault("animations")
     else: newJNull()
-  var usesV2 = (imagesNode != nil and imagesNode.kind == JArray and imagesNode.len > 0) or
-               (themeTokNode != nil and themeTokNode.kind == JObject) or
-               (lightThemeTokNode != nil and lightThemeTokNode.kind == JObject) or
-               (animsNode != nil and animsNode.kind == JArray and animsNode.len > 0)
-  if not usesV2:
-    for node in nodes:
-      if node.hasKey("imageId") or node.hasKey("svgPaths") or node.hasKey("parentId") or
-         node.hasKey("transitions") or node.hasKey("animation") or node.hasKey("overlay") or
-         node.hasKey("textArea") or node.hasKey("spans") or
-         node.hasKey("layout") or node.hasKey("flexItem") or node.hasKey("breakpoints") or
-         node.hasKey("a11yRole") or node.hasKey("a11yLabel") or
-         node.hasKey("scene2d") or node.hasKey("scene3d") or
-         node.hasKey("bindKey") or node.hasKey("classDeltas") or node.hasKey("dockZone"):
-        usesV2 = true; break
-      for stKey in ["styleNormal", "styleHover", "styleActive", "styleFocus"]:
-        if node.hasKey(stKey):
-          let st = node[stKey]
-          if st.hasKey("radii") or st.hasKey("edgeWidths") or st.hasKey("shadow") or
-             st.hasKey("gradient") or st.hasKey("transform"):
-            usesV2 = true; break
-      if node.hasKey("viewport"):
-        let vp = node["viewport"]
-        if vp.hasKey("scrollbarTrackColor") or vp.hasKey("scrollbarWidth") or vp.hasKey("scrollbarRadius"):
-          usesV2 = true
-      if usesV2: break
 
   result = %*{
-    "schemaVersion": (if usesV2: "2.0.0" else: "1.0.0"),
+    "schemaVersion": "2.0.0",
     "screenId": screenId,
     "title": r1Data["title"],
     "titleI18nKey": r1Data["titleI18nKey"],
@@ -334,11 +346,11 @@ proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
     "minWindowH": r1Data["minWindowH"],
     "nodes": nodes
   }
-  if usesV2 and imagesNode != nil and imagesNode.kind == JArray and imagesNode.len > 0:
+  if imagesNode != nil and imagesNode.kind == JArray and imagesNode.len > 0:
     result["images"] = imagesNode
-  if usesV2 and animsNode != nil and animsNode.kind == JArray and animsNode.len > 0:
+  if animsNode != nil and animsNode.kind == JArray and animsNode.len > 0:
     result["animations"] = animsNode
-  if usesV2 and themeTokNode != nil and themeTokNode.kind == JObject:
+  if themeTokNode != nil and themeTokNode.kind == JObject:
     result["themeTokens"] = themeTokNode
-  if usesV2 and lightThemeTokNode != nil and lightThemeTokNode.kind == JObject:
+  if lightThemeTokNode != nil and lightThemeTokNode.kind == JObject:
     result["lightThemeTokens"] = lightThemeTokNode

@@ -57,6 +57,13 @@ const
   SdlkLeft* = (1'i32 shl 30) or 80'i32
   SdlkDown* = (1'i32 shl 30) or 81'i32
   SdlkUp* = (1'i32 shl 30) or 82'i32
+  SdlkKpEnter* = (1'i32 shl 30) or 88'i32
+  SdlkKp2* = (1'i32 shl 30) or 90'i32
+  SdlkKp4* = (1'i32 shl 30) or 92'i32
+  SdlkKp6* = (1'i32 shl 30) or 94'i32
+  SdlkKp8* = (1'i32 shl 30) or 96'i32
+  SdlkKpBackspace* = (1'i32 shl 30) or 187'i32
+  SdlDropFile* = 0x1000'u32
   KmodShift* = 0x0003'u16
   SdlSysCursorArrow* = 0.cint
   SdlSysCursorIbeam* = 1.cint
@@ -110,6 +117,10 @@ type
     x*, y*: int32
     direction*: uint32
     preciseX*, preciseY*: float32
+  SdlDropEv* = object
+    evType*, timestamp*: uint32
+    file*: cstring
+    windowId*: uint32
   SdlEventRaw* {.union.} = object
     evType*: uint32
     window*: SdlWindowEv
@@ -118,6 +129,7 @@ type
     motion*: SdlMouseMotionEv
     button*: SdlMouseButtonEv
     wheel*: SdlMouseWheelEv
+    drop*: SdlDropEv
     padding*: array[56, uint8]
 
 # int SDL_Init(Uint32 flags);

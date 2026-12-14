@@ -14,6 +14,7 @@ type
     cursorArrow: SdlCursor
     cursorHand: SdlCursor
     cursorIbeam: SdlCursor
+    cursorCache: array[CursorKind, SdlCursor]
     currentCursor: CursorKind
     imeActive: bool
     lastImeRect: SdlRect
@@ -179,15 +180,15 @@ proc mapKeyDown(ev: SdlKeyboardEv; keyEv: var TextInputEvent) =
     else:
       discard
   case ev.sym
-  of SdlkBackspace: keyEv.keyAction = kaBackspace
+  of SdlkBackspace, SdlkKpBackspace: keyEv.keyAction = kaBackspace
   of SdlkDelete: keyEv.keyAction = kaDelete
-  of SdlkLeft: keyEv.keyAction = kaLeft
-  of SdlkRight: keyEv.keyAction = kaRight
-  of SdlkUp: keyEv.keyAction = kaUp
-  of SdlkDown: keyEv.keyAction = kaDown
+  of SdlkLeft, SdlkKp4: keyEv.keyAction = kaLeft
+  of SdlkRight, SdlkKp6: keyEv.keyAction = kaRight
+  of SdlkUp, SdlkKp8: keyEv.keyAction = kaUp
+  of SdlkDown, SdlkKp2: keyEv.keyAction = kaDown
   of SdlkHome: keyEv.keyAction = kaHome
   of SdlkEnd: keyEv.keyAction = kaEnd
-  of SdlkReturn: keyEv.keyAction = kaEnter
+  of SdlkReturn, SdlkKpEnter: keyEv.keyAction = kaEnter
   of SdlkTab: keyEv.keyAction = kaTab
   of SdlkEscape: keyEv.keyAction = kaEscape
   else: discard
@@ -236,6 +237,10 @@ proc handleSdlEvent(ev: SdlEventRaw; input: var UiInputState;
     keyEv.textInput.add(s)
   of SdlKeyDown:
     mapKeyDown(ev.key, keyEv)
+  of SdlDropFile:
+    if ev.drop.file != nil:
+      sdlFree(cast[pointer](ev.drop.file))
+    exposedOrResized = true
   else:
     discard
 
@@ -281,18 +286,22 @@ proc syncCursor*(p: SdlPlatform; hoveredId: string; nodes: openArray[Interactive
         break
   if want != p.currentCursor:
     p.currentCursor = want
-    case want
-    of ckDefault: sdlSetCursor(p.cursorArrow)
-    of ckPointer: sdlSetCursor(p.cursorHand)
-    of ckText: sdlSetCursor(p.cursorIbeam)
-    of ckResizeEW: sdlSetCursor(sdlCreateSystemCursor(SdlSysCursorSizeWE))
-    of ckResizeNS: sdlSetCursor(sdlCreateSystemCursor(SdlSysCursorSizeNS))
-    of ckResizeNWSE: sdlSetCursor(sdlCreateSystemCursor(SdlSysCursorSizeNWSE))
-    of ckResizeNESW: sdlSetCursor(sdlCreateSystemCursor(SdlSysCursorSizeNESW))
-    of ckGrab, ckGrabbing, ckMove: sdlSetCursor(sdlCreateSystemCursor(SdlSysCursorSizeAll))
-    of ckNotAllowed: sdlSetCursor(sdlCreateSystemCursor(SdlSysCursorNo))
-    of ckWait: sdlSetCursor(sdlCreateSystemCursor(SdlSysCursorWait))
-    of ckCrosshair: sdlSetCursor(sdlCreateSystemCursor(SdlSysCursorCrosshair))
+    if p.cursorCache[want] == nil:
+      p.cursorCache[want] =
+        case want
+        of ckDefault: p.cursorArrow
+        of ckPointer: p.cursorHand
+        of ckText: p.cursorIbeam
+        of ckResizeEW: sdlCreateSystemCursor(SdlSysCursorSizeWE)
+        of ckResizeNS: sdlCreateSystemCursor(SdlSysCursorSizeNS)
+        of ckResizeNWSE: sdlCreateSystemCursor(SdlSysCursorSizeNWSE)
+        of ckResizeNESW: sdlCreateSystemCursor(SdlSysCursorSizeNESW)
+        of ckGrab, ckGrabbing, ckMove: sdlCreateSystemCursor(SdlSysCursorSizeAll)
+        of ckNotAllowed: sdlCreateSystemCursor(SdlSysCursorNo)
+        of ckWait: sdlCreateSystemCursor(SdlSysCursorWait)
+        of ckCrosshair: sdlCreateSystemCursor(SdlSysCursorCrosshair)
+    if p.cursorCache[want] != nil:
+      sdlSetCursor(p.cursorCache[want])
 
 proc syncIme*(p: SdlPlatform; focusedId: string; nodes: openArray[InteractiveNode]) =
   var targetIdx = -1
@@ -325,6 +334,11 @@ proc destroy*(p: SdlPlatform) =
     return ## already destroyed (idempotent)
   if p.imeActive:
     sdlStopTextInput()
+  for k in CursorKind:
+    let c = p.cursorCache[k]
+    if c != nil and c != p.cursorArrow and c != p.cursorHand and c != p.cursorIbeam:
+      sdlFreeCursor(c)
+    p.cursorCache[k] = nil
   if p.cursorArrow != nil: sdlFreeCursor(p.cursorArrow); p.cursorArrow = nil
   if p.cursorHand != nil: sdlFreeCursor(p.cursorHand); p.cursorHand = nil
   if p.cursorIbeam != nil: sdlFreeCursor(p.cursorIbeam); p.cursorIbeam = nil

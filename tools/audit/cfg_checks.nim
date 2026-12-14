@@ -99,7 +99,7 @@ proc auditCfgStrictness*(rootDir: string; errors: var seq[string]) =
       errors.add("nim.cfg: anti-drift: missing required strictness token `" & tok & "`")
   for fullPath in walkDirRec(rootDir, yieldFilter = {pcFile}):
     let rel = relativePath(fullPath, rootDir).replace("\\", "/")
-    if rel.startsWith(".git/") or rel.startsWith("build/") or rel.startsWith("nimcache/"):
+    if rel.startsWith(".git/") or rel.startsWith("build/") or rel.startsWith("nimcache/") or rel.startsWith("assets/"):
       continue
     let (_, name, ext) = splitFile(rel)
     if (name & ext) notin CfgLikeNames and ext notin [".nims", ".sh"]:
@@ -112,3 +112,10 @@ proc auditCfgStrictness*(rootDir: string; errors: var seq[string]) =
       if bad.len > 0:
         errors.add(rel & ":" & $(lineIdx + 1) &
           ": warning/hint demotion `" & bad & "` is forbidden (strict policy)")
+      if rel == "shapeshifter.nimble" and stripped.startsWith("requires"):
+        let rhs = stripped[8 .. ^1].strip()
+        for part in rhs.split(','):
+          let p = part.strip()
+          if p.len > 0 and not p.startsWith("\"nim ") and not p.startsWith("\"nim=") and p != "\"nim\"":
+            errors.add(rel & ":" & $(lineIdx + 1) &
+              ": third-party nimble `requires` is forbidden (Invariant 2): " & p)

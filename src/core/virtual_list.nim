@@ -85,6 +85,12 @@ func updateVirtualList*(node: var InteractiveNode; state: UiInputState;
     node.list.draggingScrollbar = false
     node.list.scrollbarHovered = false
 
+  if node.list.physics == spNeverScroll:
+    node.list.draggingScrollbar = false
+    node.list.scrollbarHovered = false
+    node.list.hasScrollTarget = false
+    return
+
   if node.list.draggingScrollbar:
     if not state.mouseDown or not metrics.hasScrollbar:
       node.list.draggingScrollbar = false
@@ -127,18 +133,26 @@ func updateVirtualList*(node: var InteractiveNode; state: UiInputState;
     if not node.list.hasScrollTarget:
       node.list.scrollTargetY = node.list.scrollY
       node.list.scrollTargetX = node.list.scrollX
-    node.list.scrollTargetY = clamp(
-      node.list.scrollTargetY - state.wheelDeltaY * safeRowH * WheelLinesPerNotch,
-      0.0'f32, maxScroll)
+    let rawTargetY = node.list.scrollTargetY - state.wheelDeltaY * safeRowH * WheelLinesPerNotch
+    node.list.scrollTargetY =
+      if node.list.physics == spBouncing: clamp(rawTargetY, -48.0'f32, maxScroll + 48.0'f32)
+      else: clamp(rawTargetY, 0.0'f32, maxScroll)
     node.list.hasScrollTarget = true
   if (state.hoveredId == node.id or scrollHover) and state.wheelDeltaX != 0.0'f32:
     if not node.list.hasScrollTarget:
       node.list.scrollTargetY = node.list.scrollY
       node.list.scrollTargetX = node.list.scrollX
-    let maxScrollX = max(0.0'f32, float32(node.list.itemCount) * safeRowH - node.rect.w)
-    node.list.scrollTargetX = clamp(
-      node.list.scrollTargetX - state.wheelDeltaX * safeRowH * WheelLinesPerNotch,
-      0.0'f32, maxScrollX)
+    let stepW = if node.list.isPageView: max(1.0'f32, node.rect.w) else: safeRowH * WheelLinesPerNotch
+    let maxScrollX =
+      if node.list.isPageView: max(0.0'f32, float32(max(0'i32, node.list.itemCount - 1'i32)) * max(1.0'f32, node.rect.w))
+      else: max(0.0'f32, float32(node.list.itemCount) * safeRowH - node.rect.w)
+    let rawTargetX = node.list.scrollTargetX - state.wheelDeltaX * stepW
+    node.list.scrollTargetX =
+      if node.list.physics == spBouncing: clamp(rawTargetX, -48.0'f32, maxScrollX + 48.0'f32)
+      else: clamp(rawTargetX, 0.0'f32, maxScrollX)
+    if node.list.isPageView and node.rect.w > 1.0'f32:
+      node.list.scrollTargetX = clamp(round(node.list.scrollTargetX / node.rect.w) * node.rect.w, 0.0'f32, maxScrollX)
+      node.list.pageIndex = int32(round(node.list.scrollTargetX / node.rect.w))
     node.list.hasScrollTarget = true
   if node.list.hasScrollTarget:
     if dt > 0.0'f32:
@@ -148,7 +162,7 @@ func updateVirtualList*(node: var InteractiveNode; state: UiInputState;
       node.list.scrollY = decayOverscroll(node.list.scrollY, maxScroll, dt)
       if abs(node.list.scrollTargetY - node.list.scrollY) < 0.05'f32 and
          abs(node.list.scrollTargetX - node.list.scrollX) < 0.05'f32:
-        node.list.scrollY = node.list.scrollTargetY
+        node.list.scrollY = clamp(node.list.scrollTargetY, 0.0'f32, maxScroll)
         node.list.scrollX = node.list.scrollTargetX
         node.list.hasScrollTarget = false
     else:
@@ -156,7 +170,10 @@ func updateVirtualList*(node: var InteractiveNode; state: UiInputState;
       node.list.scrollX = node.list.scrollTargetX
       node.list.hasScrollTarget = false
   else:
-    node.list.scrollY = clamp(node.list.scrollY, 0.0'f32, maxScroll)
+    if node.list.physics == spBouncing and dt > 0.0'f32:
+      node.list.scrollY = decayOverscroll(node.list.scrollY, maxScroll, dt)
+    else:
+      node.list.scrollY = clamp(node.list.scrollY, 0.0'f32, maxScroll)
 
   if state.hoveredId == node.id and node.list.itemCount > 0'i32 and not inBarZone:
     let rowIdx = int32(floor((state.mouseY - node.rect.y + node.list.scrollY) / safeRowH))

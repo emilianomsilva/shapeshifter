@@ -20,29 +20,32 @@ proc emitViewport*(node: InteractiveNode; style: VisualStyle;
 
   let vp = node.viewport
   let safeCount = min(node.list.itemCount, int32(rows.len))
+  let scrollCount = if node.list.hasScrollContent and rows.len == 0: node.list.itemCount else: safeCount
   let barW = if vp.scrollbarWidth > 0.0'f32: vp.scrollbarWidth else: ScrollbarWidth
   let barRad = if vp.scrollbarWidth > 0.0'f32: vp.scrollbarRadius else: 3.0'f32
-  let metrics = computeVirtualListMetrics(node.rect, vp.rowHeight, safeCount, node.list.scrollY, barW)
+  let metrics = computeVirtualListMetrics(node.rect, vp.rowHeight, scrollCount, node.list.scrollY, barW)
   let barReserve = if metrics.hasScrollbar: barW + ScrollbarMarginRight else: 0.0'f32
   let maxTextW = max(0.0'f32, node.rect.w - vp.rowPaddingX * 2.0'f32 - barReserve)
   let effText = scaleAlpha(style.textColor, effOpacity)
 
   cmds.add(DrawCmd(kind: cmdClipPush, clipRect: node.rect))
   if node.list.crossCount > 1'i32 and not node.list.axisHorizontal:
-    ## AUDIT §5.2: wkGridView renders a real grid (was a 1-column string list
-    ## because crossCount was never read here).
+    ## AUDIT §5.2 / IMP-24: vertical grid with childAspect + crossSpacing.
     let cols = int(node.list.crossCount)
-    let cellW = max(1.0'f32, (node.rect.w - barReserve) / float32(cols))
-    let cellH = max(1.0'f32, vp.rowHeight)
+    let sp = max(0.0'f32, node.list.crossSpacing)
+    let cellW = max(1.0'f32, (node.rect.w - barReserve - sp * float32(cols - 1)) / float32(cols))
+    let cellH = if node.list.childAspect > 0.0'f32: max(1.0'f32, cellW / node.list.childAspect)
+                else: max(1.0'f32, vp.rowHeight)
+    let rowStep = cellH + sp
     let rowCount = if safeCount <= 0'i32: 0'i32 else: (safeCount + int32(cols) - 1'i32) div int32(cols)
-    let gm = computeVirtualListMetrics(node.rect, cellH, rowCount, node.list.scrollY, barW)
+    let gm = computeVirtualListMetrics(node.rect, rowStep, rowCount, node.list.scrollY, barW)
     if gm.lastIdx >= gm.firstIdx:
       for rIdx in gm.firstIdx .. gm.lastIdx:
-        let rowY = node.rect.y + float32(rIdx) * cellH - node.list.scrollY
+        let rowY = node.rect.y + float32(rIdx) * rowStep - node.list.scrollY
         for cIdx in 0 ..< cols:
           let idx = rIdx * int32(cols) + int32(cIdx)
           if idx >= safeCount: break
-          let cellX = node.rect.x + float32(cIdx) * cellW
+          let cellX = node.rect.x + float32(cIdx) * (cellW + sp)
           let cellRect = Rect(x: cellX, y: rowY, w: cellW, h: cellH)
           if idx == node.list.selectedIndex:
             emitFlatRect(cellRect, scaleAlpha(vp.rowSelectedColor, effOpacity), 0.0'f32, cmds)
@@ -54,9 +57,38 @@ proc emitViewport*(node: InteractiveNode; style: VisualStyle;
           if fitted.len > 0:
             emitTextLine(cellX + vp.rowPaddingX, rowY + (cellH - style.lineHeight) * 0.5'f32,
                          style, fitted, fittedSize, effText, cmds)
+  elif node.list.crossCount > 1'i32 and node.list.axisHorizontal:
+    ## IMP-24: horizontal grid honoring crossCount, childAspect, crossSpacing.
+    let rowsN = int(node.list.crossCount)
+    let sp = max(0.0'f32, node.list.crossSpacing)
+    let cellH = max(1.0'f32, (node.rect.h - sp * float32(rowsN - 1)) / float32(rowsN))
+    let cellW = if node.list.childAspect > 0.0'f32: max(1.0'f32, cellH * node.list.childAspect)
+                else: max(1.0'f32, vp.rowHeight)
+    let colStep = cellW + sp
+    let colCount = if safeCount <= 0'i32: 0'i32 else: (safeCount + int32(rowsN) - 1'i32) div int32(rowsN)
+    let firstC = max(0'i32, int32(floor(node.list.scrollX / colStep)))
+    let lastC = min(colCount - 1'i32, firstC + int32(ceil(node.rect.w / colStep)) + 1'i32)
+    if colCount > 0'i32 and lastC >= firstC:
+      for cIdx in firstC .. lastC:
+        let colX = node.rect.x + float32(cIdx) * colStep - node.list.scrollX
+        for rIdx in 0 ..< rowsN:
+          let idx = cIdx * int32(rowsN) + int32(rIdx)
+          if idx >= safeCount: break
+          let cellY = node.rect.y + float32(rIdx) * (cellH + sp)
+          let cellRect = Rect(x: colX, y: cellY, w: cellW, h: cellH)
+          if idx == node.list.selectedIndex:
+            emitFlatRect(cellRect, scaleAlpha(vp.rowSelectedColor, effOpacity), 0.0'f32, cmds)
+          elif idx == node.list.hoveredIndex:
+            emitFlatRect(cellRect, scaleAlpha(vp.rowHoverColor, effOpacity), 0.0'f32, cmds)
+          let (fitted, fittedSize, _) = fitTextToWidth(
+            rows[idx], max(1.0'f32, cellW - vp.rowPaddingX * 2.0'f32), style.fontSize,
+            style.fontWeight, opEllipsis, node.minFontSize, measure)
+          if fitted.len > 0:
+            emitTextLine(colX + vp.rowPaddingX, cellY + (cellH - style.lineHeight) * 0.5'f32,
+                         style, fitted, fittedSize, effText, cmds)
   elif node.list.axisHorizontal:
-    ## AUDIT §5.2: horizontal lists/pages lay items along X with scrollX.
-    let itemW = max(1.0'f32, vp.rowHeight)
+    ## AUDIT §5.2 / IMP-24: horizontal lists/pages (PageView uses full node.rect.w).
+    let itemW = if node.list.isPageView: max(1.0'f32, node.rect.w) else: max(1.0'f32, vp.rowHeight)
     let firstX = max(0'i32, int32(floor(node.list.scrollX / itemW)))
     let lastX = min(safeCount - 1'i32, firstX + int32(ceil(node.rect.w / itemW)) + 1'i32)
     if safeCount > 0'i32:
@@ -73,7 +105,7 @@ proc emitViewport*(node: InteractiveNode; style: VisualStyle;
         if fitted.len > 0:
           emitTextLine(itemX + vp.rowPaddingX, node.rect.y + (node.rect.h - style.lineHeight) * 0.5'f32,
                        style, fitted, fittedSize, effText, cmds)
-  elif metrics.lastIdx >= metrics.firstIdx:
+  elif safeCount > 0'i32 and metrics.lastIdx >= metrics.firstIdx:
     for idx in metrics.firstIdx .. metrics.lastIdx:
       let rowY = node.rect.y + float32(idx) * vp.rowHeight - node.list.scrollY
       let rowRect = Rect(x: node.rect.x, y: rowY, w: node.rect.w, h: vp.rowHeight)

@@ -203,6 +203,9 @@ type
     onTap*: proc () {.closure.} ## wkGestureDetector tap sugar
     onMountHook*: proc () {.closure.} ## retained first-mount hook (Phase 1)
     onUnmountHook*: proc () {.closure.} ## retained sweep/dispose hook (Phase 1)
+    overlayOpen*: bool        ## wkDialog/wkBottomSheet/wkPopupMenu/wkTooltip initial open state
+    hasOverlayOpen*: bool     ## explicit overlayOpen prop present
+    triggerId*: string        ## wkDialog/wkBottomSheet/wkPopupMenu/wkTooltip trigger widget id
     children*: seq[Widget]
 
   RetainedWidgetState* = object
@@ -210,6 +213,7 @@ type
     caretRuneIdx*: int32
     selectionAnchor*: int32
     scrollOffsetX*: float32
+    scrollX*: float32
     scrollY*: float32
     selectedRow*: int32
     hoveredRow*: int32

@@ -122,12 +122,40 @@ proc testHarfBuzzShaping() =
     "GPOS kern should not widen AV: shaped=" & $shapedW & " stb=" & $stbW
   let lig = eng.shapeRun("fi", 20.0'f32, 400'i32, false)
   doAssert lig.len >= 1 and lig.len <= 2
-  ## Face-consistency guard: once the rasterizer resolves a run to a NAMED
-  ## face (which HarfBuzz does not know), shaped advances must be refused
-  ## (different font than the glyphs -> drifting letter spacing).
+  var ligW = 0.0'f32
+  for sg in lig: ligW += sg.xAdvance
+  let measFi = eng.makeTextMeasurer()("fi", 20.0'f32, 400'i32)
+  doAssert abs(ligW - measFi) < 0.01'f32, "fi measured width must match shaped pen: " & $ligW & " vs " & $measFi
+  let w12 = eng.makeTextMeasurer()("Hello", 12.0'f32, 400'i32)
+  let w24 = eng.makeTextMeasurer()("Hello", 24.0'f32, 400'i32)
+  doAssert w24 > w12 * 1.8'f32 and w24 < w12 * 2.2'f32,
+    "HarfBuzz xAdvance must scale with fontSize (hb_ft_font_changed): 12=" & $w12 & " 24=" & $w24
+
+  ## IMP-11: named faces shape against their own HarfBuzz face (no longer refused).
   discard eng.registerNamedFont("testface", 700'i32, EmbeddedInterRegular)
-  doAssert eng.shapeRun("AV", 20.0'f32, 700'i32, false).len == 0,
-    "named-face run must not use slot-face HarfBuzz advances"
+  let namedShaped = eng.shapeRun("AV", 20.0'f32, 700'i32, false)
+  doAssert namedShaped.len == 2 and namedShaped[0].faceIdx >= 100'i32,
+    "named-face run must shape against its registered face"
+
+  ## IMP-11: Arabic RTL shaping (joined glyphs in visual order) when Arabic font exists.
+  const ArabicCandidates = [
+    "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+  ]
+  for p in ArabicCandidates:
+    if fileExists(p):
+      eng.registerFallbackFontBytes(readFile(p))
+      let arShaped = eng.shapeRun("مرحبا", 20.0'f32, 400'i32, false)
+      doAssert arShaped.len > 0, "Arabic RTL run must shape via HarfBuzz"
+      let arCmds = @[DrawCmd(kind: cmdText, x: 4.0'f32, y: 4.0'f32, lineHeight: 24.0'f32,
+                             text: "مرحبا", fontSize: 20.0'f32, fontWeight: 400'i32,
+                             color: InkCol)]
+      let arSurf = renderToRgba(120'i32, 32'i32, PaperCol, arCmds, eng, [])
+      var arDark = 0
+      for i in 0 ..< arSurf.rgba.len div 4:
+        if int(arSurf.rgba[i * 4]) < 200: inc arDark
+      doAssert arDark > 10, "Arabic shaped run must rasterize pixels"
+      break
 
 
 proc runTextPhaseTests*() =
