@@ -120,4 +120,80 @@ function ssExtractThemeTokens(probe) {
   if (ff.length > 0) { out.fontFamily = ff.replace(/^["']|["']$/g, ""); hasAny = true; }
   return hasAny ? out : null;
 }
+
+function ssExtractDocBlocks(el, defCol) {
+  const blocks = [];
+  const children = Array.from(el.children);
+  for (const ch of children) {
+    const tag = ch.tagName;
+    if (/^H[1-6]$/.test(tag)) {
+      blocks.push({ kind: "heading", headingLevel: parseInt(tag[1], 10), spans: ssCollectRichSpans(ch, defCol) });
+    } else if (tag === "P") {
+      blocks.push({ kind: "paragraph", spans: ssCollectRichSpans(ch, defCol) });
+    } else if (tag === "BLOCKQUOTE") {
+      blocks.push({ kind: "blockQuote", spans: ssCollectRichSpans(ch, defCol) });
+    } else if (tag === "PRE") {
+      blocks.push({ kind: "code", spans: [{ text: ch.textContent || "", code: true, color: defCol }] });
+    } else if (tag === "HR") {
+      blocks.push({ kind: "horizontalRule" });
+    } else if (tag === "UL" || tag === "OL") {
+      const ord = tag === "OL";
+      for (const li of Array.from(ch.children)) {
+        if (li.tagName !== "LI") continue;
+        const cb = li.querySelector('input[type="checkbox"]');
+        if (cb) {
+          blocks.push({ kind: "taskItem", taskChecked: !!cb.checked, taskId: cb.id || li.id || ("task_" + blocks.length), spans: ssCollectRichSpans(li, defCol) });
+        } else {
+          blocks.push({ kind: "listItem", ordered: ord, spans: ssCollectRichSpans(li, defCol) });
+        }
+      }
+    }
+  }
+  return blocks;
+}
+
+function ssExtractWidgetHint(el, cs, kind, defCol) {
+  const out = {};
+  let hasAny = false;
+  const dw = (el.getAttribute("data-widget") || "").trim();
+  const da = (el.getAttribute("data-action") || "").trim();
+  let dv = (el.getAttribute("data-variant") || "").trim();
+  if (!dv && kind === "button") {
+    const cls = (typeof el.className === "string") ? el.className : "";
+    if (/\b(btn-primary|primary)\b/.test(cls)) dv = "primary";
+    else if (/\b(btn-danger|danger)\b/.test(cls)) dv = "danger";
+    else if (/\b(btn-ghost|ghost)\b/.test(cls)) dv = "ghost";
+    else if (/\b(btn-nav|nav)\b/.test(cls)) dv = "nav";
+  }
+  if (dw) { out.widgetKind = dw; hasAny = true; }
+  else if (el.tagName === "PROGRESS" || el.getAttribute("role") === "progressbar") { out.widgetKind = "progress"; hasAny = true; }
+  if (da) { out.action = da; hasAny = true; }
+  if (dv) { out.variant = dv; hasAny = true; }
+  if (cs.display && cs.display.includes("flex")) {
+    const dir = (cs.flexDirection || "row").startsWith("column") ? "column" : "row";
+    if (!out.widgetKind) out.widgetKind = (cs.flexWrap === "wrap") ? "wrap" : dir;
+    if (cs.flexWrap === "wrap") out.wrap = true;
+    const g = parseFloat(cs.gap) || parseFloat(cs.columnGap) || parseFloat(cs.rowGap) || 0;
+    if (g > 0) out.gap = g;
+    if (cs.alignItems === "center" || cs.alignItems === "stretch" || cs.alignItems === "flex-end") {
+      out.crossAlign = cs.alignItems === "flex-end" ? "end" : cs.alignItems;
+    }
+    if (cs.justifyContent === "space-between") out.mainAlign = "spaceBetween";
+    else if (cs.justifyContent === "center") out.mainAlign = "center";
+    else if (cs.justifyContent === "flex-end") out.mainAlign = "end";
+    hasAny = true;
+  }
+  const fg = parseFloat(cs.flexGrow);
+  if (fg > 0) { out.flexGrow = fg; hasAny = true; }
+  if (cs.overflowY === "auto" || cs.overflowY === "scroll") { out.scrollY = true; hasAny = true; }
+  if (dw === "document" || (el.tagName === "ARTICLE" && !dw)) {
+    const dbs = ssExtractDocBlocks(el, defCol);
+    if (dbs.length > 0) {
+      if (!out.widgetKind) out.widgetKind = "document";
+      out.docBlocks = dbs;
+      hasAny = true;
+    }
+  }
+  return hasAny ? out : null;
+}
 """

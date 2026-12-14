@@ -1,0 +1,23 @@
+# shapeshifter
+
+> Build-time HTML/CSS to native desktop UI compiler and pure-Nim 2D/3D engine (`v0.5.1`, Nim 2.x only per ADR-007). Zero runtime Chromium/WebView, OpenGL 3.3 Core default, optional Vulkan 1.x (`SHAPESHIFTER_BACKEND=vulkan`), and Flutter-style declarative widgets.
+
+## Quick Start for AI Agents
+
+- [AGENTS.md](AGENTS.md): Mandatory invariants, Nim 2.x rules, and `nimble gate` workflow.
+- [docs/WIDGET_QUICKREF.md](docs/WIDGET_QUICKREF.md): 1-page cheat sheet for all 83 `WidgetKind`s, constructors, HTML/CDP attributes, and pitfalls.
+- [spec/widgets_catalog.json](spec/widgets_catalog.json): Machine-readable widget catalog (also printed via `shapeshifter widgets --json`).
+
+## Core Entry Points
+
+- [src/shapeshifter.nim](src/shapeshifter.nim): Public umbrella (`import shapeshifter`) exposing contracts, core engine, and widgets.
+- [src/widgets/widgets_core.nim](src/widgets/widgets_core.nim): Lightweight core widget barrel for minimal binaries (`nimble release_tiny`, `~1.2 MB`).
+- [src/widgets/ir_hydrate.nim](src/widgets/ir_hydrate.nim): `hydrateWidgetTree(screen, actions, theme)` — turns extracted `.ssir.json` directly into live `Widget` trees.
+- [src/backends/render_backend.nim](src/backends/render_backend.nim): Unified GPU backend (`OpenGL 3.3 Core` default, `Vulkan 1.x` optional).
+
+## Specifications & Architecture
+
+- [README.md](README.md): Overview, verified binaries, quick-start commands, and limitations.
+- [docs/06_RENDERER_AND_PLATFORM_SPEC.md](docs/06_RENDERER_AND_PLATFORM_SPEC.md): OpenGL 3.3 Core, Vulkan 1.x, Wayland/X11/Win32/Cocoa adapters, Native OS Popups.
+- [docs/13_FLUTTER_STYLE_WIDGET_SPEC.md](docs/13_FLUTTER_STYLE_WIDGET_SPEC.md): Full Flutter-style widget specification and theme parity.
+- [spec/ir_schema_v2.json](spec/ir_schema_v2.json): JSON schema for baked `.ssir.json` screens (incl. `widgetHint`, `scene2d`, `scene3d`).

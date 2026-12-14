@@ -1,7 +1,7 @@
 # PROGRESS.md - Session Handoff State
 
 - **Project**: `shapeshifter` (Only target: `-nim` per ADR-007)
-- **Current Phase**: `v0.5.0` — `AUDIT.md` backlog (`IMP-01..34`) completed & retired, text phases 1-5, Wayland protocols, Native OS Popups, `GestureArena`, optional Vulkan 1.x backend, and `--tiny` binary presets.
+- **Current Phase**: `v0.5.1` — `AUDIT.md` backlog (`IMP-01..34`) completed & retired, text phases 1-5, Wayland protocols, Native OS Popups, `GestureArena`, optional Vulkan 1.x backend, `--tiny` presets, `widgetHint`/`hydrateWidgetTree`, and AI-friendly `llms.txt`/`WIDGET_QUICKREF.md`/`shapeshifter widgets`.
 - **Last Verified Nim Version**: Nim 2.4.2 (Linux amd64)
 - **Last Updated**: 2026-12-14
 
@@ -35,6 +35,9 @@
   - Patch 3: `-d:shapeshifterNoVulkan` / `-d:shapeshifterNo3D` / `-d:shapeshifterTiny` guards in `render_backend.nim`.
   - Patch 4: `src/widgets/widgets_core.nim` lightweight core widget barrel (`widgets.nim` re-exports `widgets_core` + extended widgets).
   - Measured results: `audit_showcase` `4.5 MB` -> `1.7 MB` (`--tiny`); `shapeshifter_app_tiny` (`main.nim`) = `1.2 MB`.
+- **HTML WidgetHint & `hydrateWidgetTree` (Phases A & B)**:
+  - `contracts/nodes.nim`, `spec/ir_schema_v2.json`, `ir_validator_strict*`, `ir_loader_v2.nim`, and `cdp_scripts_widgets.nim`: extracts `widgetHint` (`widgetKind`, `action`, `variant`, `gap`, `wrap`, `scrollY`, `flexGrow`, `crossAlign`, `mainAlign`, `docBlocks`).
+  - `src/widgets/ir_hydrate.nim`: `hydrateWidgetTree(screen, actions, theme)` converts baked `.ssir.json` directly into live `Widget` trees with `BoxConstraints` flex reflow, `DocumentView`, and `data-action` binding. Verified via `tests/test_ir_hydrate.nim` and `nimble test_live`.
 
 ## Quality Gate Status (2026-12-14)
 

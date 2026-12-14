@@ -7,7 +7,7 @@ import std/[json, os, strutils, tables, algorithm]
 import contracts/[animation_types, draw_cmd, events, geometry, layout_types, nodes, reactive_types, scene_types]
 import core/[anchor_solver, animator, draw_builder, flex_solver, i18n, interaction, ir_loader, overlay, scene3d]
 import backends/render_software
-import widgets/theme
+import widgets/widgets
 import extractor/[extractor_main, ir_validator]
 import ./mocks/mock_backends
 
@@ -174,7 +174,7 @@ proc testRichVisualsV2Fixture() =
     of cmdGradient: sawGrad = true
     of cmdImage: sawImg = true
     of cmdPath: sawPath = true
-    of cmdRect, cmdText, cmdClipPush, cmdClipPop: discard
+    of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdLayerPush, cmdLayerPop: discard
   doAssert sawShadow and sawGrad and sawImg and sawPath
 
 proc testPhase8MotionAndOverlaysFixture() =
@@ -404,6 +404,20 @@ proc testSpriteImageInlining() =
       foundAsset = true
   doAssert foundAsset
 
+proc testLiveWidgetHintHydration() =
+  let p10 = parseScreenIr(readFile("build/cloud_pipeline_p10.ssir.json"))
+  var hasFlexHint = false
+  for n in p10.nodes:
+    if n.widgetHint.hasHint and n.widgetHint.widgetKind in ["row", "column", "wrap"]:
+      hasFlexHint = true
+  doAssert hasFlexHint, "Expected live Chrome CDP extraction to emit flex widgetHint"
+  var actions = initTable[string, proc () {.closure.}]()
+  let tree = hydrateWidgetTree(p10, actions, defaultDarkTheme())
+  var ret = initRetainedStore(); var nodes: seq[InteractiveNode] = @[]
+  var inp = UiInputState(); var evs: seq[UiEvent] = @[]
+  reconcileAndLayout(tree, 1120.0'f32, 740.0'f32, ret, nodes, inp, evs, makeMockTextMeasurer())
+  doAssert nodes.len >= p10.nodes.len
+
 proc runExtractorCdpTests*() =
   let beforeProfiles = tempProfileNames()
   testStarterMainExtraction()
@@ -418,6 +432,7 @@ proc runExtractorCdpTests*() =
   testHybridWidgetRootThemeTokens()
   testScenes2D3DAndLightThemeParity()
   testSpriteImageInlining()
+  testLiveWidgetHintHydration()
   doAssert tempProfileNames() == beforeProfiles, "Temporary Chrome profile directory leaked: " & $tempProfileNames()
   echo "test_extractor_cdp.nim passed (live Chrome CDP extraction v1+v2+p10+p11+p12+tables_forms+widgets+scenes2d3d)."
 

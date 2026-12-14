@@ -23,14 +23,14 @@ const
     "classDeltas", "dockZone", "dockTitle", "splitRatio", "overlay",
     "overlayInitialOpen", "imageId", "transitions", "animation", "spans",
     "svgPaths", "breakpoints", "layout", "flexItem", "textArea", "table", "form",
-    "scene2d", "scene3d"
+    "scene2d", "scene3d", "widgetHint"
   ]
   V2OnlyNodeKeys* = [
     "parentId", "a11yRole", "a11yLabel", "bindKey", "bindAttr", "activeClasses",
     "classDeltas", "dockZone", "dockTitle", "splitRatio", "overlay",
     "overlayInitialOpen", "imageId", "transitions", "animation", "spans",
     "svgPaths", "breakpoints", "layout", "flexItem", "textArea", "table", "form",
-    "scene2d", "scene3d"
+    "scene2d", "scene3d", "widgetHint"
   ]
   V1NodeKinds* = ["panel", "button", "textInput", "viewport"]
   StyleKeys* = [
@@ -55,6 +55,13 @@ const
     "scrollbarTrackColor", "scrollbarWidth", "scrollbarRadius"
   ]
   TableColKeys* = ["title", "width", "align", "sortable"]
+  WidgetHintKeys* = [
+    "widgetKind", "action", "variant", "gap", "wrap", "scrollY",
+    "flexGrow", "crossAlign", "mainAlign", "docBlocks"
+  ]
+  DocBlockHintKeys* = [
+    "kind", "headingLevel", "ordered", "taskChecked", "taskId", "spans"
+  ]
   FormKeys* = [
     "checked", "radioGroup", "sliderMin", "sliderMax", "sliderStep",
     "sliderValue", "options", "selectedIndex", "accentColor"

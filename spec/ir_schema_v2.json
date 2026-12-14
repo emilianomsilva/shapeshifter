@@ -617,7 +617,37 @@
         "table": { "$ref": "#/$defs/TableSpec" },
         "form": { "$ref": "#/$defs/FormControlSpec" },
         "scene2d": { "type": "object" },
-        "scene3d": { "type": "object", "description": "Free-form Scene3D payload (meshes/materials incl. Phase 20.4 metallic/roughness and Phase 20.3 castShadow/receiveShadow flags); validated semantically by tools/extractor/ir_validator_widgets.nim, not by this schema." }
+        "scene3d": { "type": "object", "description": "Free-form Scene3D payload (meshes/materials incl. Phase 20.4 metallic/roughness and Phase 20.3 castShadow/receiveShadow flags); validated semantically by tools/extractor/ir_validator_widgets.nim, not by this schema." },
+        "widgetHint": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "widgetKind": { "type": "string" },
+            "action": { "type": "string" },
+            "variant": { "type": "string" },
+            "gap": { "type": "number", "minimum": 0 },
+            "wrap": { "type": "boolean" },
+            "scrollY": { "type": "boolean" },
+            "flexGrow": { "type": "number", "minimum": 0 },
+            "crossAlign": { "type": "string" },
+            "mainAlign": { "type": "string" },
+            "docBlocks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": { "type": "string" },
+                  "headingLevel": { "type": "integer", "minimum": 1, "maximum": 6 },
+                  "ordered": { "type": "boolean" },
+                  "taskChecked": { "type": "boolean" },
+                  "taskId": { "type": "string" },
+                  "spans": { "type": "array" }
+                }
+              }
+            }
+          }
+        }
       }
     }
   }

@@ -1,0 +1,267 @@
+{
+  "schemaVersion": "2.0.0",
+  "screenId": "sprite_inlining",
+  "title": "ss-sprite Image Inlining (Phase 18.4)",
+  "titleI18nKey": "",
+  "direction": "ltr",
+  "backgroundColor": {
+    "r": 15,
+    "g": 23,
+    "b": 42,
+    "a": 255
+  },
+  "fontFamily": "Inter, sans-serif",
+  "refW1": 1000,
+  "refH1": 700,
+  "refW2": 1200,
+  "refH2": 800,
+  "minWindowW": 320,
+  "minWindowH": 240,
+  "nodes": [
+    {
+      "id": "stage",
+      "kind": "viewport",
+      "zOrder": 0,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 0,
+        "y": 0,
+        "w": 1000,
+        "h": 700
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 30,
+          "g": 41,
+          "b": 59,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 51,
+          "g": 65,
+          "b": 85,
+          "a": 255
+        },
+        "textColor": {
+          "r": 248,
+          "g": 250,
+          "b": 252,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 0,
+        "fontSize": 16,
+        "lineHeight": 19.2,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left"
+      },
+      "text": "",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "viewport": {
+        "rowHeight": 32,
+        "rowPaddingX": 12,
+        "rowHoverColor": {
+          "r": 30,
+          "g": 38,
+          "b": 54,
+          "a": 255
+        },
+        "rowSelectedColor": {
+          "r": 36,
+          "g": 52,
+          "b": 82,
+          "a": 255
+        },
+        "scrollbarThumbColor": {
+          "r": 140,
+          "g": 153,
+          "b": 176,
+          "a": 115
+        }
+      },
+      "scene2d": {
+        "width": 1000,
+        "height": 700,
+        "clearColor": {
+          "r": 30,
+          "g": 41,
+          "b": 59,
+          "a": 0
+        },
+        "cameraX": 0,
+        "cameraY": 0,
+        "cameraZoom": 1,
+        "cameraRotRad": 0,
+        "root": {
+          "id": "spriteRoot",
+          "kind": "container",
+          "visible": true,
+          "x": 0,
+          "y": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotationRad": 0,
+          "anchorX": 0,
+          "anchorY": 0,
+          "width": 0,
+          "height": 0,
+          "alpha": 1,
+          "color": {
+            "r": 16,
+            "g": 185,
+            "b": 129,
+            "a": 255
+          },
+          "strokeColor": {
+            "r": 0,
+            "g": 0,
+            "b": 0,
+            "a": 0
+          },
+          "strokeWidth": 0,
+          "cornerRadius": 0,
+          "imageId": "",
+          "zIndex": 0,
+          "blend": "normal",
+          "children": [
+            {
+              "id": "localImg",
+              "kind": "image",
+              "visible": true,
+              "x": 10,
+              "y": 10,
+              "scaleX": 1,
+              "scaleY": 1,
+              "rotationRad": 0,
+              "anchorX": 0,
+              "anchorY": 0,
+              "width": 2,
+              "height": 2,
+              "alpha": 1,
+              "color": {
+                "r": 16,
+                "g": 185,
+                "b": 129,
+                "a": 255
+              },
+              "strokeColor": {
+                "r": 0,
+                "g": 0,
+                "b": 0,
+                "a": 0
+              },
+              "strokeWidth": 0,
+              "cornerRadius": 0,
+              "imageId": "img_sprite_0",
+              "zIndex": 0,
+              "blend": "normal"
+            },
+            {
+              "id": "remoteImg",
+              "kind": "image",
+              "visible": true,
+              "x": 30,
+              "y": 10,
+              "scaleX": 1,
+              "scaleY": 1,
+              "rotationRad": 0,
+              "anchorX": 0,
+              "anchorY": 0,
+              "width": 2,
+              "height": 2,
+              "alpha": 1,
+              "color": {
+                "r": 16,
+                "g": 185,
+                "b": 129,
+                "a": 255
+              },
+              "strokeColor": {
+                "r": 0,
+                "g": 0,
+                "b": 0,
+                "a": 0
+              },
+              "strokeWidth": 0,
+              "cornerRadius": 0,
+              "imageId": "",
+              "zIndex": 0,
+              "blend": "normal"
+            }
+          ]
+        }
+      },
+      "widgetHint": {
+        "flexGrow": 1
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 1.0,
+        "ah": 1.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    }
+  ],
+  "images": [
+    {
+      "id": "img_sprite_0",
+      "mimeType": "image/png",
+      "dataBase64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR42mP8z8Dwn4EIwDiqBgAACRcD/58wL2wAAAAASUVORK5CYII="
+    }
+  ],
+  "themeTokens": {
+    "bgApp": {
+      "r": 15,
+      "g": 23,
+      "b": 42,
+      "a": 255
+    },
+    "bgSurface": {
+      "r": 30,
+      "g": 41,
+      "b": 59,
+      "a": 255
+    },
+    "border": {
+      "r": 51,
+      "g": 65,
+      "b": 85,
+      "a": 255
+    },
+    "textMain": {
+      "r": 248,
+      "g": 250,
+      "b": 252,
+      "a": 255
+    }
+  }
+}

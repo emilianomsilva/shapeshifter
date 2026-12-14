@@ -158,6 +158,27 @@ type
     scrollTargetX*: float32
     hasScrollTarget*: bool
 
+  DocBlockHint* = object
+    kind*: string
+    headingLevel*: int32
+    ordered*: bool
+    taskChecked*: bool
+    taskId*: string
+    spans*: seq[RichSpan]
+
+  WidgetHintSpec* = object
+    hasHint*: bool
+    widgetKind*: string
+    action*: string
+    variant*: string
+    gap*: float32
+    wrap*: bool
+    scrollY*: bool
+    flexGrow*: float32
+    crossAlign*: string
+    mainAlign*: string
+    docBlocks*: seq[DocBlockHint]
+
   InteractiveNode* = object
     # ---- Baked IR data (serialized in *.ssir.json) ----
     id*: string
@@ -225,6 +246,7 @@ type
     hasScene2d*: bool
     scene3d*: Scene3D
     hasScene3d*: bool
+    widgetHint*: WidgetHintSpec
     # ---- Runtime-only state (never serialized) ----
     rect*: Rect                 ## resolved by anchor_solver for the current window
     displayText*: string        ## localized label actually drawn (panel/button)

@@ -116,6 +116,11 @@
       "cursor": "default",
       "disabled": false,
       "visible": true,
+      "widgetHint": {
+        "widgetKind": "row",
+        "crossAlign": "center",
+        "mainAlign": "spaceBetween"
+      },
       "anchor": {
         "ax": 0.0,
         "ay": 0.0,
@@ -724,6 +729,9 @@
       "disabled": false,
       "visible": true,
       "parentId": "topBar",
+      "widgetHint": {
+        "variant": "primary"
+      },
       "transitions": [
         {
           "property": "background-color",
@@ -983,6 +991,10 @@
       "cursor": "default",
       "disabled": false,
       "visible": true,
+      "widgetHint": {
+        "widgetKind": "column",
+        "gap": 8
+      },
       "anchor": {
         "ax": 0.0,
         "ay": 0.0,
@@ -1059,6 +1071,9 @@
       "disabled": false,
       "visible": true,
       "parentId": "sideBar",
+      "widgetHint": {
+        "variant": "nav"
+      },
       "transitions": [
         {
           "property": "background-color",
@@ -1276,6 +1291,9 @@
       "disabled": false,
       "visible": true,
       "parentId": "sideBar",
+      "widgetHint": {
+        "variant": "nav"
+      },
       "transitions": [
         {
           "property": "background-color",
@@ -1493,6 +1511,9 @@
       "disabled": false,
       "visible": true,
       "parentId": "sideBar",
+      "widgetHint": {
+        "variant": "nav"
+      },
       "transitions": [
         {
           "property": "background-color",
@@ -1709,6 +1730,10 @@
       "cursor": "default",
       "disabled": false,
       "visible": true,
+      "widgetHint": {
+        "widgetKind": "column",
+        "gap": 12
+      },
       "anchor": {
         "ax": 0.0,
         "ay": 0.0,
@@ -1785,6 +1810,9 @@
       "disabled": false,
       "visible": true,
       "parentId": "mainArea",
+      "widgetHint": {
+        "flexGrow": 1
+      },
       "transitions": [
         {
           "property": "border-color",
@@ -2226,6 +2254,9 @@
         }
       },
       "parentId": "mainArea",
+      "widgetHint": {
+        "flexGrow": 1
+      },
       "anchor": {
         "ax": 0.0,
         "ay": 0.0,
@@ -2333,6 +2364,11 @@
       "cursor": "default",
       "disabled": false,
       "visible": true,
+      "widgetHint": {
+        "widgetKind": "row",
+        "crossAlign": "center",
+        "mainAlign": "spaceBetween"
+      },
       "anchor": {
         "ax": 0.0,
         "ay": 1.0,

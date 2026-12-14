@@ -251,6 +251,34 @@ proc checkNodeStrict(node: JsonNode; path: string; isV1: bool; errs: var seq[str
         enumField(b, "flexDirection", bp, ["row", "row-reverse", "column", "column-reverse"], errs)
         enumField(b, "flexWrap", bp, ["nowrap", "wrap"], errs)
         checkGridTracks(b.getOrDefault("gridCols"), bp & ".gridCols", errs)
+  if node.hasKey("widgetHint"):
+    let wh = node["widgetHint"]
+    let wp = path & ".widgetHint"
+    if wh.kind != JObject:
+      errs.add(fmt"{wp}: expected WidgetHint object.")
+    else:
+      checkUnknownKeys(wh, wp, WidgetHintKeys, errs)
+      for sk in ["widgetKind", "action", "variant", "crossAlign", "mainAlign"]:
+        strField(wh, sk, wp, errs)
+      for bk in ["wrap", "scrollY"]:
+        boolField(wh, bk, wp, errs)
+      for nk in ["gap", "flexGrow"]:
+        discard numField(wh, nk, wp, errs, 0.0)
+      if wh.hasKey("docBlocks"):
+        let dbs = wh["docBlocks"]
+        if dbs.kind != JArray:
+          errs.add(fmt"{wp}.docBlocks: expected array.")
+        else:
+          for di in 0 ..< dbs.len:
+            let db = dbs[di]
+            let dp = fmt"{wp}.docBlocks[{di}]"
+            if db.kind != JObject:
+              errs.add(fmt"{dp}: expected DocBlockHint object.")
+              continue
+            checkUnknownKeys(db, dp, DocBlockHintKeys, errs)
+            for sk in ["kind", "taskId"]: strField(db, sk, dp, errs)
+            for bk in ["ordered", "taskChecked"]: boolField(db, bk, dp, errs)
+            discard numField(db, "headingLevel", dp, errs, 1.0, 6.0)
 
 proc checkRootStrict*(root: JsonNode; errs: var seq[string]) =
   ## Strict pass over a parsed ScreenIR: unknown keys, version consistency,

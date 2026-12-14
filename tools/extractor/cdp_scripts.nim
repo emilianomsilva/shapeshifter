@@ -313,6 +313,8 @@ function ssReadVisualStyle(el, probe) {
     if (fiOut) out.flexItem = fiOut;
     const bpsOut = ssCollectBreakpoints(el);
     if (bpsOut.length > 0) out.breakpoints = bpsOut;
+    const whOut = ssExtractWidgetHint(el, cs, kind, out.styleNormal.textColor);
+    if (whOut) out.widgetHint = whOut;
     ssApplyP11AndP12(el, out, probe);
     return out;
   });

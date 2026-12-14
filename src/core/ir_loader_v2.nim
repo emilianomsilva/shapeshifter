@@ -2,7 +2,7 @@
 ## Layer 2 (core): imports contracts/* and std/[json, strformat] ONLY.
 
 import std/[json, strformat]
-import contracts/[animation_types, geometry, layout_types, reactive_types, typography_types]
+import contracts/[animation_types, geometry, layout_types, nodes, reactive_types, typography_types]
 
 func numF32*(n: JsonNode): float32 {.inline.} =
   if n == nil: 0.0'f32 # getOrDefault missing-key sentinel (audit hardening)
@@ -344,3 +344,31 @@ proc parseStyleDeltas*(arr: JsonNode): seq[StyleDelta] =
       hasVisible: d.hasKey("visible"),
       visible: d.getOrDefault("visible").getBool(true)
     ))
+
+proc parseWidgetHint*(n: JsonNode): WidgetHintSpec =
+  if n == nil or n.kind != JObject: return WidgetHintSpec()
+  var dbs: seq[DocBlockHint] = @[]
+  if n.hasKey("docBlocks") and n["docBlocks"].kind == JArray:
+    for db in n["docBlocks"]:
+      if db.kind != JObject: continue
+      dbs.add(DocBlockHint(
+        kind: db.getOrDefault("kind").getStr(""),
+        headingLevel: int32(db.getOrDefault("headingLevel").getInt(1)),
+        ordered: db.getOrDefault("ordered").getBool(false),
+        taskChecked: db.getOrDefault("taskChecked").getBool(false),
+        taskId: db.getOrDefault("taskId").getStr(""),
+        spans: (if db.hasKey("spans"): parseRichSpans(db["spans"]) else: @[])
+      ))
+  WidgetHintSpec(
+    hasHint: true,
+    widgetKind: n.getOrDefault("widgetKind").getStr(""),
+    action: n.getOrDefault("action").getStr(""),
+    variant: n.getOrDefault("variant").getStr(""),
+    gap: (if n.hasKey("gap"): max(0.0'f32, numF32(n["gap"])) else: 0.0'f32),
+    wrap: n.getOrDefault("wrap").getBool(false),
+    scrollY: n.getOrDefault("scrollY").getBool(false),
+    flexGrow: (if n.hasKey("flexGrow"): max(0.0'f32, numF32(n["flexGrow"])) else: 0.0'f32),
+    crossAlign: n.getOrDefault("crossAlign").getStr(""),
+    mainAlign: n.getOrDefault("mainAlign").getStr(""),
+    docBlocks: dbs
+  )

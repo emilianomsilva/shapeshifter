@@ -1,0 +1,1161 @@
+{
+  "schemaVersion": "2.0.0",
+  "screenId": "scenes_2d_3d",
+  "title": "2D Pixel/Vector/Anime & 3D Complex Forms Parity",
+  "titleI18nKey": "",
+  "direction": "ltr",
+  "backgroundColor": {
+    "r": 15,
+    "g": 23,
+    "b": 42,
+    "a": 255
+  },
+  "fontFamily": "Inter, sans-serif",
+  "refW1": 1000,
+  "refH1": 700,
+  "refW2": 1200,
+  "refH2": 800,
+  "minWindowW": 320,
+  "minWindowH": 240,
+  "nodes": [
+    {
+      "id": "topBar",
+      "kind": "panel",
+      "zOrder": 0,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 0,
+        "y": 0,
+        "w": 1000,
+        "h": 52
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 30,
+          "g": 41,
+          "b": 59,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 248,
+          "g": 250,
+          "b": 252,
+          "a": 255
+        },
+        "textColor": {
+          "r": 248,
+          "g": 250,
+          "b": 252,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 0,
+        "radius": 0,
+        "fontSize": 16,
+        "lineHeight": 19.2,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 16,
+          "bottom": 0,
+          "left": 16
+        },
+        "textAlign": "left",
+        "edgeWidths": {
+          "top": 0,
+          "right": 0,
+          "bottom": 1,
+          "left": 0
+        },
+        "edgeColors": {
+          "top": {
+            "r": 0,
+            "g": 0,
+            "b": 0,
+            "a": 0
+          },
+          "right": {
+            "r": 0,
+            "g": 0,
+            "b": 0,
+            "a": 0
+          },
+          "bottom": {
+            "r": 51,
+            "g": 65,
+            "b": 85,
+            "a": 255
+          },
+          "left": {
+            "r": 0,
+            "g": 0,
+            "b": 0,
+            "a": 0
+          }
+        }
+      },
+      "text": "",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "center",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "widgetHint": {
+        "widgetKind": "row",
+        "gap": 12,
+        "crossAlign": "center"
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 1.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "titleTxt",
+      "kind": "panel",
+      "zOrder": 1,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 16,
+        "y": 15.5,
+        "w": 776,
+        "h": 20
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0,
+          "a": 0
+        },
+        "borderColor": {
+          "r": 248,
+          "g": 250,
+          "b": 252,
+          "a": 255
+        },
+        "textColor": {
+          "r": 248,
+          "g": 250,
+          "b": 252,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 0,
+        "radius": 0,
+        "fontSize": 16,
+        "lineHeight": 19.2,
+        "fontWeight": 700,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left"
+      },
+      "text": "Shapeshifter 2D + 3D Chrome CLI Parity",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "parentId": "topBar",
+      "widgetHint": {
+        "flexGrow": 1
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 1.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "selSceneMode",
+      "kind": "select",
+      "zOrder": 2,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 804,
+        "y": 9.5,
+        "w": 180,
+        "h": 32
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 11,
+          "g": 18,
+          "b": 32,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 51,
+          "g": 65,
+          "b": 85,
+          "a": 255
+        },
+        "textColor": {
+          "r": 248,
+          "g": 250,
+          "b": 252,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 6,
+        "fontSize": 13.3333,
+        "lineHeight": 15.999959999999998,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 8,
+          "bottom": 0,
+          "left": 8
+        },
+        "textAlign": "left"
+      },
+      "text": "Torus + Compass",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "pointer",
+      "disabled": false,
+      "visible": true,
+      "form": {
+        "options": [
+          "Torus + Compass",
+          "Helix + Anime",
+          "Cone + Pixel"
+        ],
+        "selectedIndex": 0,
+        "accentColor": {
+          "r": 16,
+          "g": 185,
+          "b": 129,
+          "a": 255
+        }
+      },
+      "parentId": "topBar",
+      "anchor": {
+        "ax": 1.0,
+        "ay": 0.0,
+        "aw": 0.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "canvasRow",
+      "kind": "panel",
+      "zOrder": 3,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 0,
+        "y": 52,
+        "w": 1000,
+        "h": 648
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0,
+          "a": 0
+        },
+        "borderColor": {
+          "r": 248,
+          "g": 250,
+          "b": 252,
+          "a": 255
+        },
+        "textColor": {
+          "r": 248,
+          "g": 250,
+          "b": 252,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 0,
+        "radius": 0,
+        "fontSize": 16,
+        "lineHeight": 19.2,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 12,
+          "right": 12,
+          "bottom": 12,
+          "left": 12
+        },
+        "textAlign": "left"
+      },
+      "text": "",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "widgetHint": {
+        "widgetKind": "row",
+        "gap": 12,
+        "flexGrow": 1
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 1.0,
+        "ah": 1.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "stage2d",
+      "kind": "viewport",
+      "zOrder": 4,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 12,
+        "y": 64,
+        "w": 482,
+        "h": 624
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 11,
+          "g": 18,
+          "b": 32,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 51,
+          "g": 65,
+          "b": 85,
+          "a": 255
+        },
+        "textColor": {
+          "r": 248,
+          "g": 250,
+          "b": 252,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 8,
+        "fontSize": 16,
+        "lineHeight": 19.2,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left"
+      },
+      "text": "",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "viewport": {
+        "rowHeight": 32,
+        "rowPaddingX": 12,
+        "rowHoverColor": {
+          "r": 30,
+          "g": 38,
+          "b": 54,
+          "a": 255
+        },
+        "rowSelectedColor": {
+          "r": 36,
+          "g": 52,
+          "b": 82,
+          "a": 255
+        },
+        "scrollbarThumbColor": {
+          "r": 140,
+          "g": 153,
+          "b": 176,
+          "a": 115
+        }
+      },
+      "scene2d": {
+        "width": 482,
+        "height": 624,
+        "clearColor": {
+          "r": 11,
+          "g": 18,
+          "b": 32,
+          "a": 0
+        },
+        "cameraX": 0,
+        "cameraY": 0,
+        "cameraZoom": 1,
+        "cameraRotRad": 0,
+        "root": {
+          "id": "vecRoot",
+          "kind": "container",
+          "visible": true,
+          "x": 0,
+          "y": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotationRad": 0,
+          "anchorX": 0,
+          "anchorY": 0,
+          "width": 0,
+          "height": 0,
+          "alpha": 1,
+          "color": {
+            "r": 16,
+            "g": 185,
+            "b": 129,
+            "a": 255
+          },
+          "strokeColor": {
+            "r": 0,
+            "g": 0,
+            "b": 0,
+            "a": 0
+          },
+          "strokeWidth": 0,
+          "cornerRadius": 0,
+          "imageId": "",
+          "zIndex": 0,
+          "blend": "normal",
+          "children": [
+            {
+              "id": "vecPlate",
+              "kind": "rect",
+              "visible": true,
+              "x": -60,
+              "y": 0,
+              "scaleX": 1,
+              "scaleY": 1,
+              "rotationRad": 0.35,
+              "anchorX": 0.5,
+              "anchorY": 0.5,
+              "width": 90,
+              "height": 90,
+              "alpha": 1,
+              "color": {
+                "r": 5,
+                "g": 150,
+                "b": 105,
+                "a": 255
+              },
+              "strokeColor": {
+                "r": 167,
+                "g": 243,
+                "b": 208,
+                "a": 255
+              },
+              "strokeWidth": 2,
+              "cornerRadius": 14,
+              "imageId": "",
+              "zIndex": 1,
+              "blend": "normal"
+            },
+            {
+              "id": "vecPoly",
+              "kind": "polygon",
+              "visible": true,
+              "x": 55,
+              "y": 0,
+              "scaleX": 1,
+              "scaleY": 1,
+              "rotationRad": 0,
+              "anchorX": 0,
+              "anchorY": 0,
+              "width": 0,
+              "height": 0,
+              "alpha": 1,
+              "color": {
+                "r": 245,
+                "g": 158,
+                "b": 11,
+                "a": 255
+              },
+              "strokeColor": {
+                "r": 254,
+                "g": 243,
+                "b": 199,
+                "a": 255
+              },
+              "strokeWidth": 2,
+              "cornerRadius": 0,
+              "imageId": "",
+              "zIndex": 2,
+              "blend": "normal",
+              "points": [
+                0,
+                -42,
+                12,
+                -14,
+                42,
+                0,
+                12,
+                14,
+                0,
+                42,
+                -12,
+                14,
+                -42,
+                0,
+                -12,
+                -14
+              ]
+            },
+            {
+              "id": "vecOrb",
+              "kind": "circle",
+              "visible": true,
+              "x": 55,
+              "y": -56,
+              "scaleX": 1,
+              "scaleY": 1,
+              "rotationRad": 0,
+              "anchorX": 0.5,
+              "anchorY": 0.5,
+              "width": 22,
+              "height": 22,
+              "alpha": 1,
+              "color": {
+                "r": 56,
+                "g": 189,
+                "b": 248,
+                "a": 255
+              },
+              "strokeColor": {
+                "r": 0,
+                "g": 0,
+                "b": 0,
+                "a": 0
+              },
+              "strokeWidth": 0,
+              "cornerRadius": 0,
+              "imageId": "",
+              "zIndex": 3,
+              "blend": "normal"
+            },
+            {
+              "id": "vecCurve",
+              "kind": "linestrip",
+              "visible": true,
+              "x": -60,
+              "y": 52,
+              "scaleX": 1,
+              "scaleY": 1,
+              "rotationRad": 0,
+              "anchorX": 0,
+              "anchorY": 0,
+              "width": 0,
+              "height": 0,
+              "alpha": 1,
+              "color": {
+                "r": 16,
+                "g": 185,
+                "b": 129,
+                "a": 255
+              },
+              "strokeColor": {
+                "r": 244,
+                "g": 114,
+                "b": 182,
+                "a": 255
+              },
+              "strokeWidth": 3,
+              "cornerRadius": 0,
+              "imageId": "",
+              "zIndex": 4,
+              "blend": "normal",
+              "points": [
+                -40,
+                0,
+                -20,
+                -18,
+                0,
+                6,
+                20,
+                -14,
+                40,
+                0
+              ]
+            }
+          ]
+        }
+      },
+      "parentId": "canvasRow",
+      "widgetHint": {
+        "flexGrow": 1
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 0.5,
+        "ah": 1.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "stage3d",
+      "kind": "viewport",
+      "zOrder": 5,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 506,
+        "y": 64,
+        "w": 482,
+        "h": 624
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 11,
+          "g": 18,
+          "b": 32,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 51,
+          "g": 65,
+          "b": 85,
+          "a": 255
+        },
+        "textColor": {
+          "r": 248,
+          "g": 250,
+          "b": 252,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 8,
+        "fontSize": 16,
+        "lineHeight": 19.2,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left"
+      },
+      "text": "",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "viewport": {
+        "rowHeight": 32,
+        "rowPaddingX": 12,
+        "rowHoverColor": {
+          "r": 30,
+          "g": 38,
+          "b": 54,
+          "a": 255
+        },
+        "rowSelectedColor": {
+          "r": 36,
+          "g": 52,
+          "b": 82,
+          "a": 255
+        },
+        "scrollbarThumbColor": {
+          "r": 140,
+          "g": 153,
+          "b": 176,
+          "a": 115
+        }
+      },
+      "scene3d": {
+        "clearColor": {
+          "r": 11,
+          "g": 18,
+          "b": 32,
+          "a": 255
+        },
+        "camera": {
+          "px": 2.8,
+          "py": 1.9,
+          "pz": 4.2,
+          "targetX": 0,
+          "targetY": 0,
+          "targetZ": 0,
+          "upX": 0,
+          "upY": 1,
+          "upZ": 0,
+          "fovDeg": 46,
+          "nearClip": 0.1,
+          "farClip": 100
+        },
+        "dirLight": {
+          "dx": -0.45,
+          "dy": -0.82,
+          "dz": -0.38,
+          "color": {
+            "r": 255,
+            "g": 255,
+            "b": 255,
+            "a": 255
+          },
+          "intensity": 1.05
+        },
+        "ambientColor": {
+          "r": 24,
+          "g": 34,
+          "b": 56,
+          "a": 255
+        },
+        "meshes": [
+          {
+            "id": "groundGrid",
+            "visible": true,
+            "geometry": "plane",
+            "px": 0,
+            "py": -1,
+            "pz": 0,
+            "rx": 0,
+            "ry": 0,
+            "rz": 0,
+            "sx": 4.4,
+            "sy": 1,
+            "sz": 4.4,
+            "material": {
+              "baseColor": {
+                "r": 51,
+                "g": 65,
+                "b": 85,
+                "a": 255
+              },
+              "specularColor": {
+                "r": 255,
+                "g": 255,
+                "b": 255,
+                "a": 255
+              },
+              "ambientStrength": 0.25,
+              "diffuseStrength": 0.78,
+              "specularStrength": 0.48,
+              "shininess": 32,
+              "metallic": 0,
+              "roughness": 0,
+              "wireframe": true
+            },
+            "castShadow": false,
+            "receiveShadow": false
+          },
+          {
+            "id": "mainTorus",
+            "visible": true,
+            "geometry": "torus",
+            "px": -0.4,
+            "py": 0.2,
+            "pz": 0,
+            "rx": 0.4,
+            "ry": 0.6,
+            "rz": 0,
+            "sx": 1.2,
+            "sy": 1.2,
+            "sz": 1.2,
+            "material": {
+              "baseColor": {
+                "r": 16,
+                "g": 185,
+                "b": 129,
+                "a": 255
+              },
+              "specularColor": {
+                "r": 255,
+                "g": 255,
+                "b": 255,
+                "a": 255
+              },
+              "ambientStrength": 0.25,
+              "diffuseStrength": 0.78,
+              "specularStrength": 0.48,
+              "shininess": 32,
+              "metallic": 0,
+              "roughness": 0,
+              "wireframe": false
+            },
+            "castShadow": false,
+            "receiveShadow": false,
+            "children": [
+              {
+                "id": "isoChild",
+                "visible": true,
+                "geometry": "icosphere",
+                "px": 0.95,
+                "py": 0,
+                "pz": 0,
+                "rx": 0,
+                "ry": 0,
+                "rz": 0,
+                "sx": 0.38,
+                "sy": 0.38,
+                "sz": 0.38,
+                "material": {
+                  "baseColor": {
+                    "r": 245,
+                    "g": 158,
+                    "b": 11,
+                    "a": 255
+                  },
+                  "specularColor": {
+                    "r": 255,
+                    "g": 255,
+                    "b": 255,
+                    "a": 255
+                  },
+                  "ambientStrength": 0.25,
+                  "diffuseStrength": 0.78,
+                  "specularStrength": 0.48,
+                  "shininess": 32,
+                  "metallic": 0,
+                  "roughness": 0,
+                  "wireframe": false
+                },
+                "castShadow": false,
+                "receiveShadow": false
+              }
+            ]
+          },
+          {
+            "id": "coilHelix",
+            "visible": true,
+            "geometry": "helix",
+            "px": 1.35,
+            "py": 0.2,
+            "pz": 0,
+            "rx": 0,
+            "ry": 0,
+            "rz": 0,
+            "sx": 0.7,
+            "sy": 0.95,
+            "sz": 0.7,
+            "material": {
+              "baseColor": {
+                "r": 56,
+                "g": 189,
+                "b": 248,
+                "a": 255
+              },
+              "specularColor": {
+                "r": 255,
+                "g": 255,
+                "b": 255,
+                "a": 255
+              },
+              "ambientStrength": 0.25,
+              "diffuseStrength": 0.78,
+              "specularStrength": 0.48,
+              "shininess": 32,
+              "metallic": 0,
+              "roughness": 0,
+              "wireframe": false
+            },
+            "castShadow": false,
+            "receiveShadow": false
+          },
+          {
+            "id": "spireCone",
+            "visible": true,
+            "geometry": "cone",
+            "px": -1.5,
+            "py": 0,
+            "pz": 0,
+            "rx": 0,
+            "ry": 0,
+            "rz": 0,
+            "sx": 0.65,
+            "sy": 0.85,
+            "sz": 0.65,
+            "material": {
+              "baseColor": {
+                "r": 167,
+                "g": 139,
+                "b": 250,
+                "a": 255
+              },
+              "specularColor": {
+                "r": 255,
+                "g": 255,
+                "b": 255,
+                "a": 255
+              },
+              "ambientStrength": 0.25,
+              "diffuseStrength": 0.78,
+              "specularStrength": 0.48,
+              "shininess": 32,
+              "metallic": 0,
+              "roughness": 0,
+              "wireframe": false
+            },
+            "castShadow": false,
+            "receiveShadow": false
+          },
+          {
+            "id": "pillarCyl",
+            "visible": true,
+            "geometry": "cylinder",
+            "px": 0,
+            "py": -0.35,
+            "pz": -1.3,
+            "rx": 0,
+            "ry": 0,
+            "rz": 0,
+            "sx": 0.5,
+            "sy": 0.7,
+            "sz": 0.5,
+            "material": {
+              "baseColor": {
+                "r": 236,
+                "g": 72,
+                "b": 153,
+                "a": 255
+              },
+              "specularColor": {
+                "r": 255,
+                "g": 255,
+                "b": 255,
+                "a": 255
+              },
+              "ambientStrength": 0.25,
+              "diffuseStrength": 0.78,
+              "specularStrength": 0.48,
+              "shininess": 32,
+              "metallic": 0,
+              "roughness": 0,
+              "wireframe": false
+            },
+            "castShadow": false,
+            "receiveShadow": false
+          }
+        ]
+      },
+      "parentId": "canvasRow",
+      "widgetHint": {
+        "flexGrow": 1
+      },
+      "anchor": {
+        "ax": 0.5,
+        "ay": 0.0,
+        "aw": 0.5,
+        "ah": 1.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    }
+  ],
+  "themeTokens": {
+    "bgApp": {
+      "r": 15,
+      "g": 23,
+      "b": 42,
+      "a": 255
+    },
+    "bgSurface": {
+      "r": 30,
+      "g": 41,
+      "b": 59,
+      "a": 255
+    },
+    "bgElevated": {
+      "r": 11,
+      "g": 18,
+      "b": 32,
+      "a": 255
+    },
+    "border": {
+      "r": 51,
+      "g": 65,
+      "b": 85,
+      "a": 255
+    },
+    "textMain": {
+      "r": 248,
+      "g": 250,
+      "b": 252,
+      "a": 255
+    },
+    "textMuted": {
+      "r": 148,
+      "g": 163,
+      "b": 184,
+      "a": 255
+    },
+    "accent": {
+      "r": 16,
+      "g": 185,
+      "b": 129,
+      "a": 255
+    },
+    "accentHover": {
+      "r": 5,
+      "g": 150,
+      "b": 105,
+      "a": 255
+    },
+    "fontSizeBase": 14,
+    "radiusMd": 8
+  },
+  "lightThemeTokens": {
+    "bgApp": {
+      "r": 248,
+      "g": 250,
+      "b": 252,
+      "a": 255
+    },
+    "bgSurface": {
+      "r": 255,
+      "g": 255,
+      "b": 255,
+      "a": 255
+    },
+    "bgElevated": {
+      "r": 241,
+      "g": 245,
+      "b": 249,
+      "a": 255
+    },
+    "border": {
+      "r": 203,
+      "g": 213,
+      "b": 225,
+      "a": 255
+    },
+    "textMain": {
+      "r": 15,
+      "g": 23,
+      "b": 42,
+      "a": 255
+    },
+    "textMuted": {
+      "r": 71,
+      "g": 85,
+      "b": 105,
+      "a": 255
+    },
+    "accent": {
+      "r": 5,
+      "g": 150,
+      "b": 105,
+      "a": 255
+    },
+    "accentHover": {
+      "r": 4,
+      "g": 120,
+      "b": 87,
+      "a": 255
+    },
+    "fontSizeBase": 14,
+    "radiusMd": 8
+  }
+}

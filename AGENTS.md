@@ -15,6 +15,9 @@ The human project owner may have little or no programming background:
 - **Always** run `nimble gate` (which runs `nimble audit`, `nimble test`, and `nimble conformance`) after every edit and confirm **0 warnings, 0 errors, 100% audit & test pass** before replying.
 - **Always** report results in clear, plain language alongside the exact single command to run or verify.
 
+### Quick Widget Discovery (AI-Friendly)
+Before scanning `src/widgets/*.nim`, read `docs/WIDGET_QUICKREF.md` (1-page cheat sheet covering every `WidgetKind`, constructor, HTML/CDP attr, and gotcha) or run `shapeshifter widgets --json` (`spec/widgets_catalog.json`). Use `hydrateWidgetTree` (`src/widgets/ir_hydrate.nim`) to instantiate live widget trees directly from `.ssir.json`.
+
 ---
 
 ## 2. The 12 Non-Negotiable Architecture Invariants

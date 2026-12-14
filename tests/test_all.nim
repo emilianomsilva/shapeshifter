@@ -9,7 +9,8 @@ import ./[test_contracts, test_ws_client, test_ir_and_anchor, test_ir_validator_
           test_app_and_cli, test_textarea_decorations, test_document_view, test_document_widget,
           test_monospace_plumbing, test_current_line_highlight, test_button_icons,
           test_font_system, test_widgets_parity_g, test_widgets_parity_h,
-          test_audit_fixes, test_audit_scroll, test_text_phases, test_retained_state]
+          test_audit_fixes, test_audit_scroll, test_text_phases, test_retained_state,
+          test_ir_hydrate]
 
 proc main() =
   runContractTests()
@@ -48,6 +49,7 @@ proc main() =
   runAuditScrollTests()
   runTextPhaseTests()
   runRetainedStateTests()
+  runIrHydrateTests()
   echo "test_all.nim passed (100% headless unit tests green)."
 
 when isMainModule:

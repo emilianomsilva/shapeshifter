@@ -7,7 +7,8 @@ import core/ir_loader
 import extractor/[extractor_main, ir_validator]
 
 const
-  ShapeshifterVersion* = "0.1.0"
+  ShapeshifterVersion* = "0.5.1"
+  EmbeddedWidgetsCatalog = staticRead("../../spec/widgets_catalog.json")
   FutureTargetGuide =
     "shapeshifter is Nim-only (ADR-007, superseding ADR-003). " &
     "See adr/ADR-007-nim-only-target.md; docs/10_MULTI_LANGUAGE_TARGET_SPEC.md is retained as a frozen contract reference only."
@@ -36,6 +37,7 @@ Usage:
   shapeshifter validate <file.ssir.json>
   shapeshifter build [-nim | --target=<lang>] [--release] [--tiny]
   shapeshifter check [-nim | --target=<lang>]
+  shapeshifter widgets [--json]
   shapeshifter --version | -v
   shapeshifter --help | -h
 
@@ -263,6 +265,27 @@ proc cmdBuild(args: seq[string]): int =
   of tlZig: return unimplementedTargetExit(tlZig)
   of tlC: return unimplementedTargetExit(tlC)
 
+proc cmdWidgets(args: seq[string]): int =
+  var asJson = false
+  for arg in args:
+    if arg == "--json": asJson = true
+    elif arg in ["-h", "--help"]:
+      echo "Usage: shapeshifter widgets [--json]"
+      return 0
+    else:
+      stderr.writeLine("ERROR: Unknown flag for widgets: " & arg)
+      return 1
+  if asJson:
+    echo EmbeddedWidgetsCatalog
+    return 0
+  let doc = parseJson(EmbeddedWidgetsCatalog)
+  echo "shapeshifter widgets (barrels: widgets/widgets_core | widgets/widgets):"
+  for grp in doc["groups"]:
+    echo "\n[" & grp["name"].getStr() & "] (" & grp["module"].getStr() & ")"
+    for it in grp["items"]:
+      echo "  " & it["kind"].getStr() & " -> " & it["constructor"].getStr() & " | html: " & it["html"].getStr()
+  0
+
 proc runCli*(params: seq[string]): int =
   if params.len == 0 or params[0] in ["-h", "--help", "help"]:
     printHelp()
@@ -277,6 +300,7 @@ proc runCli*(params: seq[string]): int =
   of "validate": cmdValidate(rest)
   of "check": cmdCheck(rest)
   of "build": cmdBuild(rest)
+  of "widgets": cmdWidgets(rest)
   else:
     stderr.writeLine(fmt"ERROR: Unknown subcommand '{sub}'. Run 'shapeshifter --help' for usage.")
     1

@@ -116,6 +116,11 @@
       "cursor": "default",
       "disabled": false,
       "visible": true,
+      "widgetHint": {
+        "widgetKind": "row",
+        "crossAlign": "center",
+        "mainAlign": "spaceBetween"
+      },
       "anchor": {
         "ax": 0.0,
         "ay": 0.0,
@@ -270,6 +275,11 @@
         }
       ],
       "parentId": "topBar",
+      "widgetHint": {
+        "widgetKind": "row",
+        "crossAlign": "center",
+        "mainAlign": "center"
+      },
       "anchor": {
         "ax": 0.0,
         "ay": 0.0,
@@ -1684,6 +1694,9 @@
       "disabled": false,
       "visible": true,
       "parentId": "topBar",
+      "widgetHint": {
+        "variant": "primary"
+      },
       "transitions": [
         {
           "property": "background-color",
@@ -2239,6 +2252,9 @@
           "a": 255
         }
       },
+      "widgetHint": {
+        "scrollY": true
+      },
       "transitions": [
         {
           "property": "border-color",
@@ -2405,6 +2421,9 @@
       "cursor": "text",
       "disabled": false,
       "visible": true,
+      "widgetHint": {
+        "flexGrow": 1
+      },
       "transitions": [
         {
           "property": "border-color",
@@ -2842,6 +2861,9 @@
         "scrollbarWidth": 8,
         "scrollbarRadius": 4
       },
+      "widgetHint": {
+        "flexGrow": 1
+      },
       "anchor": {
         "ax": 0.574999988079071,
         "ay": 0.0,
@@ -2949,6 +2971,11 @@
       "cursor": "default",
       "disabled": false,
       "visible": true,
+      "widgetHint": {
+        "widgetKind": "row",
+        "crossAlign": "center",
+        "mainAlign": "spaceBetween"
+      },
       "anchor": {
         "ax": 0.0,
         "ay": 1.0,
@@ -3315,6 +3342,9 @@
       "disabled": false,
       "visible": true,
       "parentId": "aboutModal",
+      "widgetHint": {
+        "flexGrow": 1
+      },
       "transitions": [
         {
           "property": "border-color",
@@ -3508,6 +3538,9 @@
       "disabled": false,
       "visible": true,
       "parentId": "aboutModal",
+      "widgetHint": {
+        "variant": "primary"
+      },
       "transitions": [
         {
           "property": "background-color",

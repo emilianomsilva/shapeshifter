@@ -41,6 +41,9 @@ proc testCliCommands() =
   doAssert runCli(@["check", "-go"]) == 2
   doAssert runCli(@["build", "-py"]) == 2
   doAssert runCli(@["check", "-c"]) == 2
+  doAssert runCli(@["widgets"]) == 0
+  doAssert runCli(@["widgets", "--json"]) == 0
+  doAssert runCli(@["widgets", "--bogus"]) == 1
   doAssert runCli(@["nonexistentSubcommand"]) == 1
 
   let (okNim, lNim) = parseTargetLang("-nim")

@@ -209,17 +209,17 @@ func fracPairs(line: string): seq[tuple[a, b: int]] =
 
 proc auditDriftChecks*(rootDir: string; confCount: int; widgetKinds: HashSet[string];
                        errors: var seq[string]) =
-  let doc13 = rootDir / "docs" / "13_FLUTTER_STYLE_WIDGET_SPEC.md"
-  if fileExists(doc13):
-    let text = readFile(doc13)
-    let docToks = tokenizeIdents(text)
-    var sortedKinds: seq[string] = @[]
-    for v in widgetKinds:
-      if v.startsWith("wk"): sortedKinds.add(v)
-    sortedKinds.sort()
-    for v in sortedKinds:
-      if v notin docToks:
-        errors.add("docs/13_FLUTTER_STYLE_WIDGET_SPEC.md: anti-drift: missing widget kind `" & v & "`")
+  var sortedKinds: seq[string] = @[]
+  for v in widgetKinds:
+    if v.startsWith("wk"): sortedKinds.add(v)
+  sortedKinds.sort()
+  for docRel in ["docs/13_FLUTTER_STYLE_WIDGET_SPEC.md", "docs/WIDGET_QUICKREF.md", "spec/widgets_catalog.json"]:
+    let docPath = rootDir / docRel
+    if fileExists(docPath):
+      let docToks = tokenizeIdents(readFile(docPath))
+      for v in sortedKinds:
+        if v notin docToks:
+          errors.add(docRel & ": anti-drift: missing widget kind `" & v & "`")
   let readme = rootDir / "README.md"
   if fileExists(readme):
     for line in readFile(readme).splitLines():

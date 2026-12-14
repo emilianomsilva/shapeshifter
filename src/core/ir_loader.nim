@@ -324,6 +324,7 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
       hasScene2d: n.hasKey("scene2d") and n["scene2d"].kind == JObject,
       scene3d: (if n.hasKey("scene3d"): parseScene3DSpec(n["scene3d"]) else: Scene3D()),
       hasScene3d: n.hasKey("scene3d") and n["scene3d"].kind == JObject,
+      widgetHint: (if n.hasKey("widgetHint"): parseWidgetHint(n["widgetHint"]) else: WidgetHintSpec()),
       rect: baseRect, displayText: textVal, displayPlaceholder: phVal,
       caretRuneIdx: caretEnd, selectionAnchor: caretEnd, scrollOffsetX: 0.0'f32,
       list: VirtualListState(itemCount: 0'i32, scrollY: 0.0'f32,

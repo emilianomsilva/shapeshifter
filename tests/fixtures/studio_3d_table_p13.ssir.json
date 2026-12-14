@@ -107,6 +107,11 @@
         "columnGap": 10,
         "autoHeight": false
       },
+      "widgetHint": {
+        "widgetKind": "row",
+        "gap": 10,
+        "crossAlign": "center"
+      },
       "anchor": {
         "ax": 0.0,
         "ay": 0.0,
@@ -282,6 +287,9 @@
         "order": 0,
         "colSpan": 1,
         "rowSpan": 1
+      },
+      "widgetHint": {
+        "flexGrow": 1
       },
       "bindKey": "studio.stats",
       "bindAttr": "text",
@@ -588,6 +596,10 @@
         "rowGap": 10,
         "columnGap": 10,
         "autoHeight": false
+      },
+      "widgetHint": {
+        "widgetKind": "column",
+        "gap": 10
       },
       "anchor": {
         "ax": 0.0,

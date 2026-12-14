@@ -1,0 +1,873 @@
+{
+  "schemaVersion": "2.0.0",
+  "screenId": "rich_visuals_v2",
+  "title": "Phase 7 Rich Visuals Showcase",
+  "titleI18nKey": "",
+  "direction": "ltr",
+  "backgroundColor": {
+    "r": 15,
+    "g": 19,
+    "b": 26,
+    "a": 255
+  },
+  "fontFamily": "Inter, sans-serif",
+  "refW1": 1000,
+  "refH1": 700,
+  "refW2": 1200,
+  "refH2": 800,
+  "minWindowW": 640,
+  "minWindowH": 480,
+  "nodes": [
+    {
+      "id": "heroCard",
+      "kind": "panel",
+      "zOrder": 0,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 32,
+        "y": 32,
+        "w": 340,
+        "h": 110
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0,
+          "a": 0
+        },
+        "borderColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0,
+          "a": 0
+        },
+        "textColor": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 0,
+        "radius": 16,
+        "fontSize": 18,
+        "lineHeight": 21.599999999999998,
+        "fontWeight": 700,
+        "opacity": 1,
+        "padding": {
+          "top": 16,
+          "right": 16,
+          "bottom": 16,
+          "left": 16
+        },
+        "textAlign": "left",
+        "radii": {
+          "topLeft": 16,
+          "topRight": 4,
+          "bottomRight": 16,
+          "bottomLeft": 4
+        },
+        "edgeWidths": {
+          "top": 0,
+          "right": 0,
+          "bottom": 3,
+          "left": 5
+        },
+        "edgeColors": {
+          "top": {
+            "r": 0,
+            "g": 0,
+            "b": 0,
+            "a": 0
+          },
+          "right": {
+            "r": 0,
+            "g": 0,
+            "b": 0,
+            "a": 0
+          },
+          "bottom": {
+            "r": 96,
+            "g": 165,
+            "b": 250,
+            "a": 255
+          },
+          "left": {
+            "r": 16,
+            "g": 185,
+            "b": 129,
+            "a": 255
+          }
+        },
+        "shadow": {
+          "offsetX": 0,
+          "offsetY": 8,
+          "blurRadius": 18,
+          "spreadRadius": 2,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0,
+            "a": 140
+          },
+          "inset": false
+        },
+        "gradient": {
+          "kind": "linear",
+          "angleDeg": 90,
+          "cx": 0.5,
+          "cy": 0.5,
+          "stops": [
+            {
+              "offset": 0,
+              "color": {
+                "r": 37,
+                "g": 99,
+                "b": 235,
+                "a": 255
+              }
+            },
+            {
+              "offset": 1,
+              "color": {
+                "r": 124,
+                "g": 58,
+                "b": 237,
+                "a": 255
+              }
+            }
+          ]
+        }
+      },
+      "text": "Phase 7 Gradient & Shadow",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "center",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "widgetHint": {
+        "widgetKind": "row",
+        "crossAlign": "center"
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 0.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "btnRadial",
+      "kind": "button",
+      "zOrder": 1,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 392,
+        "y": 63,
+        "w": 160,
+        "h": 48
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 239,
+          "g": 239,
+          "b": 239,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 94,
+          "g": 234,
+          "b": 212,
+          "a": 255
+        },
+        "textColor": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 24,
+        "fontSize": 14,
+        "lineHeight": 16.8,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "center",
+        "gradient": {
+          "kind": "radial",
+          "angleDeg": 180,
+          "cx": 0.5,
+          "cy": 0.5,
+          "stops": [
+            {
+              "offset": 0,
+              "color": {
+                "r": 20,
+                "g": 184,
+                "b": 166,
+                "a": 255
+              }
+            },
+            {
+              "offset": 1,
+              "color": {
+                "r": 15,
+                "g": 118,
+                "b": 110,
+                "a": 255
+              }
+            }
+          ]
+        }
+      },
+      "text": "Radial Pill",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "center",
+      "cursor": "pointer",
+      "disabled": false,
+      "visible": true,
+      "styleHover": {
+        "bgColor": {
+          "r": 239,
+          "g": 239,
+          "b": 239,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 94,
+          "g": 234,
+          "b": 212,
+          "a": 255
+        },
+        "textColor": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 24,
+        "fontSize": 14,
+        "lineHeight": 16.8,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "center",
+        "gradient": {
+          "kind": "radial",
+          "angleDeg": 180,
+          "cx": 0.5,
+          "cy": 0.5,
+          "stops": [
+            {
+              "offset": 0,
+              "color": {
+                "r": 20,
+                "g": 184,
+                "b": 166,
+                "a": 255
+              }
+            },
+            {
+              "offset": 1,
+              "color": {
+                "r": 15,
+                "g": 118,
+                "b": 110,
+                "a": 255
+              }
+            }
+          ]
+        }
+      },
+      "styleActive": {
+        "bgColor": {
+          "r": 239,
+          "g": 239,
+          "b": 239,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 94,
+          "g": 234,
+          "b": 212,
+          "a": 255
+        },
+        "textColor": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 24,
+        "fontSize": 14,
+        "lineHeight": 16.8,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "center",
+        "gradient": {
+          "kind": "radial",
+          "angleDeg": 180,
+          "cx": 0.5,
+          "cy": 0.5,
+          "stops": [
+            {
+              "offset": 0,
+              "color": {
+                "r": 20,
+                "g": 184,
+                "b": 166,
+                "a": 255
+              }
+            },
+            {
+              "offset": 1,
+              "color": {
+                "r": 15,
+                "g": 118,
+                "b": 110,
+                "a": 255
+              }
+            }
+          ]
+        }
+      },
+      "styleFocus": {
+        "bgColor": {
+          "r": 239,
+          "g": 239,
+          "b": 239,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 94,
+          "g": 234,
+          "b": 212,
+          "a": 255
+        },
+        "textColor": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 24,
+        "fontSize": 14,
+        "lineHeight": 16.8,
+        "fontWeight": 600,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "center",
+        "gradient": {
+          "kind": "radial",
+          "angleDeg": 180,
+          "cx": 0.5,
+          "cy": 0.5,
+          "stops": [
+            {
+              "offset": 0,
+              "color": {
+                "r": 20,
+                "g": 184,
+                "b": 166,
+                "a": 255
+              }
+            },
+            {
+              "offset": 1,
+              "color": {
+                "r": 15,
+                "g": 118,
+                "b": 110,
+                "a": 255
+              }
+            }
+          ]
+        }
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 0.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "badgeImg",
+      "kind": "panel",
+      "zOrder": 2,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 572,
+        "y": 55,
+        "w": 64,
+        "h": 64
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 0,
+          "g": 0,
+          "b": 0,
+          "a": 0
+        },
+        "borderColor": {
+          "r": 230,
+          "g": 236,
+          "b": 245,
+          "a": 255
+        },
+        "textColor": {
+          "r": 230,
+          "g": 236,
+          "b": 245,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 0,
+        "radius": 12,
+        "fontSize": 16,
+        "lineHeight": 19.2,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left"
+      },
+      "text": "",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "imageId": "img_badgeImg",
+      "a11yLabel": "2x2 test sprite",
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 0.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "svgLogo",
+      "kind": "panel",
+      "zOrder": 3,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 656,
+        "y": 55,
+        "w": 64,
+        "h": 64
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 23,
+          "g": 29,
+          "b": 39,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 44,
+          "g": 54,
+          "b": 73,
+          "a": 255
+        },
+        "textColor": {
+          "r": 230,
+          "g": 236,
+          "b": 245,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 10,
+        "fontSize": 16,
+        "lineHeight": 19.2,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left"
+      },
+      "text": "",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "svgPaths": [
+        {
+          "points": [
+            0.171875,
+            0.828125,
+            0.20184026658535004,
+            0.7736427187919617,
+            0.23180553317070007,
+            0.7191603779792786,
+            0.2617708146572113,
+            0.6646780967712402,
+            0.29173606634140015,
+            0.6101957559585571,
+            0.3217013478279114,
+            0.5557134747505188,
+            0.3516666293144226,
+            0.5012311339378357,
+            0.38163188099861145,
+            0.44674885272979736,
+            0.4115971326828003,
+            0.39226657152175903,
+            0.4415624141693115,
+            0.3377842307090759,
+            0.47152769565582275,
+            0.2833019495010376,
+            0.5014929473400116,
+            0.2288196086883545,
+            0.5314581990242004,
+            0.23191268742084503,
+            0.5614234805107117,
+            0.28639498353004456,
+            0.5913887619972229,
+            0.3408772945404053,
+            0.6213540434837341,
+            0.395359605550766,
+            0.6513192653656006,
+            0.4498419165611267,
+            0.6812845468521118,
+            0.5043242275714874,
+            0.711249828338623,
+            0.5588065385818481,
+            0.7412151098251343,
+            0.6132888793945312,
+            0.7711803913116455,
+            0.6677711606025696,
+            0.8011456727981567,
+            0.7222534418106079,
+            0.831110954284668,
+            0.776735782623291,
+            0.8558449745178223,
+            0.828125,
+            0.793665885925293,
+            0.828125,
+            0.7314867973327637,
+            0.828125,
+            0.6693077087402344,
+            0.828125,
+            0.6071286201477051,
+            0.828125,
+            0.5449495315551758,
+            0.828125,
+            0.4827704429626465,
+            0.828125,
+            0.4205913543701172,
+            0.828125,
+            0.3584122657775879,
+            0.828125,
+            0.2962331771850586,
+            0.828125,
+            0.2340540885925293,
+            0.828125,
+            0.171875,
+            0.828125
+          ],
+          "closed": true,
+          "fillColor": {
+            "r": 94,
+            "g": 234,
+            "b": 212,
+            "a": 255
+          },
+          "strokeColor": {
+            "r": 255,
+            "g": 255,
+            "b": 255,
+            "a": 255
+          },
+          "strokeWidth": 2
+        },
+        {
+          "points": [
+            0.625,
+            0.609375,
+            0.6077720522880554,
+            0.6682969927787781,
+            0.5609274506568909,
+            0.7089269161224365,
+            0.5006375014781952,
+            0.717718243598938,
+            0.44408342242240906,
+            0.692107617855072,
+            0.41055694222450256,
+            0.6397656202316284,
+            0.41055694222450256,
+            0.5789843201637268,
+            0.44408342242240906,
+            0.5266423225402832,
+            0.5006374418735504,
+            0.5010317265987396,
+            0.5609274506568909,
+            0.5098231136798859,
+            0.6077721118927002,
+            0.5504530072212219,
+            0.625,
+            0.609375
+          ],
+          "closed": true,
+          "fillColor": {
+            "r": 15,
+            "g": 19,
+            "b": 26,
+            "a": 255
+          },
+          "strokeColor": {
+            "r": 59,
+            "g": 130,
+            "b": 246,
+            "a": 255
+          },
+          "strokeWidth": 2
+        }
+      ],
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 0.0,
+        "ah": 0.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    },
+    {
+      "id": "styledList",
+      "kind": "viewport",
+      "zOrder": 4,
+      "parentClipId": "",
+      "baseRect": {
+        "x": 32,
+        "y": 162,
+        "w": 936,
+        "h": 506
+      },
+      "styleNormal": {
+        "bgColor": {
+          "r": 23,
+          "g": 29,
+          "b": 39,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 44,
+          "g": 54,
+          "b": 73,
+          "a": 255
+        },
+        "textColor": {
+          "r": 230,
+          "g": 236,
+          "b": 245,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 8,
+        "fontSize": 16,
+        "lineHeight": 19.2,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left"
+      },
+      "text": "",
+      "i18nKey": "",
+      "placeholder": "",
+      "placeholderI18nKey": "",
+      "placeholderColor": {
+        "r": 140,
+        "g": 153,
+        "b": 176,
+        "a": 255
+      },
+      "overflowPolicy": "ellipsis",
+      "minFontSize": 10,
+      "textVAlign": "top",
+      "cursor": "default",
+      "disabled": false,
+      "visible": true,
+      "viewport": {
+        "rowHeight": 32,
+        "rowPaddingX": 12,
+        "rowHoverColor": {
+          "r": 30,
+          "g": 38,
+          "b": 54,
+          "a": 255
+        },
+        "rowSelectedColor": {
+          "r": 36,
+          "g": 52,
+          "b": 82,
+          "a": 255
+        },
+        "scrollbarThumbColor": {
+          "r": 124,
+          "g": 58,
+          "b": 237,
+          "a": 204
+        },
+        "scrollbarTrackColor": {
+          "r": 15,
+          "g": 19,
+          "b": 26,
+          "a": 184
+        },
+        "scrollbarWidth": 10,
+        "scrollbarRadius": 5
+      },
+      "widgetHint": {
+        "flexGrow": 1
+      },
+      "anchor": {
+        "ax": 0.0,
+        "ay": 0.0,
+        "aw": 1.0,
+        "ah": 1.0,
+        "minW": 0.0,
+        "minH": 0.0
+      }
+    }
+  ],
+  "images": [
+    {
+      "id": "img_badgeImg",
+      "mimeType": "image/png",
+      "dataBase64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFUlEQVR4AWL6z8DwH4SZGBkYGEEYAAAA//9Je+LgAAAABklEQVQDADYkBAVIYBOkAAAAAElFTkSuQmCC"
+    }
+  ]
+}

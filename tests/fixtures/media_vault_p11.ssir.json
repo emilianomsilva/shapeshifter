@@ -107,6 +107,11 @@
         "columnGap": 8,
         "autoHeight": false
       },
+      "widgetHint": {
+        "widgetKind": "row",
+        "gap": 8,
+        "crossAlign": "center"
+      },
       "a11yRole": "group",
       "anchor": {
         "ax": 0.0,
@@ -936,6 +941,9 @@
         "colSpan": 1,
         "rowSpan": 1
       },
+      "widgetHint": {
+        "flexGrow": 1
+      },
       "a11yLabel": "Filter media assets",
       "styleHover": {
         "bgColor": {
@@ -1306,6 +1314,11 @@
         "columnGap": 16,
         "autoHeight": false
       },
+      "widgetHint": {
+        "widgetKind": "row",
+        "gap": 16,
+        "crossAlign": "stretch"
+      },
       "anchor": {
         "ax": 0.0,
         "ay": 0.0,
@@ -1403,6 +1416,11 @@
         "order": 0,
         "colSpan": 1,
         "rowSpan": 1
+      },
+      "widgetHint": {
+        "widgetKind": "column",
+        "gap": 12,
+        "flexGrow": 1
       },
       "anchor": {
         "ax": 0.0,
@@ -2090,6 +2108,11 @@
         "colSpan": 1,
         "rowSpan": 1
       },
+      "widgetHint": {
+        "widgetKind": "row",
+        "gap": 12,
+        "crossAlign": "center"
+      },
       "anchor": {
         "ax": 0.0,
         "ay": 0.0,
@@ -2429,6 +2452,9 @@
         "colSpan": 1,
         "rowSpan": 1
       },
+      "widgetHint": {
+        "flexGrow": 1
+      },
       "anchor": {
         "ax": 0.0,
         "ay": 0.0,
@@ -2753,6 +2779,10 @@
         "colSpan": 1,
         "rowSpan": 1
       },
+      "widgetHint": {
+        "flexGrow": 1,
+        "scrollY": true
+      },
       "a11yLabel": "Studio Media Asset List",
       "anchor": {
         "ax": 0.0,
@@ -2871,6 +2901,10 @@
           "visible": false
         }
       ],
+      "widgetHint": {
+        "widgetKind": "column",
+        "gap": 10
+      },
       "anchor": {
         "ax": 1.0,
         "ay": 0.0,
@@ -3171,6 +3205,9 @@
         "order": 0,
         "colSpan": 1,
         "rowSpan": 1
+      },
+      "widgetHint": {
+        "flexGrow": 1
       },
       "anchor": {
         "ax": 1.0,
