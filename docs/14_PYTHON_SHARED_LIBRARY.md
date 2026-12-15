@@ -19,19 +19,29 @@ relies on the repository-root `nim.cfg` and on
 ```bash
 cd /path/to/shapeshifter   # package root containing shapeshifter.nimble
 nimble build_so
-# equivalent (run from the package root so nim.cfg applies):
-nim c -d:release --app:lib --noMain -o:build/lib/libshapeshifter.so \
-  tools/wasm/shapeshifter_wasm.nim
+# equivalent on Linux (run from the package root so nim.cfg applies):
+mkdir -p build/lib
+nim c -d:release --app:lib --noMain \
+  --passL:-s --passL:-Wl,-soname,libshapeshifter.so \
+  -o:build/lib/libshapeshifter.so tools/wasm/shapeshifter_wasm.nim
 ```
 
-`nimble build_so` creates `build/lib/libshapeshifter.so` on Linux,
-`build/lib/libshapeshifter.dylib` on macOS, and `build\lib\shapeshifter.dll` on
-Windows (via `hostOS` selection in `shapeshifter.nimble`; verified on Linux).
-Compilation uses the repository's strict `nim.cfg` with no warning
-suppressions. The task may add platform linker strip/SONAME flags defined in
-`shapeshifter.nimble`, so the built library's size, strip status, and SONAME
-depend on the current build flags; inspect a build with `file` and
-`readelf -d` instead of relying on a fixed size.
+The `build_so` task selects the output path and linker flags per host:
+
+- Linux: `build/lib/libshapeshifter.so` with `--passL:-s
+  --passL:-Wl,-soname,libshapeshifter.so` (strip + ELF SONAME).
+- macOS: `build/lib/libshapeshifter.dylib` with `--passL:-Wl,-x
+  --passL:-Wl,-install_name,@rpath/libshapeshifter.dylib` (strip local symbols
+  + install name).
+- Windows/MinGW: `build\lib\shapeshifter.dll` with `--passL:-s` only (linker
+  strip; no ELF SONAME applies).
+
+These selections come from `hostOS` in `shapeshifter.nimble` (verified on
+Linux). Compilation uses the repository's strict `nim.cfg` with no warning
+suppressions. The Linux library is therefore stripped, carries `SONAME
+libshapeshifter.so`, and its byte size varies with the Nim compiler/toolchain
+version; inspect a build with `file`, `nm -D`, and `readelf -d` instead of
+relying on a fixed size.
 
 ## Consumer workflows
 
@@ -185,8 +195,17 @@ ldd build/lib/libshapeshifter.so                   # libc/libm + dynamic loader,
 text/key events, clipboard, rows, assets, and path/gradient accessors.
 On glibc Linux the library depends only on libm, libc, and the dynamic loader
 (`ld-linux-*.so.*`, shown by `ldd` and in `readelf -d` `NEEDED` entries); there
-is no libSDL2 or other runtime dependency. Its size and strip status depend on
-the `build_so` flags in `shapeshifter.nimble` (which may add platform linker
-strip/SONAME flags), so check the actual file with `file`/`readelf -d` rather
-than assuming a fixed size. Strip it locally before distribution if your build
-is unstripped and size matters.
+is no libSDL2 or other runtime dependency. `nimble build_so` always applies the
+platform-guarded linker flags described under [Build](#build-repository-clone-only):
+the Linux output is stripped (`--passL:-s`) and carries `SONAME
+libshapeshifter.so` (`--passL:-Wl,-soname,libshapeshifter.so`). Its exact byte
+size still depends on the Nim compiler/toolchain version, so check the built
+file with `file`, `nm -D`, and `readelf -d` rather than assuming a fixed size.
+
+On the Linux CI gate (`.github/workflows/ci.yml`, `Python ctypes .so smoke`
+step), CI runs `nimble build_so` followed by an inline Python 3 `ctypes` smoke
+(no `.py` file is committed). The smoke loads `build/lib/libshapeshifter.so`,
+calls `NimMain()`, asserts `ss_abi_version() == 2`, loads
+`tests/fixtures/main.ssir.json`, frames it at `1000x700` with `dtMs=16`, checks
+that some DrawCmd text contains `Shapeshifter Studio`, asserts
+`ss_load_ir(NULL, 0) == -3`, and prints `PY_CTYPES_SO_SMOKE_OK`.

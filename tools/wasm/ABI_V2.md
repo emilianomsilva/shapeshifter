@@ -49,8 +49,9 @@ is authoritative for exact prototypes and layouts.
   ss_drawcmd_at(i, buf, capFloats) -> floats needed (SsCmdFloats=36)
   ss_drawcmd_text(i, buf, capBytes) -> bytes needed (cmdText text / cmdImage id;
       0 for valid other kinds; -3 invalid index)
-  ss_drawcmd_path(i, buf, capFloats) -> floats needed (x,y pairs; actual point
-      count, 0 if empty; cmdPath only; -3 invalid index or non-path kind)
+  ss_drawcmd_path(i, buf, capFloats) -> floats needed (x,y pairs; actual float
+      count, even, 2 per point, 0 if empty; cmdPath only; -3 invalid index or
+      non-path kind)
   ss_drawcmd_grad(i, buf, capFloats) -> floats needed (5+5*stopCount:
       [kind, angle, cx, cy, stopCount, then offset,r,g,b,a per stop];
       cmdGradient only; -3 invalid index or non-gradient kind)
