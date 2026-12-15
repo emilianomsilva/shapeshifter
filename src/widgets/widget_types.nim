@@ -178,6 +178,8 @@ type
     semLabel*: string         ## wkSemantics / a11y accessible name override
     semHint*: string          ## wkSemantics hint text
     semValue*: string         ## wkSemantics value text
+    semRole*: string          ## explicit a11y role override (e.g. "tab"/"image")
+    semExcluded*: bool        ## excludeSemantics: layout stays, a11y tree skips
     imgId*: string            ## wkImage baked asset id
     initialRoute*: string     ## wkNavigator initial route id
     hasTabSel*: bool          ## wkTabBar/TabView selected index present
@@ -266,6 +268,7 @@ type
     animDurationR*: float32   ## implicit-animation retained duration
     animActive*: bool         ## implicit-animation in flight
     focusGroupR*: string      ## retained focus scope group
+    rangeLowActive*: bool     ## range slider active thumb is low
     mountHook*: proc () {.closure.} ## fires once on first retained mount
     unmountHook*: proc () {.closure.} ## fires once on sweep/dispose
     seenInFrame*: bool        ## GC mark bit during reconciler pass

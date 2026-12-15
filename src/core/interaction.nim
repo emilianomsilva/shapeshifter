@@ -1,7 +1,7 @@
 ## Pure reverse Z-order hit-testing, pointer state machine, and style priority.
 ## Specification: docs/05_INTERACTION_AND_TEXT_ENGINE.md Section 1.
 
-import std/unicode
+import std/[math, unicode]
 import contracts/[events, geometry, nodes, style]
 import ./class_deltas
 
@@ -152,8 +152,99 @@ func resolveStyle*(node: InteractiveNode; state: UiInputState): VisualStyle =
       result = node.styleNormal
 
 func isFocusableNode*(n: InteractiveNode): bool {.inline.} =
-  n.visible and not n.disabled and
+  n.visible and not n.disabled and not n.skipFocus and
     n.kind in {nkTextInput, nkTextArea, nkButton, nkCheckbox, nkRadio, nkSelect, nkSlider, nkViewport, nkSwitch, nkDocument}
+
+proc sliderRatio*(node: InteractiveNode): float32 {.inline.} =
+  let span = max(0.0001'f32, node.form.sliderMax - node.form.sliderMin)
+  clamp((node.form.sliderValue - node.form.sliderMin) / span, 0.0'f32, 1.0'f32)
+
+proc quantizeSliderValue*(node: var InteractiveNode; rawRatio: float32): bool =
+  let r = clamp(rawRatio, 0.0'f32, 1.0'f32)
+  let sMin = node.form.sliderMin
+  let sMax = max(sMin + 0.0001'f32, node.form.sliderMax)
+  var v = sMin + r * (sMax - sMin)
+  if node.form.sliderStep > 0.0001'f32:
+    v = sMin + round((v - sMin) / node.form.sliderStep) * node.form.sliderStep
+  v = clamp(v, sMin, sMax)
+  if abs(v - node.form.sliderValue) > 0.0001'f32:
+    node.form.sliderValue = v
+    return true
+  result = false
+
+proc rangeRatioOf*(node: InteractiveNode; v: float32): float32 {.inline.} =
+  let span = max(0.0001'f32, node.form.sliderMax - node.form.sliderMin)
+  clamp((v - node.form.sliderMin) / span, 0.0'f32, 1.0'f32)
+
+proc updateRangeThumb*(node: var InteractiveNode; rawRatio: float32): tuple[changed: bool, value: float32] =
+  ## Moves the thumb closer to `rawRatio` (ties go to the high thumb), keeping
+  ## rangeMin <= rangeMax; `value` is the assigned thumb value (post-clamp).
+  let r = clamp(rawRatio, 0.0'f32, 1.0'f32)
+  let sMin = node.form.sliderMin
+  let sMax = max(sMin + 0.0001'f32, node.form.sliderMax)
+  var v = clamp(sMin + r * (sMax - sMin), sMin, sMax)
+  if node.form.sliderStep > 0.0001'f32:
+    v = sMin + round((v - sMin) / node.form.sliderStep) * node.form.sliderStep
+  v = clamp(v, sMin, sMax)
+  result.value = v
+  if abs(r - rangeRatioOf(node, node.form.rangeMax)) <= abs(r - rangeRatioOf(node, node.form.rangeMin)):
+    node.rangeLowActive = false
+    result.value = max(v, node.form.rangeMin)
+    if abs(result.value - node.form.rangeMax) > 0.0001'f32:
+      node.form.rangeMax = result.value
+      node.form.sliderValue = result.value
+      result.changed = true
+  else:
+    node.rangeLowActive = true
+    result.value = min(v, node.form.rangeMax)
+    if abs(result.value - node.form.rangeMin) > 0.0001'f32:
+      node.form.rangeMin = result.value
+      result.changed = true
+
+proc stepSliderKeyboard*(node: var InteractiveNode; keyEv: TextInputEvent;
+                         events: var seq[UiEvent]): bool =
+  ## Single authoritative keyboard handler for single/range sliders (forms + a11y).
+  ## Range sliders adjust the active thumb (`rangeLowActive` from the last drag).
+  if node.disabled or keyEv.keyAction notin {kaLeft, kaRight}: return false
+  let f = node.form
+  let sMin = f.sliderMin
+  let sMax = max(sMin + 0.0001'f32, f.sliderMax)
+  let span = max(0.0001'f32, sMax - sMin)
+  let stepRatio = if f.sliderStep > 0.0001'f32: max(0.05'f32, f.sliderStep / span) else: 0.05'f32
+  let deltaV = (if keyEv.keyAction == kaRight: stepRatio else: -stepRatio) * span
+  if f.isRange:
+    if node.rangeLowActive:
+      var v = node.form.rangeMin + deltaV
+      if f.sliderStep > 0.0001'f32:
+        v = sMin + round((v - sMin) / f.sliderStep) * f.sliderStep
+      v = clamp(v, sMin, node.form.rangeMax)
+      if abs(v - node.form.rangeMin) > 0.0001'f32:
+        node.form.rangeMin = v
+        events.add(UiEvent(kind: evChange, targetId: node.id,
+          rowIndex: int32(round(rangeRatioOf(node, v) * 1000.0'f32))))
+        return true
+    else:
+      var v = node.form.rangeMax + deltaV
+      if f.sliderStep > 0.0001'f32:
+        v = sMin + round((v - sMin) / f.sliderStep) * f.sliderStep
+      v = clamp(v, node.form.rangeMin, sMax)
+      if abs(v - node.form.rangeMax) > 0.0001'f32:
+        node.form.rangeMax = v
+        node.form.sliderValue = v
+        events.add(UiEvent(kind: evChange, targetId: node.id,
+          rowIndex: int32(round(rangeRatioOf(node, v) * 1000.0'f32))))
+        return true
+  else:
+    var v = node.form.sliderValue + deltaV
+    if f.sliderStep > 0.0001'f32:
+      v = sMin + round((v - sMin) / f.sliderStep) * f.sliderStep
+    v = clamp(v, sMin, sMax)
+    if abs(v - node.form.sliderValue) > 0.0001'f32:
+      node.form.sliderValue = v
+      events.add(UiEvent(kind: evChange, targetId: node.id,
+        rowIndex: int32(round(clamp((v - sMin) / span, 0.0'f32, 1.0'f32) * 1000.0'f32))))
+      return true
+  result = false
 
 proc stepFocusNavigation*(nodes: var openArray[InteractiveNode]; state: var UiInputState;
                           keyEv: TextInputEvent; events: var seq[UiEvent]): bool =
@@ -161,10 +252,23 @@ proc stepFocusNavigation*(nodes: var openArray[InteractiveNode]; state: var UiIn
   if keyEv.keyAction == kaTab:
     var fList: seq[int] = @[]
     var curPos = -1
+    var curGroup = ""
     for i in 0 .. nodes.high:
       if isFocusableNode(nodes[i]) and isAncestorTreeVisible(nodes, i):
-        if nodes[i].id == state.focusedId: curPos = fList.len
+        if nodes[i].id == state.focusedId:
+          curPos = fList.len
+          curGroup = nodes[i].focusGroup
         fList.add(i)
+    if curPos >= 0 and curGroup.len > 0:
+      ## Focus scope grouping: Tab cycles inside the focused group when present.
+      var grouped: seq[int] = @[]
+      for idx in fList:
+        if nodes[idx].focusGroup == curGroup: grouped.add(idx)
+      if grouped.len > 0:
+        fList = grouped
+        curPos = -1
+        for j in 0 .. fList.high:
+          if nodes[fList[j]].id == state.focusedId: curPos = j
     if fList.len == 0: return false
     let nextPos =
       if curPos < 0: (if keyEv.shiftDown: fList.high else: 0)

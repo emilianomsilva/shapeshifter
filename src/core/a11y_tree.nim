@@ -24,13 +24,20 @@ func roleLabel*(r: A11yRole): string {.inline.} =
 
 func parseExplicitRole(s: string; fallback: A11yRole): A11yRole =
   case s.toLowerAscii()
+  of "window": arWindow
   of "group": arGroup
   of "button": arButton
   of "textbox": arTextBox
   of "list": arList
+  of "listitem": arListItem
   of "dialog": arDialog
   of "link": arLink
   of "heading": arHeading
+  of "slider": arSlider
+  of "switch": arSwitch
+  of "progressbar": arProgress
+  of "tab": arTab
+  of "image": arImage
   else: fallback
 
 func inferA11yRole*(node: InteractiveNode): A11yRole =
@@ -66,6 +73,18 @@ func isA11yFocusable*(node: InteractiveNode; role: A11yRole): bool {.inline.} =
   of arButton, arTextBox, arList, arLink, arSlider, arSwitch, arTab: true
   of arWindow, arGroup, arListItem, arDialog, arHeading, arProgress, arImage: false
 
+func isSemanticsExcluded(nodes: openArray[InteractiveNode]; idx: int): bool =
+  ## True when the node or any parentId ancestor carries excludeSemantics.
+  var cur = idx
+  var steps = 0
+  while cur >= 0 and cur < nodes.len and steps <= nodes.len:
+    if nodes[cur].excludeSemantics: return true
+    let pid = nodes[cur].parentId
+    if pid.len == 0: return false
+    cur = findNodeIndex(nodes, pid)
+    inc steps
+  result = false
+
 func accessibleName(node: InteractiveNode): string =
   if node.a11yLabel.len > 0: return node.a11yLabel
   if node.kind == nkTextInput or node.kind == nkTextArea:
@@ -91,13 +110,15 @@ proc buildA11yTree*(screen: ScreenIR; input: UiInputState; overlays: OverlayStat
 
   for i in 0 .. screen.nodes.high:
     let n = screen.nodes[i]
+    if isSemanticsExcluded(screen.nodes, i):
+      continue
     let ovRoot = rootOverlayForNode(screen.nodes, i)
     if ovRoot.len > 0 and not overlays.isOverlayOpen(ovRoot):
       continue
     if not isAncestorTreeVisible(screen.nodes, i):
       continue
     let role = inferA11yRole(n)
-    let focusable = isA11yFocusable(n, role)
+    let focusable = isA11yFocusable(n, role) and not n.skipFocus
     var val = n.a11yValue
     if n.kind == nkTextInput or n.kind == nkTextArea:
       val = n.text
@@ -139,7 +160,7 @@ proc buildA11yTree*(screen: ScreenIR; input: UiInputState; overlays: OverlayStat
     a11yNodes.add(A11yNode(
       id: n.id, parentId: pId, role: role, name: accessibleName(n), value: val,
       rect: n.rect, focusable: focusable, focused: input.focusedId == n.id,
-      disabled: n.disabled, expanded: n.visible and n.overlay.kind != okNone,
+      disabled: n.disabled, expanded: n.overlay.kind != okNone and overlays.isOverlayOpen(n.id),
       hidden: false, children: @[], hint: n.a11yHint
     ))
 
@@ -180,9 +201,14 @@ proc focusNextA11yNode*(screen: ScreenIR; input: var UiInputState;
   ## strictly respecting open trapFocus modal layers.
   let trapIdx = topTrapOverlayIdx(screen.nodes, overlays)
   let trapId = if trapIdx >= 0: screen.nodes[trapIdx].id else: ""
+  let focusedIdx = if input.focusedId.len > 0: findNodeIndex(screen.nodes, input.focusedId) else: -1
+  let curGroup = if focusedIdx >= 0: screen.nodes[focusedIdx].focusGroup else: ""
   var order: seq[string] = @[]
+  var groupOrder: seq[string] = @[]
   for i in 0 .. screen.nodes.high:
     let n = screen.nodes[i]
+    if n.skipFocus or isSemanticsExcluded(screen.nodes, i):
+      continue
     let ovRoot = rootOverlayForNode(screen.nodes, i)
     if trapId.len > 0:
       if ovRoot != trapId: continue
@@ -193,6 +219,10 @@ proc focusNextA11yNode*(screen: ScreenIR; input: var UiInputState;
     let r = inferA11yRole(n)
     if isA11yFocusable(n, r):
       order.add(n.id)
+      if curGroup.len > 0 and n.focusGroup == curGroup:
+        groupOrder.add(n.id)
+  if curGroup.len > 0 and groupOrder.len > 0:
+    order = groupOrder
   if order.len == 0:
     return ""
   var idx = order.find(input.focusedId)
@@ -205,6 +235,7 @@ proc focusNextA11yNode*(screen: ScreenIR; input: var UiInputState;
     if input.focusedId.len > 0:
       events.add(UiEvent(kind: evBlur, targetId: input.focusedId, rowIndex: NoRow))
     input.focusedId = nextId
+    input.focusVisible = true
     events.add(UiEvent(kind: evFocus, targetId: nextId, rowIndex: NoRow))
   result = nextId
 
@@ -246,30 +277,8 @@ proc handleA11yKeyActivation*(screen: var ScreenIR; overlays: var OverlayState;
       events.add(UiEvent(kind: evListSelect, targetId: input.focusedId, rowIndex: cur))
       return true
   of arSlider:
-    if keyEv.keyAction in {kaLeft, kaRight}:
-      let f = screen.nodes[fIdx].form
-      let sMin = f.sliderMin
-      let sMax = max(sMin + 0.0001'f32, f.sliderMax)
-      let span = max(0.0001'f32, sMax - sMin)
-      let step = if f.sliderStep > 0.0001'f32: f.sliderStep else: span * 0.05'f32
-      let curVal = if f.isRange: f.rangeMax else: f.sliderValue
-      let loBound = if f.isRange: clamp(f.rangeMin, sMin, sMax) else: sMin
-      var newVal = clamp(curVal + (if keyEv.keyAction == kaRight: step else: -step),
-                         loBound, sMax)
-      if f.sliderStep > 0.0001'f32:
-        # Snap to the explicit step grid relative to min (mirrors
-        # quantizeSliderValue in core/widgets_forms), then clamp again.
-        newVal = clamp(sMin + round((newVal - sMin) / f.sliderStep) * f.sliderStep,
-                       loBound, sMax)
-      if abs(newVal - curVal) > 0.0001'f32:
-        if f.isRange:
-          screen.nodes[fIdx].form.rangeMax = newVal
-        screen.nodes[fIdx].form.sliderValue = newVal
-        let ratio = clamp((newVal - sMin) / span, 0.0'f32, 1.0'f32)
-        # Payload mirrors widgets_forms: round(sliderRatio * 1000).
-        events.add(UiEvent(kind: evChange, targetId: input.focusedId,
-                           rowIndex: int32(round(ratio * 1000.0'f32))))
-        return true
+    if stepSliderKeyboard(screen.nodes[fIdx], keyEv, events):
+      return true
   of arWindow, arGroup, arTextBox, arListItem, arDialog, arHeading, arProgress, arImage:
     discard
   result = false

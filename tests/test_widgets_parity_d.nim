@@ -171,7 +171,15 @@ proc testProgressAndRange() =
   discard updateFormWidgets(rnodes, pressLo, TextInputEvent(), evs)
   doAssert abs(rnodes[0].form.rangeMin - 10.0'f32) < 0.01'f32
   doAssert abs(rnodes[0].form.rangeMax - 80.0'f32) < 0.001'f32
-  # Keyboard on a focused range slider adjusts the high thumb.
+  doAssert rnodes[0].rangeLowActive
+  # Active low thumb: keyboard Right moves low (10 -> 15 with 5% default step).
+  rnodes[0].form.draggingSlider = false
+  evs.setLen(0)
+  let lowFocus = UiInputState(focusedId: "rs1")
+  discard updateFormWidgets(rnodes, lowFocus, TextInputEvent(keyAction: kaRight), evs)
+  doAssert abs(rnodes[0].form.rangeMin - 15.0'f32) < 0.01'f32
+  doAssert abs(rnodes[0].form.rangeMax - 80.0'f32) < 0.001'f32
+  # Keyboard on a focused range slider adjusts the high thumb (fresh node).
   rnodes = @[rs]
   rnodes[0].form.draggingSlider = false
   evs.setLen(0)

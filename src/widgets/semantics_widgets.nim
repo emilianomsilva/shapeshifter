@@ -25,7 +25,8 @@ proc mergeSemantics*(id: string; label: string;
   result.semLabel = label
 
 proc excludeSemantics*(child: Widget): Widget =
-  ## Hides the child from layout/emission (and thus from the a11y tree).
-  var c = child
-  c.visible = false
-  result = c
+  ## Layout-neutral semantics exclusion: the child still lays out, paints and
+  ## hit-tests normally, but reconcile propagates `semExcluded` and the A11yTree
+  ## omits the subtree.
+  result = child
+  result.semExcluded = true

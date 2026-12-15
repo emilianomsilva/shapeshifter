@@ -264,6 +264,11 @@ type
     preeditCursor*: int32       ## caret rune offset within preeditText
     list*: VirtualListState     ## nkViewport only
     taState*: TextAreaState     ## nkTextArea only
+    # ---- Phase 1/11 Accessibility & Focus runtime flags (never serialized) ----
+    focusGroup*: string         ## enclosing wkFocusScope group id (traversal grouping)
+    skipFocus*: bool            ## Widget.skipFocus: excluded from focus traversal
+    excludeSemantics*: bool     ## excludeSemantics: layout stays, a11y tree skips subtree
+    rangeLowActive*: bool       ## range slider keyboard/adjust active thumb is low
 
   ScreenIR* = object
     schemaVersion*: string
