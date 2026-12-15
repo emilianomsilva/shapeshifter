@@ -144,6 +144,26 @@ type
 
 var bakedThemeCache: seq[BakedThemeEntry] = @[]
 
+func sameVal[T](a, b: T): bool =
+  when T is seq:
+    if a.len != b.len: return false
+    for i in 0 ..< a.len:
+      if not sameVal(a[i], b[i]): return false
+    return true
+  elif T is array:
+    for i in low(a) .. high(a):
+      if not sameVal(a[i], b[i]): return false
+    return true
+  elif T is object or T is tuple:
+    for x, y in fields(a, b):
+      if not sameVal(x, y): return false
+    return true
+  else:
+    return a == b
+
+func sameSourceNodes(a, b: seq[InteractiveNode]): bool =
+  sameVal(a, b)
+
 proc themedBakedScreen*(source: ScreenIR; theme: ThemeData): ScreenIR =
   ## Themed copy of a baked ScreenIR template, memoized by source node-buffer
   ## identity + ThemeData (reconciler BakedViews avoid re-skinning every frame).
@@ -151,7 +171,9 @@ proc themedBakedScreen*(source: ScreenIR; theme: ThemeData): ScreenIR =
   if n > 0:
     let srcPtr = cast[uint](source.nodes[0].unsafeAddr)
     for e in bakedThemeCache:
-      if e.sourcePtr == srcPtr and e.sourceCount == n and e.theme == theme:
+      # Verify content too: a freed source buffer can be reused at the same address.
+      if e.sourcePtr == srcPtr and e.sourceCount == n and e.theme == theme and
+         sameSourceNodes(e.sourceNodes, source.nodes):
         return e.themed
     result = source
     applyThemeToScreen(result, theme)

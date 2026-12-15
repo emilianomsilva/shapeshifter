@@ -37,35 +37,40 @@ var currentDocDirection*: LayoutDirection = ldLtr
 type
   DocHeightKey = object
     id: string
+    hostPtr: uint
+    blockCount: int32
     blocksVersion, styleKey: int32
     width: float32
     dir: LayoutDirection
     procPtr, envPtr: uint
+  DocHeightEntry = object
+    height: float32
+    host: DocViewHost ## pins host identity so freed-pointer reuse cannot alias
 
 const DocHeightCap = 64
-var docHeightCache {.threadvar.}: Table[DocHeightKey, float32]
+var docHeightCache {.threadvar.}: Table[DocHeightKey, DocHeightEntry]
 var docHeightOrder {.threadvar.}: seq[DocHeightKey]
 var docHeightHead {.threadvar.}: int
 var docHeightInit {.threadvar.}: bool
 
 proc docHeightCacheGet(key: DocHeightKey; hit: var bool): float32 =
   if not docHeightInit:
-    docHeightCache = initTable[DocHeightKey, float32]()
+    docHeightCache = initTable[DocHeightKey, DocHeightEntry]()
     docHeightOrder = @[]
     docHeightHead = 0
     docHeightInit = true
-  if key in docHeightCache:
+  docHeightCache.withValue(key, entry):
     hit = true
-    result = docHeightCache[key]
+    result = entry[].height
 
-proc docHeightCachePut(key: DocHeightKey; h: float32) =
+proc docHeightCachePut(key: DocHeightKey; h: float32; host: DocViewHost) =
   if docHeightOrder.len < DocHeightCap:
     docHeightOrder.add(key)
   else:
     docHeightCache.del(docHeightOrder[docHeightHead])
     docHeightOrder[docHeightHead] = key
     docHeightHead = (docHeightHead + 1) mod DocHeightCap
-  docHeightCache[key] = h
+  docHeightCache[key] = DocHeightEntry(height: h, host: host)
 
 proc docContentHeight*(w: Widget; contentWidth: float32; measure: TextMeasurer): float32 =
   ## Natural document content height, reusing the retained DocViewHost view and
@@ -85,7 +90,8 @@ proc docContentHeight*(w: Widget; contentWidth: float32; measure: TextMeasurer):
       host.styleKey = w.docStyleKey
       host.hover = DocLinkHit(found: false, blockIdx: -1'i32, spanIdx: -1'i32)
       st[].hasDocInit = true
-    let key = DocHeightKey(id: w.id, blocksVersion: host.blocksVersion,
+    let key = DocHeightKey(id: w.id, hostPtr: cast[uint](host),
+      blockCount: int32(host.blocks.len), blocksVersion: host.blocksVersion,
       styleKey: host.styleKey, width: cw, dir: currentDocDirection,
       procPtr: cast[uint](rawProc(measure)), envPtr: cast[uint](rawEnv(measure)))
     var hit = false
@@ -95,7 +101,7 @@ proc docContentHeight*(w: Widget; contentWidth: float32; measure: TextMeasurer):
     discard ensureDocLayout(host.view, host.blocks, cw, host.styles, currentDocDirection,
                             host.blocksVersion, host.styleKey, measure)
     let h = host.view.totalHeight
-    docHeightCachePut(key, h)
+    docHeightCachePut(key, h, host)
     return h
   var tmp = DocViewState()
   discard ensureDocLayout(tmp, w.docBlocks, cw, w.docStyles, currentDocDirection,

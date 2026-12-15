@@ -327,9 +327,36 @@ proc testVersionRefreshAndHostIdentity() =
   discard collectDocumentHosts(nodes, retained, meas, ldLtr)
   doAssert retained["docVer"].docHost.view.layoutCount == 2'i32
 
+proc testHeightCachePerHost() =
+  let meas = makeMockTextMeasurer()
+  let styles = testStyles()
+  var rA = initRetainedStore()
+  var nA: seq[InteractiveNode] = @[]
+  var iA = UiInputState()
+  var eA: seq[UiEvent] = @[]
+  let wA = documentView(id = "docSame", blocks = manyParas(4), styles = styles,
+                        blocksVersion = 1'i32, styleKey = 0'i32, fixedW = 250.0'f32)
+  reconcileAndLayout(column(id = "docRootA", children = @[wA]),
+                     400.0'f32, 600.0'f32, rA, nA, iA, eA, meas)
+  var rB = initRetainedStore()
+  var nB: seq[InteractiveNode] = @[]
+  var iB = UiInputState()
+  var eB: seq[UiEvent] = @[]
+  let wB = documentView(id = "docSame", blocks = manyParas(2), styles = styles,
+                        blocksVersion = 1'i32, styleKey = 0'i32, fixedW = 250.0'f32)
+  reconcileAndLayout(column(id = "docRootB", children = @[wB]),
+                     400.0'f32, 600.0'f32, rB, nB, iB, eB, meas)
+  let hA = nA[findNodeIndex(nA, "docSame")].rect.h
+  let hB = nB[findNodeIndex(nB, "docSame")].rect.h
+  doAssert near(hA, rA["docSame"].docHost.view.totalHeight)
+  doAssert near(hB, rB["docSame"].docHost.view.totalHeight),
+    "separate retained hosts with identical doc id/version must not share height cache entries"
+  doAssert hB < hA
+
 proc runDocumentWidgetTests*() =
   testRegistrationAndIrTolerance()
   testVersionRefreshAndHostIdentity()
+  testHeightCachePerHost()
   testWheelClampAndRetention()
   testLinkAndTaskClicks()
   testKeyboardAndAnchorScroll()

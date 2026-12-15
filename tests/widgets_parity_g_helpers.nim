@@ -112,6 +112,25 @@ proc testThemedBakedScreenCache() =
   doAssert c1.backgroundColor == light.bgApp and cDark.backgroundColor == dark.bgApp
 
 
+proc testThemedBakedScreenContentIdentity() =
+  let dark = defaultDarkTheme()
+  var src = ScreenIR(schemaVersion: "2.0.0", screenId: "bakedContent",
+                     refW1: 100.0'f32, refH1: 60.0'f32,
+                     nodes: @[simpleNodeG("p", nkPanel,
+                       Rect(x: 0.0'f32, y: 0.0'f32, w: 50.0'f32, h: 20.0'f32),
+                       plainStyleG(Color(r: 220'u8, g: 38'u8, b: 38'u8, a: 255'u8),
+                                   InkColG))])
+  let a = themedBakedScreen(src, dark)
+  doAssert a.nodes[0].styleNormal.bgColor == dark.danger
+  # Same buffer address/count/theme, different node content must not hit stale entry.
+  src.nodes[0].styleNormal.bgColor = Color(r: 10'u8, g: 20'u8, b: 30'u8, a: 255'u8)
+  let b = themedBakedScreen(src, dark)
+  doAssert b.nodes[0].styleNormal.bgColor == dark.bgSurface
+  let c = themedBakedScreen(src, dark)
+  doAssert c.nodes[0].styleNormal.bgColor == dark.bgSurface
+
+
 proc runWidgetsParityGTail*() =
   testThemeReskinPillsAndDocs()
   testThemedBakedScreenCache()
+  testThemedBakedScreenContentIdentity()
