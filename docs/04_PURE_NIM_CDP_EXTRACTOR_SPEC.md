@@ -10,7 +10,7 @@ Reference compiling starter code: [templates/cdp_extractor_skeleton.nim](../temp
 
 ```text
 Input: ui/main.html
-  Options: -o <out.ssir.json> [--browser=<path>] [--w1=1000 --h1=700 --w2=1200 --h2=800] [--port=0]
+  Options: -o <out.ssir.json> [--theme-out=<file>] [--browser=<path>] [--w1=1000 --h1=700 --w2=1200 --h2=800] [--port=0] [--timeout=<ms>]
   |
   +-> 1. browser_detect.nim
   |      Locate Chrome / Chromium / Brave / Edge on Linux, Windows, or macOS.

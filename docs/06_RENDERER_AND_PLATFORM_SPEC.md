@@ -21,7 +21,7 @@ Every rendered frame reduces to a flat painter's-order sequence of command kinds
 | `cmdLayerPush` | `layerRect`, `layerRadii`, `hasLayerRadii`, `layerOpacity`, `backdropBlurRadius` | Starts an offscreen group for true group opacity/frosted backdrop; paired with `cmdLayerPop`. |
 | `cmdLayerPop` | *(none)* | Ends the matching `cmdLayerPush`. |
 
-ADR-015 fields keep the schema version at `2.0.0` (zero defaults preserve legacy behavior). Headless producers for `cmdLayerPush/Pop`, `backdropBlurRadius`, `dashArray`, and `fillRule` are not complete yet (AUDIT WF-20).
+ADR-015 fields keep the schema version at `2.0.0` (zero defaults preserve legacy behavior). Headless producers for `cmdLayerPush/Pop`, `backdropBlurRadius`, `dashArray`, and `fillRule` remain intentionally contract-only (no core/widget source fields yet; AUDIT WF-20 documented in `docs/13` §10).
 
 ---
 
@@ -129,7 +129,7 @@ Maintain `clipStack: seq[Rect]` in logical CSS pixels:
   4. Upload sub-rect via `glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, w, h, GL_RED, GL_UNSIGNED_BYTE, buf)` (RGBA for LCD/color emoji paths).
   5. Store UVs, physical bitmap `(w, h)`, bearing `(xoff, yoff)`, and logical `advanceWidth`.
 - **Vertical Baseline Placement**: Given `cmdText(x, y, lineHeight, fontSize, ...)`, read font metrics `ascent`, `descent` scaled to logical `fontSize`, and place baseline at:
-  `baselineY = y + (lineHeight - (ascent - descent)) * 0.5'f32 + ascent`. ADR-016 adds `TextMetricsMeasurer` (ascent/descent/capHeight/xHeight/lineGap/underline metrics) for widget baseline alignment when threaded.
+  `baselineY = y + (lineHeight - (ascent - descent)) * 0.5'f32 + ascent`. ADR-016 adds `TextMetricsMeasurer` (ascent/descent/capHeight/xHeight/lineGap/underline metrics) threaded through `layoutWidgetTree(metrics=...)`, `reconcileAndLayout(metrics=...)`, and `mountWidgetsInViewport(metrics=...)` for widget baseline alignment (EM-proportion fallback when omitted).
 
 ### 3.3 `TextMeasurer` Implementation
 `font_stb.nim`/FontEngine exports `makeTextMeasurer(): TextMeasurer` implementing the exact Layer 1 contract (`mono: bool = false` selects the monospace face when available):

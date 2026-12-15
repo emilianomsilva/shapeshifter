@@ -31,7 +31,7 @@
 | `wkPositioned` | `positioned(posL, posT, posR, posB, child, id)` | `position:absolute` |
 | `wkConstrainedBox` | `constrainedBox(minW, maxW, minH, maxH, child, id)` | `min-width` / `max-width` / `min-height` / `max-height` |
 | `wkAspectRatio` | `aspectRatio(ratio, child, id)` | `aspect-ratio` |
-| `wkFittedBox` | `fittedBox(fit, child, id)` | `object-fit` (BoxFit stored; draw wiring pending WF-01) |
+| `wkFittedBox` | `fittedBox(fit, child, id)` | `object-fit` (BoxFit applied at draw time; `fill`/`contain`/`cover`/fit-width/fit-height/none/scale-down) |
 | `wkFractionallySized` | `fractionallySized(wFactor, hFactor, child, id)` | `%` sizing |
 | `wkOverflowBox` | `overflowBox(maxW, maxH, child, id)` | `overflow:visible` |
 | `wkIntrinsicWidth` | `intrinsicWidthBox(child, id)` | `width:fit-content` |
