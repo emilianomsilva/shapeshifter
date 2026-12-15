@@ -61,6 +61,64 @@ jobs:
         shell: bash
         timeout-minutes: 10
         run: nimble test_install
+      - name: Python ctypes .so smoke
+        if: matrix.os == 'ubuntu-24.04'
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          nimble build_so
+          python3 - <<'PY'
+          import ctypes
+          from pathlib import Path
+
+          lib = ctypes.CDLL("build/lib/libshapeshifter.so")
+
+          lib.NimMain.argtypes = []
+          lib.NimMain.restype = None
+          lib.NimMain()
+
+          lib.ss_abi_version.argtypes = []
+          lib.ss_abi_version.restype = ctypes.c_int32
+          abi = lib.ss_abi_version()
+          assert abi == 2, f"expected ABI 2, got {abi}"
+
+          lib.ss_load_ir.argtypes = [ctypes.c_void_p, ctypes.c_int32]
+          lib.ss_load_ir.restype = ctypes.c_int32
+          ir = Path("tests/fixtures/main.ssir.json").read_bytes()
+          ir_buf = (ctypes.c_uint8 * len(ir)).from_buffer_copy(ir)
+          assert lib.ss_load_ir(ctypes.cast(ir_buf, ctypes.c_void_p), len(ir)) == 0
+
+          lib.ss_resize.argtypes = [ctypes.c_float, ctypes.c_float]
+          lib.ss_resize.restype = ctypes.c_int32
+          lib.ss_frame.argtypes = [ctypes.c_float]
+          lib.ss_frame.restype = ctypes.c_int32
+          lib.ss_drawcmd_count.argtypes = []
+          lib.ss_drawcmd_count.restype = ctypes.c_int32
+          assert lib.ss_resize(1000.0, 700.0) == 0
+          assert lib.ss_frame(16.0) > 0
+          count = lib.ss_drawcmd_count()
+          assert count > 0
+
+          lib.ss_drawcmd_at.argtypes = [ctypes.c_int32, ctypes.POINTER(ctypes.c_float), ctypes.c_int32]
+          lib.ss_drawcmd_at.restype = ctypes.c_int32
+          lib.ss_drawcmd_text.argtypes = [ctypes.c_int32, ctypes.c_void_p, ctypes.c_int32]
+          lib.ss_drawcmd_text.restype = ctypes.c_int32
+
+          floats = (ctypes.c_float * 36)()
+          texts = []
+          for i in range(count):
+              assert lib.ss_drawcmd_at(i, floats, 36) == 36
+              need = lib.ss_drawcmd_text(i, None, 0)
+              if need > 0:
+                  tbuf = ctypes.create_string_buffer(need)
+                  assert lib.ss_drawcmd_text(i, ctypes.cast(tbuf, ctypes.c_void_p), need) == need
+                  texts.append(tbuf.raw[:need].decode("utf-8", errors="replace"))
+          assert any("Shapeshifter Studio" in text for text in texts), "missing Shapeshifter Studio draw command"
+
+          assert lib.ss_load_ir(None, 0) == -3
+
+          print(f"PY_CTYPES_SO_SMOKE_OK abi={abi} cmds={count}")
+          PY
 
   # WASM engine (ADR-010): spike + wasm determinism harness + hash-pin drift.
   # The toolchain-free host tests and static-server test live in `nimble gate`,
