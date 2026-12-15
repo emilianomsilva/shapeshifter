@@ -35,7 +35,8 @@ proc waitForPageWsUrl*(port: int; timeoutMs = 8000): string =
     sleep(50)
   raise newException(
     IOError,
-    fmt"Timed out waiting for Chrome DevTools page target at {endpoint}."
+    fmt"Timed out waiting for Chrome DevTools page target at {endpoint} " &
+    "(check --browser and that Chrome supports --headless=new or --headless)."
   )
 
 proc reportWarning(warnings: var seq[string]; message: string) =
@@ -94,12 +95,15 @@ proc sendCdp(cdp: CdpClient; methodName: string; params: JsonNode): JsonNode =
   cdp.ws.sendText($payload)
   let timeoutSec = float(max(1, cdp.ws.timeoutMs)) / 1000.0
   let deadline = epochTime() + timeoutSec
-  for _ in 0 ..< 10_000:
-    if epochTime() >= deadline:
+  while true:
+    var raw = ""
+    try:
+      raw = cdp.ws.recvTextUntil(deadline)
+    except WsTimeoutError:
       break
-    let raw = cdp.ws.recvText()
     let msg = parseJson(raw)
-    if msg.kind == JObject and msg.hasKey("id") and msg["id"].getInt() == reqId:
+    if msg.kind == JObject and msg.hasKey("id") and msg["id"].kind == JInt and
+       msg["id"].getInt() == reqId:
       if msg.hasKey("error"):
         let errObj = msg["error"]
         let errMsg = if errObj.hasKey("message"): errObj["message"].getStr() else: $errObj

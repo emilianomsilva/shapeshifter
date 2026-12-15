@@ -2,7 +2,7 @@
 ## Covers RFC 6455 accept vector, loopback guard, 0B/125B/126B/1KB/70KB payloads,
 ## fragmented continuation frames, Ping->Pong auto-reply, and Close handling.
 
-import std/[net, strutils]
+import std/[net, os, strutils, times]
 import extractor/[sha1_pure, ws_client]
 
 type
@@ -187,11 +187,63 @@ proc testFrameValidationGuards() =
     utf8Err = true
   doAssert utf8Err, "Invalid UTF-8 text frame must be rejected"
 
+type
+  StalledServerArgs = object
+    serverSock: Socket
+
+proc stalledServerWorker(args: StalledServerArgs) {.thread.} =
+  var client: Socket = nil
+  new(client)
+  args.serverSock.accept(client)
+  defer:
+    try:
+      client.close()
+    except CatchableError:
+      discard
+    try:
+      args.serverSock.close()
+    except CatchableError:
+      discard
+  let clientKey = readHttpUpgradeKey(client)
+  let acceptVal = computeWebSocketAccept(clientKey)
+  client.send(
+    "HTTP/1.1 101 Switching Protocols\r\n" &
+    "Upgrade: websocket\r\n" &
+    "Connection: Upgrade\r\n" &
+    "Sec-WebSocket-Accept: " & acceptVal & "\r\n\r\n"
+  )
+  sendServerFrame(client, 0x1'u8, "part1-", fin = false)
+  sleep(350)
+
+proc testRecvTextUntilDeadline() =
+  let srv = newSocket()
+  srv.setSockOpt(OptReuseAddr, true)
+  srv.bindAddr(Port(0), "127.0.0.1")
+  srv.listen()
+  let (_, boundPort) = srv.getLocalAddr()
+  var thr: Thread[StalledServerArgs]
+  createThread(thr, stalledServerWorker, StalledServerArgs(serverSock: srv))
+  let url = "ws://127.0.0.1:" & $int(boundPort) & "/devtools/page/test"
+  let ws = wsConnect(url, timeoutMs = 2000)
+  defer:
+    ws.close()
+  let t0 = epochTime()
+  var timedOut = false
+  try:
+    discard ws.recvTextUntil(epochTime() + 0.15)
+  except WsTimeoutError:
+    timedOut = true
+  let elapsed = epochTime() - t0
+  doAssert timedOut, "Expected WsTimeoutError before fragmented message completes"
+  doAssert elapsed >= 0.08 and elapsed < 1.0, "Deadline not honored: " & $elapsed
+  joinThread(thr)
+
 proc runWsClientTests*() =
   testSha1AndUrlGuards()
   testLoopbackRoundTrip()
   testFrameValidationGuards()
-  echo "test_ws_client.nim passed (RFC 6455 0B..70KB, fragmentation, Ping/Pong, Close)."
+  testRecvTextUntilDeadline()
+  echo "test_ws_client.nim passed (RFC 6455 0B..70KB, fragmentation, Ping/Pong, Close, deadline)."
 
 when isMainModule:
   runWsClientTests()
