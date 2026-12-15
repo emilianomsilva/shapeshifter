@@ -1,0 +1,172 @@
+# C ABI v2 Reference (`include/shapeshifter_abi.h`)
+
+`include/shapeshifter_abi.h` is the portable C11 declaration of the flat
+shapeshifter C ABI v2. It is the single source of truth for bindings and
+hosts: every `{.exportc.}` proc in `tools/wasm/shapeshifter_wasm.nim` and
+every wire constant/layout from `tools/wasm/wasm_serialize.nim` is declared
+there, with no dependencies beyond `<stdint.h>` and `<stddef.h>`.
+
+The same ABI is compiled to WASM32/WASI for the browser host
+(`tools/wasm/host/host.js`) and can be compiled natively as a shared library
+for C/Python-ctypes/etc. callers. The header is plain C11 with `extern "C"`
+guards, so it works unchanged from C and C++ translation units.
+
+Related prose: [tools/wasm/ABI_V2.md](../tools/wasm/ABI_V2.md) describes the
+v2 subset and intentional approximations; the header carries the exact
+prototypes, constants, and slot-level layouts.
+
+## Quick use
+
+```c
+#include "shapeshifter_abi.h"
+
+if (ss_abi_version() != SS_ABI_VERSION) abort();
+if (ss_load_ir(ir_bytes, ir_len) != SS_OK) abort();
+ss_resize(1200.0f, 800.0f);
+
+/* Feed input, then step a frame. */
+ss_pointer(100.0f, 80.0f, 1);
+int32_t n = ss_frame(16.0f);
+if (n < 0) abort();
+
+float cmd[SS_CMD_FLOATS];
+for (int32_t i = 0; i < ss_drawcmd_count(); i++) {
+  if (ss_drawcmd_at(i, cmd, SS_CMD_FLOATS) != SS_CMD_FLOATS) abort();
+  /* cmd[0] is an SS_DRAWCMD_* kind; see header for slots 1..35. */
+}
+```
+
+Sizing strings (returned length is bytes, not code points; no NUL is
+written):
+
+```c
+int32_t need = ss_drawcmd_text(i, NULL, 0);
+uint8_t *buf = malloc((size_t)(need > 0 ? need : 1));
+if (need > 0) ss_drawcmd_text(i, buf, need);
+free(buf);
+```
+
+## Constants
+
+| Constant | Value | Meaning |
+|----------|-------|---------|
+| `SS_ABI_VERSION` | 2 | `ss_abi_version()` return value |
+| `SS_OK` | 0 | Success status for `0`-returning calls |
+| `SS_ERR_NO_SCREEN` | -1 | No screen loaded (`ss_frame`, `ss_set_rows`) |
+| `SS_ERR_ENGINE` | -2 | Parse/engine error; also unknown locale |
+| `SS_ERR_BAD_ARG` | -3 | Bad argument / invalid index / wrong kind |
+| `SS_CMD_FLOATS` | 36 | DrawCmd float stride |
+| `SS_EVENT_FLOATS` | 9 | UiEvent float stride |
+| `SS_A11Y_FLOATS` | 10 | A11yNode float stride |
+
+Wire enums (`ss_drawcmd_kind`, `ss_event_kind`, `ss_key_action`,
+`ss_gradient_kind`, `ss_a11y_role`, `ss_blend_mode`, `ss_pointer_kind`) are
+declared in the header with explicit ordinals matching the Nim contracts and
+`tools/wasm/host/host.js`. They are serialized as integer-valued floats in
+the wire buffers.
+
+## Wire layouts (summary)
+
+### DrawCmd: `float[SS_CMD_FLOATS]` (36)
+
+| Slot | Field |
+|------|-------|
+| 0 | kind (`SS_DRAWCMD_*`) |
+| 1..4 | `x, y, w, h` (text: `w=0, h=lineHeight`; path: points bbox) |
+| 5..8 | primary RGBA normalized 0..1 (fill/text/shadow/path fill/image tint) |
+| 9 | radius (rect/shadow) or `layerOpacity` (layerPush) |
+| 10 | blend (`SS_BLEND_*`) |
+| 11 | `fontSize` (text) |
+| 12 | `borderWidth` (rect) |
+| 13 | `lineHeight` (text) |
+| 14 | `fontWeight` (text) |
+| 15 | `strokeWidth` (path) |
+| 16..17 | `offsetX`, `offsetY` (shadow) |
+| 18 | `blurRadius` (shadow) or `backdropBlurRadius` (layerPush) |
+| 19 | `spreadRadius` (shadow) |
+| 20 | `closed01` (path) |
+| 21 | `inset01` (shadow) or `hasLayerRadii01` (layerPush) |
+| 22..25 | stroke RGBA (path) |
+| 26..27 | `italic01`, `monospace01` (text) |
+| 28..31 | border RGBA (rect) [ABI v2] |
+| 32 | uniform radius, topLeft (gradient/image) [ABI v2] |
+| 33 | spare (0) |
+| 34 | clip radius, topLeft (clipPush) [ABI v2] |
+| 35 | spare (0) |
+
+Per-corner radii, per-edge borders, text `letterSpacing`, image `srcRect` and
+non-alpha tint, and path caps/joins/dash/fillRule are not serialized in v2;
+see `tools/wasm/ABI_V2.md` for the full subset and host approximations.
+
+### Gradient: `float[5 + 5 * stopCount]` (`ss_drawcmd_grad`)
+
+`[kind, angleDeg, cx, cy, stopCount, (offset, r, g, b, a) * stopCount]`.
+
+### Event: `float[SS_EVENT_FLOATS]` (9)
+
+`[kind, rowIndex, px, py, deltaX, deltaY, scaleFactor, pointerId,
+pointerKind]`. Target id and payload are separate string accessors
+(`ss_event_target`, `ss_event_payload`).
+
+### Accessibility node: `float[SS_A11Y_FLOATS]` (10)
+
+`[role, focusable01, focused01, disabled01, expanded01, hidden01, x, y, w,
+h]`. Fields are separate string accessors (`ss_a11y_id`, `_parent`, `_name`,
+`_value`, `_hint`).
+
+## Buffer, error, and state rules
+
+- **Strings**: accessors return total UTF-8 byte length, write
+  `min(cap, len)` bytes when `buf != NULL && cap > 0`, and add no NUL.
+  Call with `(NULL, 0)` or `(buf, 0)` to size first. `0` means empty string;
+  negative means error. `ss_clipboard_get` additionally returns
+  `SS_ERR_BAD_ARG` when `cap < 0`; other string/float accessors treat a
+  negative cap as no-write and still return the needed length.
+- **Float buffers**: accessors write `min(cap, needed)` floats when
+  `buf != NULL && cap > 0`; `ss_drawcmd_at`, `ss_event_at`, and `ss_a11y_at`
+  always return their fixed stride; `ss_drawcmd_path` and `ss_drawcmd_grad`
+  return the actual float count.
+- **Input buffers**: borrowed only for the call; the engine copies them.
+  `NULL` input pointers are rejected where documented, including when the
+  length is 0; only `ss_clipboard_set(NULL, 0)` is valid and clears the
+  clipboard.
+- **No returned engine pointers**: callers own all buffers. On WASI,
+  `malloc`/`free` are runtime exports available to the host (not ABI v2
+  functions declared in the header).
+- **Single instance / no callbacks**: state is global and not thread-safe;
+  serialize calls externally. There are no host callbacks; measurement is a
+  deterministic built-in (`runeLen * fontSize * 0.5`) and the clipboard is
+  in-engine.
+- **Lifecycle**: `ss_reset()` clears screen, locale catalogs, clipboard,
+  rows, input, animations, overlays, queued keys/events/cmds, and a11y.
+  `ss_load_ir()` replaces the screen and resets frame/input/animator/overlay
+  state while keeping registered locale catalogs and the clipboard.
+- **Frame step**: `ss_frame(dt_ms)` treats non-finite `dt_ms` as 0 and clamps
+  finite values to `[0, 1000]` ms. It returns the DrawCmd count, or
+  `SS_ERR_NO_SCREEN` / `SS_ERR_ENGINE`; on an engine error queued keys,
+  events, press/release edges, and the wheel accumulator are cleared so a
+  failed frame cannot replay them.
+- **Lifecycle of outputs**: DrawCmds, events, and the a11y tree are refreshed
+  by `ss_frame` (a11y also after `ss_load_ir` and locale changes). Events
+  belong to the most recent frame until the next `ss_frame`.
+- **`ss_set_rows`**: requires a loaded screen; rows are newline-separated
+  UTF-8 (Nim `splitLines` semantics: empty input yields one empty row and a
+  trailing newline yields a trailing empty row) and stored per node id until
+  replaced, `ss_load_ir`, or `ss_reset`.
+- **`ss_key`**: accepts `SS_KEY_NONE` (0) through `SS_KEY_REDO` (17);
+  `shift01`/`ctrl01` are nonzero for held modifiers.
+- **`ss_text`**: queues UTF-8 input for the next `ss_frame` (copies bytes);
+  rejects `NULL` or negative length.
+
+## Verifying the header
+
+Verification uses a temporary translation unit outside the repository rather
+than committing a `.c` test file. A header-only include check is the minimum;
+full verification also assigns every prototype to a function pointer of its
+exact signature and statically asserts every constant:
+
+```sh
+printf '#include "shapeshifter_abi.h"\n' >/tmp/abi_check.c
+gcc -std=c11 -Wall -Wextra -Werror -pedantic -Iinclude -fsyntax-only /tmp/abi_check.c
+clang -std=c11 -Wall -Wextra -Werror -pedantic -Iinclude -fsyntax-only /tmp/abi_check.c
+```
