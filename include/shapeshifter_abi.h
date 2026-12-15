@@ -360,9 +360,9 @@ int32_t ss_key(int32_t action, int32_t shift01, int32_t ctrl01);
  * id_data/id_len, and update that node's itemCount if present.
  * Returns the row count, SS_ERR_NO_SCREEN if no screen is loaded, or
  * SS_ERR_BAD_ARG if id_data == NULL, data == NULL, id_len <= 0, or len < 0.
- * Row splitting follows Nim splitLines: len == 0 yields one empty row and a
- * trailing newline yields a trailing empty row. Stored rows persist across
- * frames until replaced, ss_load_ir, or ss_reset.
+ * Row splitting follows Nim splitLines on non-empty payloads: len == 0
+ * yields 0 rows and a trailing newline yields a trailing empty row. Stored
+ * rows persist across frames until replaced, ss_load_ir, or ss_reset.
  */
 int32_t ss_set_rows(const uint8_t *id_data, int32_t id_len,
                     const uint8_t *data, int32_t len);
@@ -468,6 +468,25 @@ int32_t ss_a11y_parent(int32_t idx, uint8_t *buf, int32_t cap);
 int32_t ss_a11y_name(int32_t idx, uint8_t *buf, int32_t cap);
 int32_t ss_a11y_value(int32_t idx, uint8_t *buf, int32_t cap);
 int32_t ss_a11y_hint(int32_t idx, uint8_t *buf, int32_t cap);
+
+/* ---------------------------------------------------------------------- */
+/* Nim runtime helpers (not part of stable ss_* ABI)                      */
+/* ---------------------------------------------------------------------- */
+
+/*
+ * Native shared-library runtime initialization exported by Nim in the
+ * .so/.dylib/.dll. Call exactly once after loading the library and before
+ * any stateful ss_* call; stateful calls can crash without it. Not part of
+ * the stable ss_* ABI and not exported by the WASM build.
+ */
+void NimMain(void);
+
+/*
+ * Optional Nim runtime teardown exported by the native shared library. Call
+ * before unloading the library; no further ss_* calls are valid after it.
+ * Not part of the stable ss_* ABI.
+ */
+void NimDestroyGlobals(void);
 
 #ifdef __cplusplus
 } /* extern "C" */
