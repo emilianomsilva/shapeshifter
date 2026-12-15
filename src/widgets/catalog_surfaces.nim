@@ -7,12 +7,6 @@ import ./[catalog, theme, widget_types]
 const MonthNames* = ["January", "February", "March", "April", "May", "June",
                      "July", "August", "September", "October", "November", "December"]
 
-func visW(w: Widget): bool {.inline.} =
-  w.visible or w.id.len > 0 or w.children.len > 0
-
-func selVariant(sel: bool): ButtonVariant {.inline.} =
-  if sel: bvPrimary else: bvDefault
-
 proc listTile*(id: string; title: string; subtitle = "";
                leading: Widget = Widget(visible: false);
                trailing: Widget = Widget(visible: false);

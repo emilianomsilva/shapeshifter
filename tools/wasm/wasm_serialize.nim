@@ -7,7 +7,7 @@
 ##   SsEventFloats = 9  (event -> float[9], see serializeEvent)
 ##   SsA11yFloats = 10  (a11y node -> float[10], see shapeshifter_wasm.nim)
 
-import contracts/[draw_cmd, events, geometry, os_types]
+import contracts/[draw_cmd, events, geometry, nodes, os_types]
 
 const
   SsCmdFloats* = 36'i32
@@ -159,3 +159,30 @@ proc cmdTextPayload*(cmd: DrawCmd): string =
   of cmdText: cmd.text
   of cmdImage: cmd.imageId
   of cmdRect, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdPath, cmdLayerPush, cmdLayerPop: ""
+
+proc assetField*(images: seq[ImageAsset]; idx, which: int32): string =
+  if idx < 0'i32 or idx >= int32(images.len):
+    return ""
+  let asset = images[idx.int]
+  if which == 0'i32: asset.id
+  elif which == 1'i32: asset.mimeType
+  else: asset.dataBase64
+
+proc assetText*(images: seq[ImageAsset]; idx, which: int32;
+                buf: ptr uint8; cap: int32): int32 =
+  if idx < 0'i32 or idx >= int32(images.len):
+    return -3'i32
+  writeBytes(buf, cap, assetField(images, idx, which))
+
+proc a11yText*(nodes: seq[A11yNode]; idx, which: int32;
+               buf: ptr uint8; cap: int32): int32 =
+  if idx < 0'i32 or idx >= int32(nodes.len):
+    return -3'i32
+  let node = nodes[idx.int]
+  let field =
+    if which == 0'i32: node.id
+    elif which == 1'i32: node.parentId
+    elif which == 2'i32: node.name
+    elif which == 3'i32: node.value
+    else: node.hint
+  writeBytes(buf, cap, field)

@@ -4,9 +4,6 @@
 import contracts/[events, geometry, style]
 import ./[catalog, theme, widget_types]
 
-func visW(w: Widget): bool {.inline.} =
-  w.visible or w.id.len > 0 or w.children.len > 0
-
 proc selectableText*(id: string; text = ""; i18nKey = "";
                      fixedW = -1.0'f32; fixedH = -1.0'f32;
                      theme = defaultDarkTheme()): Widget =
