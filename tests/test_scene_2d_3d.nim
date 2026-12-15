@@ -1,8 +1,8 @@
 ## Headless unit & CPU rendering tests for PixiJS-style 2D Scene Graph & Three.js-style 3D Engine.
 
 import std/math
-import contracts/[draw_cmd, events, geometry, nodes, scene_types]
-import core/[art2d, interaction, math3d, mesh3d_forms, scene2d, scene3d]
+import contracts/[animation_types, draw_cmd, events, geometry, nodes, scene_types, style]
+import core/[animator, art2d, interaction, math3d, mesh3d_forms, overlay, scene2d, scene3d]
 import backends/[image_stb, render_software]
 import app/studio_state
 import ./mocks/mock_backends
@@ -358,6 +358,43 @@ proc testPbrAndShadowSoftware() =
     if d > 60: inc darkened
   doAssert darkened > 150, "expected shadowed ground pixels, got " & $darkened
 
+proc testStudioPersistentAnimatorAndOverlay() =
+  var app = initStudioApp(StudioTestIr)
+  app.layoutStudio(1280.0'f32, 820.0'f32)
+  let btnIdx = findNodeIndex(app.screen.nodes, "chkWireframe")
+  doAssert btnIdx >= 0
+  let targetId = app.screen.nodes[btnIdx].id
+  app.screen.nodes[btnIdx].transitions = @[
+    TransitionSpec(property: tpAll, durationSec: 0.2'f32, delaySec: 0.0'f32, timing: BezierLinear)]
+  app.screen.nodes[btnIdx].styleHover.bgColor = Color(r: 240'u8, g: 120'u8, b: 40'u8, a: 255'u8)
+  app.animator = initAnimator(app.screen, app.overlays.openIds)
+  let r = app.screen.nodes[btnIdx].rect
+  app.input.mouseX = r.x + r.w * 0.5'f32
+  app.input.mouseY = r.y + r.h * 0.5'f32
+  discard stepStudioFrame(app, TextInputEvent(), 0.05'f32)
+  let tIdx = findMotionTrackIdx(app.animator, targetId)
+  doAssert tIdx >= 0 and app.animator.tracks[tIdx].bg.active
+  let midR = app.animator.tracks[tIdx].bg.curVal.r
+  app.screen.nodes[btnIdx].overlay = OverlaySpec(kind: okModal, trapFocus: false,
+    backdropColor: Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 111'u8),
+    openTransform: IdentityTransform, closedTransform: IdentityTransform)
+  var ovEvs: seq[UiEvent] = @[]
+  openOverlay(app.overlays, app.screen.nodes, targetId, app.input, ovEvs)
+  app.buildStudioDrawPasses(makeMockTextMeasurer())
+  var sawBackdrop = false
+  for c in app.cmds:
+    case c.kind
+    of cmdRect:
+      if c.fillColor.a == 111'u8: sawBackdrop = true
+    of cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath,
+       cmdLayerPush, cmdLayerPop:
+      discard
+  doAssert sawBackdrop, "persistent overlay state must reach studio draw commands"
+  doAssert app.animator.tracks.len == app.screen.nodes.len
+  let afterIdx = findMotionTrackIdx(app.animator, targetId)
+  doAssert afterIdx >= 0 and app.animator.tracks[afterIdx].bg.active
+  doAssert app.animator.tracks[afterIdx].bg.curVal.r >= midR
+
 proc runScene2DAnd3DTests*() =
   testScene2DHierarchyAndHitTest()
   testScene2DBlendModes()
@@ -366,7 +403,8 @@ proc runScene2DAnd3DTests*() =
   testComplex3DFormsAndWireframeSoft()
   testPixelVectorAndAnime2DEngine()
   testStudioShowcaseHeadless()
-  echo "test_scene_2d_3d.nim passed (PixiJS 2D, Pixel/Vector/Anime, Complex 3D & Studio showcase headless)."
+  testStudioPersistentAnimatorAndOverlay()
+  echo "test_scene_2d_3d.nim passed (PixiJS 2D, Pixel/Vector/Anime, Complex 3D & Studio showcase headless + persistent animator/overlay)."
 
 when isMainModule:
   runScene2DAnd3DTests()

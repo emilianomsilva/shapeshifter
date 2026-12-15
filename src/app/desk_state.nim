@@ -4,8 +4,8 @@
 
 import std/[math, strutils, tables]
 import contracts/[draw_cmd, events, geometry, i18n_types, nodes, reactive_types]
-import core/[anchor_solver, breakpoint_solver, class_deltas, draw_builder, flex_solver,
-             interaction, ir_loader, reactive, split_dock, text_input, virtual_list]
+import core/[anchor_solver, animator, breakpoint_solver, class_deltas, draw_builder, flex_solver,
+             interaction, ir_loader, overlay, reactive, split_dock, text_input, virtual_list]
 when not defined(release) or defined(shapeshifterInspector):
   import core/inspector
 
@@ -25,6 +25,12 @@ type
     detachedEvents*: seq[UiEvent]
     cmds*: seq[DrawCmd]
     detachedCmds*: seq[DrawCmd]
+    animator*: AnimatorState
+    overlays*: OverlayState
+    detachedAnimator*: AnimatorState
+    detachedOverlays*: OverlayState
+    bindGeneration*: uint32
+    detachedBindGeneration*: uint32
     symbolIdx*: int32
     tickCount*: int32
     riskAlert*: bool
@@ -55,8 +61,8 @@ proc fmtDeltaPct(bp: int32): string =
   result = sign & $whole & "." & fracStr & "%"
 
 proc syncBothScreens(app: var DeskApp) =
-  discard syncBindings(app.screen, app.store)
-  discard syncBindings(app.detachedScreen, app.store)
+  discard syncBindings(app.screen, app.store, app.bindGeneration)
+  discard syncBindings(app.detachedScreen, app.store, app.detachedBindGeneration)
 
 proc setClassBoth(app: var DeskApp; nodeId, cls: string; active: bool) =
   let sIdx = findNodeIndex(app.screen.nodes, nodeId)
@@ -275,6 +281,10 @@ proc initDeskApp*(irJson: string): DeskApp =
     ),
     lastFrameW: scr.refW1, lastFrameH: scr.refH1
   )
+  result.overlays = initOverlays(result.screen)
+  result.animator = initAnimator(result.screen, result.overlays.openIds)
+  result.detachedOverlays = initOverlays(result.detachedScreen)
+  result.detachedAnimator = initAnimator(result.detachedScreen, result.detachedOverlays.openIds)
   result.store.setReactiveText("risk.status", "MARGIN: NOMINAL (31.4%)")
   result.store.setReactiveText("risk.var", "99% VaR (1d): $142,850")
   result.store.setReactiveText("risk.sharpe", "Sharpe 30d: 2.84 | MaxDD -1.4%")
@@ -323,6 +333,8 @@ proc stepDeskFrame*(app: var DeskApp; keyEv: TextInputEvent; clipboard: Clipboar
        app.screen.nodes[vpIdx].list.scrollbarHovered != prevBar or
        app.screen.nodes[vpIdx].list.draggingScrollbar != prevDrag:
       result = true
+  stepAnimations(app.animator, app.screen, app.input, app.overlays.openIds, dt)
+  if hasActiveAnimations(app.animator): result = true
   app.inspector.hoveredId = app.input.hoveredId
   app.inspector.focusedId = app.input.focusedId
   if app.events.len > 0 or hadInput or app.input.hoveredId != prevHov or app.input.caretVisible != prevCaret:
@@ -337,10 +349,13 @@ proc stepDetachedFrame*(app: var DeskApp): bool =
   result = app.detachedEvents.len > 0 or app.detachedInput.hoveredId != prevHov
 
 proc buildDeskDrawCmds*(app: var DeskApp; measure: TextMeasurer) =
-  buildFrameDrawCmds(app.screen, app.input, app.listRows, measure, app.cmds)
+  buildFrameDrawCmds(app.screen, app.input, app.listRows, app.animator, app.overlays,
+                     measure, app.cmds)
   app.inspector.drawCmdCount = int32(app.cmds.len)
   when not defined(release) or defined(shapeshifterInspector):
     emitInspectorOverlay(app.screen, app.inspector, app.cmds)
 
 proc buildDetachedDrawCmds*(app: var DeskApp; measure: TextMeasurer) =
-  buildFrameDrawCmds(app.detachedScreen, app.detachedInput, app.listRows, measure, app.detachedCmds)
+  buildFrameDrawCmds(app.detachedScreen, app.detachedInput, app.listRows,
+                     app.detachedAnimator, app.detachedOverlays,
+                     measure, app.detachedCmds)

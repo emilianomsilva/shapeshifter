@@ -3,8 +3,8 @@
 ## built-in Inspector HUD emission, and Meridian Quant Desk CPU framebuffer verification.
 
 import std/[json, strutils, tables, unicode]
-import contracts/[draw_cmd, events, geometry, i18n_types, nodes, reactive_types, style]
-import core/[class_deltas, i18n, interaction, ir_loader, reactive, split_dock]
+import contracts/[animation_types, draw_cmd, events, geometry, i18n_types, nodes, reactive_types, style]
+import core/[animator, class_deltas, i18n, interaction, ir_loader, overlay, reactive, split_dock]
 import backends/[font_stb, render_software]
 import widgets/widgets
 import app/desk_state
@@ -216,12 +216,72 @@ proc testSnapshotNotifierDirtyAndI18n() =
   let idx = findNodeIndex(nodes, "snapI18n:loading")
   doAssert idx >= 0 and nodes[idx].displayText == "Carregando..."
 
+proc testSyncBindingsGenerationEarlyOut() =
+  let suite = parseJson(readFile("spec/conformance/test_phase12_reactive_v2.json"))
+  var scr = parseScreenIrJson(suite["screen"])
+  var store = initReactiveStore()
+  store.setReactiveText("ticker.price", "€100")
+  var lastGen = 0'u32
+  let r1 = syncBindings(scr, store, lastGen)
+  doAssert r1.changed and lastGen == store.generation
+  let tIdx = findNodeIndex(scr.nodes, "tickerPrice")
+  doAssert tIdx >= 0 and scr.nodes[tIdx].text == "€100"
+  let r2 = syncBindings(scr, store, lastGen)
+  doAssert not r2.changed and not r2.layoutDirty
+  scr.nodes[tIdx].text = "local"; scr.nodes[tIdx].displayText = "local"
+  discard syncBindings(scr, store, lastGen)
+  doAssert scr.nodes[tIdx].text == "local", "unchanged generation must skip rescan"
+  store.setReactiveText("ticker.price", "US$ 200")
+  let r3 = syncBindings(scr, store, lastGen)
+  doAssert r3.changed and scr.nodes[tIdx].text == "US$ 200"
+
+proc testDeskPersistentAnimatorAndOverlay() =
+  let measure = initFontEngine(EmbeddedFont).makeTextMeasurer()
+  let noopClip = ClipboardOps(getText: proc (): string = "", setText: proc (t: string) = discard t)
+  var app = initDeskApp(QuantIr)
+  let btnIdx = findNodeIndex(app.screen.nodes, "btnTickStream")
+  doAssert btnIdx >= 0
+  let targetId = app.screen.nodes[btnIdx].id
+  app.screen.nodes[btnIdx].transitions = @[
+    TransitionSpec(property: tpAll, durationSec: 0.2'f32, delaySec: 0.0'f32, timing: BezierLinear)]
+  app.screen.nodes[btnIdx].styleHover.bgColor = Color(r: 240'u8, g: 120'u8, b: 40'u8, a: 255'u8)
+  app.animator = initAnimator(app.screen, app.overlays.openIds)
+  let r = app.screen.nodes[btnIdx].rect
+  app.input.mouseX = r.x + r.w * 0.5'f32
+  app.input.mouseY = r.y + r.h * 0.5'f32
+  discard stepDeskFrame(app, TextInputEvent(), noopClip, measure, 0.05'f32)
+  let tIdx = findMotionTrackIdx(app.animator, targetId)
+  doAssert tIdx >= 0 and app.animator.tracks[tIdx].bg.active
+  let midR = app.animator.tracks[tIdx].bg.curVal.r
+  app.screen.nodes[btnIdx].overlay = OverlaySpec(kind: okModal, trapFocus: false,
+    backdropColor: Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 111'u8),
+    openTransform: IdentityTransform, closedTransform: IdentityTransform)
+  var ovEvs: seq[UiEvent] = @[]
+  openOverlay(app.overlays, app.screen.nodes, targetId, app.input, ovEvs)
+  doAssert app.overlays.isOverlayOpen(targetId)
+  app.buildDeskDrawCmds(measure)
+  var sawBackdrop = false
+  for c in app.cmds:
+    case c.kind
+    of cmdRect:
+      if c.fillColor.a == 111'u8: sawBackdrop = true
+    of cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath,
+       cmdLayerPush, cmdLayerPop:
+      discard
+  doAssert sawBackdrop, "persistent overlay state must reach draw commands"
+  doAssert app.animator.tracks.len == app.screen.nodes.len
+  let afterIdx = findMotionTrackIdx(app.animator, targetId)
+  doAssert afterIdx >= 0 and app.animator.tracks[afterIdx].bg.active
+  doAssert app.animator.tracks[afterIdx].bg.curVal.r >= midR
+
 proc runPhase12ReactiveTests*() =
   testReactiveStoreUtf8AndKinds()
   testCompiledClassDeltasAndDockRatio()
+  testSyncBindingsGenerationEarlyOut()
   testSnapshotNotifierDirtyAndI18n()
   testDeskAppAndFramebufferParity()
-  echo "test_phase12_reactive.nim passed (ReactiveStore UTF-8, ClassDeltas, SplitDock, snapshot notifier dirty/i18n, Inspector, CPU render)."
+  testDeskPersistentAnimatorAndOverlay()
+  echo "test_phase12_reactive.nim passed (ReactiveStore UTF-8, ClassDeltas, SplitDock, sync generation, snapshot notifier dirty/i18n, Inspector, persistent desk animator/overlay, CPU render)."
 
 when isMainModule:
   runPhase12ReactiveTests()

@@ -73,7 +73,7 @@ func isA11yFocusable*(node: InteractiveNode; role: A11yRole): bool {.inline.} =
   of arButton, arTextBox, arList, arLink, arSlider, arSwitch, arTab: true
   of arWindow, arGroup, arListItem, arDialog, arHeading, arProgress, arImage: false
 
-func isSemanticsExcluded(nodes: openArray[InteractiveNode]; idx: int): bool =
+func isSemanticsExcluded(index: NodeIndex; nodes: openArray[InteractiveNode]; idx: int): bool =
   ## True when the node or any parentId ancestor carries excludeSemantics.
   var cur = idx
   var steps = 0
@@ -81,7 +81,7 @@ func isSemanticsExcluded(nodes: openArray[InteractiveNode]; idx: int): bool =
     if nodes[cur].excludeSemantics: return true
     let pid = nodes[cur].parentId
     if pid.len == 0: return false
-    cur = findNodeIndex(nodes, pid)
+    cur = findNodeIndex(index, pid)
     inc steps
   result = false
 
@@ -107,15 +107,16 @@ proc buildA11yTree*(screen: ScreenIR; input: UiInputState; overlays: OverlayStat
   var a11yNodes: seq[A11yNode] = @[]
   var parentChildren = initTable[string, seq[string]]()
   var rootKids: seq[string] = @[]
+  let index = buildNodeIndex(screen.nodes)
 
   for i in 0 .. screen.nodes.high:
     let n = screen.nodes[i]
-    if isSemanticsExcluded(screen.nodes, i):
+    if isSemanticsExcluded(index, screen.nodes, i):
       continue
-    let ovRoot = rootOverlayForNode(screen.nodes, i)
+    let ovRoot = rootOverlayForNode(index, screen.nodes, i)
     if ovRoot.len > 0 and not overlays.isOverlayOpen(ovRoot):
       continue
-    if not isAncestorTreeVisible(screen.nodes, i):
+    if not isAncestorTreeVisible(index, screen.nodes, i):
       continue
     let role = inferA11yRole(n)
     let focusable = isA11yFocusable(n, role) and not n.skipFocus
@@ -199,22 +200,23 @@ proc focusNextA11yNode*(screen: ScreenIR; input: var UiInputState;
                         events: var seq[UiEvent]): string =
   ## Moves keyboard accessibility focus forward/backward through visible focusable nodes,
   ## strictly respecting open trapFocus modal layers.
-  let trapIdx = topTrapOverlayIdx(screen.nodes, overlays)
+  let index = buildNodeIndex(screen.nodes)
+  let trapIdx = topTrapOverlayIdx(index, screen.nodes, overlays)
   let trapId = if trapIdx >= 0: screen.nodes[trapIdx].id else: ""
-  let focusedIdx = if input.focusedId.len > 0: findNodeIndex(screen.nodes, input.focusedId) else: -1
+  let focusedIdx = if input.focusedId.len > 0: findNodeIndex(index, input.focusedId) else: -1
   let curGroup = if focusedIdx >= 0: screen.nodes[focusedIdx].focusGroup else: ""
   var order: seq[string] = @[]
   var groupOrder: seq[string] = @[]
   for i in 0 .. screen.nodes.high:
     let n = screen.nodes[i]
-    if n.skipFocus or isSemanticsExcluded(screen.nodes, i):
+    if n.skipFocus or isSemanticsExcluded(index, screen.nodes, i):
       continue
-    let ovRoot = rootOverlayForNode(screen.nodes, i)
+    let ovRoot = rootOverlayForNode(index, screen.nodes, i)
     if trapId.len > 0:
       if ovRoot != trapId: continue
     elif ovRoot.len > 0 and not overlays.isOverlayOpen(ovRoot):
       continue
-    if not isAncestorTreeVisible(screen.nodes, i):
+    if not isAncestorTreeVisible(index, screen.nodes, i):
       continue
     let r = inferA11yRole(n)
     if isA11yFocusable(n, r):
@@ -244,8 +246,9 @@ proc handleA11yKeyActivation*(screen: var ScreenIR; overlays: var OverlayState;
                               events: var seq[UiEvent]): bool =
   ## Activates focused accessible buttons/links (Enter/Space) and list row selection (Up/Down).
   if input.focusedId.len == 0: return false
-  let fIdx = findNodeIndex(screen.nodes, input.focusedId)
-  if fIdx < 0 or screen.nodes[fIdx].disabled or not isAncestorTreeVisible(screen.nodes, fIdx):
+  let index = buildNodeIndex(screen.nodes)
+  let fIdx = findNodeIndex(index, input.focusedId)
+  if fIdx < 0 or screen.nodes[fIdx].disabled or not isAncestorTreeVisible(index, screen.nodes, fIdx):
     return false
   let role = inferA11yRole(screen.nodes[fIdx])
   case role

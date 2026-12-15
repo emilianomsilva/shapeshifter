@@ -3,7 +3,7 @@
 
 import std/[math, tables]
 import contracts/[draw_cmd, events, geometry, i18n_types, nodes, reactive_types, scene_types]
-import core/[draw_builder, flex_solver, interaction, ir_loader, reactive,
+import core/[animator, draw_builder, flex_solver, interaction, ir_loader, overlay, reactive,
              scene2d, scene3d, widgets_forms, widgets_table]
 when not defined(release) or defined(shapeshifterInspector):
   import core/inspector
@@ -21,6 +21,9 @@ type
     events*: seq[UiEvent]
     cmds*: seq[DrawCmd]
     overlayCmds*: seq[DrawCmd]
+    animator*: AnimatorState
+    overlays*: OverlayState
+    bindGeneration*: uint32
     autoOrbit*, wireframe*, useSphere*, orbitingDrag*: bool
     orbitYaw*, orbitPitch*, orbitDist*, lightPct*: float32
     presetIdx*: int32
@@ -105,7 +108,7 @@ proc syncSceneConfig*(app: var StudioApp) =
   app.store.setReactiveText("slider.caption", "Light: " & $int(round(app.lightPct)) & "% | Drag 3D View")
   app.store.setReactiveText("studio.stats", "3D Mesh=" & (if app.useSphere: "Sphere" else: "Cube") &
     " | Wire=" & (if app.wireframe: "ON" else: "OFF") & " | Yaw=" & $int(round(app.orbitYaw * 57.3'f32)) & "deg")
-  discard syncBindings(app.screen, app.store)
+  discard syncBindings(app.screen, app.store, app.bindGeneration)
 
 proc spawnBurstParticles*(app: var StudioApp; localX, localY: float32) =
   for k in 0 ..< 6:
@@ -136,6 +139,8 @@ proc initStudioApp*(irJson: string): StudioApp =
     orbitYaw: 0.55'f32, orbitPitch: 0.42'f32, orbitDist: 4.2'f32, lightPct: 100.0'f32
   )
   resolveHybridLayout(result.screen, scr.refW1, scr.refH1)
+  result.overlays = initOverlays(result.screen)
+  result.animator = initAnimator(result.screen, result.overlays.openIds)
   result.syncSceneConfig()
 
 proc layoutStudio*(app: var StudioApp; winW, winH: float32) =
@@ -209,6 +214,8 @@ proc stepStudioFrame*(app: var StudioApp; keyEv: TextInputEvent; dt: float32): b
        evListSelect, evOverlayOpen, evOverlayClose, evLinkClick, evTap, evDoubleTap, evLongPress, evPanStart, evPanUpdate, evPanEnd, evScaleUpdate, evPointerMove, evPointerCancel:
       discard
 
+  stepAnimations(app.animator, app.screen, app.input, app.overlays.openIds, dt)
+  if hasActiveAnimations(app.animator): result = true
   app.inspector.hoveredId = app.input.hoveredId
   app.inspector.focusedId = app.input.focusedId
   if result or app.particles.len != prevParticles or app.input.hoveredId != prevHov:
@@ -216,7 +223,8 @@ proc stepStudioFrame*(app: var StudioApp; keyEv: TextInputEvent; dt: float32): b
     result = true
 
 proc buildStudioDrawPasses*(app: var StudioApp; measure: TextMeasurer) =
-  buildFrameDrawCmds(app.screen, app.input, app.listRows, measure, app.cmds, app.inspector.windowW, app.inspector.windowH)
+  buildFrameDrawCmds(app.screen, app.input, app.listRows, app.animator, app.overlays,
+                     measure, app.cmds, app.inspector.windowW, app.inspector.windowH)
   app.overlayCmds.setLen(0)
   compileScene2DToDrawCmds(app.scene2d, app.viewportRect(), app.overlayCmds)
   app.inspector.drawCmdCount = int32(app.cmds.len + app.overlayCmds.len)

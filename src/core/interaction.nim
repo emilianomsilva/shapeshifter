@@ -1,13 +1,29 @@
 ## Pure reverse Z-order hit-testing, pointer state machine, and style priority.
 ## Specification: docs/05_INTERACTION_AND_TEXT_ENGINE.md Section 1.
 
-import std/[math, unicode]
+import std/[math, tables, unicode]
 import contracts/[events, geometry, nodes, style]
 import ./class_deltas
+
+type
+  NodeIndex* = object
+    ## First-occurrence id -> index map matching `findNodeIndex` semantics.
+    byId*: Table[string, int]
 
 func rectContains*(r: Rect; px, py: float32): bool {.inline.} =
   ## Inclusive point-in-rectangle hit test in logical CSS pixels.
   px >= r.x and px <= (r.x + r.w) and py >= r.y and py <= (r.y + r.h)
+
+func buildNodeIndex*(nodes: openArray[InteractiveNode]): NodeIndex =
+  result.byId = initTable[string, int](nodes.len)
+  for i in 0 .. nodes.high:
+    let id = nodes[i].id
+    if id notin result.byId:
+      result.byId[id] = i
+
+func findNodeIndex*(index: NodeIndex; id: string): int {.inline.} =
+  if index.byId.len == 0: return -1
+  result = index.byId.getOrDefault(id, -1)
 
 func findNodeIndex*(nodes: openArray[InteractiveNode]; id: string): int =
   for i in 0 .. nodes.high:
@@ -15,12 +31,12 @@ func findNodeIndex*(nodes: openArray[InteractiveNode]; id: string): int =
       return i
   result = -1
 
-func isInsideClipChain(nodes: openArray[InteractiveNode]; nodeIdx: int;
-                       px, py: float32): bool =
+func isInsideClipChain(index: NodeIndex; nodes: openArray[InteractiveNode];
+                       nodeIdx: int; px, py: float32): bool =
   var cid = nodes[nodeIdx].parentClipId
   var steps = 0
   while cid.len > 0 and steps <= nodes.len:
-    let ancIdx = findNodeIndex(nodes, cid)
+    let ancIdx = findNodeIndex(index, cid)
     if ancIdx < 0:
       return false
     if not nodes[ancIdx].visible or not rectContains(nodes[ancIdx].rect, px, py):
@@ -29,32 +45,39 @@ func isInsideClipChain(nodes: openArray[InteractiveNode]; nodeIdx: int;
     inc steps
   result = cid.len == 0
 
-func isAncestorTreeVisible*(nodes: openArray[InteractiveNode]; nodeIdx: int): bool =
-  ## Returns true only if node and every parentId ancestor are visible.
+func isAncestorTreeVisible*(index: NodeIndex; nodes: openArray[InteractiveNode];
+                            nodeIdx: int): bool =
+  ## Indexed ancestor-visibility walk (deterministic, O(depth)).
   if nodeIdx < 0 or nodeIdx > nodes.high or not nodes[nodeIdx].visible:
     return false
   var pid = nodes[nodeIdx].parentId
   var steps = 0
   while pid.len > 0 and steps <= nodes.len:
-    let pIdx = findNodeIndex(nodes, pid)
+    let pIdx = findNodeIndex(index, pid)
     if pIdx < 0 or not nodes[pIdx].visible:
       return false
     pid = nodes[pIdx].parentId
     inc steps
   result = true
 
+func isAncestorTreeVisible*(nodes: openArray[InteractiveNode]; nodeIdx: int): bool =
+  ## Returns true only if node and every parentId ancestor are visible.
+  isAncestorTreeVisible(buildNodeIndex(nodes), nodes, nodeIdx)
+
 func hitTest*(nodes: openArray[InteractiveNode]; px, py: float32): string =
   ## Reverse painter's-order hit-testing skipping panels, disabled, hidden,
   ## and ancestor-clipped nodes.
+  let index = buildNodeIndex(nodes)
   for i in countdown(nodes.high, 0):
-    if nodes[i].kind == nkPanel or nodes[i].disabled or not isAncestorTreeVisible(nodes, i):
+    if nodes[i].kind == nkPanel or nodes[i].disabled or
+       not isAncestorTreeVisible(index, nodes, i):
       continue
     if nodes[i].kind == nkRichText:
       var hasHref = false
       for sp in nodes[i].spans:
         if sp.href.len > 0: hasHref = true; break
       if not hasHref: continue
-    if rectContains(nodes[i].rect, px, py) and isInsideClipChain(nodes, i, px, py):
+    if rectContains(nodes[i].rect, px, py) and isInsideClipChain(index, nodes, i, px, py):
       return nodes[i].id
   result = ""
 
@@ -249,12 +272,13 @@ proc stepSliderKeyboard*(node: var InteractiveNode; keyEv: TextInputEvent;
 proc stepFocusNavigation*(nodes: var openArray[InteractiveNode]; state: var UiInputState;
                           keyEv: TextInputEvent; events: var seq[UiEvent]): bool =
   ## Cycles keyboard Tab/Shift+Tab across all focusable widgets & triggers focused button/checkbox via Enter/Space.
+  let index = buildNodeIndex(nodes)
   if keyEv.keyAction == kaTab:
     var fList: seq[int] = @[]
     var curPos = -1
     var curGroup = ""
     for i in 0 .. nodes.high:
-      if isFocusableNode(nodes[i]) and isAncestorTreeVisible(nodes, i):
+      if isFocusableNode(nodes[i]) and isAncestorTreeVisible(index, nodes, i):
         if nodes[i].id == state.focusedId:
           curPos = fList.len
           curGroup = nodes[i].focusGroup
@@ -285,7 +309,7 @@ proc stepFocusNavigation*(nodes: var openArray[InteractiveNode]; state: var UiIn
       events.add(UiEvent(kind: evFocus, targetId: nextId, rowIndex: NoRow))
     return true
   if state.focusedId.len > 0 and (keyEv.keyAction == kaEnter or keyEv.textInput == " "):
-    let idx = findNodeIndex(nodes, state.focusedId)
+    let idx = findNodeIndex(index, state.focusedId)
     if idx >= 0 and isFocusableNode(nodes[idx]) and nodes[idx].kind in {nkButton, nkCheckbox, nkRadio, nkSwitch}:
       events.add(UiEvent(kind: evClick, targetId: nodes[idx].id, rowIndex: NoRow))
       return true

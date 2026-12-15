@@ -34,8 +34,7 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
       host.skipFocus = curSkip
       host.excludeSemantics = curExcl
       outNodes.add(host)
-      var bs = bakedScreens[w.bakedScreenId]
-      applyThemeToScreen(bs, theme)
+      var bs = themedBakedScreen(bakedScreens[w.bakedScreenId], theme)
       let effW = max(bs.minWindowW, ln.rect.w); let effH = max(bs.minWindowH, ln.rect.h)
       resolveHybridLayout(bs, effW, effH)
       for bi in 0 .. bs.nodes.high:
@@ -431,8 +430,9 @@ proc reconcileAndLayout*(root: Widget; winW, winH: float32; retained: var Retain
     fireUnmountFor(retained, k)
     retained.del(k)
 
-  if inputState.focusedId.len > 0 and findNodeIndex(outNodes, inputState.focusedId) < 0:
+  let outIndex = buildNodeIndex(outNodes)
+  if inputState.focusedId.len > 0 and findNodeIndex(outIndex, inputState.focusedId) < 0:
     events.add(UiEvent(kind: evBlur, targetId: inputState.focusedId, rowIndex: NoRow))
     inputState.focusedId = ""
-  if inputState.activeId.len > 0 and findNodeIndex(outNodes, inputState.activeId) < 0: inputState.activeId = ""
-  if inputState.hoveredId.len > 0 and findNodeIndex(outNodes, inputState.hoveredId) < 0: inputState.hoveredId = ""
+  if inputState.activeId.len > 0 and findNodeIndex(outIndex, inputState.activeId) < 0: inputState.activeId = ""
+  if inputState.hoveredId.len > 0 and findNodeIndex(outIndex, inputState.hoveredId) < 0: inputState.hoveredId = ""

@@ -3,7 +3,7 @@
 
 import std/tables
 import contracts/[animation_types, draw_cmd, events, geometry, nodes, style]
-import core/[animator, draw_builder, gesture_arena, gesture_recognizers, overlay]
+import core/[animator, draw_builder, gesture_arena, gesture_recognizers, interaction, overlay]
 import backends/[font_stb, render_software]
 import ./mocks/mock_backends
 
@@ -259,12 +259,89 @@ proc testMultiPointerAndExternalArena() =
     if ev.kind == evPointerCancel: cancelIds.add(ev.pointerId)
   doAssert cancelIds == @[0'i32, 1'i32]
 
+proc testIndexedLookupEquivalence() =
+  let st = makeBasicStyle(Color(r: 20'u8, g: 40'u8, b: 60'u8, a: 255'u8))
+  var parent = InteractiveNode(id: "parent", kind: nkPanel, visible: true,
+    rect: Rect(x: 0.0'f32, y: 0.0'f32, w: 300.0'f32, h: 200.0'f32), styleNormal: st)
+  var clip = InteractiveNode(id: "clip", kind: nkPanel, parentId: "parent", visible: true,
+    rect: Rect(x: 20.0'f32, y: 20.0'f32, w: 160.0'f32, h: 120.0'f32), styleNormal: st)
+  var btn = InteractiveNode(id: "btn", kind: nkButton, parentId: "clip", parentClipId: "clip",
+    visible: true, rect: Rect(x: 40.0'f32, y: 40.0'f32, w: 80.0'f32, h: 30.0'f32),
+    styleNormal: st,
+    styleHover: makeBasicStyle(Color(r: 220'u8, g: 140'u8, b: 60'u8, a: 255'u8)),
+    styleActive: st, styleFocus: st, text: "OK")
+  var hidden = InteractiveNode(id: "hidden", kind: nkButton, parentId: "parent", visible: false,
+    rect: Rect(x: 100.0'f32, y: 100.0'f32, w: 40.0'f32, h: 20.0'f32), styleNormal: st)
+  var dup = InteractiveNode(id: "btn", kind: nkButton, parentId: "parent", visible: true,
+    rect: Rect(x: 5.0'f32, y: 5.0'f32, w: 30.0'f32, h: 20.0'f32), styleNormal: st)
+  var modal = InteractiveNode(id: "modal", kind: nkPanel, parentId: "parent", visible: true,
+    rect: Rect(x: 200.0'f32, y: 100.0'f32, w: 80.0'f32, h: 80.0'f32), styleNormal: st,
+    overlay: OverlaySpec(kind: okModal, backdropColor: Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 100'u8),
+      openTransform: IdentityTransform, closedTransform: IdentityTransform))
+  let nodes = @[parent, clip, btn, hidden, dup, modal]
+  let index = buildNodeIndex(nodes)
+  for id in ["", "parent", "clip", "btn", "hidden", "modal", "absent"]:
+    doAssert findNodeIndex(index, id) == findNodeIndex(nodes, id)
+  doAssert findNodeIndex(index, "btn") == 2 # first duplicate wins like linear scan
+  for i in -1 .. nodes.len:
+    doAssert isAncestorTreeVisible(index, nodes, i) == isAncestorTreeVisible(nodes, i)
+    if i >= 0 and i < nodes.len:
+      doAssert rootOverlayForNode(index, nodes, i) == rootOverlayForNode(nodes, i)
+  let scr = ScreenIR(schemaVersion: IrSchemaVersionV2, screenId: "lookup_eq",
+    refW1: 300.0'f32, refH1: 200.0'f32, nodes: nodes)
+  var anim = initAnimator(scr)
+  let input = UiInputState(hoveredId: "btn")
+  stepAnimations(anim, scr, input, @[], 0.05'f32)
+  for i in 0 .. scr.nodes.high:
+    let a = resolveNodeMotion(anim, scr, i, input)
+    let b = resolveNodeMotion(anim, scr, i, input, index)
+    doAssert a.visible == b.visible and abs(a.rect.x - b.rect.x) < 0.001'f32 and
+           abs(a.rect.y - b.rect.y) < 0.001'f32 and abs(a.rect.w - b.rect.w) < 0.001'f32 and
+           abs(a.rect.h - b.rect.h) < 0.001'f32 and abs(a.effOpacity - b.effOpacity) < 0.001'f32 and
+           a.style.bgColor == b.style.bgColor
+  doAssert hitTest(nodes, 60.0'f32, 50.0'f32) == "btn"
+  doAssert hitTest(nodes, 150.0'f32, 100.0'f32) != "hidden"
+
+proc testAnimatorTrackIndexAndRebuild() =
+  let trans = @[TransitionSpec(property: tpAll, durationSec: 0.2'f32, delaySec: 0.0'f32,
+                               timing: BezierLinear)]
+  proc mkNode(id: string; bgR, hoverR: uint8): InteractiveNode =
+    InteractiveNode(id: id, kind: nkButton, visible: true,
+      rect: Rect(x: 0.0'f32, y: 0.0'f32, w: 80.0'f32, h: 30.0'f32),
+      styleNormal: makeBasicStyle(Color(r: bgR, g: 40'u8, b: 60'u8, a: 255'u8)),
+      styleHover: makeBasicStyle(Color(r: hoverR, g: 140'u8, b: 60'u8, a: 255'u8)),
+      styleActive: makeBasicStyle(Color(r: bgR, g: 40'u8, b: 60'u8, a: 255'u8)),
+      styleFocus: makeBasicStyle(Color(r: bgR, g: 40'u8, b: 60'u8, a: 255'u8)),
+      transitions: trans, text: id)
+  let a = mkNode("a", 20'u8, 200'u8)
+  let b = mkNode("b", 30'u8, 210'u8)
+  let c = mkNode("c", 40'u8, 220'u8)
+  var scr = ScreenIR(schemaVersion: IrSchemaVersionV2, screenId: "anim_idx",
+    refW1: 300.0'f32, refH1: 200.0'f32, nodes: @[a, b])
+  var anim = initAnimator(scr)
+  let input = UiInputState(hoveredId: "b")
+  stepAnimations(anim, scr, input, @[], 0.1'f32)
+  let bOld = findMotionTrackIdx(anim, "b")
+  doAssert bOld == 1 and anim.tracks[bOld].bg.active
+  let midR = anim.tracks[bOld].bg.curVal.r
+  scr.nodes.insert(c, 0)
+  stepAnimations(anim, scr, input, @[], 0.01'f32)
+  doAssert anim.tracks.len == 3
+  doAssert findMotionTrackIdx(anim, "a") == 1 and findMotionTrackIdx(anim, "c") == 0
+  let bNew = findMotionTrackIdx(anim, "b")
+  doAssert bNew == 2 and anim.tracks[bNew].bg.active
+  doAssert anim.tracks[bNew].bg.curVal.r >= midR
+  doAssert findMotionTrackIdx(anim, "missing") < 0
+  doAssert anim.elapsed > 0.05'f32
+
 proc runMotionAndOverlayTests*() =
   testBezierTransitionsAndKeyframes()
   testOverlayTriggerTooltipEscAndRender()
   testGestureArena()
   testMultiPointerAndExternalArena()
-  echo "test_motion_and_overlays.nim passed (bezier, retarget, keyframes, drawer/tooltip/Esc, gesture arena multi-pointer/external, CPU render)."
+  testIndexedLookupEquivalence()
+  testAnimatorTrackIndexAndRebuild()
+  echo "test_motion_and_overlays.nim passed (bezier, retarget, keyframes, drawer/tooltip/Esc, gesture arena multi-pointer/external, indexed lookups, CPU render)."
 
 when isMainModule:
   runMotionAndOverlayTests()

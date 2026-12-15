@@ -3,6 +3,7 @@
 
 import std/math
 import contracts/[events, geometry, layout_ext_types, nodes]
+import ./interaction
 
 const
   WheelLinesPerNotch* = 3.0'f32
@@ -23,6 +24,10 @@ type
     hasScrollbar*: bool
     trackRect*: Rect
     thumbRect*: Rect
+
+  VirtualListContext* = object
+    index*: NodeIndex
+    innermostVp*: int
 
 func computeVirtualListMetrics*(rect: Rect; rowHeight: float32;
                                   itemCount: int32; scrollY: float32;
@@ -225,9 +230,26 @@ func updateVirtualList*(node: var InteractiveNode; state: UiInputState;
   else:
     node.list.hoveredIndex = NoRow
 
+func findInnermostViewport(nodes: openArray[InteractiveNode]; state: UiInputState): int =
+  ## Highest-zOrder viewport whose rect contains the pointer (first wins ties).
+  result = -1
+  var bestZ = -1'i32
+  for j in 0 .. nodes.high:
+    if nodes[j].kind == nkViewport and
+       state.mouseX >= nodes[j].rect.x and state.mouseX <= nodes[j].rect.x + nodes[j].rect.w and
+       state.mouseY >= nodes[j].rect.y and state.mouseY <= nodes[j].rect.y + nodes[j].rect.h and
+       nodes[j].zOrder > bestZ:
+      bestZ = nodes[j].zOrder
+      result = j
+
+proc initVirtualListContext*(nodes: openArray[InteractiveNode];
+                             state: UiInputState): VirtualListContext =
+  VirtualListContext(index: buildNodeIndex(nodes),
+                     innermostVp: findInnermostViewport(nodes, state))
+
 proc updateVirtualListInContext*(nodes: var openArray[InteractiveNode]; idx: int;
                                 state: UiInputState; events: var seq[UiEvent];
-                                dt = 0.0'f32) =
+                                ctx: VirtualListContext; dt = 0.0'f32) =
   ## Context-aware update (AUDIT showcase report): wheel over descendant
   ## widgets — or over panels/empty areas inside the page (hit-test yields
   ## no node there) — scrolls the innermost viewport under the pointer.
@@ -236,41 +258,29 @@ proc updateVirtualListInContext*(nodes: var openArray[InteractiveNode]; idx: int
                state.mouseX <= nodes[idx].rect.x + nodes[idx].rect.w and
                state.mouseY >= nodes[idx].rect.y and
                state.mouseY <= nodes[idx].rect.y + nodes[idx].rect.h
-  if inRect and state.hoveredId != nodes[idx].id:
-    # Innermost viewport under the pointer = highest-zOrder viewport whose
-    # rect contains it (pages contain nested scrollers correctly).
-    var innermost = -1
-    var bestZ = -1'i32
-    for j in 0 .. nodes.high:
-      if nodes[j].kind == nkViewport and
-         state.mouseX >= nodes[j].rect.x and state.mouseX <= nodes[j].rect.x + nodes[j].rect.w and
-         state.mouseY >= nodes[j].rect.y and state.mouseY <= nodes[j].rect.y + nodes[j].rect.h and
-         nodes[j].zOrder > bestZ:
-        bestZ = nodes[j].zOrder
-        innermost = j
-    if innermost == idx:
-      if state.hoveredId.len == 0:
-        scrollHover = true
-      else:
-        var hIdx = -1
-        for j in 0 .. nodes.high:
-          if nodes[j].id == state.hoveredId:
-            hIdx = j; break
-        if hIdx >= 0:
-          var anc = nodes[hIdx].parentId
-          var steps = 0
-          while anc.len > 0 and steps <= nodes.len:
-            var aIdx = -1
-            for j in 0 .. nodes.high:
-              if nodes[j].id == anc:
-                aIdx = j; break
-            if aIdx < 0: break
-            if nodes[aIdx].kind == nkViewport:
-              scrollHover = aIdx == idx
-              break
-            anc = nodes[aIdx].parentId
-            inc steps
+  if inRect and state.hoveredId != nodes[idx].id and ctx.innermostVp == idx:
+    if state.hoveredId.len == 0:
+      scrollHover = true
+    else:
+      let hIdx = findNodeIndex(ctx.index, state.hoveredId)
+      if hIdx >= 0:
+        var anc = nodes[hIdx].parentId
+        var steps = 0
+        while anc.len > 0 and steps <= nodes.len:
+          let aIdx = findNodeIndex(ctx.index, anc)
+          if aIdx < 0: break
+          if nodes[aIdx].kind == nkViewport:
+            scrollHover = aIdx == idx
+            break
+          anc = nodes[aIdx].parentId
+          inc steps
   updateVirtualList(nodes[idx], state, events, dt, scrollHover)
+
+proc updateVirtualListInContext*(nodes: var openArray[InteractiveNode]; idx: int;
+                                state: UiInputState; events: var seq[UiEvent];
+                                dt = 0.0'f32) =
+  updateVirtualListInContext(nodes, idx, state, events,
+                             initVirtualListContext(nodes, state), dt)
 
 func clampScrollOffset*(offset: float32; maxScroll: float32; physics: ScrollPhysics): float32 =
   ## Clamps a scroll offset per physics policy (deterministic, dt-free).

@@ -41,6 +41,7 @@ proc stepTailNodes(nodes: var openArray[InteractiveNode]; state: var UiInputStat
     if not navHandled and not a11yHandled:
       processTextInput(nodes, state, keyEv, clipboard,
                        if idx == 0: dt else: 0.0'f32, events)
+  let vpCtx = initVirtualListContext(nodes, state)
   for i in 0 .. nodes.high:
     if nodes[i].kind == nkTextArea and state.focusedId == nodes[i].id:
       for idx in 0 ..< evCount:
@@ -51,7 +52,7 @@ proc stepTailNodes(nodes: var openArray[InteractiveNode]; state: var UiInputStat
       let pr = nodes[i].list.selectedIndex
       let ph = nodes[i].list.hoveredIndex
       let pb = nodes[i].list.scrollbarHovered
-      updateVirtualListInContext(nodes, i, state, events, dt)
+      updateVirtualListInContext(nodes, i, state, events, vpCtx, dt)
       if nodes[i].list.scrollY != ps or nodes[i].list.selectedIndex != pr or
          nodes[i].list.hoveredIndex != ph or nodes[i].list.scrollbarHovered != pb:
         result.viewportsChanged = true

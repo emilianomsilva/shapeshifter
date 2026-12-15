@@ -73,3 +73,11 @@ proc syncBindings*(screen: var ScreenIR; store: ReactiveStore): tuple[changed, l
         if screen.nodes[i].disabled != v:
           screen.nodes[i].disabled = v
           result.changed = true
+
+proc syncBindings*(screen: var ScreenIR; store: ReactiveStore;
+                   lastGeneration: var uint32): tuple[changed, layoutDirty: bool] =
+  ## Generation-guarded sync: skips the full node scan while the store is unchanged.
+  if lastGeneration == store.generation:
+    return (changed: false, layoutDirty: false)
+  result = syncBindings(screen, store)
+  lastGeneration = store.generation
