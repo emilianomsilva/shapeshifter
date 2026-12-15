@@ -43,6 +43,11 @@ libshapeshifter.so`, and its byte size varies with the Nim compiler/toolchain
 version; inspect a build with `file`, `nm -D`, and `readelf -d` instead of
 relying on a fixed size.
 
+The shared-library wrapper imports only the contracts+core engine (plus
+`tools/wasm/wasm_serialize.nim`), not the 3D or font backends, so
+`-d:shapeshifterNo3D` and `-d:shapeshifterTiny` are accepted by `nim c` but are
+no-ops for this library: they do not change its size or exports.
+
 ## Consumer workflows
 
 - **Installed Nimble package consumers**: use the headless Nim API via the
