@@ -49,8 +49,10 @@ proc navigationBar*(id: string; labels: seq[string]; selectedIndex = 0'i32;
   requireWidgetId(id, "navigationBar")
   var btns: seq[Widget] = @[]
   for i, lab in labels:
-    btns.add(button(id & ":tab:" & $i, lab, "", selVariant(int32(i) == selectedIndex),
-                    theme = theme))
+    var tb = button(id & ":tab:" & $i, lab, "", selVariant(int32(i) == selectedIndex),
+                    theme = theme)
+    tb.semRole = "tab"
+    btns.add(tb)
   let sty = baseVisualStyle(theme, theme.bgElevated, theme.border, theme.textMain,
                             400'i32, 0.0'f32, 1.0'f32, 0.0'f32)
   Widget(id: id, kind: wkNavigationBar, fixedW: -1.0'f32, fixedH: -1.0'f32,
@@ -63,8 +65,10 @@ proc navigationRail*(id: string; labels: seq[string]; selectedIndex = 0'i32;
   requireWidgetId(id, "navigationRail")
   var btns: seq[Widget] = @[]
   for i, lab in labels:
-    btns.add(button(id & ":tab:" & $i, lab, "", navVariant(int32(i) == selectedIndex),
-                    theme = theme))
+    var tb = button(id & ":tab:" & $i, lab, "", navVariant(int32(i) == selectedIndex),
+                    theme = theme)
+    tb.semRole = "tab"
+    btns.add(tb)
   let sty = baseVisualStyle(theme, theme.bgElevated, theme.border, theme.textMain,
                             400'i32, 0.0'f32, 1.0'f32, 0.0'f32)
   Widget(id: id, kind: wkNavigationRail, fixedW: fixedW, fixedH: -1.0'f32,
@@ -78,8 +82,10 @@ proc tabBar*(id: string; labels: seq[string]; selectedIndex = 0'i32;
   requireWidgetId(id, "tabBar")
   var btns: seq[Widget] = @[]
   for i, lab in labels:
-    btns.add(button(id & ":tab:" & $i, lab, "", selVariant(int32(i) == selectedIndex),
-                    onEvent = onEvent, theme = theme))
+    var tb = button(id & ":tab:" & $i, lab, "", selVariant(int32(i) == selectedIndex),
+                    onEvent = onEvent, theme = theme)
+    tb.semRole = "tab"
+    btns.add(tb)
   let sty = baseVisualStyle(theme, theme.bgElevated, theme.border, theme.textMain,
                             400'i32, 0.0'f32, 1.0'f32, 0.0'f32)
   Widget(id: id, kind: wkTabBar, fixedW: -1.0'f32, fixedH: -1.0'f32,
@@ -205,6 +211,7 @@ proc segmented*(id: string; options: seq[string]; selectedIndex = 0'i32;
   for i, opt in options:
     var seg = button(id & ":opt:" & $i, opt, "", selVariant(int32(i) == selectedIndex),
                      onEvent = onEvent, theme = theme)
+    seg.semRole = "tab"
     let r = theme.radiusMd
     let tl = if i == 0: r else: 0.0'f32
     let tr = if i == options.len - 1: r else: 0.0'f32

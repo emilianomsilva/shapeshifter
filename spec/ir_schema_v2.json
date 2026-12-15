@@ -256,7 +256,9 @@
       "properties": {
         "id": { "type": "string", "minLength": 1 },
         "mimeType": { "type": "string" },
-        "dataBase64": { "type": "string" }
+        "dataBase64": { "type": "string" },
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 }
       }
     },
     "AnchorSpec": {
@@ -640,6 +642,7 @@
         "visible": { "type": "boolean" },
         "viewport": { "$ref": "#/$defs/ViewportSpec" },
         "imageId": { "type": "string" },
+        "fit": { "type": "string", "enum": ["fill", "contain", "cover", "fitWidth", "fitHeight", "none", "scaleDown"] },
         "svgPaths": {
           "type": "array",
           "items": { "$ref": "#/$defs/VectorPathOp" }

@@ -4,6 +4,7 @@
 import std/math
 import contracts/[draw_cmd, events, geometry, i18n_types, nodes, style]
 import ./[draw_primitives, i18n, interaction]
+export interaction
 
 const
   OptionRowHeight* = 32.0'f32
@@ -52,52 +53,9 @@ proc routeFormPopupPreHit*(nodes: var openArray[InteractiveNode]; state: var UiI
       return false
   result = false
 
-proc sliderRatio*(node: InteractiveNode): float32 {.inline.} =
-  let span = max(0.0001'f32, node.form.sliderMax - node.form.sliderMin)
-  clamp((node.form.sliderValue - node.form.sliderMin) / span, 0.0'f32, 1.0'f32)
-
-proc quantizeSliderValue*(node: var InteractiveNode; rawRatio: float32): bool =
-  let r = clamp(rawRatio, 0.0'f32, 1.0'f32)
-  let sMin = node.form.sliderMin
-  let sMax = max(sMin + 0.0001'f32, node.form.sliderMax)
-  var v = sMin + r * (sMax - sMin)
-  if node.form.sliderStep > 0.0001'f32:
-    v = sMin + round((v - sMin) / node.form.sliderStep) * node.form.sliderStep
-  v = clamp(v, sMin, sMax)
-  if abs(v - node.form.sliderValue) > 0.0001'f32:
-    node.form.sliderValue = v
-    return true
-  result = false
-
-proc rangeRatioOf(node: InteractiveNode; v: float32): float32 {.inline.} =
-  let span = max(0.0001'f32, node.form.sliderMax - node.form.sliderMin)
-  clamp((v - node.form.sliderMin) / span, 0.0'f32, 1.0'f32)
-
-proc updateRangeThumb(node: var InteractiveNode; rawRatio: float32): tuple[changed: bool, value: float32] =
-  ## Moves the thumb closer to `rawRatio` (ties go to the high thumb), keeping
-  ## rangeMin <= rangeMax; `value` is the assigned thumb value (post-clamp).
-  let r = clamp(rawRatio, 0.0'f32, 1.0'f32)
-  let sMin = node.form.sliderMin
-  let sMax = max(sMin + 0.0001'f32, node.form.sliderMax)
-  var v = clamp(sMin + r * (sMax - sMin), sMin, sMax)
-  if node.form.sliderStep > 0.0001'f32:
-    v = sMin + round((v - sMin) / node.form.sliderStep) * node.form.sliderStep
-  v = clamp(v, sMin, sMax)
-  result.value = v
-  if abs(r - rangeRatioOf(node, node.form.rangeMax)) <= abs(r - rangeRatioOf(node, node.form.rangeMin)):
-    result.value = max(v, node.form.rangeMin)
-    if abs(result.value - node.form.rangeMax) > 0.0001'f32:
-      node.form.rangeMax = result.value
-      node.form.sliderValue = result.value
-      result.changed = true
-  else:
-    result.value = min(v, node.form.rangeMax)
-    if abs(result.value - node.form.rangeMin) > 0.0001'f32:
-      node.form.rangeMin = result.value
-      result.changed = true
-
 proc updateFormWidgets*(nodes: var openArray[InteractiveNode]; state: UiInputState;
-                        keyEv: TextInputEvent; events: var seq[UiEvent]; maxWinH = 900.0'f32): bool =
+                        keyEv: TextInputEvent; events: var seq[UiEvent];
+                        maxWinH = 900.0'f32; clickStart = 0): bool =
   ## Handles Checkbox, Radio group exclusivity, Slider dragging/keys, and Select dropdown popups.
   if state.mouseJustPressed:
     for i in countdown(nodes.high, 0):
@@ -138,17 +96,7 @@ proc updateFormWidgets*(nodes: var openArray[InteractiveNode]; state: UiInputSta
         else:
           nodes[i].form.draggingSlider = false
       elif state.focusedId == nodes[i].id and keyEv.keyAction in {kaLeft, kaRight}:
-        let span = max(0.0001'f32, nodes[i].form.sliderMax - nodes[i].form.sliderMin)
-        let stepRatio = if nodes[i].form.sliderStep > 0.0001'f32: max(0.05'f32, nodes[i].form.sliderStep / span) else: 0.05'f32
-        let stepDelta = if keyEv.keyAction == kaRight: stepRatio else: -stepRatio
-        if nodes[i].form.isRange:
-          # Keyboard on a range slider adjusts the high thumb (ratio starts at rangeMax).
-          let upd = updateRangeThumb(nodes[i], rangeRatioOf(nodes[i], nodes[i].form.rangeMax) + stepDelta)
-          if upd.changed:
-            events.add(UiEvent(kind: evChange, targetId: nodes[i].id, rowIndex: int32(round(upd.value * 1000.0'f32))))
-            result = true
-        elif quantizeSliderValue(nodes[i], sliderRatio(nodes[i]) + stepDelta):
-          events.add(UiEvent(kind: evChange, targetId: nodes[i].id, rowIndex: int32(round(sliderRatio(nodes[i]) * 1000.0'f32))))
+        if stepSliderKeyboard(nodes[i], keyEv, events):
           result = true
     elif nodes[i].kind == nkSelect and state.focusedId == nodes[i].id:
       if keyEv.keyAction == kaEnter or keyEv.textInput == " ":
@@ -178,8 +126,8 @@ proc updateFormWidgets*(nodes: var openArray[InteractiveNode]; state: UiInputSta
           result = true
 
   var clickIds: seq[string] = @[]
-  for ev in events:
-    if ev.kind == evClick: clickIds.add(ev.targetId)
+  for idx in max(0, clickStart) ..< events.len:
+    if events[idx].kind == evClick: clickIds.add(events[idx].targetId)
   for cid in clickIds:
     let idx = findNodeIndex(nodes, cid)
     if idx < 0: continue

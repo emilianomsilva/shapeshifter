@@ -2,7 +2,7 @@
 ## Layer 2 (core): imports contracts and pure stdlib (json, sets, strformat, unicode) only.
 
 import std/[json, sets, strformat, strutils, unicode]
-import contracts/[animation_types, geometry, layout_types, nodes, scene_types, style, typography_types, widget_types]
+import contracts/[animation_types, geometry, layout_ext_types, layout_types, nodes, scene_types, style, typography_types, widget_types]
 import ./[class_deltas, ir_loader_scene, ir_loader_v2, ir_loader_widgets]
 
 proc parseRect(n: JsonNode): Rect =
@@ -49,6 +49,17 @@ func parseOverflowPolicy(s: string): OverflowPolicy =
   of "clip": opClip
   of "shrinkToFit": opShrinkToFit
   else: raise newException(ValueError, fmt"Unknown overflowPolicy: {s}")
+
+func parseBoxFit(s: string): BoxFit =
+  case s
+  of "fill": bfFill
+  of "contain": bfContain
+  of "cover": bfCover
+  of "fitWidth": bfFitWidth
+  of "fitHeight": bfFitHeight
+  of "none", "noneFit", "bfNoneFit": bfNoneFit
+  of "scaleDown": bfScaleDown
+  else: raise newException(ValueError, fmt"Unknown fit: {s}")
 
 func parseCursorKind(s: string): CursorKind =
   case s
@@ -277,10 +288,18 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
   var parsedImages: seq[ImageAsset] = @[]
   if root.hasKey("images") and root["images"].kind == JArray:
     for im in root["images"]:
+      var iw = 0'i32
+      var ih = 0'i32
+      if im.hasKey("width") and im["width"].kind == JInt:
+        iw = int32(clamp(im["width"].getBiggestInt(), 0'i64, int64(high(int32))))
+      if im.hasKey("height") and im["height"].kind == JInt:
+        ih = int32(clamp(im["height"].getBiggestInt(), 0'i64, int64(high(int32))))
       parsedImages.add(ImageAsset(
         id: im["id"].getStr(),
         mimeType: im["mimeType"].getStr(),
-        dataBase64: im["dataBase64"].getStr()
+        dataBase64: im["dataBase64"].getStr(),
+        width: iw,
+        height: ih
       ))
 
   var parsedAnims: seq[KeyframeDef] = @[]
@@ -364,6 +383,7 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
       visible: isVis,
       viewport: vpSpec,
       imageId: (if n.hasKey("imageId"): n["imageId"].getStr() else: ""),
+      fit: (if n.hasKey("fit"): parseBoxFit(n["fit"].getStr()) else: bfFill),
       svgPaths: (if n.hasKey("svgPaths"): parseSvgPaths(n["svgPaths"]) else: @[]),
       parentId: (if n.hasKey("parentId"): n["parentId"].getStr() else: ""),
       transitions: (if n.hasKey("transitions"): parseTransitions(n["transitions"]) else: @[]),

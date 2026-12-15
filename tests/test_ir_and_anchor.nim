@@ -3,7 +3,7 @@
 ## and all 13 validation rules in docs/04_PURE_NIM_CDP_EXTRACTOR_SPEC.md Section 6.
 
 import std/[json, net, os, strutils, times]
-import contracts/[geometry, nodes, style]
+import contracts/[geometry, layout_ext_types, nodes, style]
 import core/ir_loader
 import extractor/[anchor_infer, browser_detect, cdp_session, ir_validator]
 
@@ -254,6 +254,9 @@ proc testLoaderRoundTripV2Fields() =
   node["widgetHint"] = parseJson("""{"widgetKind":"row","action":"openAction",
     "variant":"primary","gap":8,"wrap":true,"scrollY":true,"flexGrow":1,
     "crossAlign":"center","mainAlign":"spaceBetween"}""")
+  node["fit"] = %"cover"
+  ir["images"] = parseJson("""[{"id":"imgFit","mimeType":"image/png",
+    "dataBase64":"AA==","width":320,"height":180}]""")
   let valErrs = validateIrJson(ir)
   doAssert valErrs.len == 0, valErrs.join("; ")
   let screen = parseScreenIrJson(ir)
@@ -287,6 +290,9 @@ proc testLoaderRoundTripV2Fields() =
   doAssert parsed.icon.viewBoxW == 24.0'f32 and parsed.icon.useCurrentColor
   doAssert parsed.widgetHint.hasHint and parsed.widgetHint.action == "openAction"
   doAssert parsed.widgetHint.widgetKind == "row" and parsed.widgetHint.gap == 8.0'f32
+  doAssert parsed.fit == bfCover
+  doAssert screen.images.len == 1 and screen.images[0].width == 320'i32 and
+    screen.images[0].height == 180'i32
 
 proc testAnchorResidualCheck() =
   let r1 = Rect(x: 10.0'f32, y: 20.0'f32, w: 100.0'f32, h: 40.0'f32)

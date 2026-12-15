@@ -60,13 +60,18 @@ proc stateKey*(kindTag: string; id: string): string =
   ## plain-id keys (e.g. `retained["inFilter"]`) stay compatible forever.
   kindTag & "/" & id
 
-proc tagFocusGroup*(id: string; group: string; retained: var RetainedStateStore) =
-  ## Records the wkFocusScope group on an existing retained entry (no-op
-  ## when the entry or group is absent); used by the reconciler emit path.
-  if group.len > 0 and id in retained:
+proc tagFocusGroup*(id: string; group: string; retained: var RetainedStateStore;
+                    ownerScope = "") =
+  ## Records/propagates a wkFocusScope group on the retained entry (creating it
+  ## when absent so the group is observable before any stateful child exists).
+  if group.len == 0: return
+  if id in retained:
     var st = retained[id]
     st.focusGroupR = group
     retained[id] = st
+  else:
+    retained[id] = RetainedWidgetState(focusGroupR: group, ownerScope: ownerScope,
+                                       seenInFrame: true)
 
 proc fireUnmountFor*(retained: var RetainedStateStore; id: string) =
   ## Fires the retained unmount hook exactly once (copy-then-fire) for the

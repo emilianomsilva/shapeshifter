@@ -135,6 +135,8 @@ type
     id*: string
     mimeType*: string
     dataBase64*: string
+    width*: int32  ## baked natural pixel width (0 = sniff from dataBase64)
+    height*: int32 ## baked natural pixel height (0 = sniff from dataBase64)
 
   VirtualListState* = object
     ## Runtime-only (never serialized). Owned by the core for nkViewport nodes.
@@ -204,6 +206,7 @@ type
     visible*: bool
     viewport*: ViewportSpec
     imageId*: string            ## optional baked image asset ID (IR v2)
+    fit*: BoxFit                ## draw-time BoxFit for imageId (default bfFill = legacy stretch)
     svgPaths*: seq[VectorPathOp] ## optional baked SVG paths (IR v2)
     # ---- Phase 8 Motion, Transforms & Overlays (IR v2, optional) ----
     parentId*: string           ## nearest tagged ancestor ID for transform/overlay cascading
@@ -261,6 +264,11 @@ type
     preeditCursor*: int32       ## caret rune offset within preeditText
     list*: VirtualListState     ## nkViewport only
     taState*: TextAreaState     ## nkTextArea only
+    # ---- Phase 1/11 Accessibility & Focus runtime flags (never serialized) ----
+    focusGroup*: string         ## enclosing wkFocusScope group id (traversal grouping)
+    skipFocus*: bool            ## Widget.skipFocus: excluded from focus traversal
+    excludeSemantics*: bool     ## excludeSemantics: layout stays, a11y tree skips subtree
+    rangeLowActive*: bool       ## range slider keyboard/adjust active thumb is low
 
   ScreenIR* = object
     schemaVersion*: string

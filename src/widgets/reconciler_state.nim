@@ -1,7 +1,7 @@
 ## Retained-state reconciliation + baked-node offsetting + retained sync (split from reconciler.nim for the audit line cap).
 ## Layer 2.5 (widgets): imports contracts/*, core/*, ./[animation, widget_types] ONLY.
 
-import std/[math, tables, unicode]
+import std/[math, strutils, tables, unicode]
 import contracts/[animation_types, geometry, nodes, style]
 import core/[virtual_list, widgets_table]
 import ./[animation, flex_leaf, theme, widget_types]
@@ -98,10 +98,12 @@ proc reconcileTextAndCheckProps*(n: var InteractiveNode; id, propText: string; p
           ## AUDIT §5.2: range thumbs survive rebuilds (was reset to props).
           n.form.rangeMin = st.rangeLo
           n.form.rangeMax = st.rangeHi
+          n.rangeLowActive = st.rangeLowActive
       else:
         st.sliderValue = n.form.sliderValue
         st.rangeLo = n.form.rangeMin
         st.rangeHi = n.form.rangeMax
+        st.rangeLowActive = n.rangeLowActive
         st.hasFormInit = true
     elif n.kind == nkViewport:
       n.list.scrollY = st.scrollY
@@ -201,6 +203,7 @@ proc syncRetainedState*(nodes: openArray[InteractiveNode]; retained: var Retaine
         st.selectedIndex = n.form.selectedIndex; st.sliderValue = n.form.sliderValue; st.hasFormInit = true
         st.selectOpen = n.form.open
         st.rangeLo = n.form.rangeMin; st.rangeHi = n.form.rangeMax
+        st.rangeLowActive = n.rangeLowActive
         st.draggingSlider = n.form.draggingSlider ## AUDIT IMP-06
       if n.kind == nkViewport:
         ## AUDIT IMP-06: transient list drag/glide state.
@@ -240,6 +243,64 @@ proc defaultWidgetTransitions*(): seq[TransitionSpec] =
   result = @[]
   for p in [tpBackgroundColor, tpBorderColor, tpColor, tpOpacity, tpBorderRadius, tpBoxShadow, tpTransform]:
     result.add(TransitionSpec(property: p, durationSec: 0.16'f32, delaySec: 0.0'f32, timing: spec))
+
+proc markTreeRetainedSeen*(w: Widget; path: string; ownerScope: string;
+                           retained: var RetainedStateStore) =
+  ## AUDIT IMP-07: retained entries of widgets that are still in the tree but
+  ## are not emitted this frame (visible=false, wkOffstage, non-top navigator
+  ## route, non-selected tab/page) must survive the sweep. Ids mirror the
+  ## layout path convention (`w.id` when set, else `path & "_" & childIndex`;
+  ## scaffold slots use `_top/_side/_body/_status`).
+  let aid = if w.id.len > 0: w.id else: path
+  if aid in retained:
+    var st = retained[aid]
+    if st.ownerScope == ownerScope:
+      st.seenInFrame = true
+      retained[aid] = st
+  if w.kind == wkBakedView:
+    ## Baked-view children are keyed `host__node`; keep them while the host lives.
+    let prefix = aid & "__"
+    var bakedKeys: seq[string] = @[]
+    for k in retained.keys:
+      if k.startsWith(prefix): bakedKeys.add(k)
+    for k in bakedKeys:
+      var bakedState = retained[k]
+      if bakedState.ownerScope == ownerScope:
+        bakedState.seenInFrame = true
+        retained[k] = bakedState
+  if w.kind == wkScaffold:
+    const SlotPaths = ["_top", "_side", "_body", "_status"]
+    for i, ch in w.children:
+      if i < SlotPaths.len:
+        markTreeRetainedSeen(ch, path & SlotPaths[i], ownerScope, retained)
+    return
+  for i, ch in w.children:
+    markTreeRetainedSeen(ch, path & "_" & $i, ownerScope, retained)
+
+proc shiftSubtreeY*(ln: var LaidOutNode; dy: float32) =
+  ## Offsets a laid-out subtree vertically (singleChildScroll scrolling):
+  ## descendant rects are absolute after layout, so the whole subtree must
+  ## move together — shifting only the direct child left it unchanged.
+  ln.rect.y += dy
+  for i in 0 .. ln.children.high:
+    shiftSubtreeY(ln.children[i], dy)
+
+proc shiftSubtreeX*(ln: var LaidOutNode; dx: float32) =
+  ln.rect.x += dx
+  for i in 0 .. ln.children.high:
+    shiftSubtreeX(ln.children[i], dx)
+
+proc laidContentBottom*(ln: LaidOutNode): float32 =
+  ## Lowest descendant bottom edge (recursive): laid-out container rects are
+  ## clamped to their slot, so scroll extents must walk the whole subtree.
+  result = ln.rect.y + ln.rect.h
+  for ch in ln.children:
+    result = max(result, laidContentBottom(ch))
+
+proc laidContentRight*(ln: LaidOutNode): float32 =
+  result = ln.rect.x + ln.rect.w
+  for ch in ln.children:
+    result = max(result, laidContentRight(ch))
 
 proc emitPostChildChrome*(w: Widget; ln: LaidOutNode; theme: ThemeData;
                             ownerScope, nextClip: string;

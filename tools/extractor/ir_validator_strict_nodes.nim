@@ -116,6 +116,7 @@ proc checkNodeStrict(node: JsonNode; path: string; isV1: bool; errs: var seq[str
       errs.add(fmt"{path}.kind: '{kindNode.getStr()}' is not a v1 node kind.")
   strField(node, "parentId", path, errs)
   strField(node, "imageId", path, errs)
+  enumField(node, "fit", path, ["fill", "contain", "cover", "fitWidth", "fitHeight", "none", "scaleDown"], errs)
   strField(node, "a11yHint", path, errs)
   strField(node, "a11yValue", path, errs)
   boolField(node, "overlayInitialOpen", path, errs)
@@ -338,6 +339,10 @@ proc checkRootStrict*(root: JsonNode; errs: var seq[string]) =
       strField(im, "id", ip, errs)
       strField(im, "mimeType", ip, errs)
       strField(im, "dataBase64", ip, errs)
+      for dk in ["width", "height"]:
+        let dn = im.getOrDefault(dk)
+        if dn != nil and (dn.kind != JInt or dn.getInt() < 1):
+          errs.add(fmt"{ip}.{dk}: expected integer >= 1.")
       let idNode = im.getOrDefault("id")
       if idNode != nil and idNode.kind == JString and idNode.getStr().len > 0:
         if idNode.getStr() in imageIds:

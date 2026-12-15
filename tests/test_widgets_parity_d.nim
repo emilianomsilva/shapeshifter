@@ -3,7 +3,7 @@
 ## and theme extension derivations. Mock measurer per tests/mocks/mock_backends.
 
 import std/[math, strutils, tables]
-import contracts/[draw_cmd, events, geometry, nodes]
+import contracts/[draw_cmd, events, geometry, layout_ext_types, nodes]
 import core/[draw_builder, interaction, widgets_forms]
 import widgets/widgets
 import ./mocks/mock_backends
@@ -171,7 +171,15 @@ proc testProgressAndRange() =
   discard updateFormWidgets(rnodes, pressLo, TextInputEvent(), evs)
   doAssert abs(rnodes[0].form.rangeMin - 10.0'f32) < 0.01'f32
   doAssert abs(rnodes[0].form.rangeMax - 80.0'f32) < 0.001'f32
-  # Keyboard on a focused range slider adjusts the high thumb.
+  doAssert rnodes[0].rangeLowActive
+  # Active low thumb: keyboard Right moves low (10 -> 15 with 5% default step).
+  rnodes[0].form.draggingSlider = false
+  evs.setLen(0)
+  let lowFocus = UiInputState(focusedId: "rs1")
+  discard updateFormWidgets(rnodes, lowFocus, TextInputEvent(keyAction: kaRight), evs)
+  doAssert abs(rnodes[0].form.rangeMin - 15.0'f32) < 0.01'f32
+  doAssert abs(rnodes[0].form.rangeMax - 80.0'f32) < 0.001'f32
+  # Keyboard on a focused range slider adjusts the high thumb (fresh node).
   rnodes = @[rs]
   rnodes[0].form.draggingSlider = false
   evs.setLen(0)
@@ -277,6 +285,83 @@ proc testMedia() =
       discard
   doAssert sawTint
 
+proc testImageFitWiring() =
+  let th = defaultDarkTheme()
+  let meas = makeMockTextMeasurer()
+  let pic = ImageAsset(id: "pic", mimeType: "image/png", dataBase64: "",
+                       width: 400'i32, height: 200'i32)
+  let modes = [bfFill, bfContain, bfCover, bfFitWidth, bfFitHeight, bfNoneFit, bfScaleDown]
+  for mode in modes:
+    let tree = column(id = "fitRoot", crossAlign = caaStart, children = @[
+      imageWidget(id = "imgFit", imgId = "pic", w = 100.0'f32, h = 100.0'f32,
+                  fit = mode, theme = th)])
+    var retained = initRetainedStore()
+    var nodes: seq[InteractiveNode] = @[]
+    var input = UiInputState()
+    var evs: seq[UiEvent] = @[]
+    reconcileAndLayout(tree, 400.0'f32, 300.0'f32, retained, nodes, input, evs, meas)
+    let idx = findNodeIndex(nodes, "imgFit")
+    doAssert idx >= 0 and nodes[idx].fit == mode
+    var n = nodes[idx]
+    let dst = n.rect
+    doAssert abs(dst.w - 100.0'f32) < 0.01'f32 and abs(dst.h - 100.0'f32) < 0.01'f32
+    n.parentId = ""; n.parentClipId = ""
+    var scr = ScreenIR(schemaVersion: "2.0.0", screenId: "fitDraw",
+                       refW1: 400.0'f32, refH1: 300.0'f32, images: @[pic], nodes: @[n])
+    var cmds: seq[DrawCmd] = @[]
+    buildFrameDrawCmds(scr, UiInputState(), initTable[string, seq[string]](), meas, cmds)
+    var seen = false
+    for c in cmds:
+      case c.kind
+      of cmdImage:
+        seen = true
+        case mode
+        of bfFill:
+          doAssert c.imageRect == dst and not c.hasSrcRect
+        of bfContain, bfScaleDown:
+          doAssert abs(c.imageRect.x - dst.x) < 0.01'f32 and
+            abs(c.imageRect.y - (dst.y + 25.0'f32)) < 0.01'f32 and
+            abs(c.imageRect.w - 100.0'f32) < 0.01'f32 and
+            abs(c.imageRect.h - 50.0'f32) < 0.01'f32 and not c.hasSrcRect
+        of bfCover:
+          doAssert c.imageRect == dst and c.hasSrcRect
+          doAssert abs(c.srcRect.x - 0.25'f32) < 0.001'f32 and
+            abs(c.srcRect.y) < 0.001'f32 and abs(c.srcRect.w - 0.5'f32) < 0.001'f32 and
+            abs(c.srcRect.h - 1.0'f32) < 0.001'f32
+        of bfFitWidth:
+          doAssert abs(c.imageRect.y - (dst.y + 25.0'f32)) < 0.01'f32 and
+            abs(c.imageRect.w - 100.0'f32) < 0.01'f32 and
+            abs(c.imageRect.h - 50.0'f32) < 0.01'f32 and not c.hasSrcRect
+        of bfFitHeight:
+          doAssert abs(c.imageRect.x - (dst.x - 50.0'f32)) < 0.01'f32 and
+            abs(c.imageRect.w - 200.0'f32) < 0.01'f32 and
+            abs(c.imageRect.h - 100.0'f32) < 0.01'f32 and not c.hasSrcRect
+        of bfNoneFit:
+          doAssert c.imageRect == dst and c.hasSrcRect
+          doAssert abs(c.srcRect.x - 0.375'f32) < 0.001'f32 and
+            abs(c.srcRect.y - 0.25'f32) < 0.001'f32 and
+            abs(c.srcRect.w - 0.25'f32) < 0.001'f32 and
+            abs(c.srcRect.h - 0.5'f32) < 0.001'f32
+      of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient,
+         cmdPath, cmdLayerPush, cmdLayerPop:
+        discard
+    doAssert seen
+  # wkFittedBox with a direct image child applies the parent box + BoxFit to the child node.
+  let fbTree = column(id = "fbRoot", crossAlign = caaStart, children = @[
+    sizedBox(w = 120.0'f32, h = 80.0'f32, id = "fbSized",
+      child = fittedBox(fit = bfCover, id = "fbWrap",
+        child = imageWidget(id = "fbImg", imgId = "pic", w = 300.0'f32, h = 50.0'f32,
+                            theme = th)))])
+  var fbRetained = initRetainedStore()
+  var fbNodes: seq[InteractiveNode] = @[]
+  var fbInput = UiInputState()
+  var fbEvs: seq[UiEvent] = @[]
+  reconcileAndLayout(fbTree, 400.0'f32, 300.0'f32, fbRetained, fbNodes, fbInput, fbEvs, meas)
+  let fi = findNodeIndex(fbNodes, "fbImg")
+  doAssert fi >= 0 and fbNodes[fi].fit == bfCover
+  doAssert abs(fbNodes[fi].rect.w - 120.0'f32) < 0.01'f32 and
+    abs(fbNodes[fi].rect.h - 80.0'f32) < 0.01'f32
+
 proc testThemeExt() =
   let seed = Color(r: 16'u8, g: 185'u8, b: 129'u8, a: 255'u8)
   let cs1 = colorSchemeFromSeed(seed, false)
@@ -314,6 +399,7 @@ proc runWidgetsParityDTests*() =
   testSurfaces()
   testPickers()
   testMedia()
+  testImageFitWiring()
   testThemeExt()
   echo "test_widgets_parity_d.nim passed (chrome constructors + retained tab selection, switch/chip, linear+circular progress, range slider drag/keys/draw, listTile/card/expansionTile/stepper/carousel, date+time pickers, selectableText/textField/image tint, color scheme/text theme/extension colors)."
 

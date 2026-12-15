@@ -153,6 +153,12 @@ proc checkNode(node: JsonNode; idx: int; prevZ: var int; seenIds: var HashSet[st
           errs.add(fmt"{p}.{stName}.gradient: invalid gradient.")
       if stObj.hasKey("transform") and stObj["transform"].kind != JObject:
         errs.add(fmt"{p}.{stName}.transform: expected Transform2D object.")
+  if node.hasKey("fit") and
+     (node["fit"].kind != JString or
+      node["fit"].getStr() notin ["fill", "contain", "cover", "fitWidth", "fitHeight", "none", "scaleDown"]):
+    errs.add(fmt"{p}.fit: invalid BoxFit value.")
+  if node.hasKey("imageId") and node["imageId"].kind != JString:
+    errs.add(fmt"{p}.imageId: expected string.")
   if node.hasKey("svgPaths") and node["svgPaths"].kind != JArray:
     errs.add(fmt"{p}.svgPaths: expected array.")
   if node.hasKey("transitions") and node["transitions"].kind != JArray:
@@ -285,6 +291,10 @@ proc validateIrJson*(root: JsonNode): seq[string] =
         let im = imgs[idx]
         if im.kind != JObject or im.getOrDefault("id").getStr().len == 0:
           result.add(fmt"images[{idx}]: invalid image asset entry.")
+        else:
+          for dk in ["width", "height"]:
+            if im.hasKey(dk) and (im[dk].kind != JInt or im[dk].getInt() < 1):
+              result.add(fmt"images[{idx}].{dk}: must be integer >= 1.")
   if root.hasKey("animations"):
     let anims = root["animations"]
     if anims.kind != JArray:

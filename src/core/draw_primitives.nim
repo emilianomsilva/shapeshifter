@@ -5,8 +5,8 @@
 ## (post-audit dedupe, Phase 21); breaking the draw_builder<->draw_viewport
 ## import cycle in the process.
 
-import std/math
-import contracts/[draw_cmd, geometry, style]
+import std/[base64, math]
+import contracts/[draw_cmd, geometry, layout_ext_types, nodes, style]
 
 const
   TransparentColor* = Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 0'u8)
@@ -148,3 +148,121 @@ proc emitBoxRect*(rect: Rect; style: VisualStyle; effOpacity: float32; cmds: var
     edgeWidths: effEdgeWidths(style), edgeColors: effEdgeColors(style, effOpacity),
     hasEdgeBorders: style.hasEdgeBorders
   ))
+
+# ---- Image metadata + BoxFit draw-rect / UV-srcRect math (WF-01) ----
+
+func readBe32(raw: string; off: int): int32 {.inline.} =
+  let v = (int64(ord(raw[off])) shl 24) or (int64(ord(raw[off + 1])) shl 16) or
+          (int64(ord(raw[off + 2])) shl 8) or int64(ord(raw[off + 3]))
+  int32(min(v, int64(high(int32))))
+
+proc sniffImageSize*(dataBase64: string): tuple[w, h: int32] =
+  ## Pure header sniff for PNG/GIF/JPEG baked assets (no stb_image dependency).
+  result = (0'i32, 0'i32)
+  if dataBase64.len == 0:
+    return
+  var raw = ""
+  try:
+    raw = decode(dataBase64)
+  except CatchableError:
+    return
+  if raw.len >= 24 and raw[0 .. 7] == "\x89PNG\r\n\x1a\n" and raw[12 .. 15] == "IHDR":
+    result = (readBe32(raw, 16), readBe32(raw, 20))
+    return
+  if raw.len >= 10 and (raw[0 .. 5] == "GIF87a" or raw[0 .. 5] == "GIF89a"):
+    result = (int32(ord(raw[6])) or (int32(ord(raw[7])) shl 8),
+              int32(ord(raw[8])) or (int32(ord(raw[9])) shl 8))
+    return
+  if raw.len >= 4 and ord(raw[0]) == 0xFF and ord(raw[1]) == 0xD8:
+    var i = 2
+    while i + 3 < raw.len:
+      if ord(raw[i]) != 0xFF:
+        inc i
+        continue
+      while i < raw.len and ord(raw[i]) == 0xFF: inc i
+      if i >= raw.len: break
+      let marker = ord(raw[i]); inc i
+      if marker == 0xD8 or marker == 0xD9 or marker == 0x01 or
+         (marker >= 0xD0 and marker <= 0xD7):
+        continue
+      if i + 1 >= raw.len: break
+      let segLen = int(ord(raw[i])) shl 8 or int(ord(raw[i + 1]))
+      if segLen < 2: break
+      if marker in [0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7,
+                    0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF]:
+        if i + 6 < raw.len:
+          result = (int32((ord(raw[i + 5]) shl 8) or ord(raw[i + 6])),
+                    int32((ord(raw[i + 3]) shl 8) or ord(raw[i + 4])))
+        break
+      i += segLen
+
+proc imageAssetDims*(a: ImageAsset): tuple[w, h: int32] =
+  if a.width > 0'i32 and a.height > 0'i32: (a.width, a.height)
+  else: sniffImageSize(a.dataBase64)
+
+proc imageDimsById*(images: openArray[ImageAsset]; id: string): tuple[w, h: int32] =
+  for a in images:
+    if a.id == id:
+      return imageAssetDims(a)
+  result = (0'i32, 0'i32)
+
+proc fitImageRect*(dst: Rect; srcW, srcH: int32; fit: BoxFit):
+    tuple[rect: Rect, srcRect: Rect, hasSrcRect: bool] =
+  ## Computes the draw rect and UV-normalized source crop for all 7 BoxFit modes.
+  ## Missing dimensions fall back to legacy full-rect stretch.
+  result = (rect: dst, srcRect: Rect(x: 0.0'f32, y: 0.0'f32, w: 1.0'f32, h: 1.0'f32),
+            hasSrcRect: false)
+  if dst.w <= 0.0'f32 or dst.h <= 0.0'f32 or srcW <= 0'i32 or srcH <= 0'i32:
+    return
+  let sw = float32(srcW)
+  let sh = float32(srcH)
+  let srcAspect = sw / sh
+  let dstAspect = dst.w / dst.h
+  case fit
+  of bfFill:
+    discard
+  of bfContain:
+    var dw = dst.w
+    var dh = dst.w / srcAspect
+    if dh > dst.h:
+      dh = dst.h
+      dw = dh * srcAspect
+    result.rect = Rect(x: dst.x + (dst.w - dw) * 0.5'f32,
+                       y: dst.y + (dst.h - dh) * 0.5'f32, w: dw, h: dh)
+  of bfCover:
+    if dstAspect > srcAspect:
+      let cropH = srcAspect / dstAspect
+      result.srcRect = Rect(x: 0.0'f32, y: (1.0'f32 - cropH) * 0.5'f32,
+                            w: 1.0'f32, h: cropH)
+    else:
+      let cropW = dstAspect / srcAspect
+      result.srcRect = Rect(x: (1.0'f32 - cropW) * 0.5'f32, y: 0.0'f32,
+                            w: cropW, h: 1.0'f32)
+    result.hasSrcRect = true
+  of bfFitWidth:
+    let dh = dst.w / srcAspect
+    result.rect = Rect(x: dst.x, y: dst.y + (dst.h - dh) * 0.5'f32,
+                       w: dst.w, h: dh)
+  of bfFitHeight:
+    let dw = dst.h * srcAspect
+    result.rect = Rect(x: dst.x + (dst.w - dw) * 0.5'f32, y: dst.y,
+                       w: dw, h: dst.h)
+  of bfNoneFit:
+    let nx = dst.x + (dst.w - sw) * 0.5'f32
+    let ny = dst.y + (dst.h - sh) * 0.5'f32
+    let vx0 = max(dst.x, nx)
+    let vy0 = max(dst.y, ny)
+    let vx1 = min(dst.x + dst.w, nx + sw)
+    let vy1 = min(dst.y + dst.h, ny + sh)
+    if vx1 > vx0 and vy1 > vy0:
+      result.rect = Rect(x: vx0, y: vy0, w: vx1 - vx0, h: vy1 - vy0)
+      if (vx1 - vx0) < sw - 0.001'f32 or (vy1 - vy0) < sh - 0.001'f32:
+        result.srcRect = Rect(x: (vx0 - nx) / sw, y: (vy0 - ny) / sh,
+                              w: (vx1 - vx0) / sw, h: (vy1 - vy0) / sh)
+        result.hasSrcRect = true
+  of bfScaleDown:
+    let scale = min(1.0'f32, min(dst.w / sw, dst.h / sh))
+    let dw = sw * scale
+    let dh = sh * scale
+    result.rect = Rect(x: dst.x + (dst.w - dw) * 0.5'f32,
+                       y: dst.y + (dst.h - dh) * 0.5'f32, w: dw, h: dh)

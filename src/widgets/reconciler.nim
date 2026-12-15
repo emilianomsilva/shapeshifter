@@ -1,7 +1,7 @@
 ## Pure Keyed Reconciler & Dual-Authoring Hybrid Bridges (BakedView + ViewportMount).
 ## Layer 2.5 (widgets): imports contracts/*, core/*, ./[constraints, flex_layout, theme, widget_types] ONLY.
 
-import std/[math, strutils, tables]
+import std/[math, tables]
 import contracts/[animation_types, events, geometry, i18n_types, nodes, style, widget_types]
 import core/[flex_solver, i18n, interaction]
 import ./[animation, catalog_icons, constraints, document_widget, flex_layout, flex_leaf, navigator, scope, theme, widget_types]
@@ -10,70 +10,16 @@ import ./reconciler_state
 export reconciler_state
 
 
-proc markTreeRetainedSeen(w: Widget; path: string; ownerScope: string;
-                          retained: var RetainedStateStore) =
-  ## AUDIT IMP-07: retained entries of widgets that are still in the tree but
-  ## are not emitted this frame (visible=false, wkOffstage, non-top navigator
-  ## route, non-selected tab/page) must survive the sweep. Ids mirror the
-  ## layout path convention (`w.id` when set, else `path & "_" & childIndex`;
-  ## scaffold slots use `_top/_side/_body/_status`).
-  let aid = if w.id.len > 0: w.id else: path
-  if aid in retained:
-    var st = retained[aid]
-    if st.ownerScope == ownerScope:
-      st.seenInFrame = true
-      retained[aid] = st
-  if w.kind == wkBakedView:
-    ## Baked-view children are keyed `host__node`; keep them while the host lives.
-    let prefix = aid & "__"
-    var bakedKeys: seq[string] = @[]
-    for k in retained.keys:
-      if k.startsWith(prefix): bakedKeys.add(k)
-    for k in bakedKeys:
-      var bakedState = retained[k]
-      if bakedState.ownerScope == ownerScope:
-        bakedState.seenInFrame = true
-        retained[k] = bakedState
-  if w.kind == wkScaffold:
-    const SlotPaths = ["_top", "_side", "_body", "_status"]
-    for i, ch in w.children:
-      if i < SlotPaths.len:
-        markTreeRetainedSeen(ch, path & SlotPaths[i], ownerScope, retained)
-    return
-  for i, ch in w.children:
-    markTreeRetainedSeen(ch, path & "_" & $i, ownerScope, retained)
-
-proc shiftSubtreeY(ln: var LaidOutNode; dy: float32) =
-  ## Offsets a laid-out subtree vertically (singleChildScroll scrolling):
-  ## descendant rects are absolute after layout, so the whole subtree must
-  ## move together — shifting only the direct child left it unchanged.
-  ln.rect.y += dy
-  for i in 0 .. ln.children.high:
-    shiftSubtreeY(ln.children[i], dy)
-
-proc shiftSubtreeX(ln: var LaidOutNode; dx: float32) =
-  ln.rect.x += dx
-  for i in 0 .. ln.children.high:
-    shiftSubtreeX(ln.children[i], dx)
-
-proc laidContentBottom(ln: LaidOutNode): float32 =
-  ## Lowest descendant bottom edge (recursive): laid-out container rects are
-  ## clamped to their slot, so scroll extents must walk the whole subtree.
-  result = ln.rect.y + ln.rect.h
-  for ch in ln.children:
-    result = max(result, laidContentBottom(ch))
-
-proc laidContentRight(ln: LaidOutNode): float32 =
-  result = ln.rect.x + ln.rect.w
-  for ch in ln.children:
-    result = max(result, laidContentRight(ch))
-
 proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, curParent: string;
                         retained: var RetainedStateStore; store: I18nStore;
                         bakedScreens: Table[string, ScreenIR]; outNodes: var seq[InteractiveNode];
-                        layoutRects: ptr Table[string, Rect]) =
+                        layoutRects: ptr Table[string, Rect];
+                        focusGroup = ""; skipFocus = false; semExcluded = false) =
   if not ln.widget.visible: return
   let w = ln.widget
+  let curGroup = if w.focusGroup.len > 0: w.focusGroup else: focusGroup
+  let curSkip = skipFocus or w.skipFocus
+  let curExcl = semExcluded or w.semExcluded
   if layoutRects != nil: layoutRects[][ln.autoId] = ln.rect
 
   if w.kind == wkBakedView:
@@ -84,6 +30,9 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
         visible: true, baseVisible: true,
         styleNormal: baseVisualStyle(theme, Color(), Color(), theme.textMain, 400'i32, 0.0'f32, 0.0'f32, 0.0'f32)
       )
+      host.focusGroup = curGroup
+      host.skipFocus = curSkip
+      host.excludeSemantics = curExcl
       outNodes.add(host)
       var bs = bakedScreens[w.bakedScreenId]
       applyThemeToScreen(bs, theme)
@@ -124,7 +73,8 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
           if ch.widget.id == topRoute or ch.autoId == topRoute:
             chosen = ch; break
       emitNodeFromWidget(chosen, theme, ownerScope, curClip, curParent,
-                         retained, store, bakedScreens, outNodes, layoutRects)
+                         retained, store, bakedScreens, outNodes, layoutRects,
+                         curGroup, curSkip, curExcl)
     return
 
   var nextClip = curClip; var emitPanel = true
@@ -189,12 +139,17 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
       textVAlign: tvCenter, cursor: w.cursor, disabled: w.disabled, visible: true, baseVisible: true
     )
     n.icon = resolvedIconSpec(w, stN.textColor)
+    n.fit = w.fit
     if w.kind in {wkButton, wkIconButton} and w.iconPaths.len > 0: n.svgPaths = w.iconPaths
     if w.semLabel.len > 0: n.a11yLabel = w.semLabel
     n.a11yHint = w.semHint
     n.a11yValue = w.semValue
+    n.focusGroup = curGroup
+    n.skipFocus = curSkip
+    n.excludeSemantics = curExcl
     if w.imgId.len > 0: n.imageId = w.imgId
-    if w.kind == wkImage: n.a11yRole = "image"
+    if w.semRole.len > 0: n.a11yRole = w.semRole
+    elif w.kind == wkImage: n.a11yRole = "image"
     if w.kind == wkAnimatedOpacity:
       n.styleNormal.opacity = touchAnimState(retained, ln.autoId, ownerScope,
                                              w.progValue, w.animDuration)
@@ -294,7 +249,7 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
                                  ownerScope, retained, w.onMountHook, w.onUnmountHook)
     if w.kind == wkDocument:
       adoptDocumentProps(retained, ln.autoId, ownerScope, w)
-    if w.focusGroup.len > 0: tagFocusGroup(ln.autoId, w.focusGroup, retained)
+    if w.focusGroup.len > 0: tagFocusGroup(ln.autoId, w.focusGroup, retained, ownerScope)
     if w.kind == wkScene2D: (n.scene2d = w.scene2d; n.hasScene2d = true)
     elif w.kind == wkScene3D: (n.scene3d = w.scene3d; n.hasScene3d = true)
     if w.kind == wkSelectableText:
@@ -347,7 +302,7 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
     ## AUDIT §5.2: no-panel wrappers still register focus groups, and
     ## wkMouseRegion emits an invisible nkIcon hit node carrying its cursor
     ## (nkPanel is skipped by hit-testing, so the cursor was dropped).
-    if w.focusGroup.len > 0: tagFocusGroup(ln.autoId, w.focusGroup, retained)
+    if w.focusGroup.len > 0: tagFocusGroup(ln.autoId, w.focusGroup, retained, ownerScope)
     if w.kind == wkMouseRegion:
       var mn = InteractiveNode(
         id: ln.autoId, kind: nkIcon, zOrder: int32(outNodes.len),
@@ -355,6 +310,9 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
         visible: true, baseVisible: true, cursor: w.cursor,
         styleNormal: baseVisualStyle(theme, Color(), Color(), theme.textMain, 400'i32, 0.0'f32, 0.0'f32, 0.0'f32))
       mn.icon = emptyIconSpec()
+      mn.focusGroup = curGroup
+      mn.skipFocus = curSkip
+      mn.excludeSemantics = curExcl
       outNodes.add(mn)
       nodeParent = ln.autoId
 
@@ -384,6 +342,12 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
       scScrollY = clamp(scScrollY, 0.0'f32, max(0.0'f32, contentB - (ln.rect.y + ln.rect.h)))
   for ch0 in ln.children:
     var ch = ch0
+    if w.kind == wkSemantics:
+      ## Raw wkSemantics wrappers propagate label/hint/value/role to children.
+      if w.semLabel.len > 0: ch.widget.semLabel = w.semLabel
+      if w.semHint.len > 0: ch.widget.semHint = w.semHint
+      if w.semValue.len > 0: ch.widget.semValue = w.semValue
+      if w.semRole.len > 0: ch.widget.semRole = w.semRole
     if scScrollY != 0.0'f32:
       shiftSubtreeY(ch, -scScrollY)
     if scScrollX != 0.0'f32:
@@ -392,11 +356,20 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
       let childKey = if ch.widget.id.len > 0: ch.widget.id else: ch.autoId
       let swVal = switcherOpacity(retained, ln.autoId, ownerScope, childKey, w.animDuration)
       let beforeIdx = outNodes.len
-      emitNodeFromWidget(ch, theme, ownerScope, nextClip, nodeParent, retained, store, bakedScreens, outNodes, layoutRects)
+      emitNodeFromWidget(ch, theme, ownerScope, nextClip, nodeParent, retained, store,
+                         bakedScreens, outNodes, layoutRects, curGroup, curSkip, curExcl)
       if outNodes.len > beforeIdx:
         outNodes[beforeIdx].styleNormal.opacity *= swVal
     else:
-      emitNodeFromWidget(ch, theme, ownerScope, nextClip, nodeParent, retained, store, bakedScreens, outNodes, layoutRects)
+      if w.kind == wkFittedBox and (ch.widget.kind == wkImage or ch.widget.imgId.len > 0):
+        var fitted = ch
+        fitted.widget.fit = w.fit
+        fitted.rect = ln.rect
+        emitNodeFromWidget(fitted, theme, ownerScope, nextClip, nodeParent, retained, store,
+                           bakedScreens, outNodes, layoutRects, curGroup, curSkip, curExcl)
+      else:
+        emitNodeFromWidget(ch, theme, ownerScope, nextClip, nodeParent, retained, store,
+                           bakedScreens, outNodes, layoutRects, curGroup, curSkip, curExcl)
 
   emitPostChildChrome(w, ln, theme, ownerScope, nextClip, retained, outNodes)
 
