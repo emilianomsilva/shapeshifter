@@ -11,6 +11,7 @@ import ./mocks/mock_backends
 import ./[conformance_v2, conformance_v2_p12, conformance_v2_p13, conformance_v2_widgets, conformance_golden, conformance_vectors_motion, conformance_vectors_widgets, conformance_vectors_catalog, conformance_vectors_widget_events]
 import ./conformance_runner_helpers
 import ./repo_root_helper
+import ./suite_watchdog
 
 proc runAnchorSuite() =
   let suite = parseJson(readFile("spec/conformance/test_anchor_solver_v1.json"))
@@ -289,30 +290,53 @@ proc runVirtualListAndDrawSuite() =
 
 proc main() =
   ensureRepoRoot()
+  watchdogInit()
+  defer: watchdogShutdown()
   echo "Running universal conformance suites..."
   var suiteCount = 0
-  inc suiteCount; runAnchorSuite()
-  inc suiteCount; runInteractionSuite()
-  inc suiteCount; runUtf8TextSuite()
-  inc suiteCount; runI18nSuite()
-  inc suiteCount; runVirtualListAndDrawSuite()
-  inc suiteCount; runPhase7VisualsV2Suite()
-  inc suiteCount; runPhase8MotionAndOverlayV2Suite()
-  inc suiteCount; runPhase9TypographyBidiV2Suite()
-  inc suiteCount; runFlexSolverV2Suite()
-  inc suiteCount; runA11yAndOsV2Suite()
-  inc suiteCount; runPhase12ReactiveV2Suite()
-  inc suiteCount; runPhase13TablesFormsV2Suite()
-  inc suiteCount; runWidgetLayoutV1Suite()
-  runWidgetLayoutVectorExtensions(parseJson(readFile("spec/conformance/test_widget_layout_v1.json")))
-  inc suiteCount; runWidgetReconcilerV1Suite()
-  inc suiteCount; runWidgetFormsV1Suite()
-  inc suiteCount; runWidgetEventsV1Suite()
-  let widgetEventsDoc = parseJson(readFile("spec/conformance/test_widget_events_v1.json"))
-  runWidgetEventsVectorExtensions(widgetEventsDoc)
-  runCatalogVectorExtensions(widgetEventsDoc)
-  inc suiteCount; runWidgetWrapV1Suite()
-  inc suiteCount; runGoldenPixelsV1Suite()
+  withSuiteWatchdog("anchor_solver_v1"):
+    inc suiteCount; runAnchorSuite()
+  withSuiteWatchdog("interaction_v1"):
+    inc suiteCount; runInteractionSuite()
+  withSuiteWatchdog("utf8_text_editing_v1"):
+    inc suiteCount; runUtf8TextSuite()
+  withSuiteWatchdog("i18n_v1"):
+    inc suiteCount; runI18nSuite()
+  withSuiteWatchdog("virtual_list_and_draw_v1"):
+    inc suiteCount; runVirtualListAndDrawSuite()
+  withSuiteWatchdog("phase7_visuals_v2"):
+    inc suiteCount; runPhase7VisualsV2Suite()
+  withSuiteWatchdog("phase8_motion_and_overlay_v2"):
+    inc suiteCount; runPhase8MotionAndOverlayV2Suite()
+  withSuiteWatchdog("phase9_typography_bidi_v2"):
+    inc suiteCount; runPhase9TypographyBidiV2Suite()
+  withSuiteWatchdog("flex_solver_v2"):
+    inc suiteCount; runFlexSolverV2Suite()
+  withSuiteWatchdog("a11y_and_os_v2"):
+    inc suiteCount; runA11yAndOsV2Suite()
+  withSuiteWatchdog("phase12_reactive_v2"):
+    inc suiteCount; runPhase12ReactiveV2Suite()
+  withSuiteWatchdog("phase13_tables_forms_v2"):
+    inc suiteCount; runPhase13TablesFormsV2Suite()
+  withSuiteWatchdog("widget_layout_v1"):
+    inc suiteCount; runWidgetLayoutV1Suite()
+  withSuiteWatchdog("widget_layout_vector_extensions"):
+    runWidgetLayoutVectorExtensions(parseJson(readFile("spec/conformance/test_widget_layout_v1.json")))
+  withSuiteWatchdog("widget_reconciler_v1"):
+    inc suiteCount; runWidgetReconcilerV1Suite()
+  withSuiteWatchdog("widget_forms_v1"):
+    inc suiteCount; runWidgetFormsV1Suite()
+  withSuiteWatchdog("widget_events_v1"):
+    inc suiteCount; runWidgetEventsV1Suite()
+  withSuiteWatchdog("widget_events_catalog_extensions"):
+    let widgetEventsDoc = parseJson(readFile("spec/conformance/test_widget_events_v1.json"))
+    runWidgetEventsVectorExtensions(widgetEventsDoc)
+    runCatalogVectorExtensions(widgetEventsDoc)
+  withSuiteWatchdog("widget_wrap_v1"):
+    inc suiteCount; runWidgetWrapV1Suite()
+  withSuiteWatchdog("golden_pixels_v1"):
+    inc suiteCount; runGoldenPixelsV1Suite()
+  watchdogShutdown()
   echo "ALL " & $suiteCount & " CONFORMANCE SUITES PASSED 100%."
 
 when isMainModule:

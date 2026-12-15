@@ -23,6 +23,12 @@ Automated tests are the deterministic feedback loop that keeps AI-maintained cod
 
 Five headless modules (`test_direct_coverage`, `test_direct_coverage_core_b`, `test_direct_coverage_widgets`, `test_direct_coverage_widgets_b`, `test_direct_coverage_backends`) import previously transitive-only modules directly and assert their behavior with the deterministic mock measurer: core breakpoint/easing/grid/icon vectors/IR loaders; mesh builders, docking, inspector, class deltas, physics, text wrap/scrollbars, document view, and scene2d; widget catalog chrome/icons/media/surfaces, theme_ext, scope, animation, notifier, scroll/semantics/widgets_core; event router, navigator, reconciler mount/state, and document_widget; and headless backend helpers (SDL ABI/popup math, Wayland descriptors, SVG, software/GL-3D mock/Vulkan shapes, font fallback). `tests/test_all.nim` imports all five and invokes their exported `run*Tests*` procs directly from `main()` (no wrapper), so the audit's guarded unit-suite count includes them and totals 42 (37 plus 5). Keep suite counts in README, AGENTS, CONTRIBUTING, docs/03, docs/09, and docs/11 aligned whenever a suite is added or removed.
 
+### 1.3 Per-Suite Timeout Watchdog (TA-07)
+
+`tests/test_all.nim` and `tests/test_conformance.nim` wrap each suite call in `withSuiteWatchdog("<name>")` from `tests/suite_watchdog.nim`. After `ensureRepoRoot()`, the runner calls `watchdogInit()`, which reads env `SS_SUITE_TIMEOUT_MS` (default `120000` ms; `0` disables the watchdog). A lightweight background thread polls the active suite name and `std/monotimes` start time; if a suite exceeds the limit it prints `SUITE TIMEOUT: <name> exceeded <limit>ms ...` to stderr and exits immediately with code `124`. `watchdogShutdown()` stops and joins the thread at the end of `main()` (also via `defer`), so healthy runs exit normally without the thread keeping the process alive.
+
+Limitations: this watchdog detects hangs only; it does not provide process isolation. Suites still run sequentially in a single process, and a `doAssert` panic under `--panics:on` aborts without unwinding `defer`/cleanup, so per-suite subprocess isolation and abort-safe cleanup remain future work. Standalone self-test (not part of `nimble gate`): `nim c -r tests/suite_watchdog.nim -- --self-test` verifies timeout override/env exit `124` with the named diagnostic, healthy shutdown exit `0`, and `0`-disabled exit `0`.
+
 ---
 
 ## 2. Deterministic Headless Mocks (`tests/mocks/mock_backends.nim`)
