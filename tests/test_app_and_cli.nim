@@ -66,6 +66,9 @@ proc testCliConsistency() =
         break
   doAssert expectedVersion.len > 0 and ShapeshifterVersion == expectedVersion
   doAssert resolveRepoHome() == getCurrentDir()
+  let cliSource = readFile("src/cli/shapeshifter_cli.nim")
+  doAssert "Core quality gate" in cliSource
+  doAssert "mirrors nimble gate" notin cliSource
 
   let parsed = parseExtractArgs(@[
     "in.html", "-o", "out.json", "--theme-out", "theme.json",

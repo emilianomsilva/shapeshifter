@@ -1,6 +1,7 @@
 ## Host-portable build profiles and quality-gate command lists for the CLI.
-## Mirrors scripts/showcase.nim per-OS linker flags and shapeshifter.nimble's
-## `gate` task so CLI behavior cannot drift from the canonical tooling.
+## Build flags mirror scripts/showcase.nim; `gateCommands` is the core gate
+## sequence matching docs/02_ARCHITECTURE.md (`nimble gate` additionally runs
+## test_watchdog, test_abi_stress, and test_so).
 
 import std/os
 
@@ -35,7 +36,8 @@ proc buildNimArgs*(releaseMode, tinyMode: bool; osName: string): seq[string] =
   result.add("src/app/main.nim")
 
 proc gateCommands*(): seq[seq[string]] =
-  ## Exact argv sequence for `nimble gate`: core checks, 8 app `nim check`s,
+  ## Core gate argv sequence for `shapeshifter check -nim` (docs/02_ARCHITECTURE.md):
+  ## audit, unit tests, conformance, WASM ABI, templates/showcase, 8 app `nim check`s,
   ## Node mock-canvas host tests, and the loopback server regression.
   result = @[
     @["nim", "c", "-r", "tools/audit/audit.nim"],
