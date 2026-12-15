@@ -226,8 +226,7 @@ proc stopBrowserProcess(process: Process) =
   else:
     let pid = Pid(process.processID)
     var groupSignaled = false
-    if pid > 0 and getpgid(pid) == pid:
-      discard posix.kill(-pid, SIGTERM)
+    if pid > 0 and posix.kill(-pid, SIGTERM) == 0:
       groupSignaled = true
     if not groupSignaled:
       try:
@@ -235,14 +234,14 @@ proc stopBrowserProcess(process: Process) =
       except CatchableError:
         discard
     if process.waitForExit(timeout = 1500) == -1 and process.running():
-      if pid > 0 and (groupSignaled or getpgid(pid) == pid):
+      if groupSignaled:
         discard posix.kill(-pid, SIGKILL)
       try:
         process.kill()
       except CatchableError:
         discard
       discard process.waitForExit(timeout = 1000)
-    if pid > 0 and (groupSignaled or getpgid(pid) == pid):
+    if pid > 0:
       for _ in 0 ..< 40:
         if posix.kill(-pid, 0) != 0:
           break
@@ -301,11 +300,12 @@ proc buildChromeArgs(cfg: BrowserConfig; fileUrl, profileDir, headlessFlag: stri
 proc startChromeProcess(browserBin: string; args: seq[string]): Process =
   ## Starts Chrome with inherited stdout/stderr (no undrained pipes) in its own
   ## POSIX process group so closeBrowser can terminate renderer children.
-  result = startProcess(browserBin, args = args, options = {poUsePath, poParentStreams})
-  when not defined(windows):
-    let pid = Pid(result.processID)
-    if pid > 0:
-      discard setpgid(pid, pid)
+  ## poDaemon sets POSIX_SPAWN_SETPGROUP atomically (post-spawn setpgid races exec).
+  when defined(windows):
+    result = startProcess(browserBin, args = args, options = {poUsePath, poParentStreams})
+  else:
+    result = startProcess(browserBin, args = args,
+                          options = {poUsePath, poParentStreams, poDaemon})
 
 proc launchHeadlessBrowser*(cfg: BrowserConfig; htmlPath: string): LaunchedBrowser =
   ## Launches headless Chrome/Chromium pointed at htmlPath using an isolated

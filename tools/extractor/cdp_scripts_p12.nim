@@ -121,26 +121,45 @@ function ssCollectExtractionWarnings() {
       warnings.push("Shadow DOM root ignored on '" + ssNodeDesc(el) + "' (shadow DOM content is not extracted)");
     }
     const cs = getComputedStyle(el);
-    if (cs.backgroundImage && cs.backgroundImage !== "none" &&
-        !/^(linear|radial)-gradient\(/i.test(cs.backgroundImage.trim())) {
-      warnings.push("Unsupported background-image on '" + ssNodeDesc(el) + "': " + cs.backgroundImage.slice(0, 48));
+    const bgImg = (cs.backgroundImage || "").trim();
+    const bgLayers = (bgImg && bgImg !== "none") ? ssSplitTopLevel(bgImg, ",") : [];
+    const firstBgLayer = bgLayers.length > 0 ? bgLayers[0] : "";
+    if (bgImg && bgImg !== "none" && !/^(linear|radial)-gradient\(/i.test(bgImg)) {
+      warnings.push("Unsupported background-image on '" + ssNodeDesc(el) + "': " + bgImg.slice(0, 48));
+    } else if (/url\(/i.test(bgImg)) {
+      warnings.push("background-image url(...) on '" + ssNodeDesc(el) + "' not extracted");
     }
-    if (/gradient\(/i.test(cs.backgroundImage || "") && ssSplitTopLevel(cs.backgroundImage, ",").length > 1) {
-      warnings.push("Multiple gradient/background layers on '" + ssNodeDesc(el) + "': only the first gradient is extracted");
+    if (bgLayers.length > 1) {
+      warnings.push("Multiple gradient/background layers on '" + ssNodeDesc(el) + "': only the first layer is extracted");
+    }
+    if (/^radial-gradient\(/i.test(firstBgLayer)) {
+      const open = firstBgLayer.indexOf("(");
+      const inner = firstBgLayer.endsWith(")") ? firstBgLayer.slice(open + 1, -1) : firstBgLayer.slice(open + 1);
+      const rparts = ssSplitTopLevel(inner, ",");
+      if (rparts.length > 0 && !ssParseRadialCenter(rparts[0]).supported) {
+        warnings.push("Radial gradient center on '" + ssNodeDesc(el) + "' uses unsupported units; approximated as 50% 50%");
+      }
     }
     if (cs.strokeDasharray && cs.strokeDasharray !== "none" && cs.strokeDasharray.trim() !== "") {
       warnings.push("SVG stroke-dasharray on '" + ssNodeDesc(el) + "' not extracted (paths flatten to solid polylines)");
     }
     if (cs.transform && cs.transform !== "none") {
-      const m2 = cs.transform.match(/^matrix\(([^)]+)\)$/);
-      if (m2) {
-        const p = m2[1].split(",").map(v => parseFloat(v.trim()) || 0);
-        if (p.length >= 4 && (Math.abs(p[1]) > 1e-3 || Math.abs(p[2]) > 1e-3)) {
-          warnings.push("Rotation/skew transform on '" + ssNodeDesc(el) + "' approximated as scale+translate");
+      const tm = cs.transform.trim();
+      if (/^matrix3d\(/i.test(tm)) {
+        warnings.push("3D transform on '" + ssNodeDesc(el) + "' approximated as scale+translate");
+      } else {
+        const m2 = tm.match(/^matrix\(([^)]+)\)$/);
+        if (m2) {
+          const p = m2[1].split(",").map(v => parseFloat(v.trim()) || 0);
+          if (p.length >= 4 && (Math.abs(p[1]) > 1e-3 || Math.abs(p[2]) > 1e-3)) {
+            warnings.push("Rotation/skew transform on '" + ssNodeDesc(el) + "' approximated as scale+translate");
+          }
         }
       }
     }
-    if (el.tagName === "IMG" && (el.naturalWidth > 2048 || el.naturalHeight > 2048)) {
+    if (el.tagName === "IMG" && (!el.complete || el.naturalWidth <= 0 || el.naturalHeight <= 0)) {
+      warnings.push("Image on '" + ssNodeDesc(el) + "' failed to load or has zero natural size; not extracted");
+    } else if (el.tagName === "IMG" && (el.naturalWidth > 2048 || el.naturalHeight > 2048)) {
       warnings.push("Oversized <img> (" + el.naturalWidth + "x" + el.naturalHeight + ") on '" + ssNodeDesc(el) + "' re-encoded full-res");
     }
     for (const pseudo of ["::before", "::after"]) {
@@ -166,6 +185,29 @@ function ssCollectExtractionWarnings() {
     }
     if (svg.querySelector("defs, use")) {
       warnings.push("SVG <defs>/<use> ignored on '" + ssNodeDesc(svg) + "' (flattened shapes only)");
+    }
+    for (const sh of svg.querySelectorAll("path,rect,circle,ellipse,line,polyline,polygon")) {
+      const scs = getComputedStyle(sh);
+      const shDesc = ssNodeDesc(sh);
+      if ((scs.fillRule || "").trim().toLowerCase() === "evenodd") {
+        warnings.push("SVG fill-rule 'evenodd' on '" + shDesc + "' approximated as nonzero fill");
+      }
+      if (/^url\(/i.test((scs.fill || "").trim()) || /^url\(/i.test((scs.stroke || "").trim())) {
+        warnings.push("SVG paint url(...) on '" + shDesc + "' not extracted");
+      }
+      const fo = parseFloat(scs.fillOpacity || "1");
+      const so = parseFloat(scs.strokeOpacity || "1");
+      if ((!Number.isNaN(fo) && fo < 0.999) || (!Number.isNaN(so) && so < 0.999)) {
+        warnings.push("SVG fill/stroke opacity on '" + shDesc + "' not extracted");
+      }
+      const tag = sh.tagName.toLowerCase();
+      const curved = tag === "circle" || tag === "ellipse" ||
+        (tag === "path" && /[csqta]/i.test(sh.getAttribute("d") || ""));
+      try {
+        if (curved && typeof sh.getTotalLength === "function" && sh.getTotalLength() > 192) {
+          warnings.push("SVG curve on '" + shDesc + "' exceeds 48-segment flatten cap");
+        }
+      } catch (e) {}
     }
   }
   return warnings;

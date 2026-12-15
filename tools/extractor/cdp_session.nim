@@ -190,57 +190,84 @@ proc parseRect(r: JsonNode): Rect =
     h: float32(r["h"].getFloat())
   )
 
-proc inlineSpriteImageSrcs(node: JsonNode; htmlDir: string; images: var seq[JsonNode]): JsonNode =
-  ## Phase 18.4: inline `<ss-sprite kind="image" src="...">` sources as baked
-  ## ImageAssets. Local paths (relative to the HTML file) and data: URIs are
-  ## supported; http(s) URLs are intentionally NOT fetched (offline build,
-  ## no network in the extractor) — their imageSrc is dropped with no asset.
+proc spriteDropWarning(warnings: var seq[string]; node: JsonNode; src, reason: string) =
+  let idNode = if node.kind == JObject: node.getOrDefault("id") else: nil
+  let nid = if idNode != nil and idNode.kind == JString: idNode.getStr() else: ""
+  let who = if nid.len > 0: "'" & nid & "'" else: "sprite"
+  let shown = if src.len > 64: src[0 ..< 64] & "..." else: src
+  reportWarning(warnings, fmt"Sprite image {who} src '{shown}' {reason}")
+
+proc inlineSpriteImageSrcs(node: JsonNode; htmlDir: string; images: var seq[JsonNode];
+                           warnings: var seq[string]): JsonNode =
+  ## Phase 18.4: inline `<ss-sprite kind="image" src="...">`; local/data URIs only, drops warn.
   result = node
   case node.kind
   of JObject:
     if node.hasKey("imageSrc"):
       let src = node["imageSrc"].getStr()
       node.delete("imageSrc")
-      if src.len > 0 and node.getOrDefault("imageId").getStr().len == 0:
+      let existingId = node.getOrDefault("imageId")
+      if existingId == nil or existingId.kind != JString or existingId.getStr().len == 0:
         var mime = ""
         var b64 = ""
-        if src.startsWith("data:"):
-          let comma = src.find(',')
-          if comma > 0 and ";base64" in src[5 ..< comma]:
-            let rawB64 = src[comma + 1 ..< src.len]
-            if rawB64.len <= 22_000_000: # ~16 MiB decoded cap
-              mime = src[5 ..< comma].split(';')[0]
-              b64 = rawB64
-        elif not src.startsWith("http://") and not src.startsWith("https://"):
-          # Audit hardening: resolve symlinks, contain under the HTML directory,
-          # regular file, size cap, and magic-byte sniffing.
-          let absDir = normalizedPath(absolutePath(htmlDir))
-          var absPath = normalizedPath(absolutePath(if src.isAbsolute(): src else: htmlDir / src))
-          if symlinkExists(absPath):
-            absPath = normalizedPath(expandSymlink(absPath))
-          if absPath.startsWith(absDir & $DirSep) and fileExists(absPath):
-            let info = getFileInfo(absPath)
-            if info.kind == pcFile and info.size <= 16_000_000'i64:
-              let bytes = readFile(absPath)
-              if bytes.startsWith("\x89PNG\r\n\x1a\n"):
-                mime = "image/png"; b64 = encode(bytes)
-              elif bytes.startsWith("\xFF\xD8\xFF"):
-                mime = "image/jpeg"; b64 = encode(bytes)
-              elif bytes.startsWith("GIF8"):
-                mime = "image/gif"; b64 = encode(bytes)
+        var drop = if src.len == 0: "dropped (empty src)" else: ""
+        if src.len > 0:
+          if src.startsWith("data:"):
+            let comma = src.find(',')
+            if comma <= 0 or ";base64" notin src[5 ..< comma]:
+              drop = "dropped (unsupported data URI; expected base64)"
+            else:
+              let rawB64 = src[comma + 1 ..< src.len]
+              if rawB64.len == 0:
+                drop = "dropped (empty base64 payload)"
+              elif rawB64.len > 22_000_000: # ~16 MiB decoded cap
+                drop = "dropped (data URI exceeds 16 MiB decoded cap)"
+              else:
+                mime = src[5 ..< comma].split(';')[0]
+                b64 = rawB64
+          elif src.startsWith("http://") or src.startsWith("https://"):
+            drop = "dropped (remote URL not fetched by offline extractor)"
+          else:
+            # Audit hardening: resolve symlinks, contain under HTML dir, regular file, size cap, magic sniff.
+            let absDir = normalizedPath(absolutePath(htmlDir))
+            var absPath = normalizedPath(absolutePath(if src.isAbsolute(): src else: htmlDir / src))
+            if symlinkExists(absPath):
+              absPath = normalizedPath(expandSymlink(absPath))
+            if not absPath.startsWith(absDir & $DirSep):
+              drop = "dropped (path escapes the HTML directory)"
+            elif not fileExists(absPath):
+              drop = "dropped (local file not found)"
+            else:
+              let info = getFileInfo(absPath)
+              if info.kind != pcFile:
+                drop = "dropped (not a regular file)"
+              elif info.size > 16_000_000'i64:
+                drop = "dropped (local file exceeds 16 MB cap)"
+              else:
+                let bytes = readFile(absPath)
+                if bytes.startsWith("\x89PNG\r\n\x1a\n"):
+                  mime = "image/png"; b64 = encode(bytes)
+                elif bytes.startsWith("\xFF\xD8\xFF"):
+                  mime = "image/jpeg"; b64 = encode(bytes)
+                elif bytes.startsWith("GIF8"):
+                  mime = "image/gif"; b64 = encode(bytes)
+                else:
+                  drop = "dropped (unsupported image bytes; expected PNG/JPEG/GIF)"
         if b64.len > 0:
           if mime.len == 0: mime = "image/png"
           let imgId = "img_sprite_" & $images.len
           images.add(%*{"id": imgId, "mimeType": mime, "dataBase64": b64})
           node["imageId"] = %imgId
+        elif drop.len > 0:
+          spriteDropWarning(warnings, node, src, drop)
     var ks: seq[string] = @[]
     for k in node.keys:
       ks.add(k)
     for k in ks:
-      node[k] = inlineSpriteImageSrcs(node[k], htmlDir, images)
+      node[k] = inlineSpriteImageSrcs(node[k], htmlDir, images, warnings)
   of JArray:
     for idx in 0 ..< node.len:
-      node.elems[idx] = inlineSpriteImageSrcs(node.elems[idx], htmlDir, images)
+      node.elems[idx] = inlineSpriteImageSrcs(node.elems[idx], htmlDir, images, warnings)
   of JNull, JBool, JInt, JFloat, JString:
     discard
 
@@ -334,18 +361,28 @@ proc extractScreenIrImpl(cfg: BrowserConfig; htmlPath: string;
       "minH": float64(anc.minH)
     }
 
-  # 3b. 3rd-sample linearity residual check (midpoint viewport)
-  let w3 = (cfg.w1 + cfg.w2) div 2
-  let h3 = (cfg.h1 + cfg.h2) div 2
-  if nodes.len > 0 and w3 != cfg.w1 and w3 != cfg.w2 and h3 != cfg.h1 and h3 != cfg.h2:
+  # 3b. 3rd-sample linearity residual check (midpoint viewport, per valid axis)
+  let w3Raw = (cfg.w1 + cfg.w2) div 2
+  let h3Raw = (cfg.h1 + cfg.h2) div 2
+  let checkW = w3Raw != cfg.w1 and w3Raw != cfg.w2
+  let checkH = h3Raw != cfg.h1 and h3Raw != cfg.h2
+  let w3 = if checkW: w3Raw else: cfg.w1
+  let h3 = if checkH: h3Raw else: cfg.h1
+  if nodes.len > 0 and (checkW or checkH):
     cdp.setViewport(w3, h3)
     let r3Val = cdp.evalJs(SampleR2RectsJs)
-    if r3Val != nil and r3Val.kind == JString:
+    if r3Val == nil or r3Val.kind != JString:
+      reportWarning(warnings, "Third-sample anchor linearity check skipped: missing R3 payload.")
+    else:
       let r3Rects = parseJson(r3Val.getStr())
-      if r3Rects.kind == JArray and r3Rects.len == nodes.len:
+      if r3Rects.kind != JArray or r3Rects.len != nodes.len:
+        reportWarning(warnings, "Third-sample anchor linearity check skipped: R3 node count mismatch.")
+      else:
         for i in 0 ..< nodes.len:
           let errPx = maxAnchorResidual(anchors[i], r1Rects[i], parseRect(r3Rects[i]),
-                                        rw1, rh1, float32(w3), float32(h3))
+                                        rw1, rh1, float32(w3), float32(h3),
+                                        checkX = checkW, checkW = checkW,
+                                        checkY = checkH, checkH = checkH)
           if errPx > 2.0'f32:
             let errStr = formatFloat(float64(errPx), ffDecimal, 1)
             let nodeId = nodes[i]["id"].getStr()
@@ -356,7 +393,7 @@ proc extractScreenIrImpl(cfg: BrowserConfig; htmlPath: string;
   let htmlDir = parentDir(htmlPath)
   for node in nodes:
     if node.hasKey("scene2d"):
-      node["scene2d"] = inlineSpriteImageSrcs(node["scene2d"], htmlDir, spriteImages)
+      node["scene2d"] = inlineSpriteImageSrcs(node["scene2d"], htmlDir, spriteImages, warnings)
   if spriteImages.len > 0:
     let existingImgs = r1Data.getOrDefault("images")
     if existingImgs != nil and existingImgs.kind == JArray:

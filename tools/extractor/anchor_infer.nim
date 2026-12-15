@@ -50,11 +50,15 @@ func evalInferredRect*(anc: AnchorSpec; r1: Rect; refW1, refH1, w, h: float32): 
   )
 
 func maxAnchorResidual*(anc: AnchorSpec; r1, r3: Rect;
-                        refW1, refH1, refW3, refH3: float32): float32 =
+                        refW1, refH1, refW3, refH3: float32;
+                        checkX = true; checkY = true;
+                        checkW = true; checkH = true): float32 =
   ## Returns the max pixel residual between the linear anchor prediction at
-  ## (refW3, refH3) and the observed 3rd-sample rect r3.
+  ## (refW3, refH3) and the observed 3rd-sample rect r3. Axes whose reference
+  ## dimension has no distinct interior midpoint can be disabled via check*.
   let pred = evalInferredRect(anc, r1, refW1, refH1, refW3, refH3)
-  result = max(
-    max(abs(pred.x - r3.x), abs(pred.y - r3.y)),
-    max(abs(pred.w - r3.w), abs(pred.h - r3.h))
-  )
+  result = 0.0'f32
+  if checkX: result = max(result, abs(pred.x - r3.x))
+  if checkY: result = max(result, abs(pred.y - r3.y))
+  if checkW: result = max(result, abs(pred.w - r3.w))
+  if checkH: result = max(result, abs(pred.h - r3.h))

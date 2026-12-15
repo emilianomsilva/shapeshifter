@@ -53,6 +53,43 @@ function ssParseShadow(raw) {
   return list.length > 0 ? list[0] : null;
 }
 
+function ssParseRadialCenter(part) {
+  const m = String(part || "").match(/\bat\s+([^,]+)$/i);
+  if (!m) return { cx: 0.5, cy: 0.5, supported: true };
+  const toks = m[1].trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (toks.length < 1 || toks.length > 2) return { cx: 0.5, cy: 0.5, supported: false };
+  const items = [];
+  for (const t of toks) {
+    if (t === "left") items.push({ axis: "x", value: 0.0 });
+    else if (t === "right") items.push({ axis: "x", value: 1.0 });
+    else if (t === "top") items.push({ axis: "y", value: 0.0 });
+    else if (t === "bottom") items.push({ axis: "y", value: 1.0 });
+    else if (t === "center") items.push({ axis: "", value: 0.5 });
+    else if (t.endsWith("%")) {
+      const v = parseFloat(t);
+      if (Number.isNaN(v)) return { cx: 0.5, cy: 0.5, supported: false };
+      items.push({ axis: "", value: v / 100.0 });
+    } else return { cx: 0.5, cy: 0.5, supported: false };
+  }
+  let cx = 0.5, cy = 0.5, hasX = false, hasY = false;
+  for (const it of items) {
+    if (it.axis === "x") {
+      if (hasX) return { cx: 0.5, cy: 0.5, supported: false };
+      cx = it.value; hasX = true;
+    } else if (it.axis === "y") {
+      if (hasY) return { cx: 0.5, cy: 0.5, supported: false };
+      cy = it.value; hasY = true;
+    }
+  }
+  for (const it of items) {
+    if (it.axis !== "") continue;
+    if (!hasX) { cx = it.value; hasX = true; }
+    else if (!hasY) { cy = it.value; hasY = true; }
+    else return { cx: 0.5, cy: 0.5, supported: false };
+  }
+  return { cx, cy, supported: true };
+}
+
 function ssParseGradient(rawBgImg) {
   if (!rawBgImg || rawBgImg === "none") return null;
   const firstLayer = ssSplitTopLevel(rawBgImg, ",")[0];
@@ -64,7 +101,7 @@ function ssParseGradient(rawBgImg) {
   const body = (linMatch ? linMatch[1] : radMatch[1]).trim();
   const parts = ssSplitTopLevel(body, ",");
   let angleDeg = 180.0;
-  let cx = 0.5, cy = 0.5;
+  let center = { cx: 0.5, cy: 0.5 };
   let stopStartIdx = 0;
   if (parts.length > 0) {
     const p0 = parts[0].trim().toLowerCase();
@@ -81,8 +118,9 @@ function ssParseGradient(rawBgImg) {
         else if (p0.includes("bottom") && p0.includes("left")) angleDeg = 225;
         else if (p0.includes("top") && p0.includes("left")) angleDeg = 315;
       }
-    } else if (/^(circle|ellipse|closest-|farthest-|at\b)/i.test(p0)) {
-      stopStartIdx = 1;
+    } else {
+      center = ssParseRadialCenter(p0);
+      if (/^(circle|ellipse|closest-|farthest-|at\b)/i.test(p0)) stopStartIdx = 1;
     }
   }
   const rawStops = parts.slice(stopStartIdx);
@@ -104,8 +142,8 @@ function ssParseGradient(rawBgImg) {
   return {
     kind: isLinear ? "linear" : "radial",
     angleDeg,
-    cx,
-    cy,
+    cx: center.cx,
+    cy: center.cy,
     stops: parsed.map((s) => ({ offset: s.offset, color: s.color }))
   };
 }

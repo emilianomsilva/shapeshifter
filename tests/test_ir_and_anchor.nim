@@ -46,6 +46,13 @@ proc testAnchorInferenceConformance() =
     zeroDeltaRaised = true
   doAssert zeroDeltaRaised
 
+  var zeroHeightRaised = false
+  try:
+    discard inferAnchor(Rect(), Rect(), 1000.0'f32, 700.0'f32, 1200.0'f32, 700.0'f32)
+  except ValueError as e:
+    zeroHeightRaised = "widths and heights must differ" in e.msg
+  doAssert zeroHeightRaised, "Equal reference heights must raise ValueError"
+
 proc testBrowserDetectGuards() =
   var missingRaised = false
   try:
@@ -302,6 +309,11 @@ proc testAnchorResidualCheck() =
   doAssert nearEq(maxAnchorResidual(anc, r1, r3Linear, 1000.0'f32, 700.0'f32, 1100.0'f32, 750.0'f32), 0.0'f32)
   let r3NonLinear = Rect(x: 10.0'f32, y: 20.0'f32, w: 215.0'f32, h: 40.0'f32)
   doAssert maxAnchorResidual(anc, r1, r3NonLinear, 1000.0'f32, 700.0'f32, 1100.0'f32, 750.0'f32) > 10.0'f32
+  let r3ShiftedY = Rect(x: 10.0'f32, y: 60.0'f32, w: 200.0'f32, h: 40.0'f32)
+  doAssert maxAnchorResidual(anc, r1, r3ShiftedY, 1000.0'f32, 700.0'f32,
+                             1100.0'f32, 750.0'f32) > 10.0'f32
+  doAssert nearEq(maxAnchorResidual(anc, r1, r3ShiftedY, 1000.0'f32, 700.0'f32,
+                                    1100.0'f32, 750.0'f32, checkY = false, checkH = false), 0.0'f32)
 
 proc testMotionMergeValidation() =
   let nodes = parseJson("""[{"id":"a"},{"id":"b"}]""")
