@@ -232,6 +232,26 @@ proc testSystemResolvers() =
   discard windowsIconCodepoint(ikSettings)
   discard linuxIconThemeName(ikSearch)
   discard findLinuxIconFile("system-search")
+  # BE-02: SF Symbol names cover every icon kind; sf: asset decoding is exact.
+  doAssert sfSymbolName(ikNone) == ""
+  doAssert sfSymbolName(ikSettings) == "gearshape"
+  doAssert sfSymbolName(ikChevronRight) == "chevron.right"
+  for kind in IconKind:
+    if kind == ikNone:
+      doAssert sfSymbolName(kind) == ""
+    else:
+      doAssert sfSymbolName(kind).len > 0, "missing SF Symbol for " & $kind
+  let sfSpec = IconSpec(kind: ikSettings, source: iksImage,
+    codepoint: 0'i32, fontRole: 0'i32, paths: @[],
+    viewBoxW: 24.0'f32, viewBoxH: 24.0'f32, imageId: "sf:gearshape:aGVsbG8=",
+    useCurrentColor: false, mirrorRtl: false)
+  let (sfOk, asset) = systemIconAsset(sfSpec)
+  doAssert sfOk and asset.mimeType == "image/png" and asset.dataBase64 == "aGVsbG8="
+  let badSf = IconSpec(kind: ikSettings, source: iksImage,
+    codepoint: 0'i32, fontRole: 0'i32, paths: @[],
+    viewBoxW: 24.0'f32, viewBoxH: 24.0'f32, imageId: "sf:gearshape",
+    useCurrentColor: false, mirrorRtl: false)
+  doAssert not systemIconAsset(badSf).ok
   let (found, spec) = resolveSystemIcon(ikSettings)
   if found:
     doAssert spec.source in {iksGlyph, iksImage}
