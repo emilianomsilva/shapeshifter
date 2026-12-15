@@ -85,7 +85,8 @@ proc main() =
     elif arg == "--build-only": buildOnly = true
     elif arg == "--tiny": tinyMode = true; forceRebuild = true
 
-  let binPath = root / "build" / "bin" / ("audit_showcase" & ExeExt)
+  let binName = if tinyMode: "audit_showcase_tiny" else: "audit_showcase"
+  let binPath = root / "build" / "bin" / (binName & ExeExt)
 
   if needsBuild(binPath, root, forceRebuild):
     createDir(parentDir(binPath))
