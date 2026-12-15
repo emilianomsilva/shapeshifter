@@ -232,7 +232,9 @@ proc checkAdrNumbering(rootDir: string; errors: var seq[string]) =
       errors.add("adr/" & fname & ": ADR number must be zero-padded to 3 digits")
     files.add((num, fname))
   if files.len == 0: return
-  files.sort(proc (a, b: tuple[num: int; name: string]): int = cmp(a.num, b.num))
+  files.sort(proc (a, b: tuple[num: int; name: string]): int =
+    result = cmp(a.num, b.num)
+    if result == 0: result = cmp(a.name, b.name))
   var seen = initHashSet[int]()
   var maxNum = 0
   for item in files:
