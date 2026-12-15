@@ -7,7 +7,7 @@
 ## core/text_wrap. Layout rects are document coordinates (scroll not applied); emission translates by
 ## (originX, originY - scrollY). Limits: inline layout delegates to layoutRichSpans; tables have no colspan
 ## and size columns by caller weights only; nowrap code lines overflow; list markers reserve a fixed width.
-import std/[strutils, tables]
+import std/tables
 import contracts/[draw_cmd, geometry, i18n_types, nodes, style, typography_types]
 import ./[draw_primitives, rich_text]
 const
@@ -104,9 +104,11 @@ type
     totalHeight*: float32
     anchors*: Table[string, float32] ## anchorId -> doc y of block top (first wins)
     styles*: DocStyles         ## styles used for the cached layout (emission)
-  DocViewHost* = object
+  DocViewHost* = ref object
     ## Binding for one document node: app-supplied blocks/styles + layout cache,
     ## retained scroll, and link-hover hit state (widget retained state / draw side table).
+    ## A ref handle so retained state, host snapshots and draw builder share one
+    ## layout instead of deep-copying view/block/style seqs every frame.
     view*: DocViewState
     blocks*: seq[DocBlock]
     styles*: DocStyles
@@ -196,6 +198,7 @@ proc layoutTableBlock(blk: DocBlock; topY: float32; width: float32; styles: DocS
     weights.add(w); totalW += w
   var frags: seq[RichFragment] = @[]
   var cells: seq[Rect] = @[]
+  var cellFrags: seq[RichFragment] = @[]
   var y = topY
   for row in blk.rows:
     var rowH = cs.padding.top + cs.lineHeight + cs.padding.bottom
@@ -206,7 +209,7 @@ proc layoutTableBlock(blk: DocBlock; topY: float32; width: float32; styles: DocS
       let cellBox = Rect(x: colX, y: y, w: colW, h: 0.0'f32)
       rowRects.add(cellBox)
       if c < row.cells.len:
-        let cellFrags = layoutRichSpans(row.cells[c], cellBox, cs, dir, measure)
+        layoutRichSpansInto(row.cells[c], cellBox, cs, dir, measure, cellFrags)
         for f in cellFrags: frags.add(f)
         rowH = max(rowH, heightOfInline(cellFrags, row.cells[c], cs))
       colX += colW
@@ -267,12 +270,12 @@ proc ensureDocLayout*(state: var DocViewState; blocks: openArray[DocBlock]; widt
     of dbCode:
       st = cSt
       if not styles.codeWrap:
-        let laid = layoutCodeNoWrap(blk.spans, box, st, measure)
-        lb.fragments = laid.frags; blockH = laid.h; handled = true
+        var laid = layoutCodeNoWrap(blk.spans, box, st, measure)
+        blockH = laid.h; lb.fragments = move(laid.frags); handled = true
     of dbTable:
-      let laid = layoutTableBlock(blk, topY, width, styles, bSt, dir, measure)
-      lb.fragments = laid.frags; lb.cellRects = laid.cells; lb.tableCols = laid.cols
-      lb.rowIsHeader = laid.isHeader; blockH = laid.h; handled = true
+      var laid = layoutTableBlock(blk, topY, width, styles, bSt, dir, measure)
+      lb.fragments = move(laid.frags); lb.cellRects = move(laid.cells); lb.tableCols = laid.cols
+      lb.rowIsHeader = move(laid.isHeader); blockH = laid.h; handled = true
     of dbImage:
       var dispW = width
       if blk.imageWidth > 0.0'f32: dispW = min(blk.imageWidth, width)
@@ -284,8 +287,9 @@ proc ensureDocLayout*(state: var DocViewState; blocks: openArray[DocBlock]; widt
       lb.imageId = blk.imageId; lb.svgPaths = blk.svgPaths; blockH = dispH
       if blk.spans.len > 0:
         let capBox = Rect(x: 0.0'f32, y: topY + dispH + 4.0'f32, w: width, h: 0.0'f32)
-        let capFrags = layoutRichSpans(blk.spans, capBox, st, dir, measure)
-        lb.fragments = capFrags; blockH += 4.0'f32 + heightOfInline(capFrags, blk.spans, st)
+        var capFrags = layoutRichSpans(blk.spans, capBox, st, dir, measure)
+        blockH += 4.0'f32 + heightOfInline(capFrags, blk.spans, st)
+        lb.fragments = move(capFrags)
       handled = true
     of dbBlockQuote:
       st = qSt
@@ -304,8 +308,9 @@ proc ensureDocLayout*(state: var DocViewState; blocks: openArray[DocBlock]; widt
       elif blk.kind == dbTaskItem: lb.auxRect = Rect(x: markX, y: markY, w: markSize, h: markSize)
       else: lb.auxRect = Rect(x: markX, y: topY, w: markSize, h: 0.0'f32)
     if not handled:
-      let frags = layoutRichSpans(blk.spans, box, st, dir, measure)
-      lb.fragments = frags; blockH = heightOfInline(frags, blk.spans, st)
+      var frags = layoutRichSpans(blk.spans, box, st, dir, measure)
+      blockH = heightOfInline(frags, blk.spans, st)
+      lb.fragments = move(frags)
       if blk.kind == dbBlockQuote: lb.auxRect.h = blockH
     lb.fontSize = st.fontSize; lb.fontWeight = st.fontWeight; lb.textColor = st.textColor
     lb.rect = Rect(x: 0.0'f32, y: topY, w: width, h: blockH)
@@ -313,8 +318,8 @@ proc ensureDocLayout*(state: var DocViewState; blocks: openArray[DocBlock]; widt
     y = topY + blockH
     if blk.kind != dbListItem: autoNum = 0'i32; autoDepth = -1'i32
   prefix.add(y)
-  state.layout = layout; state.prefixHeights = prefix; state.totalHeight = y
-  state.anchors = anchors; state.styles = styles; state.width = width; state.dir = dir
+  state.layout = move(layout); state.prefixHeights = move(prefix); state.totalHeight = y
+  state.anchors = move(anchors); state.styles = styles; state.width = width; state.dir = dir
   state.blocksVersion = blocksVersion; state.styleKey = styleKey
   state.valid = true; inc state.layoutCount
   result = true
@@ -329,7 +334,7 @@ proc addOutlineCmd(cmds: var seq[DrawCmd]; rect: Rect; fill: Color; border: Colo
   cmds.add(DrawCmd(kind: cmdRect, rect: rect, fillColor: fill, borderColor: border, borderWidth: 1.0'f32, radius: radius))
 proc emitDocFragments(lb: DocLayoutBlock; dx: float32; dy: float32; effOpacity: float32; cmds: var seq[DrawCmd]) =
   for f in lb.fragments:
-    if f.hasBgColor and f.text.strip().len > 0:
+    if f.hasBgColor and hasVisibleTextAscii(f.text):
       emitFlatRect(Rect(x: f.rect.x + dx + 1.0'f32, y: f.rect.y + dy + 1.0'f32,
                         w: max(2.0'f32, f.rect.w - 2.0'f32),
                         h: max(2.0'f32, f.rect.h - 2.0'f32)),
@@ -338,7 +343,7 @@ proc emitDocFragments(lb: DocLayoutBlock; dx: float32; dy: float32; effOpacity: 
     let isCode = f.code or lb.kind == dbCode
     let textX = if isCode: f.rect.x + dx + 3.0'f32 else: f.rect.x + dx
     addTextCmd(cmds, textX, f.rect.y + dy, f.rect.h, f.text, f.fontSize, fw, f.color, effOpacity, f.italic, isCode)
-    if f.underline and f.text.strip().len > 0:
+    if f.underline and hasVisibleTextAscii(f.text):
       emitFlatRect(Rect(x: f.rect.x + dx, y: f.rect.y + dy + f.rect.h - 2.0'f32, w: f.rect.w, h: 1.0'f32), scaleAlpha(f.color, effOpacity), 0.0'f32, cmds)
 proc emitDocumentDrawCmds*(state: DocViewState; originX: float32; originY: float32;
                            scrollY: float32; viewportH: float32; effOpacity: float32;
@@ -390,11 +395,11 @@ proc emitDocumentDrawCmds*(state: DocViewState; originX: float32; originY: float
         drew = true
       for op in lb.svgPaths:
         if op.points.len >= 4:
-          var pts: seq[float32] = @[]
+          var pts = newSeqOfCap[float32]((op.points.len div 2) * 2)
           for pi in countup(0, op.points.len - 2, 2):
             pts.add(lb.imageRect.x + op.points[pi] * lb.imageRect.w + dx)
             pts.add(lb.imageRect.y + op.points[pi + 1] * lb.imageRect.h + dy)
-          cmds.add(DrawCmd(kind: cmdPath, points: pts, closed: op.closed,
+          cmds.add(DrawCmd(kind: cmdPath, points: move(pts), closed: op.closed,
                            pathFillColor: scaleAlpha(op.fillColor, effOpacity),
                            strokeColor: scaleAlpha(op.strokeColor, effOpacity),
                            strokeWidth: op.strokeWidth))

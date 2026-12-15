@@ -4,7 +4,7 @@
 import std/math
 import contracts/[draw_cmd, geometry, i18n_types, nodes, style]
 import ./draw_primitives
-import ./[i18n, scene2d, virtual_list]
+import ./[scene2d, virtual_list]
 
 proc emitViewport*(node: InteractiveNode; style: VisualStyle;
                   effOpacity: float32; rows: openArray[string];
@@ -52,12 +52,12 @@ proc emitViewport*(node: InteractiveNode; style: VisualStyle;
             emitFlatRect(cellRect, scaleAlpha(vp.rowSelectedColor, effOpacity), 0.0'f32, cmds)
           elif idx == node.list.hoveredIndex:
             emitFlatRect(cellRect, scaleAlpha(vp.rowHoverColor, effOpacity), 0.0'f32, cmds)
-          let (fitted, fittedSize, _) = fitTextToWidth(
+          let fit = fitTextToWidthCached(
             rows[idx], max(1.0'f32, cellW - vp.rowPaddingX * 2.0'f32), style.fontSize,
             style.fontWeight, opEllipsis, node.minFontSize, measure)
-          if fitted.len > 0:
+          if fit.fittedText.len > 0:
             emitTextLine(cellX + vp.rowPaddingX, rowY + (cellH - style.lineHeight) * 0.5'f32,
-                         style, fitted, fittedSize, effText, cmds)
+                         style, fit.fittedText, fit.fittedFontSize, effText, cmds)
   elif node.list.crossCount > 1'i32 and node.list.axisHorizontal:
     ## IMP-24: horizontal grid honoring crossCount, childAspect, crossSpacing.
     let rowsN = int(node.list.crossCount)
@@ -81,12 +81,12 @@ proc emitViewport*(node: InteractiveNode; style: VisualStyle;
             emitFlatRect(cellRect, scaleAlpha(vp.rowSelectedColor, effOpacity), 0.0'f32, cmds)
           elif idx == node.list.hoveredIndex:
             emitFlatRect(cellRect, scaleAlpha(vp.rowHoverColor, effOpacity), 0.0'f32, cmds)
-          let (fitted, fittedSize, _) = fitTextToWidth(
+          let fit = fitTextToWidthCached(
             rows[idx], max(1.0'f32, cellW - vp.rowPaddingX * 2.0'f32), style.fontSize,
             style.fontWeight, opEllipsis, node.minFontSize, measure)
-          if fitted.len > 0:
+          if fit.fittedText.len > 0:
             emitTextLine(colX + vp.rowPaddingX, cellY + (cellH - style.lineHeight) * 0.5'f32,
-                         style, fitted, fittedSize, effText, cmds)
+                         style, fit.fittedText, fit.fittedFontSize, effText, cmds)
   elif node.list.axisHorizontal:
     ## AUDIT §5.2 / IMP-24: horizontal lists/pages (PageView uses full node.rect.w).
     let itemW = if node.list.isPageView: max(1.0'f32, node.rect.w) else: max(1.0'f32, vp.rowHeight)
@@ -100,12 +100,12 @@ proc emitViewport*(node: InteractiveNode; style: VisualStyle;
           emitFlatRect(itemRect, scaleAlpha(vp.rowSelectedColor, effOpacity), 0.0'f32, cmds)
         elif idx == node.list.hoveredIndex:
           emitFlatRect(itemRect, scaleAlpha(vp.rowHoverColor, effOpacity), 0.0'f32, cmds)
-        let (fitted, fittedSize, _) = fitTextToWidth(
+        let fit = fitTextToWidthCached(
           rows[idx], max(1.0'f32, itemW - vp.rowPaddingX * 2.0'f32), style.fontSize,
           style.fontWeight, opEllipsis, node.minFontSize, measure)
-        if fitted.len > 0:
+        if fit.fittedText.len > 0:
           emitTextLine(itemX + vp.rowPaddingX, node.rect.y + (node.rect.h - style.lineHeight) * 0.5'f32,
-                       style, fitted, fittedSize, effText, cmds)
+                       style, fit.fittedText, fit.fittedFontSize, effText, cmds)
   elif safeCount > 0'i32 and metrics.lastIdx >= metrics.firstIdx:
     for idx in metrics.firstIdx .. metrics.lastIdx:
       let rowY = node.rect.y + float32(idx) * vp.rowHeight - node.list.scrollY
@@ -114,13 +114,13 @@ proc emitViewport*(node: InteractiveNode; style: VisualStyle;
         emitFlatRect(rowRect, scaleAlpha(vp.rowSelectedColor, effOpacity), 0.0'f32, cmds)
       elif idx == node.list.hoveredIndex:
         emitFlatRect(rowRect, scaleAlpha(vp.rowHoverColor, effOpacity), 0.0'f32, cmds)
-      let (fitted, fittedSize, _) = fitTextToWidth(
+      let fit = fitTextToWidthCached(
         rows[idx], maxTextW, style.fontSize, style.fontWeight,
         opEllipsis, node.minFontSize, measure
       )
-      if fitted.len > 0:
+      if fit.fittedText.len > 0:
         emitTextLine(node.rect.x + vp.rowPaddingX, rowY + (vp.rowHeight - style.lineHeight) * 0.5'f32,
-                     style, fitted, fittedSize, effText, cmds)
+                     style, fit.fittedText, fit.fittedFontSize, effText, cmds)
 
   if metrics.hasScrollbar:
     if vp.scrollbarTrackColor.a > 0'u8:

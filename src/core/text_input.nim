@@ -30,6 +30,7 @@ func deleteSelection*(field: var InteractiveNode): bool =
   field.text.delete(sByte ..< eByte)
   field.caretRuneIdx = sRune
   field.selectionAnchor = sRune
+  inc field.taState.textRevision
   result = true
 
 func moveCaretTo*(field: var InteractiveNode; newRuneIdx: int32; keepSelection: bool) =
@@ -38,31 +39,59 @@ func moveCaretTo*(field: var InteractiveNode; newRuneIdx: int32; keepSelection: 
   if not keepSelection:
     field.selectionAnchor = clamped
 
+proc fieldPrefixWidth(text: string; byteEnd: int; runeCount: int32; fontSize: float32;
+                      fontWeight: int32; mono: bool; letterSpacing: float32;
+                      measure: TextMeasurer): float32 =
+  let sub = if byteEnd > 0: text[0 ..< byteEnd] else: ""
+  result = measure(sub, fontSize, fontWeight, mono)
+  if letterSpacing != 0.0'f32 and runeCount > 1'i32:
+    result += float32(runeCount - 1'i32) * letterSpacing
+
 proc runeIndexAtX*(field: InteractiveNode; mouseX, paddingLeft: float32;
                    measure: TextMeasurer): int32 =
   ## Maps a logical X pointer coordinate to the nearest grapheme-cluster
-  ## boundary (AUDIT IMP-08: rune stepping could land between a base letter and
-  ## its combining mark).
+  ## boundary (AUDIT IMP-08) by binary-searching cumulative prefix advances.
   let localX = (mouseX - field.rect.x - paddingLeft) + field.scrollOffsetX
   if localX <= 0.0'f32:
     return 0'i32
   let totalRunes = int32(field.text.runeLen)
-  var prevWidth = 0.0'f32
-  var pos = 0'i32
-  while pos < totalRunes:
-    let nextPos = nextGraphemeBoundary(field.text, pos)
-    if nextPos <= pos: break
-    let sub = runeSlice(field.text, 0'i32, nextPos)
-    ## AUDIT §5.1: monospace + letterSpacing measurement (was ignored, misclicking carets).
-    var w = measure(sub, field.styleNormal.fontSize, field.styleNormal.fontWeight,
-                    field.styleNormal.monospace)
-    if field.styleNormal.letterSpacing != 0.0'f32 and nextPos > 1'i32:
-      w += float32(nextPos - 1'i32) * field.styleNormal.letterSpacing
-    if localX < (prevWidth + w) * 0.5'f32:
-      return pos
-    prevWidth = w
-    pos = nextPos
-  result = totalRunes
+  if totalRunes <= 0'i32:
+    return 0'i32
+  var bounds: seq[tuple[runeIdx: int32; byteIdx: int]] = @[]
+  var cur = GraphemeCursor(byteIdx: 0, runeIdx: 0'i32, riRun: 0'i32)
+  while cur.runeIdx < totalRunes and cur.byteIdx < field.text.len:
+    let step = advanceGraphemeCursor(field.text, cur, totalRunes)
+    var nxt = step.cursor
+    if nxt.runeIdx <= cur.runeIdx or nxt.byteIdx <= cur.byteIdx:
+      inc nxt.runeIdx
+      nxt.byteIdx = min(nxt.byteIdx + 1, field.text.len)
+    bounds.add((nxt.runeIdx, nxt.byteIdx))
+    cur = nxt
+  if bounds.len == 0:
+    return totalRunes
+  let st = field.styleNormal
+  var lo = 0
+  var hi = bounds.high
+  var found = -1
+  while lo <= hi:
+    let mid = (lo + hi) div 2
+    let p0 = if mid == 0: 0.0'f32
+              elif bounds[mid - 1].byteIdx > 0 and bounds[mid - 1].runeIdx > 0:
+                fieldPrefixWidth(field.text, bounds[mid - 1].byteIdx, bounds[mid - 1].runeIdx,
+                                 st.fontSize, st.fontWeight, st.monospace, st.letterSpacing, measure)
+              else: 0.0'f32
+    let p1 = fieldPrefixWidth(field.text, bounds[mid].byteIdx, bounds[mid].runeIdx,
+                              st.fontSize, st.fontWeight, st.monospace, st.letterSpacing, measure)
+    if localX < (p0 + p1) * 0.5'f32:
+      found = mid
+      hi = mid - 1
+    else:
+      lo = mid + 1
+  if found < 0:
+    return totalRunes
+  if found == 0:
+    return 0'i32
+  result = bounds[found - 1].runeIdx
 
 proc updateTextMouseSelection*(field: var InteractiveNode; state: UiInputState;
                                  paddingLeft: float32; measure: TextMeasurer) =
@@ -167,6 +196,7 @@ proc processTextInput*(nodes: var openArray[InteractiveNode];
         discard nodes[idx].deleteSelection()
         let insertByte = runeByteOffset(nodes[idx].text, nodes[idx].caretRuneIdx)
         nodes[idx].text.insert(pasted, insertByte)
+        inc nodes[idx].taState.textRevision
         nodes[idx].moveCaretTo(nodes[idx].caretRuneIdx + int32(pasted.runeLen), keepSelection = false)
         textChanged = true
   of kaBackspace:
@@ -179,6 +209,7 @@ proc processTextInput*(nodes: var openArray[InteractiveNode];
       let sByte = runeByteOffset(nodes[idx].text, prevR)
       let eByte = runeByteOffset(nodes[idx].text, nodes[idx].caretRuneIdx)
       nodes[idx].text.delete(sByte ..< eByte)
+      inc nodes[idx].taState.textRevision
       nodes[idx].moveCaretTo(prevR, keepSelection = false)
       textChanged = true
   of kaDelete:
@@ -191,6 +222,7 @@ proc processTextInput*(nodes: var openArray[InteractiveNode];
       let sByte = runeByteOffset(nodes[idx].text, nodes[idx].caretRuneIdx)
       let eByte = runeByteOffset(nodes[idx].text, nextR)
       nodes[idx].text.delete(sByte ..< eByte)
+      inc nodes[idx].taState.textRevision
       nodes[idx].selectionAnchor = nodes[idx].caretRuneIdx
       textChanged = true
   of kaEnter:
@@ -222,6 +254,7 @@ proc processTextInput*(nodes: var openArray[InteractiveNode];
         text: nodes[idx].text, caretRuneIdx: nodes[idx].caretRuneIdx,
         selectionAnchor: nodes[idx].selectionAnchor))
       nodes[idx].text = snap.text
+      inc nodes[idx].taState.textRevision
       let lim = int32(nodes[idx].text.runeLen)
       nodes[idx].caretRuneIdx = clamp(snap.caretRuneIdx, 0'i32, lim)
       nodes[idx].selectionAnchor = clamp(snap.selectionAnchor, 0'i32, lim)
@@ -234,6 +267,7 @@ proc processTextInput*(nodes: var openArray[InteractiveNode];
         text: nodes[idx].text, caretRuneIdx: nodes[idx].caretRuneIdx,
         selectionAnchor: nodes[idx].selectionAnchor))
       nodes[idx].text = snap.text
+      inc nodes[idx].taState.textRevision
       let lim = int32(nodes[idx].text.runeLen)
       nodes[idx].caretRuneIdx = clamp(snap.caretRuneIdx, 0'i32, lim)
       nodes[idx].selectionAnchor = clamp(snap.selectionAnchor, 0'i32, lim)
@@ -253,6 +287,7 @@ proc processTextInput*(nodes: var openArray[InteractiveNode];
     discard nodes[idx].deleteSelection()
     let insertByte = runeByteOffset(nodes[idx].text, nodes[idx].caretRuneIdx)
     nodes[idx].text.insert(keyEv.textInput, insertByte)
+    inc nodes[idx].taState.textRevision
     nodes[idx].moveCaretTo(nodes[idx].caretRuneIdx + int32(keyEv.textInput.runeLen), keepSelection = false)
     textChanged = true
   elif keyEv.keyAction != kaNone:

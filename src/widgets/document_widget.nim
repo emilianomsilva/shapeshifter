@@ -28,8 +28,9 @@ proc docLineStep(styles: DocStyles): float32 =
   let lh = if styles.body.lineHeight > 0.0'f32: styles.body.lineHeight else: fs * 1.25'f32
   result = lh * 2.0'f32
 
-proc ensureDocHost(host: var DocViewHost; n: InteractiveNode;
+proc ensureDocHost(host: DocViewHost; n: InteractiveNode;
                    measure: TextMeasurer; dir: LayoutDirection) =
+  if host == nil: return
   let c = docContentRect(n)
   discard ensureDocLayout(host.view, host.blocks, c.w, host.styles, dir,
                           host.blocksVersion, host.styleKey, measure)
@@ -53,22 +54,26 @@ proc adoptDocumentProps*(retained: var RetainedStateStore; id, ownerScope: strin
   ## by assignment following the keyed-reconciler pattern where blocks, styles,
   ## version keys, and hover state are stored together in the retained host.
   let wasNew = id notin retained
-  var st = if wasNew: RetainedWidgetState(ownerScope: ownerScope, seenInFrame: true,
-                                          selectedRow: NoRow, hoveredRow: NoRow)
-           else: retained[id]
-  st.ownerScope = ownerScope
-  st.seenInFrame = true
+  if wasNew:
+    retained[id] = RetainedWidgetState(ownerScope: ownerScope, seenInFrame: true,
+                                       selectedRow: NoRow, hoveredRow: NoRow)
+  let st = addr retained[id]
+  st[].ownerScope = ownerScope
+  st[].seenInFrame = true
+  if st[].docHost == nil:
+    st[].docHost = DocViewHost()
+  let host = st[].docHost
   ## Version/style keys are the cache contract (no deep seq compare per
   ## reconcile, WF-13): callers bump blocksVersion/styleKey on changes.
-  let changed = not st.hasDocInit or w.docBlocksVersion != st.docHost.blocksVersion or
-                w.docStyleKey != st.docHost.styleKey
+  let changed = not st[].hasDocInit or w.docBlocksVersion != host.blocksVersion or
+                w.docStyleKey != host.styleKey
   if changed:
-    st.docHost = DocViewHost(view: st.docHost.view, blocks: w.docBlocks,
-                             styles: w.docStyles, blocksVersion: w.docBlocksVersion,
-                             styleKey: w.docStyleKey, scrollY: st.docHost.scrollY,
-                             hover: DocLinkHit(found: false, blockIdx: -1'i32, spanIdx: -1'i32))
-    st.hasDocInit = true
-  retained[id] = st
+    host.blocks = w.docBlocks
+    host.styles = w.docStyles
+    host.blocksVersion = w.docBlocksVersion
+    host.styleKey = w.docStyleKey
+    host.hover = DocLinkHit(found: false, blockIdx: -1'i32, spanIdx: -1'i32)
+    st[].hasDocInit = true
   if wasNew and w.onMountHook != nil:
     w.onMountHook()
 
@@ -82,11 +87,12 @@ proc collectDocumentHosts*(nodes: openArray[InteractiveNode];
   result = initTable[string, DocViewHost]()
   for n in nodes:
     if n.kind != nkDocument or n.disabled or n.id notin retained: continue
-    var st = retained[n.id]
-    ensureDocHost(st.docHost, n, measure, dir)
-    st.scrollY = st.docHost.scrollY
-    retained[n.id] = st
-    result[n.id] = st.docHost
+    let st = addr retained[n.id]
+    if st[].docHost == nil:
+      st[].docHost = DocViewHost()
+    ensureDocHost(st[].docHost, n, measure, dir)
+    st[].scrollY = st[].docHost.scrollY
+    result[n.id] = st[].docHost
 
 proc scrollDocumentToAnchor*(nodes: openArray[InteractiveNode];
                              retained: var RetainedStateStore;
@@ -96,13 +102,14 @@ proc scrollDocumentToAnchor*(nodes: openArray[InteractiveNode];
   ## Returns false (scroll unchanged) when the node, host, or anchor is missing.
   let idx = findNodeIndex(nodes, nodeId)
   if idx < 0 or nodeId notin retained: return false
-  var st = retained[nodeId]
-  ensureDocHost(st.docHost, nodes[idx], measure, dir)
-  if not findDocAnchor(st.docHost.view, anchorId).found: return false
+  let st = addr retained[nodeId]
+  if st[].docHost == nil:
+    st[].docHost = DocViewHost()
+  ensureDocHost(st[].docHost, nodes[idx], measure, dir)
+  if not findDocAnchor(st[].docHost.view, anchorId).found: return false
   let c = docContentRect(nodes[idx])
-  st.docHost.scrollY = scrollToDocAnchor(st.docHost.view, anchorId, st.docHost.scrollY, c.h)
-  st.scrollY = st.docHost.scrollY
-  retained[nodeId] = st
+  st[].docHost.scrollY = scrollToDocAnchor(st[].docHost.view, anchorId, st[].docHost.scrollY, c.h)
+  st[].scrollY = st[].docHost.scrollY
   result = true
 
 proc updateDocumentWidget*(nodes: var openArray[InteractiveNode];
@@ -118,50 +125,51 @@ proc updateDocumentWidget*(nodes: var openArray[InteractiveNode];
     if nodes[i].kind != nkDocument or nodes[i].disabled or not nodes[i].visible or
        nodes[i].id notin retained:
       continue
-    var st = retained[nodes[i].id]
+    let st = addr retained[nodes[i].id]
+    if st[].docHost == nil:
+      st[].docHost = DocViewHost()
+    let host = st[].docHost
     let c = docContentRect(nodes[i])
-    ensureDocHost(st.docHost, nodes[i], measure, dir)
-    let step = docLineStep(st.docHost.styles)
+    ensureDocHost(host, nodes[i], measure, dir)
+    let step = docLineStep(host.styles)
     let hovered = state.hoveredId == nodes[i].id
     if hovered and state.wheelDeltaY != 0.0'f32:
-      st.docHost.scrollY = clampDocScrollY(st.docHost.view,
-        st.docHost.scrollY - state.wheelDeltaY * step, c.h)
+      host.scrollY = clampDocScrollY(host.view,
+        host.scrollY - state.wheelDeltaY * step, c.h)
     if hovered:
       let docX = state.mouseX - c.x
-      let docY = state.mouseY - c.y + st.docHost.scrollY
-      st.docHost.hover = hitTestDocLink(st.docHost.view, docX, docY)
-      if state.mouseJustPressed:
-        if st.docHost.hover.found:
-          let hit = st.docHost.hover
-          events.add(UiEvent(kind: evLinkClick, targetId: nodes[i].id,
-                             rowIndex: hit.spanIdx, payload: hit.href,
-                             px: float32(hit.blockIdx), py: hit.rect.y))
-        else:
-          let task = hitTestDocTask(st.docHost.view, docX, docY)
-          if task.found:
-            events.add(UiEvent(kind: evChange, targetId: nodes[i].id,
-                               rowIndex: task.blockIdx, payload: task.taskId,
-                               px: docX, py: docY))
-      let taskHit = hitTestDocTask(st.docHost.view, docX, docY)
-      nodes[i].cursor = if st.docHost.hover.found or taskHit.found: ckPointer else: ckDefault
+      let docY = state.mouseY - c.y + host.scrollY
+      host.hover = hitTestDocLink(host.view, docX, docY)
+      var taskHit = (found: false, taskId: "", blockIdx: -1'i32)
+      if not host.hover.found:
+        taskHit = hitTestDocTask(host.view, docX, docY)
+        if state.mouseJustPressed and taskHit.found:
+          events.add(UiEvent(kind: evChange, targetId: nodes[i].id,
+                             rowIndex: taskHit.blockIdx, payload: taskHit.taskId,
+                             px: docX, py: docY))
+      elif state.mouseJustPressed:
+        let hit = host.hover
+        events.add(UiEvent(kind: evLinkClick, targetId: nodes[i].id,
+                           rowIndex: hit.spanIdx, payload: hit.href,
+                           px: float32(hit.blockIdx), py: hit.rect.y))
+      nodes[i].cursor = if host.hover.found or taskHit.found: ckPointer else: ckDefault
     else:
-      st.docHost.hover = DocLinkHit(found: false, blockIdx: -1'i32, spanIdx: -1'i32)
+      host.hover = DocLinkHit(found: false, blockIdx: -1'i32, spanIdx: -1'i32)
       nodes[i].cursor = ckDefault
     if state.focusedId == nodes[i].id:
       case keyEv.keyAction
       of kaUp:
-        st.docHost.scrollY = clampDocScrollY(st.docHost.view, st.docHost.scrollY - step, c.h)
+        host.scrollY = clampDocScrollY(host.view, host.scrollY - step, c.h)
       of kaDown:
-        st.docHost.scrollY = clampDocScrollY(st.docHost.view, st.docHost.scrollY + step, c.h)
+        host.scrollY = clampDocScrollY(host.view, host.scrollY + step, c.h)
       of kaHome:
-        st.docHost.scrollY = 0.0'f32
+        host.scrollY = 0.0'f32
       of kaEnd:
-        st.docHost.scrollY = maxDocScrollY(st.docHost.view, c.h)
+        host.scrollY = maxDocScrollY(host.view, c.h)
       of kaNone, kaBackspace, kaDelete, kaLeft, kaRight, kaEnter, kaTab, kaEscape,
          kaCopy, kaCut, kaPaste, kaSelectAll, kaUndo, kaRedo:
         discard
-    st.scrollY = st.docHost.scrollY
-    retained[nodes[i].id] = st
+    st[].scrollY = host.scrollY
 
 proc stepDocumentWidgets*(nodes: var seq[InteractiveNode]; retained: var RetainedStateStore;
                           state: UiInputState; events: var seq[UiEvent];

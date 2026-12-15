@@ -301,8 +301,35 @@ proc testPipelineKeysReuseAndStep() =
   let noHosts = stepDocumentWidgets(emptyNodes, retS, inpS, evsS, meas, ldLtr)
   doAssert noHosts.len == 0
 
+proc testVersionRefreshAndHostIdentity() =
+  let meas = makeMockTextMeasurer()
+  var retained = initRetainedStore()
+  var nodes: seq[InteractiveNode] = @[]
+  var inp = UiInputState()
+  var evs: seq[UiEvent] = @[]
+  let w1 = documentView(id = "docVer", blocks = manyParas(4), styles = testStyles(),
+                        blocksVersion = 1'i32, styleKey = 1'i32, fixedW = 250.0'f32)
+  reconcileAndLayout(column(id = "docVerRoot", children = @[w1]),
+                     400.0'f32, 600.0'f32, retained, nodes, inp, evs, meas)
+  doAssert retained["docVer"].docHost.view.layoutCount == 1'i32
+  let hostPtr = cast[pointer](retained["docVer"].docHost)
+  discard collectDocumentHosts(nodes, retained, meas, ldLtr)
+  doAssert cast[pointer](retained["docVer"].docHost) == hostPtr
+  let oldTotal = retained["docVer"].docHost.view.totalHeight
+  let w2 = documentView(id = "docVer", blocks = manyParas(2), styles = testStyles(),
+                        blocksVersion = 2'i32, styleKey = 1'i32, fixedW = 250.0'f32)
+  reconcileAndLayout(column(id = "docVerRoot", children = @[w2]),
+                     400.0'f32, 600.0'f32, retained, nodes, inp, evs, meas)
+  doAssert cast[pointer](retained["docVer"].docHost) == hostPtr
+  doAssert retained["docVer"].docHost.view.layoutCount == 2'i32,
+    "layout pass must refresh retained doc props instead of using stale content height"
+  doAssert retained["docVer"].docHost.view.totalHeight < oldTotal
+  discard collectDocumentHosts(nodes, retained, meas, ldLtr)
+  doAssert retained["docVer"].docHost.view.layoutCount == 2'i32
+
 proc runDocumentWidgetTests*() =
   testRegistrationAndIrTolerance()
+  testVersionRefreshAndHostIdentity()
   testWheelClampAndRetention()
   testLinkAndTaskClicks()
   testKeyboardAndAnchorScroll()

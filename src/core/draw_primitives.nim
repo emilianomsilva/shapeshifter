@@ -5,8 +5,9 @@
 ## (post-audit dedupe, Phase 21); breaking the draw_builder<->draw_viewport
 ## import cycle in the process.
 
-import std/[base64, math]
-import contracts/[draw_cmd, geometry, layout_ext_types, nodes, style]
+import std/[base64, math, tables]
+import contracts/[draw_cmd, geometry, layout_ext_types, i18n_types, nodes, style]
+import ./i18n
 
 const
   TransparentColor* = Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 0'u8)
@@ -115,14 +116,17 @@ proc emitStyleShadowAndOutline*(rect: Rect; style: VisualStyle; effOpacity: floa
   ## punched by a translucent outline/hairline (AUDIT §2.2 premultiplied fix
   ## lives in the backends' border compositing).
   let radii = effRadii(style)
-  let activeShadows: seq[BoxShadow] = if style.shadows.len > 0: style.shadows
-                                      else: @[style.shadow]
-  for sh in activeShadows:
+  template emitOneShadow(sh: BoxShadow) =
     let sc = scaleAlpha(sh.color, effOpacity)
     if sc.a > 0'u8:
       cmds.add(DrawCmd(kind: cmdShadow, shadowRect: rect, shadowRadii: radii,
         offsetX: sh.offsetX, offsetY: sh.offsetY, blurRadius: sh.blurRadius,
         spreadRadius: sh.spreadRadius, shadowColor: sc, inset: sh.inset))
+  if style.shadows.len > 0:
+    for sh in style.shadows:
+      emitOneShadow(sh)
+  else:
+    emitOneShadow(style.shadow)
   if style.outlineWidth > 0.0'f32 and style.outlineColor.a > 0'u8:
     let grow = style.outlineOffset + style.outlineWidth
     let oc = scaleAlpha(style.outlineColor, effOpacity)
@@ -148,6 +152,65 @@ proc emitBoxRect*(rect: Rect; style: VisualStyle; effOpacity: float32; cmds: var
     edgeWidths: effEdgeWidths(style), edgeColors: effEdgeColors(style, effOpacity),
     hasEdgeBorders: style.hasEdgeBorders
   ))
+
+func hasVisibleTextAscii*(s: string): bool {.inline.} =
+  ## Non-allocating equivalent of `s.strip().len > 0` for strutils Whitespace.
+  for ch in s:
+    if ch notin {' ', '\t', '\v', '\r', '\l', '\f'}:
+      return true
+  result = false
+
+type
+  FitCacheKey = object
+    text: string
+    maxWidth, fontSize, minFontSize, letterSpacing: float32
+    fontWeight: int32
+    policy: OverflowPolicy
+    procPtr, envPtr: uint
+  FitCacheEntry = object
+    fittedText: string
+    fittedFontSize: float32
+    needsClip: bool
+    fittedWidth: float32
+
+const FitCacheCap = 1024
+var fitCache {.threadvar.}: Table[FitCacheKey, FitCacheEntry]
+var fitCacheOrder {.threadvar.}: seq[FitCacheKey]
+var fitCacheHead {.threadvar.}: int
+var fitCacheInit {.threadvar.}: bool
+
+proc fitTextToWidthCached*(text: string; maxWidth, fontSize: float32; fontWeight: int32;
+                           policy: OverflowPolicy; minFontSize: float32;
+                           measure: TextMeasurer; letterSpacing = 0.0'f32):
+    tuple[fittedText: string, fittedFontSize: float32, needsClip: bool, fittedWidth: float32] =
+  ## Bounded FIFO cache around fitTextToWidth for per-frame table/viewport/form
+  ## cells; the cache key covers every fit input (content, geometry, policy and
+  ## measurer identity), so invalidated rows/fonts simply miss.
+  if not fitCacheInit:
+    fitCache = initTable[FitCacheKey, FitCacheEntry]()
+    fitCacheOrder = @[]
+    fitCacheHead = 0
+    fitCacheInit = true
+  let key = FitCacheKey(text: text, maxWidth: maxWidth, fontSize: fontSize,
+    minFontSize: minFontSize, letterSpacing: letterSpacing, fontWeight: fontWeight,
+    policy: policy, procPtr: cast[uint](rawProc(measure)), envPtr: cast[uint](rawEnv(measure)))
+  if key in fitCache:
+    let e = fitCache[key]
+    return (e.fittedText, e.fittedFontSize, e.needsClip, e.fittedWidth)
+  let fit = fitTextToWidth(text, maxWidth, fontSize, fontWeight, policy, minFontSize,
+                           measure, letterSpacing)
+  var entry = FitCacheEntry(fittedText: fit.fittedText, fittedFontSize: fit.fittedFontSize,
+                            needsClip: fit.needsClip,
+                            fittedWidth: measure(fit.fittedText, fit.fittedFontSize, fontWeight))
+  if fitCacheOrder.len < FitCacheCap:
+    fitCacheOrder.add(key)
+  else:
+    let oldKey = fitCacheOrder[fitCacheHead]
+    fitCache.del(oldKey)
+    fitCacheOrder[fitCacheHead] = key
+    fitCacheHead = (fitCacheHead + 1) mod FitCacheCap
+  fitCache[key] = entry
+  result = (fit.fittedText, fit.fittedFontSize, fit.needsClip, entry.fittedWidth)
 
 # ---- Image metadata + BoxFit draw-rect / UV-srcRect math (WF-01) ----
 

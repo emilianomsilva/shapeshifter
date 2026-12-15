@@ -2,7 +2,7 @@
 
 import std/[math, strutils, tables]
 import contracts/[draw_cmd, events, geometry, nodes, style, typography_types, widget_types]
-import core/[draw_builder, draw_primitives, draw_viewport, ir_loader, multiline_text,
+import core/[draw_builder, draw_primitives, draw_viewport, i18n, ir_loader, multiline_text,
              rich_text, widgets_forms, widgets_table]
 import backends/[font_stb, render_software]
 import ./mocks/mock_backends
@@ -371,7 +371,61 @@ proc testStyledBoxEmission() =
       discard
   doAssert sawGrad
 
+proc testTableCellFitCacheInvalidation() =
+  let measure = makeMockTextMeasurer()
+  let ink = Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 255'u8)
+  let style = VisualStyle(fontSize: 14.0'f32, lineHeight: 20.0'f32,
+                          fontWeight: 400'i32, textColor: ink)
+  var tbl = InteractiveNode(id: "fitTbl", kind: nkTable,
+    rect: Rect(x: 0.0'f32, y: 0.0'f32, w: 200.0'f32, h: 100.0'f32), visible: true,
+    table: TableSpec(columns: @[TableColSpec(title: "A", width: 200.0'f32,
+                                              align: taLeft, sortable: true)],
+                     headerHeight: 24.0'f32, rowHeight: 24.0'f32, cellPaddingX: 4.0'f32),
+    tableState: TableState(rows: @[@["alpha"], @["beta"]], sortCol: -1'i32,
+                           selectedRow: -1'i32, hoveredRow: -1'i32))
+  var cmds: seq[DrawCmd] = @[]
+  emitTableDrawCmds(tbl, style, 1.0'f32, measure, cmds)
+  var sawAlpha = false
+  for c in cmds:
+    case c.kind
+    of cmdText:
+      if c.text == "alpha": sawAlpha = true
+    of cmdRect, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage,
+       cmdPath, cmdLayerPush, cmdLayerPop:
+      discard
+  doAssert sawAlpha
+  tbl.tableState.rows[0][0] = "gamma"
+  cmds.setLen(0)
+  emitTableDrawCmds(tbl, style, 1.0'f32, measure, cmds)
+  var sawAlpha2, sawGamma = false
+  for c in cmds:
+    case c.kind
+    of cmdText:
+      if c.text == "alpha": sawAlpha2 = true
+      if c.text == "gamma": sawGamma = true
+    of cmdRect, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage,
+       cmdPath, cmdLayerPush, cmdLayerPop:
+      discard
+  doAssert sawGamma and not sawAlpha2, "cached cell fit must miss after row text change"
+  # Cached fit agrees with direct fitting for clipped/ellipsized cells.
+  let direct = fitTextToWidth("supercalifragilistic", 60.0'f32, 12.0'f32, 700'i32,
+                              opEllipsis, 12.0'f32, measure)
+  let cached = fitTextToWidthCached("supercalifragilistic", 60.0'f32, 12.0'f32, 700'i32,
+                                    opEllipsis, 12.0'f32, measure)
+  doAssert cached.fittedText == direct.fittedText and
+           cached.fittedFontSize == direct.fittedFontSize and
+           cached.needsClip == direct.needsClip
+  let shrunk = fitTextToWidth("Configurações", 84.0'f32, 16.0'f32, 400'i32,
+                              opShrinkToFit, 10.0'f32, measure)
+  doAssert shrunk.fittedText == "Configurações" and
+           abs(shrunk.fittedFontSize - 12.5'f32) < 0.001'f32 and not shrunk.needsClip
+  let minShrunk = fitTextToWidth("Configurações do Sistema", 80.0'f32, 16.0'f32,
+                                 400'i32, opShrinkToFit, 10.0'f32, measure)
+  doAssert minShrunk.fittedText == "Configurações..." and
+           abs(minShrunk.fittedFontSize - 10.0'f32) < 0.001'f32
+
 proc runTablesAndFormsTests*() =
+  testTableCellFitCacheInvalidation()
   testLargeVirtualTableScrollAndSort()
   testCpuRenderTablesAndOpenSelectPopup()
   testCoreFormSemanticsPins()
