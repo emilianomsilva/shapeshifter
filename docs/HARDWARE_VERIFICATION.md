@@ -29,6 +29,10 @@ still **open**, and this checklist remains the acceptance source of truth.
 - [ ] `tests/test_native_gl_smoke.nim` passes (via `nim c -r`)
 - [ ] Clipboard copy/paste round-trip (UTF-8 `ação €100`) via `makeNativeClipboardOps`
 - [ ] IME composition + window resize/HiDPI spot-check
+- [ ] Native maximize/minimize/move/resize + interactive titlebar move/resize
+- [ ] `WM_DROPFILES` drag-and-drop with UTF-8 paths
+- [ ] `WM_CHAR` surrogate-pair/emoji input and right/middle mouse release state
+- [ ] Windows native popup lifecycle (`WS_POPUP`/class registration/WndProc, open/close/dismiss)
 - Sign-off: name/date ______________
 
 ## macOS (physical machine)
@@ -39,6 +43,10 @@ still **open**, and this checklist remains the acceptance source of truth.
 - [ ] `tests/test_native_gl_smoke.nim` passes (via `nim c -r`)
 - [ ] Clipboard copy/paste round-trip (UTF-8 `ação €100`) via `makeNativeClipboardOps`
 - [ ] IME composition + window resize/Retina spot-check
+- [ ] Right/middle mouse up and drag events; hidden-start window does not self-close
+- [ ] zoom/minimize/toggleFullScreen operations
+- [ ] 24-bit color + 24-bit depth pixel format renders correctly
+- [ ] SF Symbol system icons resolve and fall back to embedded vectors cleanly
 - Sign-off: name/date ______________
 
 ## Wayland inter-client clipboard (any compositor)
@@ -52,7 +60,32 @@ and vice-versa):
 - [ ] Shapeshifter copy (Ctrl+C in focused field) → paste into external app
 - [ ] Large paste (>200 KB) transfers untruncated
 - [ ] Cursor shape changes on hover (text field = I-beam shape, button = pointer)
+- [ ] text-input-v3 preedit/commit + surrounding-text/delete (accented + CJK IME)
+- [ ] Held Backspace/arrows repeat at compositor rate/delay
+- [ ] Clipboard >200 KB inter-client transfer and source-send backpressure does not stall the event thread
+- [ ] Wayland init failure/teardown leaves no fds or leaked proxies
 - Sign-off: compositor name/version, date ______________
+
+## X11 checklist
+
+- [ ] Clipboard owner timeout stays bounded (no busy-spin) and slow owners do not freeze the UI
+- [ ] Detached-window cursor changes do not leak X cursors
+- [ ] IME capability reports `canImeSync=false` (XIM preedit/spot unsupported)
+
+## Linux appearance probe
+
+- [ ] `gsettings list-recursively` parsing/caching matches real GNOME light/dark, font scale, font name, reduced motion
+
+## Vulkan checklist (any Linux GPU)
+
+- [ ] `tests/test_vulkan_smoke.nim` passes on live Vulkan including 2D feature frame, emoji fallback, 3D frame and swapchain recreate
+- [ ] Atlas partial uploads + descriptor reuse remain stable across a long typing/animation session (>128 glyph updates)
+- [ ] Resize/out-of-date swapchain recovery renders correctly without stale frames
+
+## WASM checklist
+
+- [ ] `nimble wasm_test` ABI/hash determinism and `nimble wasm_host_test` pass under the target toolchain
+- [ ] Browser demo loads with i18n/clipboard/a11y exports and 9-float event payloads
 
 ## Deferred features (revisit triggers)
 

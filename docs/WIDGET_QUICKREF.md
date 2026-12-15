@@ -7,7 +7,7 @@
 | Goal | Recommended Path | Notes |
 |---|---|---|
 | Minimal binary (`~1.2 MB`) | `import widgets/widgets_core` + `-d:shapeshifterTiny` | Excludes media/chrome/doc conformance extras |
-| Full widget suite (forms, docs, 2D/3D, overlays) | `import widgets/widgets` (or `import shapeshifter`) | OpenGL 3.3 Core default; Vulkan opt-in (`SHAPESHIFTER_BACKEND=vulkan`) only in showcase apps routed through `render_backend.nim` (partial subset; see `docs/06` §7) |
+| Full widget suite (forms, docs, 2D/3D, overlays) | `import widgets/widgets` (or `import shapeshifter`) | OpenGL 3.3 Core default; Vulkan 1.x opt-in via `SHAPESHIFTER_BACKEND=vulkan` in `render_backend` apps (showcase/vault; GL fallback; partial subset, see `docs/06` §7) |
 | HTML/CSS -> Live Widgets immediately | `parseScreenIr` + `hydrateWidgetTree(screen, actions, th)` | Auto-maps flex/`widgetHint`, `data-action`, `data-variant`, `data-widget="document"` |
 | Long scrollable page | `singleChildScroll(id, child = column(...), theme = th)` | Supports wheel glide + thumb drag |
 | 1,000+ uniform rows | `listView` / `virtualList` | O(visible) layout & draw |
