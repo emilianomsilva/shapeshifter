@@ -1,0 +1,61 @@
+# Local composite action: cache + install the pinned Nim toolchain via
+# choosenim, preserving the cache keys, PATH update, and step timeouts that
+# were previously duplicated across all four CI jobs.
+name: setup-nim
+description: Cache Nim toolchain/nimble/nimcache and install the pinned Nim version via choosenim.
+
+inputs:
+  version:
+    description: Nim compiler version passed to choosenim.
+    required: false
+    default: "2.4.2"
+  checksum:
+    description: Optional SHA-256 for the fetched choosenim init script (skipped when empty; the upstream URL is unversioned).
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Cache Nim toolchain + nimble + nimcache
+      uses: actions/cache@v4
+      timeout-minutes: 5
+      with:
+        path: |
+          ~/.nimble
+          ~/.choosenim
+          ~/.cache/nim
+          ~/AppData/Local/nim
+        key: ${{ runner.os }}-nim-${{ inputs.version }}-${{ hashFiles('shapeshifter.nimble') }}-v1
+        restore-keys: |
+          ${{ runner.os }}-nim-${{ inputs.version }}-
+    - name: Install Nim ${{ inputs.version }} (choosenim)
+      shell: bash
+      timeout-minutes: 10
+      env:
+        NIM_VERSION: ${{ inputs.version }}
+        CHOOSENIM_INIT_SHA256: ${{ inputs.checksum }}
+      run: |
+        if [ -x "$HOME/.nimble/bin/nim" ] && "$HOME/.nimble/bin/nim" --version | grep -q "Nim Compiler Version $NIM_VERSION"; then
+          echo "Using cached Nim $NIM_VERSION"
+        else
+          curl -fsSL https://nim-lang.org/choosenim/init.sh -o /tmp/choosenim-init.sh
+          test -s /tmp/choosenim-init.sh
+          if [ -n "$CHOOSENIM_INIT_SHA256" ]; then
+            if command -v sha256sum >/dev/null 2>&1; then
+              actual_sha="$(sha256sum /tmp/choosenim-init.sh | awk '{print $1}')"
+            else
+              actual_sha="$(shasum -a 256 /tmp/choosenim-init.sh | awk '{print $1}')"
+            fi
+            if [ "$actual_sha" != "$CHOOSENIM_INIT_SHA256" ]; then
+              echo "choosenim init.sh sha256 mismatch: expected $CHOOSENIM_INIT_SHA256, got $actual_sha" >&2
+              rm -f /tmp/choosenim-init.sh
+              exit 1
+            fi
+          fi
+          CHOOSENIM_NO_ANALYTICS=1 sh /tmp/choosenim-init.sh -y "$NIM_VERSION"
+          rm -f /tmp/choosenim-init.sh
+        fi
+        echo "$HOME/.nimble/bin" >> "$GITHUB_PATH"
+        export PATH="$HOME/.nimble/bin:$PATH"
+        nim --version

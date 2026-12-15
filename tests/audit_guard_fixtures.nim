@@ -5,10 +5,8 @@
 
 import std/[os, strutils, times]
 import audit/audit
-import audit/[cfg_checks, drift_checks]
-
-proc writeStrictCfg(dir: string) =
-  writeFile(dir / "nim.cfg", RequiredCfgTokens.join("\n") & "\n")
+import audit/drift_checks
+import ./audit_guard_fixture_helpers
 
 proc writeAllowlistStubs(root: string) =
   for name in ["test_extractor_cdp", "test_gpu_smoke", "test_native_gl_smoke",
@@ -325,28 +323,6 @@ proc checkTemplateGuards(tmpRoot: string) =
   doAssert "templates/ui_starter_main.html: stale vs ui/main.html" in
     staleRep.errors.join("\n"), staleRep.errors.join("\n")
 
-proc checkIncludeExpandedGuards(tmpRoot: string) =
-  ## TA-06: include-expanded units over the 450-line hard cap are audit errors,
-  ## even when every individual source/include file is under the cap.
-  let root = tmpRoot & "_include_expanded"
-  createDir(root / "src" / "core")
-  defer:
-    if dirExists(root): removeDir(root)
-  writeStrictCfg(root)
-  writeFile(root / "src" / "core" / "part_inc.nim", repeat("let x = 1\n", 198))
-  writeFile(root / "src" / "core" / "expanded_unit.nim",
-    "include ./part_inc\n" & repeat("let x = 1\n", 249))
-  let clean = auditRepo(root)
-  doAssert clean.errors.len == 0,
-    "Expected 450-line include-expanded fixture to pass: " & clean.errors.join("; ")
-  writeFile(root / "src" / "core" / "expanded_unit.nim",
-    "include ./part_inc\n" & repeat("let x = 1\n", 250))
-  let bad = auditRepo(root)
-  let joined = bad.errors.join("\n")
-  doAssert "src/core/expanded_unit.nim: include-expanded unit exceeds 450-line limit (451 lines)" in
-    joined, joined
-  doAssert bad.notes.len == 0, bad.notes.join("\n")
-
 proc runAuditGuardFixtures*() =
   let stamp = int64(epochTime() * 1000.0)
   let tmpRoot = getTempDir() / ("shapeshifter_guards_" & $getCurrentProcessId() &
@@ -357,3 +333,4 @@ proc runAuditGuardFixtures*() =
   checkWasmGuards(tmpRoot)
   checkTemplateGuards(tmpRoot)
   checkIncludeExpandedGuards(tmpRoot)
+  checkWidgetKindGuards(tmpRoot)
