@@ -1,7 +1,8 @@
 # Shapeshifter CI (Phase 19.2, ADR-007 D2).
-# Linux is the blocking gate. Windows/macOS run non-blocking until the
-# Win32/Cocoa backends are verified on physical hardware (D2: kept
-# unverified for now) — flip continue-on-error to false after sign-off.
+# Linux is the blocking gate. Windows/macOS run non-blocking (experimental)
+# until the per-OS checklists in docs/HARDWARE_VERIFICATION.md are signed on
+# physical hardware — do not flip experimental/continue-on-error to false
+# without that sign-off.
 # Weekly schedule runs only the `live` job; push/PR run the blocking jobs.
 name: ci
 
@@ -46,7 +47,8 @@ jobs:
             ~/.nimble
             ~/.choosenim
             ~/.cache/nim
-          key: ${{ runner.os }}-nim-${{ env.NIM_VERSION }}-v1
+            ~/AppData/Local/nim
+          key: ${{ runner.os }}-nim-${{ env.NIM_VERSION }}-${{ hashFiles('shapeshifter.nimble') }}-v1
           restore-keys: |
             ${{ runner.os }}-nim-${{ env.NIM_VERSION }}-
       - name: Install Nim ${{ env.NIM_VERSION }} (choosenim)
@@ -72,6 +74,11 @@ jobs:
         shell: bash
         timeout-minutes: 20
         run: nimble gate
+      - name: Binary size budget (tiny <= 2.0 MB, Linux)
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        timeout-minutes: 15
+        run: nimble check_size
       - name: Clean-room install smoke (Linux)
         if: matrix.os == 'ubuntu-latest'
         shell: bash
@@ -100,7 +107,8 @@ jobs:
             ~/.nimble
             ~/.choosenim
             ~/.cache/nim
-          key: ${{ runner.os }}-nim-${{ env.NIM_VERSION }}-v1
+            ~/AppData/Local/nim
+          key: ${{ runner.os }}-nim-${{ env.NIM_VERSION }}-${{ hashFiles('shapeshifter.nimble') }}-v1
           restore-keys: |
             ${{ runner.os }}-nim-${{ env.NIM_VERSION }}-
       - name: Install Nim ${{ env.NIM_VERSION }} (choosenim)
@@ -155,7 +163,8 @@ jobs:
             ~/.nimble
             ~/.choosenim
             ~/.cache/nim
-          key: ${{ runner.os }}-nim-${{ env.NIM_VERSION }}-v1
+            ~/AppData/Local/nim
+          key: ${{ runner.os }}-nim-${{ env.NIM_VERSION }}-${{ hashFiles('shapeshifter.nimble') }}-v1
           restore-keys: |
             ${{ runner.os }}-nim-${{ env.NIM_VERSION }}-
       - name: Install Nim ${{ env.NIM_VERSION }} (choosenim)
@@ -196,7 +205,8 @@ jobs:
             ~/.nimble
             ~/.choosenim
             ~/.cache/nim
-          key: ${{ runner.os }}-nim-${{ env.NIM_VERSION }}-v1
+            ~/AppData/Local/nim
+          key: ${{ runner.os }}-nim-${{ env.NIM_VERSION }}-${{ hashFiles('shapeshifter.nimble') }}-v1
           restore-keys: |
             ${{ runner.os }}-nim-${{ env.NIM_VERSION }}-
       - name: Install Nim ${{ env.NIM_VERSION }} (choosenim)

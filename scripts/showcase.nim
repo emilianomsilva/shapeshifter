@@ -85,7 +85,7 @@ proc main() =
     elif arg == "--build-only": buildOnly = true
     elif arg == "--tiny": tinyMode = true; forceRebuild = true
 
-  let binPath = root / "build" / "bin" / "audit_showcase"
+  let binPath = root / "build" / "bin" / ("audit_showcase" & ExeExt)
 
   if needsBuild(binPath, root, forceRebuild):
     createDir(parentDir(binPath))
@@ -97,6 +97,7 @@ proc main() =
     if hostOS == "macosx":
       args.add(["--passL:-Wl,-dead_strip", "--passL:-s"])
     else:
+      # GNU ld (Linux/BSD, and MinGW GCC on Windows) supports section GC.
       args.add(["--passC:-ffunction-sections", "--passC:-fdata-sections",
                 "--passL:-Wl,--gc-sections", "--passL:-s"])
     if tinyMode:

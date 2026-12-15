@@ -93,18 +93,34 @@ proc waitForServer(port: int; serverProc: Process): bool =
     sleep(50)
   result = false
 
+proc makeTempBase(): string =
+  let base = getTempDir() / ("ss_serve_test_" & $getCurrentProcessId())
+  result = base
+  var n = 0
+  while dirExists(result):
+    inc n
+    result = base & "_" & $n
+
 proc main() =
-  let tmpBase = getTempDir() / ("ss_serve_test_" & $getCurrentProcessId())
+  let tmpBase = makeTempBase()
   let root = tmpBase / "root"
   createDir(root / "sub")
   writeFile(root / "index.html", "idx-body")
   writeFile(root / "LICENSE", "hello-extensionless")
   writeFile(tmpBase / "outside.txt", "outside-secret")
-  createSymlink(tmpBase / "outside.txt", root / "link.txt")
+  var symlinkReady = false
+  try:
+    createSymlink(tmpBase / "outside.txt", root / "link.txt")
+    symlinkReady = true
+  except CatchableError:
+    symlinkReady = false
   defer:
-    if dirExists(tmpBase):
-      removeDir(tmpBase)
-  let serverBin = tmpBase / "ss_serve"
+    try:
+      if dirExists(tmpBase):
+        removeDir(tmpBase)
+    except CatchableError as e:
+      stderr.writeLine("WARNING: failed to remove " & tmpBase & ": " & e.msg)
+  let serverBin = tmpBase / ("ss_serve" & ExeExt)
   let compiled = compileServer(serverBin)
   doAssert not compiled.timedOut, "serve.nim compile timed out after " & $CompileTimeoutMs & " ms"
   doAssert compiled.code == 0, "serve.nim failed to compile:\n" & compiled.output
@@ -132,8 +148,11 @@ proc main() =
     "extensionless file must serve 200 (regression: mimeFor IndexDefect)"
   let index = rawGet(port, "/")
   doAssert index.code == 200 and index.body == "idx-body"
-  let link = rawGet(port, "/link.txt")
-  doAssert link.code == 404, "symlink escape must be blocked"
+  if symlinkReady:
+    let link = rawGet(port, "/link.txt")
+    doAssert link.code == 404, "symlink escape must be blocked"
+  else:
+    echo "test_serve: symlink escape check skipped (symlinks unavailable on this host)"
   let traversal = rawGet(port, "/../outside.txt")
   doAssert traversal.code == 404, "dotdot traversal must be blocked"
   let missing = rawGet(port, "/missing.bin")
