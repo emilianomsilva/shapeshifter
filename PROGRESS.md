@@ -33,16 +33,19 @@ All post-v0.5.1 AUDIT lanes are merged on local `main` (local-only commits, no r
 - [x] Live sweep (separate from gate, all passing 2026-12-15) — `nimble test_live` (Chrome CDP, all 7 screens), `test_native_gl_smoke` (X11/GLX + Wayland/EGL, 4K, 120Hz), `test_gpu_smoke`, `nimble test_vulkan` (live Vulkan 2D/3D + lifecycle), `nimble test_install` (isolated `NIMBLE_DIR` + consumer), WASM (`nimble wasm_spike`, `wasm_test`, `wasm_host_test`)
 - [x] Release budgets (approximate, build-dependent within ~4 KiB/one linker page, measured 2026-12-15 on Linux x86_64) — `shapeshifter_app` ~3.63 MiB (~3.80 MB; exact `<= 4,194,304 B` guard via `nimble release`), `shapeshifter_app_tiny` ~1.22 MiB (~1.28 MB; exact `<= 2,000,000 B` guard via `nimble check_size`/`release_tiny`), CLI ~860 KB (~0.82 MiB), `audit_showcase` ~4.17 MiB/tiny ~1.67 MiB, native `libshapeshifter.so` ~535 KB (~0.52 MiB; stripped, SONAME on Linux)
 
-## Final Verification Commands (docs-gate worktree, 2026-12-15)
+## Final Verification Commands (repository root, 2026-12-15)
+
+Run from the repository root; optionally prefix commands with an isolated
+`XDG_CACHE_HOME=/tmp/shapeshifter-cache` (or any writable cache directory).
 
 ```bash
-XDG_CACHE_HOME=/home/emiliano/.cache/opencode-docs-gate nimble audit
-XDG_CACHE_HOME=/home/emiliano/.cache/opencode-docs-gate nim c -r tests/test_all.nim
-XDG_CACHE_HOME=/home/emiliano/.cache/opencode-docs-gate nimble conformance
-XDG_CACHE_HOME=/home/emiliano/.cache/opencode-docs-gate nimble gate
-XDG_CACHE_HOME=/home/emiliano/.cache/opencode-docs-gate nimble test_abi_stress
-XDG_CACHE_HOME=/home/emiliano/.cache/opencode-docs-gate nimble test_watchdog
-XDG_CACHE_HOME=/home/emiliano/.cache/opencode-docs-gate nimble test_so
+nimble audit
+nim c -r tests/test_all.nim
+nimble conformance
+nimble gate
+nimble test_abi_stress
+nimble test_watchdog
+nimble test_so
 ```
 
 ## Deferred / Owner-Gated Items
