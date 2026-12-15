@@ -10,7 +10,19 @@ binDir        = "bin"
 # Dependencies
 # Zero external Nimble packages required for MVP core, CLI, and CDP extractor.
 # Uses Nim 2.x standard library + pinned vendor/stb_truetype.h + system SDL2/OpenGL.
-requires "nim >= 2.4.0"
+requires "nim >= 2.4.2"
+
+# Portable fixture staging: copy the committed showcase fixtures into build/
+# when missing (no POSIX `cp` shell dependency; works on Windows/macOS too).
+proc ensureFixtures() =
+  mkDir("build")
+  for screen in ["main", "showcase_phase9", "cloud_pipeline_p10",
+                 "media_vault_p11", "quant_desk_p12",
+                 "studio_3d_table_p13", "hybrid_widgets_p14"]:
+    let src = "tests/fixtures/" & screen & ".ssir.json"
+    let dst = "build/" & screen & ".ssir.json"
+    if not fileExists(dst):
+      cpFile(src, dst)
 
 # ==============================================================================
 # Standardized Tasks (Human & LLM Agent Interface)
@@ -62,8 +74,7 @@ task wasm_spike, "Phase B (ADR-010): build the toolchain spike to wasm32-wasi an
 task wasm_build, "Phase C (ADR-010): build the embeddable engine module to build/wasm/shapeshifter.wasm":
   exec "nim c -r tools/wasm/wasm_build.nim -- module=tools/wasm/shapeshifter_wasm.nim out=build/wasm/shapeshifter.wasm exports=malloc,free,ss_abi_version,ss_load_ir,ss_reset,ss_resize,ss_pointer,ss_wheel,ss_text,ss_key,ss_set_rows,ss_frame,ss_drawcmd_count,ss_drawcmd_at,ss_drawcmd_text,ss_drawcmd_path,ss_drawcmd_grad,ss_asset_count,ss_asset_id,ss_asset_mime,ss_asset_b64,ss_event_count,ss_event_at,ss_event_target,ss_event_payload,ss_clipboard_set,ss_clipboard_get,ss_load_locale,ss_set_locale,ss_a11y_count,ss_a11y_at,ss_a11y_id,ss_a11y_parent,ss_a11y_name,ss_a11y_value,ss_a11y_hint nimcache=build/wasm-nimcache"
 
-task wasm_test, "Phase C (ADR-010): native ABI logic test + Node instantiation/determinism harness":
-  exec "nim c -r tests/test_wasm_api.nim"
+task wasm_test, "Phase C (ADR-010): wasm build + Node determinism harness against tools/wasm/hash_pins.txt (native ABI test runs in gate)":
   exec "nimble wasm_build"
   exec "node tools/wasm/test_wasm.js build/wasm/shapeshifter.wasm tests/fixtures/main.ssir.json"
   exec "node tools/wasm/test_wasm.js build/wasm/shapeshifter.wasm tests/fixtures/wasm_coverage.ssir.json - 800 600 rows"
@@ -74,13 +85,10 @@ task golden_update, "Dry-run golden-pixel hash diff (pass -- --confirm on a clea
 task test_vulkan, "Run live Vulkan backend smoke test (requires display + Vulkan driver)":
   exec "nim c -r tests/test_vulkan_smoke.nim"
 
-task check_apps_compile, "Compile-only check of all eight demo mains (copies fixtures to build/ if missing)":
-  mkDir("build")
-  mkDir("build/check-apps")
-  if not fileExists("build/main.ssir.json"):
-    exec "cp tests/fixtures/*.ssir.json build/"
+task check_apps_compile, "Type-check all eight demo mains against committed fixtures (nim check, no binary link)":
+  ensureFixtures()
   for app in ["main", "showcase_main", "pipeline_main", "vault_main", "studio_main", "desk_main", "hybrid_main", "audit_showcase_main"]:
-    exec "nim c -o:build/check-apps/" & app & " src/app/" & app & ".nim"
+    exec "nim check src/app/" & app & ".nim"
 
 task cross_check, "Compile-only cross-OS check of Windows/macOS backend branches":
   exec "nim check --os:windows --cpu:amd64 src/backends/icon_system.nim"
@@ -125,14 +133,17 @@ task wasm_demo, "Phase D (ADR-010): stage and serve the browser demo (blocks; Ct
   exec "cp tests/fixtures/main.ssir.json build/wasm-demo/main.ssir.json"
   exec "nim c -r tools/wasm/serve.nim 8080 build/wasm-demo"
 
-task gate, "Run full automated quality gate (static audit + unit tests + conformance suite + app compile check)":
+task gate, "Run full toolchain-free quality gate (audit + unit/conformance + native WASM ABI + host/server tests + templates/showcase checks + app type-check)":
   exec "nimble audit"
   exec "nimble test"
   exec "nimble conformance"
   exec "nim c -r tests/test_wasm_api.nim"
   exec "nim check templates/contracts_reference.nim"
   exec "nim check templates/cdp_extractor_skeleton.nim"
+  exec "nim check scripts/showcase.nim"
   exec "nimble check_apps_compile"
+  exec "nimble wasm_host_test"
+  exec "nimble test_serve"
 
 # NOTE: there is deliberately no `check` task -- Nimble's builtin `nimble check`
 # only validates package metadata. The full quality gate is `nimble gate`.
@@ -142,16 +153,19 @@ task dev, "Extract HTML/CSS, run full quality gate, and launch the native Nim ap
   exec "nimble gate"
   exec "nim c -r src/app/main.nim"
 
-task release, "Extract HTML/CSS (or fall back to committed fixtures if Chrome is absent), run full quality gate, and build stripped single-binary release (-nim)":
+task release, "Run full quality gate against committed fixtures and build linker-stripped single-binary release (-nim)":
+  ensureFixtures()
   mkDir("build/bin")
-  if not fileExists("build/main.ssir.json"):
-    exec "cp tests/fixtures/*.ssir.json build/"
   exec "nimble gate"
-  exec "nim c -d:release -d:shapeshifterGui -o:build/bin/shapeshifter_app src/app/main.nim"
+  exec "nim c -d:release -d:shapeshifterGui --passL:-s -o:build/bin/shapeshifter_app src/app/main.nim"
 
-task release_tiny, "Build size-optimized stripped binary (-nim) with linker GC, minimal font, and GL-only 2D":
+task release_tiny, "Run full quality gate and build size-optimized stripped binary (-nim) with linker GC, minimal font, and no 3D/Vulkan":
+  ensureFixtures()
   mkDir("build/bin")
-  if not fileExists("build/main.ssir.json"):
-    exec "cp tests/fixtures/*.ssir.json build/"
   exec "nimble gate"
-  exec "nim c -d:release -d:shapeshifterGui -d:shapeshifterTiny --opt:size --passC:-ffunction-sections --passC:-fdata-sections --passL:-Wl,--gc-sections --passL:-s -o:build/bin/shapeshifter_app_tiny src/app/main.nim"
+  let gcFlags = if hostOS == "macosx":
+    "--passL:-Wl,-dead_strip"
+  else:
+    "--passC:-ffunction-sections --passC:-fdata-sections --passL:-Wl,--gc-sections"
+  exec "nim c -d:release -d:shapeshifterGui -d:shapeshifterTiny --opt:size " &
+    gcFlags & " --passL:-s -o:build/bin/shapeshifter_app_tiny src/app/main.nim"

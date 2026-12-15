@@ -23,6 +23,8 @@ nimcache/
 /tools/golden_update
 /tools/wasm/serve
 /tools/wasm/wasm_build
+/tools/wasm/hash_pins
+/scripts/showcase
 /src/app/*_main
 /src/app/main
 /src/cli/shapeshifter_cli
