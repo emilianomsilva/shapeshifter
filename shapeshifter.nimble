@@ -108,7 +108,17 @@ task wasm_test, "Phase C (ADR-010): wasm build + Node determinism harness agains
 
 task build_so, "Build native shared library exposing the flat engine C ABI v2 for ctypes/FFI callers":
   mkDir("build/lib")
-  exec "nim c -d:release --app:lib --noMain -o:" & hostLibPath() & " tools/wasm/shapeshifter_wasm.nim"
+  # Linker hardening per host: strip symbol table and set the runtime SONAME /
+  # install name (Windows/MinGW has no ELF SONAME; only linker strip applies).
+  let linkFlags =
+    if hostOS == "windows":
+      " --passL:-s"
+    elif hostOS == "macosx":
+      " --passL:-Wl,-x --passL:-Wl,-install_name,@rpath/libshapeshifter.dylib"
+    else:
+      " --passL:-s --passL:-Wl,-soname,libshapeshifter.so"
+  exec "nim c -d:release --app:lib --noMain" & linkFlags &
+    " -o:" & hostLibPath() & " tools/wasm/shapeshifter_wasm.nim"
 
 task test_so, "Build native shared library and exercise the C ABI via std/dynlib (tools/so_smoke.nim)":
   exec "nimble build_so"
