@@ -176,6 +176,13 @@ proc linuxIconThemeDirs(): seq[string] =
 
 var linuxIconCache {.threadvar.}: Table[string, string]
 
+when not defined(windows) and not defined(macosx):
+  type SvgIconCacheEntry = ref object
+    ops: seq[VectorPathOp]
+    currentColor: bool
+  var svgIconCache {.threadvar.}: Table[string, SvgIconCacheEntry]
+  const SvgIconCacheMax = 128
+
 proc findLinuxIconFile*(name: string): string =
   ## First existing icon for a freedesktop name across the active theme
   ## chain (AUDIT §3.1: SVGs included — Adwaita/Breeze ship symbolic SVGs).
@@ -335,17 +342,25 @@ proc resolveSystemIcon*(kind: IconKind): tuple[found: bool, spec: IconSpec] =
       if path.len > 0:
         let mirror = kind in {ikArrowLeft, ikArrowRight, ikChevronLeft, ikChevronRight}
         if path.endsWith(".svg"):
-          var svgText = ""
-          try: svgText = readFile(path)
-          except CatchableError: discard
-          if svgText.len > 0:
-            let parsed = parseSvgIcon(svgText)
-            if parsed.ops.len > 0:
-              result = (true, IconSpec(kind: kind, source: iksVector,
-                codepoint: 0'i32, fontRole: 0'i32, paths: parsed.ops,
-                viewBoxW: 24.0'f32, viewBoxH: 24.0'f32, imageId: "",
-                useCurrentColor: path.contains("symbolic") or svgHasCurrentColor(svgText),
-                mirrorRtl: mirror))
+          var entry: SvgIconCacheEntry = nil
+          if path in svgIconCache:
+            entry = svgIconCache.getOrDefault(path)
+          else:
+            var svgText = ""
+            try: svgText = readFile(path)
+            except CatchableError: discard
+            if svgText.len > 0:
+              let parsed = parseSvgIcon(svgText)
+              if parsed.ops.len > 0:
+                entry = SvgIconCacheEntry(ops: parsed.ops,
+                  currentColor: path.contains("symbolic") or svgHasCurrentColor(svgText))
+                if svgIconCache.len >= SvgIconCacheMax: svgIconCache.clear()
+                svgIconCache[path] = entry
+          if entry != nil:
+            result = (true, IconSpec(kind: kind, source: iksVector,
+              codepoint: 0'i32, fontRole: 0'i32, paths: entry.ops,
+              viewBoxW: 24.0'f32, viewBoxH: 24.0'f32, imageId: "",
+              useCurrentColor: entry.currentColor, mirrorRtl: mirror))
         else:
           result = (true, IconSpec(kind: kind, source: iksImage,
             codepoint: 0'i32, fontRole: 0'i32, paths: @[], viewBoxW: 24.0'f32,

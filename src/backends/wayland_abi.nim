@@ -341,6 +341,7 @@ type
     mouseDown*, pendPress*, pendRelease*, redrawn*, ctrlHeld*, shiftHeld*: bool
     pendRightPress*, pendMiddlePress*: bool
     keyQueue*: seq[TextInputEvent]
+    keyHead*: int
     clipText*: string
     dataManager*, dataDevice*, clipSource*, selectionOffer*, pendingOffer*: pointer
     cursorManager*, cursorDevice*: pointer

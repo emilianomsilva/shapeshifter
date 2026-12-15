@@ -6,7 +6,7 @@
 ## toplevel exists, and interactive requests reuse the last pointer serial
 ## (the compositor requires them to follow a user gesture).
 
-import std/math
+import std/[math, tables]
 import contracts/nodes
 import ./wayland_abi
 
@@ -136,29 +136,30 @@ proc syncWaylandWindowControls*(wp: WaylandPlatform; hoveredId: string;
   ## move with the press serial. Interactive descendants keep their clicks.
   if wp == nil or wp.xdgTop == nil or not wp.mouseDown or wp.moveStarted or wp.resizing:
     return
+  var dragIdx = -1
   for i in 0 .. nodes.high:
     let n = nodes[i]
     if not n.dragRegion: continue
     if wp.lastX < n.rect.x or wp.lastX > n.rect.x + n.rect.w or
        wp.lastY < n.rect.y or wp.lastY > n.rect.y + n.rect.h:
       continue
-    # Interactive (non-panel) descendant under the pointer keeps the press.
-    var hitIdx = -1
-    for j in 0 .. nodes.high:
-      if nodes[j].id == hoveredId:
-        hitIdx = j; break
+    dragIdx = i
+    break
+  if dragIdx < 0: return
+  let n = nodes[dragIdx]
+  if hoveredId.len > 0:
+    ## Precompute id->index once, then walk the hovered node's ancestor chain.
+    var byId = initTable[string, int]()
+    for i in 0 .. nodes.high: byId[nodes[i].id] = i
+    let hitIdx = byId.getOrDefault(hoveredId, -1)
     if hitIdx >= 0 and nodes[hitIdx].kind != nkPanel:
       var anc = nodes[hitIdx].parentId
       var steps = 0
       while anc.len > 0 and steps <= nodes.len:
-        if anc == n.id:
-          return
-        var found = false
-        for j in 0 .. nodes.high:
-          if nodes[j].id == anc:
-            anc = nodes[j].parentId; found = true; break
-        if not found: break
+        if anc == n.id: return
+        let parentIdx = byId.getOrDefault(anc, -1)
+        if parentIdx < 0: break
+        anc = nodes[parentIdx].parentId
         inc steps
-    if startWindowMoveWl(wp):
-      wp.moveStarted = true
-    return
+  if startWindowMoveWl(wp):
+    wp.moveStarted = true

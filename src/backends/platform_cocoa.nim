@@ -13,7 +13,9 @@ when defined(macosx):
       closed*, f12Pressed*, mouseDown*, wasVisible*: bool
       lastNs: int64
       curKind: CursorKind
+      lastHoverIdx: int
       keyQueue*: seq[TextInputEvent]
+      keyHead: int
 
   var cachedGlLib: LibHandle
   proc cocoaGlGetProc*(name: cstring): pointer {.cdecl.} =
@@ -157,7 +159,12 @@ when defined(macosx):
               if cs != nil: k.textInput = $cs
           p.keyQueue.add(k)
       discard objcMsg1Ptr(p.nsApp, selRegisterName("sendEvent:".cstring), ev)
-    if p.keyQueue.len > 0: keyEv = p.keyQueue[0]; p.keyQueue.delete(0); hadInput = true
+    if p.keyHead < p.keyQueue.len:
+      keyEv = p.keyQueue[p.keyHead]; inc p.keyHead; hadInput = true
+      if p.keyHead >= p.keyQueue.len:
+        p.keyQueue.setLen(0); p.keyHead = 0
+      elif p.keyHead >= 64:
+        p.keyQueue = p.keyQueue[p.keyHead .. ^1]; p.keyHead = 0
     ## Hidden-start windows (hidden=true) must not look like user closes; only
     ## a window that was visible and then vanished (not minimized/app-hidden) closes.
     if objcMsgGetU8(p.nsWin, selRegisterName("isVisible".cstring)) != 0'u8:
@@ -190,7 +197,15 @@ when defined(macosx):
 
   proc syncCursor*(p: CocoaPlatform; hoveredId: string; nodes: openArray[InteractiveNode]) =
     var want = ckDefault
-    for n in nodes: (if n.id == hoveredId: want = n.cursor; break)
+    if hoveredId.len > 0:
+      if p.lastHoverIdx >= 0 and p.lastHoverIdx <= nodes.high and
+         nodes[p.lastHoverIdx].id == hoveredId:
+        want = nodes[p.lastHoverIdx].cursor
+      else:
+        p.lastHoverIdx = -1
+        for i in 0 .. nodes.high:
+          if nodes[i].id == hoveredId:
+            p.lastHoverIdx = i; want = nodes[i].cursor; break
     if want != p.curKind:
       p.curKind = want
       let cls = objcGetClass("NSCursor".cstring)

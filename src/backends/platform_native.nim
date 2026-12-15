@@ -34,6 +34,7 @@ type
     elif defined(macosx):
       cocoa*: CocoaPlatform
     backendSummary*: string
+    lastHoverIdx*: int
 
 when defined(linux) or defined(bsd):
   var gNativeUseWayland {.threadvar.}: bool ## mirrors NativePlatform.useWayland for the cdecl GL-proc callback (no platform ref there); set only in initNativePlatform/destroy
@@ -247,8 +248,14 @@ proc syncCursor*(p: NativePlatform; hoveredId: string; nodes: openArray[Interact
     elif p.wl != nil:
       var wantKind = ckDefault
       if hoveredId.len > 0:
-        for i in 0 .. nodes.high:
-          if nodes[i].id == hoveredId: wantKind = nodes[i].cursor; break
+        if p.lastHoverIdx >= 0 and p.lastHoverIdx <= nodes.high and
+           nodes[p.lastHoverIdx].id == hoveredId:
+          wantKind = nodes[p.lastHoverIdx].cursor
+        else:
+          p.lastHoverIdx = -1
+          for i in 0 .. nodes.high:
+            if nodes[i].id == hoveredId:
+              p.lastHoverIdx = i; wantKind = nodes[i].cursor; break
       syncWaylandCursor(p.wl, wantKind)
       syncWaylandWindowControls(p.wl, hoveredId, nodes)
 

@@ -16,6 +16,7 @@ type
     cursorIbeam: SdlCursor
     cursorCache: array[CursorKind, SdlCursor]
     currentCursor: CursorKind
+    lastHoverIdx: int
     imeActive: bool
     lastImeRect: SdlRect
     lastTicks: uint32
@@ -297,10 +298,14 @@ proc pollEvents*(p: SdlPlatform; timeoutMs: int32;
 proc syncCursor*(p: SdlPlatform; hoveredId: string; nodes: openArray[InteractiveNode]) =
   var want = ckDefault
   if hoveredId.len > 0:
-    for i in 0 .. nodes.high:
-      if nodes[i].id == hoveredId:
-        want = nodes[i].cursor
-        break
+    if p.lastHoverIdx >= 0 and p.lastHoverIdx <= nodes.high and
+       nodes[p.lastHoverIdx].id == hoveredId:
+      want = nodes[p.lastHoverIdx].cursor
+    else:
+      p.lastHoverIdx = -1
+      for i in 0 .. nodes.high:
+        if nodes[i].id == hoveredId:
+          p.lastHoverIdx = i; want = nodes[i].cursor; break
   if want != p.currentCursor:
     p.currentCursor = want
     if p.cursorCache[want] == nil:

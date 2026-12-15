@@ -54,12 +54,12 @@ proc registerFallbackFontBytes*(eng: FontEngine; fontBytes: string) =
 proc registerNamedFontFile*(eng: FontEngine; family: string; weight: int32;
                             path: string; isMono = false; isItalic = false): bool =
   if eng == nil or not fileExists(path): return false
-  var bytes = ""
+  var holder = new(string)
   try:
-    bytes = readFile(path)
+    holder[] = readFile(path)
   except CatchableError:
     return false
-  result = registerNamedFont(eng, family, weight, bytes, isMono, isItalic)
+  result = registerNamedFace(eng, family, weight, holder, isMono, isItalic)
 
 proc setPrimaryFamily*(eng: FontEngine; family: string) =
   if eng == nil: return

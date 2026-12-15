@@ -23,12 +23,14 @@ type
     curArrow*, curHand*, curIbeam*: XCursor
     curCache: array[CursorKind, XCursor]
     currentCursor: CursorKind
+    lastHoverIdx: int
     winW, winH: int32
     dpiScale*: float32
     clipOwnedText, clipReadBuf: string
     xdndSourceWin: XWindow
     pendingDrops*: seq[DropFileEvent]
     keyQueue*: seq[TextInputEvent]
+    keyHead: int
     lastMouseX, lastMouseY: float32
     lastNs: int64
     auxWin*: XWindow
@@ -319,15 +321,19 @@ proc pollEvents*(p: X11Platform; timeoutMs: int32; input: var UiInputState; keyE
   input.mouseJustPressed = false; input.mouseJustReleased = false; input.wheelDeltaY = 0.0'f32
   input.wheelDeltaX = 0.0'f32; input.rightMouseDown = false; input.middleMouseDown = false
   keyEv = TextInputEvent(); hadInput = false
-  if p.keyQueue.len == 0 and xPending(p.dpy) == 0:
+  if p.keyHead >= p.keyQueue.len and xPending(p.dpy) == 0:
     var pfd = TPollfd(fd: xConnectionNumber(p.dpy), events: POLLIN)
     discard poll(addr pfd, 1, cint(timeoutMs))
   var quitReq = false; var redrawn = false; var ev: XEventRaw
   while xPending(p.dpy) > 0:
     discard xNextEvent(p.dpy, addr ev)
     dispatchX11Event(p, ev, input, quitReq, redrawn)
-  if p.keyQueue.len > 0:
-    keyEv = p.keyQueue[0]; p.keyQueue.delete(0); redrawn = true
+  if p.keyHead < p.keyQueue.len:
+    keyEv = p.keyQueue[p.keyHead]; inc p.keyHead; redrawn = true
+    if p.keyHead >= p.keyQueue.len:
+      p.keyQueue.setLen(0); p.keyHead = 0
+    elif p.keyHead >= 64:
+      p.keyQueue = p.keyQueue[p.keyHead .. ^1]; p.keyHead = 0
   hadInput = redrawn
   let nowNs = int64(epochTime() * 1e9)
   dt = clamp(float32(nowNs - p.lastNs) / 1.0e9'f32, 0.0'f32, 0.1'f32)
@@ -367,8 +373,14 @@ proc x11CursorFor*(p: X11Platform; want: CursorKind): XCursor =
 proc syncCursor*(p: X11Platform; hoveredId: string; nodes: openArray[InteractiveNode]) =
   var want = ckDefault
   if hoveredId.len > 0:
-    for i in 0 .. nodes.high:
-      if nodes[i].id == hoveredId: want = nodes[i].cursor; break
+    if p.lastHoverIdx >= 0 and p.lastHoverIdx <= nodes.high and
+       nodes[p.lastHoverIdx].id == hoveredId:
+      want = nodes[p.lastHoverIdx].cursor
+    else:
+      p.lastHoverIdx = -1
+      for i in 0 .. nodes.high:
+        if nodes[i].id == hoveredId:
+          p.lastHoverIdx = i; want = nodes[i].cursor; break
   if want != p.currentCursor:
     let cur = x11CursorFor(p, want)
     if cur != 0'u64:

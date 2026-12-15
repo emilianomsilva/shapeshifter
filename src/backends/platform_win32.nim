@@ -16,12 +16,14 @@ when defined(windows):
       closed*, f12Pressed*, redrawn*: bool
       highSurrogate: uint16
       keyQueue*: seq[TextInputEvent]
+      keyHead: int
       pendingDrops*: seq[DropFileEvent]
       pendPress*, pendRelease*, mouseDown*: bool
       lastMouseX*, lastMouseY*, pendWheel*, pendWheelX*: float32
       pendRightPress*, pendMiddlePress*: bool
       curArrow, curHand, curIbeam: HCURSOR
       curKind: CursorKind
+      lastHoverIdx: int
       lastNs: int64
 
     DetachedWin32Window* = ref object
@@ -342,7 +344,7 @@ when defined(windows):
     input.wheelDeltaX = 0.0'f32; input.rightMouseDown = false; input.middleMouseDown = false
     keyEv = TextInputEvent(); p.redrawn = false
     var msg: MSG
-    if p.keyQueue.len == 0 and winPeekMessageW(addr msg, nil, 0, 0, 0) == 0:
+    if p.keyHead >= p.keyQueue.len and winPeekMessageW(addr msg, nil, 0, 0, 0) == 0:
       discard winMsgWait(0, nil, 0, uint32(max(0'i32, timeoutMs)), 0x04FF'u32)
     while winPeekMessageW(addr msg, nil, 0, 0, 1) != 0:
       if msg.message == WmQuit: p.closed = true
@@ -353,7 +355,12 @@ when defined(windows):
     input.wheelDeltaX = p.pendWheelX; p.pendWheelX = 0.0'f32
     input.rightMouseDown = p.pendRightPress; p.pendRightPress = false
     input.middleMouseDown = p.pendMiddlePress; p.pendMiddlePress = false
-    if p.keyQueue.len > 0: keyEv = p.keyQueue[0]; p.keyQueue.delete(0); p.redrawn = true
+    if p.keyHead < p.keyQueue.len:
+      keyEv = p.keyQueue[p.keyHead]; inc p.keyHead; p.redrawn = true
+      if p.keyHead >= p.keyQueue.len:
+        p.keyQueue.setLen(0); p.keyHead = 0
+      elif p.keyHead >= 64:
+        p.keyQueue = p.keyQueue[p.keyHead .. ^1]; p.keyHead = 0
     hadInput = p.redrawn or input.mouseJustPressed or input.mouseJustReleased
     let nowNs = int64(epochTime() * 1e9)
     dt = clamp(float32(nowNs - p.lastNs) / 1.0e9'f32, 0.0'f32, 0.1'f32); p.lastNs = nowNs
@@ -361,7 +368,15 @@ when defined(windows):
 
   proc syncCursor*(p: Win32Platform; hoveredId: string; nodes: openArray[InteractiveNode]) =
     var want = ckDefault
-    for n in nodes: (if n.id == hoveredId: want = n.cursor; break)
+    if hoveredId.len > 0:
+      if p.lastHoverIdx >= 0 and p.lastHoverIdx <= nodes.high and
+         nodes[p.lastHoverIdx].id == hoveredId:
+        want = nodes[p.lastHoverIdx].cursor
+      else:
+        p.lastHoverIdx = -1
+        for i in 0 .. nodes.high:
+          if nodes[i].id == hoveredId:
+            p.lastHoverIdx = i; want = nodes[i].cursor; break
     if want != p.curKind:
       p.curKind = want
       discard winSetCursor(winCursorFor(p, want))

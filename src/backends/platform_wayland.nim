@@ -260,16 +260,16 @@ proc pollEvents*(wp: WaylandPlatform; timeoutMs: int32; input: var UiInputState;
   let repWait = repeatTimeoutMs(wp.keyRepeat, waitStartNs)
   if repWait >= 0'i32 and (waitMs < 0'i32 or repWait < waitMs): waitMs = repWait
   if wlClipboardHasPendingWork(wp) and (waitMs < 0'i32 or waitMs > 20'i32): waitMs = 20'i32
-  if wp.keyQueue.len == 0 and wp.libs.wl.wlPrepareRead(wp.dpy) == 0:
+  if wp.keyHead >= wp.keyQueue.len and wp.libs.wl.wlPrepareRead(wp.dpy) == 0:
     var pfd = TPollfd(fd: wp.libs.wl.wlGetFd(wp.dpy), events: POLLIN)
     if poll(addr pfd, 1, cint(max(0'i32, waitMs))) > 0: discard wp.libs.wl.wlReadEvents(wp.dpy)
     else: wp.libs.wl.wlCancelRead(wp.dpy)
   discard wp.libs.wl.wlDispatchPending(wp.dpy)
   pumpWlClipboard(wp)
-  let repNow = int64(epochTime() * 1e9)
-  if repeatDue(wp.keyRepeat, repNow) and wp.keyQueue.len == 0:
+  let nowNs = int64(epochTime() * 1e9)
+  if repeatDue(wp.keyRepeat, nowNs) and wp.keyHead >= wp.keyQueue.len:
     wp.keyQueue.add(wp.repeatEvent)
-    advanceRepeat(wp.keyRepeat, repNow)
+    advanceRepeat(wp.keyRepeat, nowNs)
     wp.redrawn = true
   input.mouseX = wp.lastX; input.mouseY = wp.lastY; input.mouseDown = wp.mouseDown
   input.mouseJustPressed = wp.pendPress; input.mouseJustReleased = wp.pendRelease
@@ -279,9 +279,13 @@ proc pollEvents*(wp: WaylandPlatform; timeoutMs: int32; input: var UiInputState;
   input.middleMouseDown = wp.pendMiddlePress
   wp.pendPress = false; wp.pendRelease = false; wp.pendWheelY = 0.0'f32
   wp.pendWheelX = 0.0'f32; wp.pendRightPress = false; wp.pendMiddlePress = false
-  if wp.keyQueue.len > 0: keyEv = wp.keyQueue[0]; wp.keyQueue.delete(0); wp.redrawn = true
+  if wp.keyHead < wp.keyQueue.len:
+    keyEv = wp.keyQueue[wp.keyHead]; inc wp.keyHead; wp.redrawn = true
+    if wp.keyHead >= wp.keyQueue.len:
+      wp.keyQueue.setLen(0); wp.keyHead = 0
+    elif wp.keyHead >= 64:
+      wp.keyQueue = wp.keyQueue[wp.keyHead .. ^1]; wp.keyHead = 0
   hadInput = wp.redrawn or input.mouseJustPressed or input.mouseJustReleased or abs(input.wheelDeltaY) > 0.001'f32
-  let nowNs = int64(epochTime() * 1e9)
   dt = clamp(float32(nowNs - wp.lastNs) / 1.0e9'f32, 0.0'f32, 0.1'f32)
   wp.lastNs = nowNs; result = not wp.closed
 

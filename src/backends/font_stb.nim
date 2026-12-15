@@ -224,14 +224,12 @@ proc invalidateFaceCaches(eng: FontEngine) =
   eng.shapeCacheOrder.setLen(0)
   inc eng.faceGen
 
-proc registerNamedFont*(eng: FontEngine; family: string; weight: int32;
-                        fontBytes: string; isMono = false; isItalic = false): bool =
-  ## Registers a named family/weight face (CFF OTF ok: stb metrics + FT raster).
-  if eng == nil or fontBytes.len == 0: return false
+proc registerNamedFace(eng: FontEngine; family: string; weight: int32;
+                       holder: ref string; isMono, isItalic: bool): bool =
+  if eng == nil or holder == nil or holder[].len == 0: return false
   var face = NamedFace(family: toLowerAscii(family), weight: weightBucket(weight),
-                       isMono: isMono, isItalic: isItalic, holder: new(string), ftIdx: -1'i32,
+                       isMono: isMono, isItalic: isItalic, holder: holder, ftIdx: -1'i32,
                        hbFaceIdx: -1'i32, stbOk: false)
-  face.holder[] = fontBytes
   let facePtr = cast[ptr uint8](addr face.holder[][0])
   face.stbOk = stbttInitFont(addr face.info, facePtr, stbttFirstFontOffset(facePtr)) != 0
   face.ftIdx = int32(addMemoryFace(eng.ftHinter, face.holder[]))
@@ -239,6 +237,14 @@ proc registerNamedFont*(eng: FontEngine; family: string; weight: int32;
   eng.namedFaces.add(face)
   invalidateFaceCaches(eng)
   result = true
+
+proc registerNamedFont*(eng: FontEngine; family: string; weight: int32;
+                        fontBytes: string; isMono = false; isItalic = false): bool =
+  ## Registers a named family/weight face (CFF OTF ok: stb metrics + FT raster).
+  if eng == nil or fontBytes.len == 0: return false
+  var holder = new(string)
+  holder[] = fontBytes
+  registerNamedFace(eng, family, weight, holder, isMono, isItalic)
 
 proc setAtlasCallbacks*(eng: FontEngine; onUpload: GlyphUploadProc;
                         onClear: AtlasClearProc) =
