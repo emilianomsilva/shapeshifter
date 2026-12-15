@@ -37,7 +37,7 @@ Empirical verification against **Nim 2.4.2** established three facts that every 
 | `--warningAsError:ImplicitCyclicImport:on` | Rejects cyclic module imports | Tangled architecture graphs |
 | `--warningAsError:UnknownNotes:on` | Rejects invalid warning/hint names in configs/pragmas | Silent typos in warning flags |
 | Debug: `--checks:on --assertions:on --stackTrace:on --lineTrace:on --debugger:native` | Full runtime bounds/overflow/nil checks + symbols | Immediate failure with exact line trace during tests |
-| Release: `--opt:size --checks:off --assertions:off --stackTrace:off --lineTrace:off --define:strip` + GCC/Linux `-flto=auto -ffunction-sections -fdata-sections -Wl,--gc-sections` (macOS: `-Wl,-dead_strip`) | Whole-program dead-code elimination and size optimization; `--define:strip` is only a symbol definition, so `nimble release`, `release_tiny`, and `shapeshifter build --tiny` add explicit linker stripping (`--passL:-s`); `release_tiny`/`showcase --tiny` gate GNU-ld flags per host OS (macOS uses `-Wl,-dead_strip`) | Keeps single binaries inside the **0.8-2.0 MB** MVP budget |
+| Release: `--opt:size --checks:off --assertions:off --stackTrace:off --lineTrace:off --define:strip` + GCC/Linux `-flto=auto -ffunction-sections -fdata-sections -Wl,--gc-sections` (macOS: `-Wl,-dead_strip`) | Whole-program dead-code elimination and size optimization; `--define:strip` is only a symbol definition, so `nimble release`, `release_tiny`, and `shapeshifter build --tiny` add explicit linker stripping (`--passL:-s`); GNU-ld flags are selected per host OS in `scripts/showcase.nim` and `nimble check_size` (macOS uses `-Wl,-dead_strip`; Linux/MinGW use section GC). Budgets are asserted by `tools/check_size.nim`: tiny builds (`nimble check_size` / `release_tiny`) must be **<= 2,000,000 bytes (2.0 MB decimal)**; the full `nimble release` embeds all four Inter weights (Regular TTF + Medium/SemiBold/Bold OTF, ~3.6 MiB) and is guarded by a **4 MiB (4,194,304-byte)** regression budget |
 
 ---
 
@@ -104,6 +104,7 @@ nimble test_install  # clean-room isolated Nimble install + downstream consumer 
 nimble test_vulkan   # live Vulkan smoke (display + Vulkan driver; CI live job under Xvfb)
 nimble wasm_spike    # wasm32-wasi toolchain proof (needs clang/wasi-libc + Node)
 nimble wasm_test     # wasm build + Node determinism harness against hash_pins.txt
-nimble release       # gate + linker-stripped release binary
-nimble release_tiny  # gate + size-optimized stripped build (-d:shapeshifterTiny)
+nimble check_size    # tiny stripped build + 2.0 MB (2,000,000-byte decimal) budget assertion
+nimble release       # gate + linker-stripped full release (~3.6 MiB all four Inter weights; 4 MiB guard)
+nimble release_tiny  # gate + check_size tiny build (-d:shapeshifterTiny; <= 2.0 MB decimal)
 ```
