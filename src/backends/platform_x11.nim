@@ -339,29 +339,41 @@ proc popDroppedFiles*(p: X11Platform): seq[DropFileEvent] =
 proc popF12Pressed*(p: X11Platform): bool =
   result = p.f12Pressed; p.f12Pressed = false
 
+proc x11CursorGlyph*(kind: CursorKind): cuint =
+  ## X11 font-cursor glyph id for CursorKind (0 = cached arrow/hand/ibeam).
+  case kind
+  of ckDefault, ckPointer, ckText: 0'u32
+  of ckResizeEW: 108'u32
+  of ckResizeNS: 116'u32
+  of ckResizeNWSE: 134'u32
+  of ckResizeNESW: 136'u32
+  of ckGrab, ckGrabbing, ckMove: 52'u32
+  of ckNotAllowed: 92'u32
+  of ckWait: 150'u32
+  of ckCrosshair: 34'u32
+
+proc x11CursorFor*(p: X11Platform; want: CursorKind): XCursor =
+  ## Returns the shared cached X cursor for `want`, creating font cursors at
+  ## most once per kind (freed in destroy()). Detached windows reuse this
+  ## cache so cursor changes never leak X cursors.
+  if p == nil or p.dpy == nil: return 0'u64
+  if p.curCache[want] == 0'u64:
+    if want == ckDefault: p.curCache[want] = p.curArrow
+    elif want == ckPointer: p.curCache[want] = p.curHand
+    elif want == ckText: p.curCache[want] = p.curIbeam
+    else: p.curCache[want] = xCreateFontCursor(p.dpy, x11CursorGlyph(want))
+  result = p.curCache[want]
+
 proc syncCursor*(p: X11Platform; hoveredId: string; nodes: openArray[InteractiveNode]) =
   var want = ckDefault
   if hoveredId.len > 0:
     for i in 0 .. nodes.high:
       if nodes[i].id == hoveredId: want = nodes[i].cursor; break
   if want != p.currentCursor:
-    p.currentCursor = want
-    if p.curCache[want] == 0'u64:
-      p.curCache[want] =
-        case want
-        of ckDefault: p.curArrow
-        of ckPointer: p.curHand
-        of ckText: p.curIbeam
-        of ckResizeEW: xCreateFontCursor(p.dpy, 108.cuint)
-        of ckResizeNS: xCreateFontCursor(p.dpy, 116.cuint)
-        of ckResizeNWSE: xCreateFontCursor(p.dpy, 134.cuint)
-        of ckResizeNESW: xCreateFontCursor(p.dpy, 136.cuint)
-        of ckGrab, ckGrabbing, ckMove: xCreateFontCursor(p.dpy, 52.cuint)
-        of ckNotAllowed: xCreateFontCursor(p.dpy, 92.cuint)
-        of ckWait: xCreateFontCursor(p.dpy, 150.cuint)
-        of ckCrosshair: xCreateFontCursor(p.dpy, 34.cuint)
-    if p.curCache[want] != 0'u64:
-      discard xDefineCursor(p.dpy, p.win, p.curCache[want])
+    let cur = x11CursorFor(p, want)
+    if cur != 0'u64:
+      p.currentCursor = want
+      discard xDefineCursor(p.dpy, p.win, cur)
 
 proc syncIme*(p: X11Platform; focusedId: string; nodes: openArray[InteractiveNode]) =
   ## X11 XIM preedit/spot sync is not implemented; capabilities report

@@ -69,19 +69,12 @@ proc syncDetachedCursor*(dw: DetachedX11Window; hoveredId: string; nodes: openAr
     for i in 0 .. nodes.high:
       if nodes[i].id == hoveredId: want = nodes[i].cursor; break
   if want != dw.curCursor:
+    ## Reuse the parent's per-kind cursor cache; never xCreateFontCursor here
+    ## (previously leaked one X cursor per cursor-kind change).
+    let cur = x11CursorFor(dw.parent, want)
+    if cur != 0'u64:
+      discard xDefineCursor(dw.parent.dpy, dw.win, cur)
     dw.curCursor = want
-    case want
-    of ckDefault: discard xDefineCursor(dw.parent.dpy, dw.win, dw.parent.curArrow)
-    of ckPointer: discard xDefineCursor(dw.parent.dpy, dw.win, dw.parent.curHand)
-    of ckText: discard xDefineCursor(dw.parent.dpy, dw.win, dw.parent.curIbeam)
-    of ckResizeEW: discard xDefineCursor(dw.parent.dpy, dw.win, xCreateFontCursor(dw.parent.dpy, 108.cuint))
-    of ckResizeNS: discard xDefineCursor(dw.parent.dpy, dw.win, xCreateFontCursor(dw.parent.dpy, 116.cuint))
-    of ckResizeNWSE: discard xDefineCursor(dw.parent.dpy, dw.win, xCreateFontCursor(dw.parent.dpy, 134.cuint))
-    of ckResizeNESW: discard xDefineCursor(dw.parent.dpy, dw.win, xCreateFontCursor(dw.parent.dpy, 136.cuint))
-    of ckGrab, ckGrabbing, ckMove: discard xDefineCursor(dw.parent.dpy, dw.win, xCreateFontCursor(dw.parent.dpy, 52.cuint))
-    of ckNotAllowed: discard xDefineCursor(dw.parent.dpy, dw.win, xCreateFontCursor(dw.parent.dpy, 92.cuint))
-    of ckWait: discard xDefineCursor(dw.parent.dpy, dw.win, xCreateFontCursor(dw.parent.dpy, 150.cuint))
-    of ckCrosshair: discard xDefineCursor(dw.parent.dpy, dw.win, xCreateFontCursor(dw.parent.dpy, 34.cuint))
 
 proc pumpDetachedEvents*(dw: DetachedX11Window): bool =
   ## Syncs resize/expose/close state forwarded from X11Platform's single event queue.

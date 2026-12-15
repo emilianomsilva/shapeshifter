@@ -4,7 +4,7 @@
 import std/[base64, os, osproc, strutils, unicode]
 import contracts/[geometry, os_types]
 when not defined(windows) and not defined(macosx):
-  import std/streams ## runCmdCapture output reading (Linux appearance probes)
+  import std/[posix, times] ## bounded popen capture + appearance cache
 when defined(windows):
   import ./win32_abi
 when defined(macosx):
@@ -194,25 +194,56 @@ proc buildVaultTraySpec*(): TraySpec =
 # ---- Live OS appearance (ADR-017, AUDIT Tier 3) ----
 
 when not defined(windows) and not defined(macosx):
-  proc runCmdCapture(cmd: string; args: seq[string]; timeoutMs = 600): string =
-    ## Runs a short-lived helper with a hard timeout; "" on any failure.
+  proc runCmdCapture*(cmd: string; args: seq[string]; timeoutMs = 600): string =
+    ## Runs a short-lived helper with a hard timeout. Drains stdout/stderr
+    ## continuously (no pipe-buffer deadlock) and always closes the Process.
     if findExe(cmd).len == 0: return ""
+    var p: Process = nil
     try:
-      var p = startProcess(cmd, args = args,
-                           options = {poStdErrToStdOut, poUsePath})
-      var waited = 0
-      while p.running and waited < timeoutMs:
-        sleep(20)
-        waited += 20
-      if p.running:
-        kill(p)
-        discard waitForExit(p, 100)
-        return ""
-      discard waitForExit(p, 100)
-      if p.outputStream != nil:
-        result = p.outputStream.readAll()
+      p = startProcess(cmd, args = args,
+                       options = {poStdErrToStdOut, poUsePath})
+      let fd = cint(p.outputHandle)
+      var outp = ""
+      var buf = newString(4096)
+      let deadline = epochTime() + float64(max(1, timeoutMs)) / 1000.0
+      var exited = false
+      var eof = false
+      while not (exited and eof):
+        let now = epochTime()
+        if now >= deadline:
+          kill(p)
+          discard waitForExit(p, 100)
+          return ""
+        if not exited and not p.running: exited = true
+        if eof and not exited:
+          sleep(5) # helper closed stdout early; wait for process exit/timeout
+          continue
+        let waitMs = min(20, max(1, int((deadline - now) * 1000.0 + 0.999)))
+        var pfd = TPollfd(fd: fd, events: POLLIN)
+        let ready = poll(addr pfd, 1, cint(waitMs))
+        if ready > 0 and (pfd.revents and (POLLIN or POLLHUP or POLLERR)) != 0:
+          let n = read(fd, addr buf[0], buf.len)
+          if n > 0:
+            outp.add(buf[0 ..< n])
+          elif n == 0:
+            eof = true
+          else:
+            let e = int(osLastError())
+            if e != int(EINTR) and e != int(EAGAIN) and e != int(EWOULDBLOCK):
+              eof = true
+        if not exited and not p.running: exited = true
+      result = outp
     except CatchableError:
+      if p != nil:
+        try:
+          kill(p)
+          discard waitForExit(p, 100)
+        except CatchableError: discard
       result = ""
+    finally:
+      if p != nil:
+        try: p.close()
+        except CatchableError: discard
 
   proc parseFontSpec(spec: string): tuple[family: string, sizePt: float32] =
     ## Parses GTK font descriptions like "Inter 11" / "Noto Sans Bold 12".
@@ -229,9 +260,60 @@ when not defined(windows) and not defined(macosx):
         discard
     result.family = t
 
+when not defined(windows) and not defined(macosx):
+  const AppearanceCacheTtlSec = 5.0
+  var gAppearanceCache: OsAppearance
+  var gAppearanceCacheAt = 0.0
+  var gAppearanceCacheValid = false
+
+  proc clearOsAppearanceCache*() =
+    ## Test/diagnostic hook: force the next queryOsAppearance() to probe OS.
+    gAppearanceCacheValid = false
+
+  proc applyGsInterfaceOutput*(app: var OsAppearance; output: string; darkKnown: var bool) =
+    ## Parses `gsettings list-recursively org.gnome.desktop.interface` lines
+    ## ("schema key value") into OsAppearance fields.
+    for rawLine in output.splitLines():
+      var rest = rawLine.strip()
+      let p1 = rest.find(' ')
+      if p1 <= 0: continue
+      if rest[0 ..< p1] != "org.gnome.desktop.interface": continue
+      rest = rest[p1 + 1 .. ^1].strip()
+      let p2 = rest.find(' ')
+      if p2 <= 0: continue
+      let key = rest[0 ..< p2]
+      let val = rest[p2 + 1 .. ^1].strip()
+      case key
+      of "color-scheme":
+        if val.contains("prefer-dark"):
+          app.darkMode = true; darkKnown = true
+        elif val.contains("prefer-light") or val.contains("'default'"):
+          app.darkMode = false; darkKnown = true
+      of "gtk-theme":
+        if not darkKnown and val.toLowerAscii().contains("dark"):
+          app.darkMode = true; darkKnown = true
+      of "text-scaling-factor":
+        try:
+          let f = parseFloat(val).float32
+          if f > 0.1'f32 and f < 4.0'f32: app.fontScale = f
+        except CatchableError: discard
+      of "enable-animations":
+        if val.toLowerAscii() == "false": app.reducedMotion = true
+      of "font-name":
+        let parsed = parseFontSpec(val.strip(chars = {'\''}))
+        if parsed.family.len > 0:
+          app.fontFamily = parsed.family
+          if parsed.sizePt > 0.0'f32 and app.fontScale == 1.0'f32:
+            app.fontScale = clamp(parsed.sizePt / 11.0'f32, 0.75'f32, 1.75'f32)
+      else: discard
+
 proc queryOsAppearance*(): OsAppearance =
   ## Best-effort live appearance snapshot; unknown fields stay at defaults
   ## (light, scale 1.0, no accent) so apps can theme-sync opportunistically.
+  ## Bounded and cached for 5s per process on Linux.
+  when not defined(windows) and not defined(macosx):
+    if gAppearanceCacheValid and epochTime() - gAppearanceCacheAt < AppearanceCacheTtlSec:
+      return gAppearanceCache
   result = OsAppearance(darkMode: false, accentColor: Color(), hasAccent: false,
                         fontScale: 1.0'f32, fontFamily: "", reducedMotion: false,
                         highContrast: false)
@@ -291,38 +373,15 @@ proc queryOsAppearance*(): OsAppearance =
         "--dest", "org.freedesktop.portal.Desktop",
         "--object-path", "/org/freedesktop/portal/settings",
         "--method", "org.freedesktop.DBus.Properties.Get",
-        "org.freedesktop.appearance", "color-scheme"])
+        "org.freedesktop.appearance", "color-scheme"], 300)
       if outp.contains("uint32 1"):
         result.darkMode = true; darkKnown = true
       elif outp.contains("uint32 2"):
         result.darkMode = false; darkKnown = true
-    let gsScheme = runCmdCapture("gsettings",
-      @["get", "org.gnome.desktop.interface", "color-scheme"])
-    if gsScheme.contains("prefer-dark"):
-      result.darkMode = true; darkKnown = true
-    elif gsScheme.contains("prefer-light") or gsScheme.contains("'default'"):
-      result.darkMode = false; darkKnown = true
-    if not darkKnown:
-      let gsTheme = runCmdCapture("gsettings",
-        @["get", "org.gnome.desktop.interface", "gtk-theme"]).toLowerAscii()
-      if gsTheme.contains("dark"):
-        result.darkMode = true; darkKnown = true
-    let gsScale = runCmdCapture("gsettings",
-      @["get", "org.gnome.desktop.interface", "text-scaling-factor"]).strip()
-    if gsScale.len > 0:
-      try:
-        let f = parseFloat(gsScale).float32
-        if f > 0.1'f32 and f < 4.0'f32: result.fontScale = f
-      except CatchableError: discard
-    let gsAnim = runCmdCapture("gsettings",
-      @["get", "org.gnome.desktop.interface", "enable-animations"]).strip()
-    if gsAnim == "false":
-      result.reducedMotion = true
-    let gsFont = runCmdCapture("gsettings",
-      @["get", "org.gnome.desktop.interface", "font-name"])
-    if gsFont.len > 0:
-      let parsed = parseFontSpec(gsFont.strip().strip(chars = {'\''}))
-      result.fontFamily = parsed.family
+    let gsOut = runCmdCapture("gsettings",
+      @["list-recursively", "org.gnome.desktop.interface"], 400)
+    if gsOut.len > 0:
+      applyGsInterfaceOutput(result, gsOut, darkKnown)
     if not darkKnown or result.fontFamily.len == 0:
       let cfgPath = getHomeDir() / ".config/gtk-4.0/settings.ini"
       if fileExists(cfgPath):
@@ -342,3 +401,7 @@ proc queryOsAppearance*(): OsAppearance =
                   result.fontScale = clamp(parsed.sizePt / 11.0'f32, 0.75'f32, 1.75'f32)
         except CatchableError:
           discard
+  when not defined(windows) and not defined(macosx):
+    gAppearanceCache = result
+    gAppearanceCacheAt = epochTime()
+    gAppearanceCacheValid = true

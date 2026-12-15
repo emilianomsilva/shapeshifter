@@ -12,6 +12,7 @@ type
     texId*: GlUint
     w*: int32
     h*: int32
+    srgb*: bool
 
 proc deleteGlImage*(gl: GlProcs; images: var Table[string, GlImageTex]; id: string) =
   ## Deletes the texture registered under `id`, if any.
@@ -27,11 +28,13 @@ proc uploadRgbaImage*(gl: GlProcs; images: var Table[string, GlImageTex];
   ## Same-size updates reuse the texture via texSubImage2D (video frames);
   ## a size change deletes and recreates it. Invalid input is ignored.
   if id.len == 0 or w <= 0 or h <= 0 or rgba.len < int(w) * int(h) * 4: return
-  if id in images and images[id].w == w and images[id].h == h:
+  if id in images and images[id].w == w and images[id].h == h and images[id].srgb == srgb:
     gl.bindTexture(GlTexture2D, images[id].texId)
-    gl.texParameteri(GlTexture2D, GlTextureMinFilter, GlLinear)
+    gl.pixelStorei(GlUnpackAlignment, 1)
+    gl.texParameteri(GlTexture2D, GlTextureMinFilter, GlLinearMipmapLinear)
     gl.texSubImage2D(GlTexture2D, 0, 0, 0, GlInt(w), GlInt(h), GlRgba,
       GlUnsignedByte, unsafeAddr rgba[0])
+    gl.generateMipmap(GlTexture2D)
     return
   deleteGlImage(gl, images, id)
   var tid: GlUint = 0
@@ -47,7 +50,7 @@ proc uploadRgbaImage*(gl: GlProcs; images: var Table[string, GlImageTex];
   gl.texImage2D(GlTexture2D, 0, internalFmt, GlInt(w), GlInt(h), 0, GlRgba,
     GlUnsignedByte, unsafeAddr rgba[0])
   gl.generateMipmap(GlTexture2D)
-  images[id] = GlImageTex(texId: tid, w: w, h: h)
+  images[id] = GlImageTex(texId: tid, w: w, h: h, srgb: srgb)
 
 proc uploadAssetImage*(gl: GlProcs; images: var Table[string, GlImageTex]; a: ImageAsset;
                        srgb = false) =

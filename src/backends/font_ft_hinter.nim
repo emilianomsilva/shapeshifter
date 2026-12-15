@@ -4,67 +4,10 @@
 ## Layer 3 (backends): imports std/* ONLY.
 
 import std/[dynlib, math]
-import ./[font_config, font_ft_color]
-
-const
-  FtLoadRender* = 0x4'i32
-  FtLoadForceAutohint* = 0x20'i32 ## legacy flag, retained for ABI compat (no longer used)
-  FtLoadNoHinting* = 0x2'i32 ## FT_LOAD_NO_HINTING (Phase 4: hinting=none)
-  FtLoadTargetLight* = 0x10000'i32 ## FT_LOAD_TARGET_LIGHT: horizontal proportions preserved
-  FtLoadTargetNormal* = 0'i32 ## FT_LOAD_TARGET_NORMAL (Phase 4: hinting=full)
-  FtLoadTargetLcd* = 0x30000'i32 ## FT_LOAD_TARGET_LCD (render mode 3 << 16)
-  FtLoadColor* = 0x100000'i32 ## FT_LOAD_COLOR (COLR/CBDT/SBIX color emoji)
-  FtPixelModeLcd* = 5'u8 ## FT_PIXEL_MODE_LCD (1 byte per subpixel, 3x wide)
-  FtPixelModeBgra* = 7'u8 ## FT_PIXEL_MODE_BGRA (4 bytes per pixel, color emoji)
-  FtRenderModeLcd* = 3'i32
+import ./[font_config, font_ft_color, font_ft_types]
+export font_ft_types
 
 type
-  FtGenericObj {.bycopy.} = object
-    data, finalizer: pointer
-
-  FtVectorObj {.bycopy.} = object
-    x, y: clong
-
-  FtBBoxObj {.bycopy.} = object
-    xMin, yMin, xMax, yMax: clong
-
-  FtGlyphMetricsObj {.bycopy.} = object
-    width, height, horiBearingX, horiBearingY, horiAdvance,
-      vertBearingX, vertBearingY, vertAdvance: clong
-
-  FtBitmapObj {.bycopy.} = object
-    rows*, width*: uint32
-    pitch*: int32
-    buffer*: ptr uint8
-    numGrays*: uint16
-    pixelMode*, paletteMode*: uint8
-    palette*: pointer
-
-  FtFaceRecHeader {.bycopy.} = object
-    numFaces, faceIndex, faceFlags, styleFlags, numGlyphs: clong
-    familyName, styleName: pointer
-    numFixedSizes: cint
-    availableSizes: pointer
-    numCharmaps: cint
-    charmaps: pointer
-    generic: FtGenericObj
-    bbox: FtBBoxObj
-    unitsPerEm: uint16
-    ascender, descender, height, maxAdvanceWidth, maxAdvanceHeight,
-      underlinePosition, underlineThickness: int16
-    glyph, size, charmap: pointer
-
-  FtGlyphSlotRecHeader {.bycopy.} = object
-    library, face, next: pointer
-    glyphIndex: cuint
-    generic: FtGenericObj
-    metrics: FtGlyphMetricsObj
-    linearHoriAdvance, linearVertAdvance: clong
-    advance: FtVectorObj
-    format: cuint
-    bitmap: FtBitmapObj
-    bitmapLeft, bitmapTop: cint
-
   FtInitProc = proc (alibrary: ptr pointer): cint {.cdecl.}
   FtDoneProc = proc (library: pointer): cint {.cdecl, raises: [].}
   FtNewMemFaceProc = proc (library: pointer; fileBase: ptr uint8; fileSize, faceIdx: clong; aface: ptr pointer): cint {.cdecl.}
@@ -77,8 +20,6 @@ type
   FtRenderGlyphProc = proc (slot: pointer; renderMode: cint): cint {.cdecl.}
   FtPropertySetProc = proc (library: pointer; moduleName, propertyName: cstring;
                             value: pointer): cint {.cdecl.}
-  FtMatrixObj {.bycopy.} = object
-    xx, xy, yx, yy: clong
   FtSetTransformProc = proc (face: pointer; matrix: ptr FtMatrixObj; delta: ptr FtVectorObj) {.cdecl.}
   FtLcdFilterProc = proc (library: pointer; filter: cint): cint {.cdecl.}
   FtVarAxisObj {.bycopy.} = object
@@ -98,6 +39,7 @@ type
     libHandle: LibHandle
     ftLib: pointer
     faces: seq[pointer]
+    facePx: seq[int32] ## last FT_Set_Pixel_Sizes height per face (-1 = dirty)
     doneFace: FtDoneFaceProc
     doneLib: FtDoneProc
     setPixelSizes: FtSetPixelSizesProc
@@ -126,6 +68,7 @@ proc `=destroy`(h: var FtHinterObj) =
       for f in h.faces:
         if f != nil: discard h.doneFace(f)
     h.faces.setLen(0)
+    h.facePx.setLen(0)
     if h.doneLib != nil: discard h.doneLib(h.ftLib)
     h.ftLib = nil
   if h.libHandle != nil:
@@ -170,7 +113,7 @@ proc initFtHinter*(): FtHinter =
     of "none": FtLoadNoHinting
     else: FtLoadTargetLight ## "slight"/"medium" both map to FT light hinting
   result = FtHinter(
-    libHandle: lib, ftLib: ftL, faces: @[], doneFace: doneFace, doneLib: doneFn,
+    libHandle: lib, ftLib: ftL, faces: @[], facePx: @[], doneFace: doneFace, doneLib: doneFn,
     setPixelSizes: setPx, selectSize: selSz, getCharIdx: getIdx, loadGlyph: loadG, newMemFace: newFace,
     emboldenSlot: emb, renderGlyph: renG, propertySet: propSet, setTransform: setTr,
     lcdFilterSet: lcdFilt, getMMVar: getMM, doneMMVar: doneMM, setVarDesign: setVar,
@@ -205,7 +148,17 @@ proc addMemoryFace*(h: FtHinter; bytes: var string): int =
   if h.newMemFace(h.ftLib, cast[ptr uint8](addr bytes[0]), clong(bytes.len), 0, addr f) != 0 or f == nil:
     return -1
   h.faces.add(f)
+  h.facePx.add(-1'i32)
   result = h.faces.high
+
+proc ensureFacePx(h: FtHinter; faceIdx: int; pxHeight: int32) =
+  ## Avoids a redundant FT_Set_Pixel_Sizes call when the face is already at px.
+  if faceIdx < 0 or faceIdx > h.faces.high: return
+  if h.facePx.len < h.faces.len: h.facePx.setLen(h.faces.len)
+  if h.facePx[faceIdx] == pxHeight: return
+  if h.setPixelSizes(h.faces[faceIdx], 0'u32, uint32(pxHeight)) != 0 and h.selectSize != nil:
+    discard h.selectSize(h.faces[faceIdx], 0.cint)
+  h.facePx[faceIdx] = pxHeight
 
 proc ftSetVarDesign*(h: FtHinter; faceIdx: int; weight: int32; italic = false): bool =
   ## Applies FreeType variable-font axes (wght, ital, slnt) when the face is a VF.
@@ -236,6 +189,7 @@ proc ftSetVarDesign*(h: FtHinter; faceIdx: int; weight: int32; italic = false): 
       changed = true
   if changed:
     result = h.setVarDesign(face, cuint(n), addr coords[0]) == 0
+    if result and faceIdx < h.facePx.len: h.facePx[faceIdx] = -1'i32
 
 proc rasterizeHintedGlyphId*(h: FtHinter; faceIdx: int; glyphId: uint32;
                              pxHeight: int32; bold: bool;
@@ -252,8 +206,7 @@ proc rasterizeHintedGlyphId*(h: FtHinter; faceIdx: int; glyphId: uint32;
   if face == nil: return false
   let gIdx = cuint(glyphId)
   if gIdx == 0'u32: return false
-  if h.setPixelSizes(face, 0'u32, uint32(pxHeight)) != 0 and h.selectSize != nil:
-    discard h.selectSize(face, 0.cint)
+  h.ensureFacePx(faceIdx, pxHeight)
   var transformSet = false
   if (phase > 0'i32 or h.wantShear) and h.setTransform != nil:
     let xy = if h.wantShear: clong(0.22 * 65536.0) else: 0
@@ -380,8 +333,7 @@ proc ftAdvanceLogical*(h: FtHinter; faceIdx: int32; codepoint: int32;
   if face == nil: return 0.0'f32
   let gIdx = h.getCharIdx(face, culong(codepoint))
   if gIdx == 0'u32: return 0.0'f32
-  if h.setPixelSizes(face, 0'u32, uint32(pxHeight)) != 0 and h.selectSize != nil:
-    discard h.selectSize(face, 0.cint)
+  h.ensureFacePx(faceIdx, pxHeight)
   ## AUDIT IMP-09e: load with the rasterizer's hint target (light by default).
   ## Flags 0 meant full hinting, so FT-only advances drifted from the glyphs.
   if h.loadGlyph(face, gIdx, h.hintLoad) != 0: return 0.0'f32
@@ -402,7 +354,7 @@ proc ftFaceMetrics*(h: FtHinter; faceIdx: int32; pxHeight: int32):
     return result
   let face = h.faces[int(faceIdx)]
   if face == nil: return result
-  discard h.setPixelSizes(face, 0'u32, uint32(pxHeight))
+  h.ensureFacePx(faceIdx, pxHeight)
   let faceHdr = cast[ptr FtFaceRecHeader](face)
   let upem = max(1, int32(faceHdr.unitsPerEm))
   let sc = float32(pxHeight) / float32(upem)

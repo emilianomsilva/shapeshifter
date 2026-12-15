@@ -171,18 +171,26 @@ proc ensureSurfaceFbo*(r: GlRenderer; w, h: int32): bool =
 proc dumpGlPpm*(r: GlRenderer; path: string; w, h: int32) =
   ## Env-gated diagnostics: reads the currently bound target into a PPM
   ## (rows flipped so the file views top-down like the screen).
-  if r.gl.readPixels == nil or w <= 0'i32 or h <= 0'i32: return
-  var px = newSeq[uint8](int(w * h * 4))
+  if r == nil or r.gl.readPixels == nil or path.len == 0 or w <= 0'i32 or h <= 0'i32: return
+  let pixelCount = int64(w) * int64(h)
+  if pixelCount <= 0 or pixelCount > int64(high(int)) div 4'i64: return
+  var px = newSeq[uint8](int(pixelCount) * 4)
   r.gl.readPixels(0'i32, 0'i32, GlSizei(w), GlSizei(h), GlRgba, GlUnsignedByte, addr px[0])
-  var f: File = open(path, fmWrite)
-  defer: f.close()
-  f.write("P6\n" & $w & " " & $h & "\n255\n")
-  var row = newString(int(w) * 3)
-  for yy in countdown(int(h) - 1, 0):
-    for xx in 0 ..< int(w):
-      let o = (yy * int(w) + xx) * 4
-      row[xx * 3 + 0] = char(px[o]); row[xx * 3 + 1] = char(px[o + 1]); row[xx * 3 + 2] = char(px[o + 2])
-    f.write(row)
+  var f: File
+  if not open(f, path, fmWrite): return
+  try:
+    f.write("P6\n" & $w & " " & $h & "\n255\n")
+    var row = newString(int(w) * 3)
+    for yy in countdown(int(h) - 1, 0):
+      for xx in 0 ..< int(w):
+        let o = (yy * int(w) + xx) * 4
+        row[xx * 3 + 0] = char(px[o]); row[xx * 3 + 1] = char(px[o + 1]); row[xx * 3 + 2] = char(px[o + 2])
+      f.write(row)
+  except CatchableError:
+    discard
+  finally:
+    try: f.close()
+    except CatchableError: discard
 
 proc probeSrgbDecode(r: GlRenderer) =
   ## One-shot diagnostic (env SHAPESHIFTER_SRGB_PROBE): uploads a 1x1

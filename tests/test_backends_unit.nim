@@ -1,9 +1,9 @@
 ## Headless unit tests for src/backends/font_stb.nim and render_gl.intersectRect.
 ## Requires zero GPU or SDL2 window.
 
-import std/[unicode]
+import std/[os, strutils, tables, unicode]
 import contracts/[draw_cmd, geometry]
-import backends/[font_stb, gl_loader, render_gl, render_gl_types, visual_math]
+import backends/[font_stb, gl_loader, render_gl, render_gl_images, render_gl_layer, render_gl_types, visual_math]
 
 const
   EmbeddedInterRegular = staticRead("../src/vendor/fonts/Inter-Regular.ttf")
@@ -257,6 +257,91 @@ proc testGlFrameOrderingAndEncodeOnce() =
   rLegacy.finishFrame()
   doAssert logLegacy.draws == 0
 
+
+# --- BE-15: GL image same-size updates preserve mipmaps and honor sRGB changes.
+type ImageGlLog = ref object
+  nextTex: GlUint
+  created, deleted: seq[GlUint]
+  internalFormats: seq[GlInt]
+  minFilters: seq[GlInt]
+  subUploads, mipmaps: int
+var gImgLog {.threadvar.}: ImageGlLog
+
+proc imgGenTextures(n: GlSizei; tex: ptr GlUint) {.cdecl, gcsafe, raises: [].} =
+  let arr = cast[ptr UncheckedArray[GlUint]](tex)
+  for i in 0 ..< int(n):
+    inc gImgLog.nextTex
+    arr[i] = gImgLog.nextTex
+    gImgLog.created.add(gImgLog.nextTex)
+proc imgDeleteTextures(n: GlSizei; tex: ptr GlUint) {.cdecl, gcsafe, raises: [].} =
+  let arr = cast[ptr UncheckedArray[GlUint]](tex)
+  for i in 0 ..< int(n): gImgLog.deleted.add(arr[i])
+proc imgBindTexture(target: GlEnum; tex: GlUint) {.cdecl, gcsafe, raises: [].} =
+  discard (target, tex)
+proc imgTexImage2D(target: GlEnum; level, internalFormat: GlInt; w, h: GlSizei;
+                   border: GlInt; format, kind: GlEnum; pixels: pointer) {.cdecl, gcsafe, raises: [].} =
+  discard (target, level, w, h, border, format, kind, pixels)
+  gImgLog.internalFormats.add(internalFormat)
+proc imgTexSubImage2D(target: GlEnum; level, xoff, yoff: GlInt; w, h: GlSizei;
+                      format, kind: GlEnum; pixels: pointer) {.cdecl, gcsafe, raises: [].} =
+  discard (target, level, xoff, yoff, w, h, format, kind, pixels)
+  inc gImgLog.subUploads
+proc imgTexParameteri(target, pname: GlEnum; param: GlInt) {.cdecl, gcsafe, raises: [].} =
+  discard target
+  if pname == GlTextureMinFilter: gImgLog.minFilters.add(param)
+proc imgGenerateMipmap(target: GlEnum) {.cdecl, gcsafe, raises: [].} =
+  discard target; inc gImgLog.mipmaps
+proc imgPixelStorei(pname: GlEnum; param: GlInt) {.cdecl, gcsafe, raises: [].} =
+  discard (pname, param)
+proc makeImageGl(): GlProcs =
+  GlProcs(genTextures: imgGenTextures, deleteTextures: imgDeleteTextures,
+          bindTexture: imgBindTexture, texImage2D: imgTexImage2D,
+          texSubImage2D: imgTexSubImage2D, texParameteri: imgTexParameteri,
+          generateMipmap: imgGenerateMipmap, pixelStorei: imgPixelStorei)
+
+proc testGlImageMipmapsSrgbAndDump() =
+  gImgLog = ImageGlLog(nextTex: 0, created: @[], deleted: @[],
+                       internalFormats: @[], minFilters: @[], subUploads: 0, mipmaps: 0)
+  let gl = makeImageGl()
+  var images = initTable[string, GlImageTex]()
+  let rgba = newSeq[uint8](4 * 4 * 4)
+  uploadRgbaImage(gl, images, "thumb", 4, 4, rgba, false)
+  doAssert images["thumb"].texId == 1'u32 and not images["thumb"].srgb
+  doAssert gImgLog.internalFormats == @[GlRgba8] and gImgLog.mipmaps == 1
+  doAssert gImgLog.minFilters[^1] == GlLinearMipmapLinear
+  uploadRgbaImage(gl, images, "thumb", 4, 4, rgba, false) # same-size video frame
+  doAssert gImgLog.created.len == 1 and gImgLog.deleted.len == 0
+  doAssert gImgLog.subUploads == 1 and gImgLog.mipmaps == 2
+  doAssert gImgLog.minFilters[^1] == GlLinearMipmapLinear,
+    "same-size update must keep trilinear filtering and regenerate mipmaps"
+  uploadRgbaImage(gl, images, "thumb", 4, 4, rgba, true) # sRGB toggle recreates
+  doAssert gImgLog.deleted == @[1'u32] and gImgLog.created.len == 2
+  doAssert images["thumb"].texId == 2'u32 and images["thumb"].srgb
+  doAssert gImgLog.internalFormats[^1] == GlSrgb8Alpha8
+  uploadRgbaImage(gl, images, "bad", 0, 4, rgba, false)
+  doAssert "bad" notin images
+
+  proc fakeReadPixels(x, y: GlInt; w, h: GlSizei; format, kind: GlEnum;
+                      pixels: pointer) {.cdecl, gcsafe, raises: [].} =
+    discard (x, y, format, kind); inc gImgLog.subUploads
+    if pixels != nil:
+      let p = cast[ptr UncheckedArray[uint8]](pixels)
+      for i in 0 ..< int(w * h * 4): p[i] = uint8(i mod 256)
+  let r = GlRenderer(gl: GlProcs(readPixels: fakeReadPixels))
+  dumpGlPpm(r, "", 2, 2)
+  gImgLog.subUploads = 0
+  dumpGlPpm(r, getTempDir() / "ss_no_such_dir_xyz" / "x.ppm", 2, 2)
+  doAssert gImgLog.subUploads == 1, "empty path is a no-op; unwritable path is guarded"
+  dumpGlPpm(r, getTempDir() / "ss_no_such_dir_xyz" / "x.ppm", 0, 2)
+  doAssert gImgLog.subUploads == 1
+  let dumpPath = getTempDir() / "shapeshifter_dump_test.ppm"
+  dumpGlPpm(r, dumpPath, 2, 2)
+  doAssert fileExists(dumpPath)
+  let content = readFile(dumpPath)
+  doAssert content.startsWith("P6\n2 2\n255\n") and
+           content.len == "P6\n2 2\n255\n".len + 12
+  removeFile(dumpPath)
+
 proc runBackendsUnitTests*() =
   testFontStbHeadless()
   testFontMonoMeasurerFallback()
@@ -264,6 +349,7 @@ proc runBackendsUnitTests*() =
   testLinkProgramsCleanupOnFailure()
   testSrgbLinearHelpers()
   testGlFrameOrderingAndEncodeOnce()
+  testGlImageMipmapsSrgbAndDump()
   echo "test_backends_unit.nim passed (font_stb UTF-8 + atlas eviction + intersectRect + GL frame ordering)."
 
 when isMainModule:

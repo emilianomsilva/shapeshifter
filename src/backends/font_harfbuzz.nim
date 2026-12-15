@@ -20,7 +20,9 @@ else:
 const
   HbDirectionLtr* = 4.cint
   HbDirectionRtl* = 5.cint
-when defined(linux) and defined(amd64):
+  ## glyph rasterization relies on LP64 Linux x86_64 FreeType struct offsets
+  HbGlyphRasterSupported* = defined(linux) and defined(amd64)
+when HbGlyphRasterSupported:
   const
     FtLoadDefault = 0'i32
     FtRenderModeNormal = 0.cint
@@ -30,7 +32,7 @@ when defined(linux) and defined(amd64):
     FtSlotBmpLeftOff = 192
     FtSlotBmpTopOff = 196
 
-when defined(linux) and defined(amd64):
+when HbGlyphRasterSupported:
   type
     FtBitmap {.bycopy.} = object
       rows*, width*: uint32
@@ -83,7 +85,7 @@ proc ftDoneFace(face: FtFace): cint {.importc: "FT_Done_Face", dynlib: FtLibName
 proc ftSetPixelSizes(face: FtFace; w, h: uint32): cint {.importc: "FT_Set_Pixel_Sizes", dynlib: FtLibName.}
 proc ftSelectSize(face: FtFace; strikeIdx: cint): cint {.importc: "FT_Select_Size", dynlib: FtLibName.}
 proc ftGetCharIndex(face: FtFace; charCode: culong): cuint {.importc: "FT_Get_Char_Index", dynlib: FtLibName.}
-when defined(linux) and defined(amd64):
+when HbGlyphRasterSupported:
   proc ftLoadGlyph(face: FtFace; glyphIdx: cuint; flags: int32): cint {.importc: "FT_Load_Glyph", dynlib: FtLibName.}
   proc ftRenderGlyph(slot: pointer; mode: cint): cint {.importc: "FT_Render_Glyph", dynlib: FtLibName.}
 
@@ -219,6 +221,7 @@ proc shapeWithFace*(eng: HbFontEngine; fIdx: int; text: string; fontSize: float3
   let pxScale = fontSize / float32(px)
   eng.ensureFacePx(fIdx, px)
   let buf = hbBufferCreate()
+  if buf == nil: return @[]
   defer: hbBufferDestroy(buf)
   hbBufferAddUtf8(buf, text.cstring, cint(text.len), 0'u32, cint(text.len))
   hbBufferSetDirection(buf, if rtl: HbDirectionRtl else: HbDirectionLtr)
@@ -259,13 +262,14 @@ proc shapeText*(eng: HbFontEngine; text: string; fontSize: float32;
 
 proc rasterizeHbGlyph*(eng: HbFontEngine; faceIdx: int; glyphId: uint32; fontSize: float32): tuple[
     w, h, left, top: int32, alpha: seq[uint8]] =
-  when not (defined(linux) and defined(amd64)):
+  result = (0'i32, 0'i32, 0'i32, 0'i32, @[])
+  when not HbGlyphRasterSupported:
     # Audited guard: the FtFace/FtSlot offsets below are verified only for
     # LP64 Linux x86_64 FreeType 2.13. Elsewhere return an empty glyph
     # (callers degrade to the stb measurer) instead of reading garbage.
     discard eng; discard faceIdx; discard glyphId; discard fontSize
-    result = (0'i32, 0'i32, 0'i32, 0'i32, @[])
   else:
+    if eng == nil or faceIdx < 0 or faceIdx > eng.faces.high: return
     let px = uint32(max(1, int(round(fontSize))))
     eng.ensureFacePx(faceIdx, px)
     let ftFace = eng.faces[faceIdx].ftFace
