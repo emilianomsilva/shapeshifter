@@ -114,22 +114,31 @@ proc renderFrame*(rb: RenderBackend; plat: NativePlatform;
   case rb.activeKind
   of gbVulkan:
     when HasVulkanBackend:
+      if rb.vkSw == nil: return
       if drawableW != rb.lastW or drawableH != rb.lastH:
         if rb.vkSw.recreate(drawableW, drawableH):
           rb.lastW = drawableW; rb.lastH = drawableH
+        else:
+          return
       if rb.vk != nil:
+        var ok = false
         when Has3DBackend:
           if scenes3d.len > 0 and rb.vk3d != nil:
             let sc3d = @scenes3d
-            discard rb.vk.renderFrame(rb.vkSw, logicalW, logicalH, drawableW, drawableH, clearColor, cmds,
+            ok = rb.vk.renderFrame(rb.vkSw, logicalW, logicalH, drawableW, drawableH, clearColor, cmds,
               proc (vr: VulkanRenderer) {.closure.} =
                 for s in sc3d:
                   if s.clipRect.w > 2.0'f32 and s.clipRect.h > 2.0'f32:
                     rb.vk3d.renderScene3D(vr, s.frame, s.clipRect))
           else:
-            discard rb.vk.renderFrame(rb.vkSw, logicalW, logicalH, drawableW, drawableH, clearColor, cmds)
+            ok = rb.vk.renderFrame(rb.vkSw, logicalW, logicalH, drawableW, drawableH, clearColor, cmds)
         else:
-          discard rb.vk.renderFrame(rb.vkSw, logicalW, logicalH, drawableW, drawableH, clearColor, cmds)
+          ok = rb.vk.renderFrame(rb.vkSw, logicalW, logicalH, drawableW, drawableH, clearColor, cmds)
+        if not ok and rb.vkSw.outOfDate:
+          if rb.vkSw.recreate(drawableW, drawableH):
+            rb.lastW = drawableW; rb.lastH = drawableH
+            ok = rb.vk.renderFrame(rb.vkSw, logicalW, logicalH, drawableW, drawableH, clearColor, cmds)
+        discard ok
     else:
       discard
   of gbOpenGl, gbAuto:

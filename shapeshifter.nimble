@@ -71,6 +71,9 @@ task wasm_test, "Phase C (ADR-010): native ABI logic test + Node instantiation/d
 task golden_update, "Dry-run golden-pixel hash diff (pass -- --confirm on a clean tree to write)":
   exec "nim c -r tools/golden_update.nim"
 
+task test_vulkan, "Run live Vulkan backend smoke test (requires display + Vulkan driver)":
+  exec "nim c -r tests/test_vulkan_smoke.nim"
+
 task check_apps_compile, "Compile-only check of all eight demo mains (copies fixtures to build/ if missing)":
   mkDir("build")
   mkDir("build/check-apps")
@@ -89,6 +92,7 @@ task cross_check, "Compile-only cross-OS check of Windows/macOS backend branches
   exec "nim check --os:windows --cpu:amd64 src/backends/platform_native.nim"
   exec "nim check --os:windows --cpu:amd64 src/backends/render_backend.nim"
   exec "nim check --os:windows --cpu:amd64 src/backends/render_gl_3d.nim"
+  exec "nim check --os:windows --cpu:amd64 src/backends/render_vulkan.nim"
   exec "nim check --os:macosx --cpu:arm64 src/backends/icon_system.nim"
   exec "nim check --os:macosx --cpu:arm64 src/backends/os_services.nim"
   exec "nim check --os:macosx --cpu:arm64 src/backends/platform_cocoa.nim"
@@ -97,6 +101,7 @@ task cross_check, "Compile-only cross-OS check of Windows/macOS backend branches
   exec "nim check --os:macosx --cpu:arm64 src/backends/platform_native.nim"
   exec "nim check --os:macosx --cpu:arm64 src/backends/render_backend.nim"
   exec "nim check --os:macosx --cpu:arm64 src/backends/render_gl_3d.nim"
+  exec "nim check --os:macosx --cpu:arm64 src/backends/render_vulkan.nim"
 
 task check_apps, "Compile-only check of all eight demo mains (runs extract first)":
   exec "nimble extract"
