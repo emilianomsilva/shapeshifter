@@ -154,12 +154,13 @@ func hash(k: GlyphKey): Hash =
 proc initFontEngine*(regFontBytes: string; boldFontBytes = "";
                      onUpload: GlyphUploadProc = nil;
                      onClear: AtlasClearProc = nil;
-                     monoFontBytes = ""): FontEngine =
+                     monoFontBytes = ""; useFreeType = true): FontEngine =
   ## Initializes stb_truetype font face(s) from embedded TTF byte buffers.
   if regFontBytes.len == 0:
     raise newException(ValueError, "Regular TTF font buffer must not be empty.")
   ## Phase 4: system settings (fontconfig/env) decide LCD order + gamma.
   let renderSettings = queryFontRenderSettings()
+  let ftH = if useFreeType: initFtHinter() else: nil
   var eng = FontEngine(
     regBytes: regFontBytes, boldBytes: boldFontBytes, monoBytes: monoFontBytes,
     hasBold: false, hasMono: false,
@@ -170,7 +171,7 @@ proc initFontEngine*(regFontBytes: string; boldFontBytes = "";
     hbOn: getEnv("SHAPESHIFTER_HARFBUZZ") == "1", hbEng: nil,
     fallbackBytes: @[], fallbackInfos: @[], fallbackFtIdx: @[], fallbackHbIdx: @[],
     namedFaces: @[], primaryFamily: "",
-    ftHinter: initFtHinter(), regFtIdx: -1, boldFtIdx: -1, monoFtIdx: -1,
+    ftHinter: ftH, regFtIdx: -1, boldFtIdx: -1, monoFtIdx: -1,
     glyphs: initTable[GlyphKey, GlyphEntry](),
     cursorX: 1'i32, cursorY: 1'i32, rowHeight: 0'i32, bandIdx: 0'i32, scratchBuf: @[],
     onUpload: onUpload, onClear: onClear

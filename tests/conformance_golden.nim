@@ -2,7 +2,7 @@
 ## Renders hand-built DrawCmd streams on the CPU software renderer and pins
 ## FNV-1a-64 framebuffer hashes + exact sample pixels (Phase 20.2).
 
-import std/json
+import std/[json, os]
 import contracts/geometry
 import backends/[font_stb, render_software]
 import golden_lib
@@ -10,6 +10,22 @@ import golden_lib
 const
   SuiteGoldenJson = staticRead("../spec/conformance/test_golden_pixels_v1.json")
   GoldenInterRegular = staticRead("../src/vendor/fonts/Inter-Regular.ttf")
+  GoldenEnvKeys = ["SHAPESHIFTER_HINTING", "SHAPESHIFTER_AA", "SHAPESHIFTER_LCD",
+                   "SHAPESHIFTER_GAMMA", "SHAPESHIFTER_LCD_FILTER",
+                   "SHAPESHIFTER_STEM_DARKENING"]
+  GoldenEnvVals = ["slight", "1", "none", "1.0", "default", "1"]
+
+proc initGoldenFont(): FontEngine =
+  ## Deterministic embedded-text golden font: force render settings and use
+  ## the built-in stb_truetype rasterizer (no system FreeType/fontconfig drift).
+  var prev: array[GoldenEnvKeys.len, string] = [ "", "", "", "", "", "" ]
+  for i in 0 ..< GoldenEnvKeys.len:
+    prev[i] = getEnv(GoldenEnvKeys[i])
+    putEnv(GoldenEnvKeys[i], GoldenEnvVals[i])
+  result = initFontEngine(GoldenInterRegular, "", useFreeType = false)
+  for i in 0 ..< GoldenEnvKeys.len:
+    if prev[i].len > 0: putEnv(GoldenEnvKeys[i], prev[i])
+    else: delEnv(GoldenEnvKeys[i])
 
 proc runGoldenPixelsV1Suite*() =
   let rootDoc = parseJson(SuiteGoldenJson)
@@ -21,7 +37,7 @@ proc runGoldenPixelsV1Suite*() =
     let h = int32(c["height"].getInt())
     let built = buildGoldenCmds(c)
     let cmds = built.cmds
-    let useFont = if c.hasKey("texts"): (if gFont == nil: gFont = initFontEngine(GoldenInterRegular, ""); gFont) else: nil
+    let useFont = if c.hasKey("texts"): (if gFont == nil: gFont = initGoldenFont(); gFont) else: nil
     let surf = renderToRgba(w, h, built.clear, cmds, useFont, built.assets)
     let gotHash = fnv1a64(surf.rgba)
     doAssert gotHash == c["expectedHash"].getStr(),
