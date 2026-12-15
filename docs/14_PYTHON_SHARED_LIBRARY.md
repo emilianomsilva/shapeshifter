@@ -113,7 +113,11 @@ same 34 `ss_*` symbols plus `NimMain`:
 
 ## Verification
 
+`nimble audit` also guards the header/export/constant sync via
+`tools/audit/drift_abi.nim`.
+
 ```bash
+nimble audit            # includes header↔exportc and ABI constant/enum drift checks
 nimble test_so          # build_so + tools/so_smoke.nim via std/dynlib (in nimble gate)
 nm -D build/lib/libshapeshifter.so | grep ' T ss_'
 ldd build/lib/libshapeshifter.so

@@ -331,6 +331,7 @@ proc runAuditGuardFixtures*() =
   checkAdrGuards(tmpRoot)
   checkManifestGuards(tmpRoot)
   checkWasmGuards(tmpRoot)
+  checkAbiGuards(tmpRoot)
   checkTemplateGuards(tmpRoot)
   checkIncludeExpandedGuards(tmpRoot)
   checkWidgetKindGuards(tmpRoot)
