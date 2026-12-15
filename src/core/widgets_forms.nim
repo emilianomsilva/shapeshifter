@@ -3,11 +3,57 @@
 
 import std/math
 import contracts/[draw_cmd, events, geometry, i18n_types, nodes, style]
-import ./[draw_primitives, i18n, interaction]
+import ./[draw_primitives, interaction]
 export interaction
 
 const
   OptionRowHeight* = 32.0'f32
+
+type ArcCacheSlot = object
+  valid: bool
+  cx, cy, rad, startDeg, sweepDeg: float32
+  lastUse: uint64
+  pts: seq[float32]
+var arcSlots {.threadvar.}: array[2, ArcCacheSlot]
+var arcTick {.threadvar.}: uint64
+
+proc prepareArc(cx, cy, rad, startDeg, sweepDeg: float32): int =
+  inc arcTick
+  for i in 0 .. arcSlots.high:
+    if arcSlots[i].valid and arcSlots[i].cx == cx and arcSlots[i].cy == cy and
+       arcSlots[i].rad == rad and arcSlots[i].startDeg == startDeg and
+       arcSlots[i].sweepDeg == sweepDeg:
+      arcSlots[i].lastUse = arcTick
+      return i
+  var slot = -1
+  for i in 0 .. arcSlots.high:
+    if not arcSlots[i].valid:
+      slot = i
+      break
+  if slot < 0:
+    slot = if arcSlots[0].lastUse <= arcSlots[1].lastUse: 0 else: 1
+  let e = addr arcSlots[slot]
+  e[].valid = true
+  e[].cx = cx; e[].cy = cy; e[].rad = rad
+  e[].startDeg = startDeg; e[].sweepDeg = sweepDeg
+  e[].lastUse = arcTick
+  e[].pts.setLen(0)
+  let steps = max(1, int(ceil(sweepDeg / 6.0'f32)))
+  for si in 0 .. steps:
+    let ang = float64(startDeg + sweepDeg * float32(si) / float32(steps)) * (PI / 180.0)
+    e[].pts.add(float32(float64(cx) + float64(rad) * cos(ang)))
+    e[].pts.add(float32(float64(cy) + float64(rad) * sin(ang)))
+  result = slot
+
+proc addArcCmd(cmds: var seq[DrawCmd]; cx, cy, rad, startDeg, sweepDeg: float32;
+               closed: bool; stroke: Color; width: float32) =
+  let slot = prepareArc(cx, cy, rad, startDeg, sweepDeg)
+  var pts = newSeqOfCap[float32](arcSlots[slot].pts.len)
+  for p in arcSlots[slot].pts:
+    pts.add(p)
+  cmds.add(DrawCmd(kind: cmdPath, points: move(pts), closed: closed,
+                   pathFillColor: TransparentColor, strokeColor: stroke, strokeWidth: width,
+                   strokeCap: scRound, strokeJoin: sjRound))
 
 proc selectPopupRect*(node: InteractiveNode; maxWinH = 900.0'f32): Rect =
   let rawH = float32(max(1, node.form.options.len)) * OptionRowHeight
@@ -125,35 +171,35 @@ proc updateFormWidgets*(nodes: var openArray[InteractiveNode]; state: UiInputSta
             events.add(UiEvent(kind: evChange, targetId: nodes[i].id, rowIndex: nextIdx))
           result = true
 
-  var clickIds: seq[string] = @[]
-  for idx in max(0, clickStart) ..< events.len:
-    if events[idx].kind == evClick: clickIds.add(events[idx].targetId)
-  for cid in clickIds:
-    let idx = findNodeIndex(nodes, cid)
-    if idx < 0: continue
-    case nodes[idx].kind
+  let clickEnd = events.len
+  for eIdx in max(0, clickStart) ..< clickEnd:
+    if events[eIdx].kind != evClick: continue
+    let cid = events[eIdx].targetId
+    let nIdx = findNodeIndex(nodes, cid)
+    if nIdx < 0: continue
+    case nodes[nIdx].kind
     of nkSwitch:
-      nodes[idx].form.checked = not nodes[idx].form.checked
-      events.add(UiEvent(kind: evChange, targetId: nodes[idx].id, rowIndex: if nodes[idx].form.checked: 1'i32 else: 0'i32))
+      nodes[nIdx].form.checked = not nodes[nIdx].form.checked
+      events.add(UiEvent(kind: evChange, targetId: nodes[nIdx].id, rowIndex: if nodes[nIdx].form.checked: 1'i32 else: 0'i32))
       result = true
     of nkCheckbox:
-      nodes[idx].form.checked = not nodes[idx].form.checked
-      events.add(UiEvent(kind: evChange, targetId: nodes[idx].id, rowIndex: if nodes[idx].form.checked: 1'i32 else: 0'i32))
+      nodes[nIdx].form.checked = not nodes[nIdx].form.checked
+      events.add(UiEvent(kind: evChange, targetId: nodes[nIdx].id, rowIndex: if nodes[nIdx].form.checked: 1'i32 else: 0'i32))
       result = true
     of nkRadio:
-      let grp = nodes[idx].form.radioGroup
+      let grp = nodes[nIdx].form.radioGroup
       if grp.len > 0:
         for j in 0 .. nodes.high:
-          if j != idx and nodes[j].kind == nkRadio and nodes[j].form.radioGroup == grp:
+          if j != nIdx and nodes[j].kind == nkRadio and nodes[j].form.radioGroup == grp:
             nodes[j].form.checked = false
-      nodes[idx].form.checked = true
-      events.add(UiEvent(kind: evChange, targetId: nodes[idx].id, rowIndex: 1'i32))
+      nodes[nIdx].form.checked = true
+      events.add(UiEvent(kind: evChange, targetId: nodes[nIdx].id, rowIndex: 1'i32))
       result = true
     of nkSelect:
-      let nextOpen = not nodes[idx].form.open
+      let nextOpen = not nodes[nIdx].form.open
       for j in 0 .. nodes.high:
         if nodes[j].kind == nkSelect: nodes[j].form.open = false
-      nodes[idx].form.open = nextOpen
+      nodes[nIdx].form.open = nextOpen
       result = true
     of nkPanel, nkButton, nkTextInput, nkViewport, nkTextArea, nkRichText, nkTable, nkSlider, nkProgress, nkDocument, nkIcon:
       discard
@@ -193,7 +239,7 @@ proc emitFormWidgetDrawCmds*(node: InteractiveNode; style: VisualStyle; state: U
                          strokeWidth: 2.2'f32))
     let lx = bx + boxS + 8.0'f32
     let avail = max(1.0'f32, node.rect.x + node.rect.w - lx - style.padding.right)
-    let fit = fitTextToWidth(node.displayText, avail, style.fontSize, style.fontWeight, node.overflowPolicy, node.minFontSize, measure)
+    let fit = fitTextToWidthCached(node.displayText, avail, style.fontSize, style.fontWeight, node.overflowPolicy, node.minFontSize, measure)
     if fit.fittedText.len > 0:
       cmds.add(DrawCmd(kind: cmdText, x: lx, y: node.rect.y + max(0.0'f32, (node.rect.h - style.lineHeight) * 0.5'f32),
                        lineHeight: style.lineHeight, text: fit.fittedText, fontSize: fit.fittedFontSize, fontWeight: style.fontWeight, color: txtCol, letterSpacing: style.letterSpacing))
@@ -240,7 +286,7 @@ proc emitFormWidgetDrawCmds*(node: InteractiveNode; style: VisualStyle; state: U
         node.form.options[int(node.form.selectedIndex)]
       else: node.displayText
     let avail = max(1.0'f32, node.rect.w - style.padding.left - 28.0'f32)
-    let fit = fitTextToWidth(label, avail, style.fontSize, style.fontWeight, node.overflowPolicy, node.minFontSize, measure)
+    let fit = fitTextToWidthCached(label, avail, style.fontSize, style.fontWeight, node.overflowPolicy, node.minFontSize, measure)
     if fit.fittedText.len > 0:
       cmds.add(DrawCmd(kind: cmdText, x: node.rect.x + style.padding.left,
                        y: node.rect.y + max(0.0'f32, (node.rect.h - style.lineHeight) * 0.5'f32),
@@ -250,9 +296,9 @@ proc emitFormWidgetDrawCmds*(node: InteractiveNode; style: VisualStyle; state: U
     let cx = node.rect.x + node.rect.w - style.padding.right - 9.0'f32
     let midY = node.rect.y + node.rect.h * 0.5'f32
     let upY = midY - 2.5'f32; let dnY = midY + 2.5'f32
-    let pts = if node.form.open: @[cx, dnY, cx + 4.5'f32, upY, cx + 9.0'f32, dnY]
-              else: @[cx, upY, cx + 4.5'f32, dnY, cx + 9.0'f32, upY]
-    cmds.add(DrawCmd(kind: cmdPath, points: pts,
+    var pts: seq[float32] = if node.form.open: @[cx, dnY, cx + 4.5'f32, upY, cx + 9.0'f32, dnY]
+                            else: @[cx, upY, cx + 4.5'f32, dnY, cx + 9.0'f32, upY]
+    cmds.add(DrawCmd(kind: cmdPath, points: move(pts),
                      closed: false, pathFillColor: TransparentColor, strokeColor: txtCol, strokeWidth: 1.8'f32,
                      strokeCap: scRound, strokeJoin: sjRound))
   of nkSwitch:
@@ -271,7 +317,7 @@ proc emitFormWidgetDrawCmds*(node: InteractiveNode; style: VisualStyle; state: U
                      borderColor: TransparentColor, borderWidth: 0.0'f32, radius: knobD * 0.5'f32))
     let lx6 = tx6 + tw6 + 8.0'f32
     let avail6 = max(1.0'f32, node.rect.x + node.rect.w - lx6 - style.padding.right)
-    let fit6 = fitTextToWidth(node.displayText, avail6, style.fontSize, style.fontWeight, node.overflowPolicy, node.minFontSize, measure)
+    let fit6 = fitTextToWidthCached(node.displayText, avail6, style.fontSize, style.fontWeight, node.overflowPolicy, node.minFontSize, measure)
     if fit6.fittedText.len > 0:
       cmds.add(DrawCmd(kind: cmdText, x: lx6, y: node.rect.y + max(0.0'f32, (node.rect.h - style.lineHeight) * 0.5'f32),
                        lineHeight: style.lineHeight, text: fit6.fittedText, fontSize: fit6.fittedFontSize, fontWeight: style.fontWeight, color: txtCol, letterSpacing: style.letterSpacing))
@@ -282,29 +328,16 @@ proc emitFormWidgetDrawCmds*(node: InteractiveNode; style: VisualStyle; state: U
       let cx6 = node.rect.x + node.rect.w * 0.5'f32
       let cy6 = node.rect.y + node.rect.h * 0.5'f32
       let rad6 = max(1.0'f32, min(node.rect.w, node.rect.h) * 0.5'f32 - 4.0'f32)
-      proc arcPts(startDeg, sweepDeg: float32): seq[float32] =
-        let steps6 = max(1, int(ceil(sweepDeg / 6.0'f32)))
-        result = newSeqOfCap[float32]((steps6 + 1) * 2)
-        for si6 in 0 .. steps6:
-          let ang6 = float64(startDeg + sweepDeg * float32(si6) / float32(steps6)) * (PI / 180.0)
-          result.add(float32(float64(cx6) + float64(rad6) * cos(ang6)))
-          result.add(float32(float64(cy6) + float64(rad6) * sin(ang6)))
       if node.form.indeterminate:
         let trackCol = scaleAlpha(style.bgColor, effOpacity)
         if trackCol.a > 0'u8:
-          cmds.add(DrawCmd(kind: cmdPath, points: arcPts(-90.0'f32, 360.0'f32), closed: true,
-                           pathFillColor: TransparentColor, strokeColor: trackCol, strokeWidth: 4.0'f32,
-                           strokeCap: scRound, strokeJoin: sjRound))
+          addArcCmd(cmds, cx6, cy6, rad6, -90.0'f32, 360.0'f32, true, trackCol, 4.0'f32)
         let startDeg = -90.0'f32 + animTime * 180.0'f32
-        cmds.add(DrawCmd(kind: cmdPath, points: arcPts(startDeg, 270.0'f32), closed: false,
-                         pathFillColor: TransparentColor, strokeColor: accCol, strokeWidth: 4.0'f32,
-                         strokeCap: scRound, strokeJoin: sjRound))
+        addArcCmd(cmds, cx6, cy6, rad6, startDeg, 270.0'f32, false, accCol, 4.0'f32)
       else:
         let sweep6 = clamp(node.form.progressValue, 0.0'f32, 1.0'f32) * 360.0'f32
         if sweep6 > 0.5'f32:
-          cmds.add(DrawCmd(kind: cmdPath, points: arcPts(-90.0'f32, sweep6), closed: false,
-                           pathFillColor: TransparentColor, strokeColor: accCol, strokeWidth: 4.0'f32,
-                           strokeCap: scRound, strokeJoin: sjRound))
+          addArcCmd(cmds, cx6, cy6, rad6, -90.0'f32, sweep6, false, accCol, 4.0'f32)
     else:
       let ph6 = min(8.0'f32, node.rect.h)
       let py6 = node.rect.y + max(0.0'f32, (node.rect.h - ph6) * 0.5'f32)
@@ -374,7 +407,7 @@ proc emitSelectPopupDrawCmds*(node: InteractiveNode; style: VisualStyle; state: 
     if int32(oi) == node.form.selectedIndex or hov:
       let fill = if int32(oi) == node.form.selectedIndex: scaleAlpha(selFill, effOpacity) else: scaleAlpha(hovBg, effOpacity)
       cmds.add(DrawCmd(kind: cmdRect, rect: orRect, fillColor: fill, borderColor: TransparentColor, borderWidth: 0.0'f32, radius: 0.0'f32))
-    let fit = fitTextToWidth(opt, max(1.0'f32, popR.w - 34.0'f32), style.fontSize, style.fontWeight, opEllipsis, 10.0'f32, measure)
+    let fit = fitTextToWidthCached(opt, max(1.0'f32, popR.w - 34.0'f32), style.fontSize, style.fontWeight, opEllipsis, 10.0'f32, measure)
     if fit.fittedText.len > 0:
       cmds.add(DrawCmd(kind: cmdText, x: popR.x + 10.0'f32, y: oy + max(0.0'f32, (OptionRowHeight - style.lineHeight) * 0.5'f32),
                        lineHeight: style.lineHeight, text: fit.fittedText, fontSize: fit.fittedFontSize, fontWeight: style.fontWeight,
@@ -383,8 +416,8 @@ proc emitSelectPopupDrawCmds*(node: InteractiveNode; style: VisualStyle; state: 
       ## Selected-row checkmark (AUDIT §5.1), right-aligned inside the popup.
       let chkX = popR.x + popR.w - 24.0'f32
       let chkY = oy + OptionRowHeight * 0.5'f32
-      cmds.add(DrawCmd(kind: cmdPath,
-                       points: @[chkX, chkY, chkX + 4.0'f32, chkY + 4.0'f32, chkX + 9.0'f32, chkY - 5.0'f32],
+      var chkPts: seq[float32] = @[chkX, chkY, chkX + 4.0'f32, chkY + 4.0'f32, chkX + 9.0'f32, chkY - 5.0'f32]
+      cmds.add(DrawCmd(kind: cmdPath, points: move(chkPts),
                        closed: false, pathFillColor: TransparentColor,
                        strokeColor: scaleAlpha(style.textColor, effOpacity), strokeWidth: 2.0'f32,
                        strokeCap: scRound, strokeJoin: sjRound))

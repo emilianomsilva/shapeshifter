@@ -2,7 +2,7 @@
 ## {param} interpolation, pluralization, and UTF-8-safe overflow fitting.
 ## Specification: docs/07_I18N_AND_L10N_SPEC.md.
 
-import std/[json, strutils, tables, unicode]
+import std/[json, math, strutils, tables, unicode]
 import contracts/[i18n_types, nodes, style]
 import ./text_utf8
 
@@ -289,10 +289,23 @@ proc fitTextToWidth*(text: string; maxWidth, fontSize: float32; fontWeight: int3
     result = fitEllipsis(text, maxWidth, fontSize, fontWeight, measure, letterSpacing)
   of opShrinkToFit:
     let floorSize = min(fontSize, minFontSize)
-    var sz = fontSize
-    while sz > floorSize and measureTextWithSpacing(text, sz, fontWeight, letterSpacing, measure) > maxWidth:
-      sz = max(floorSize, sz - 0.5'f32)
-    if measureTextWithSpacing(text, sz, fontWeight, letterSpacing, measure) <= maxWidth:
-      result = (text, sz, false)
-    else:
+    if measureTextWithSpacing(text, fontSize, fontWeight, letterSpacing, measure) <= maxWidth:
+      result = (text, fontSize, false)
+    elif floorSize >= fontSize or
+         measureTextWithSpacing(text, floorSize, fontWeight, letterSpacing, measure) > maxWidth:
       result = fitEllipsis(text, maxWidth, floorSize, fontWeight, measure, letterSpacing)
+    else:
+      ## Smallest descending 0.5px step (from fontSize down to floorSize) that fits.
+      let span = fontSize - floorSize
+      let totalSteps = max(1'i32, int32(ceil(span / 0.5'f32)))
+      var lo = 1'i32
+      var hi = totalSteps
+      while lo < hi:
+        let mid = (lo + hi) div 2
+        let sz = max(floorSize, fontSize - 0.5'f32 * float32(mid))
+        if measureTextWithSpacing(text, sz, fontWeight, letterSpacing, measure) <= maxWidth:
+          hi = mid
+        else:
+          lo = mid + 1'i32
+      let fittedSize = max(floorSize, fontSize - 0.5'f32 * float32(lo))
+      result = (text, fittedSize, false)

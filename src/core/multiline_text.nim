@@ -18,32 +18,6 @@ func gutterWidthFor*(node: InteractiveNode): float32 {.inline.} =
   else: 40.0'f32
 
 
-proc linePrefixWidth(vLine: VisualLine; runeIdx: int32; fontSize: float32;
-                     fontWeight: int32; measure: TextMeasurer; mono = false): float32 =
-  ## Width of vLine.text up to document runeIdx, measured line-locally.
-  let local = clamp(runeIdx - vLine.startRune, 0'i32, vLine.endRune - vLine.startRune)
-  result = measure(runeSlice(vLine.text, 0'i32, local), fontSize, fontWeight, mono)
-
-proc caretAtLineX(vLine: VisualLine; relX, fontSize: float32;
-                  fontWeight: int32; measure: TextMeasurer; mono = false): int32 =
-  ## Steps grapheme clusters within vLine.text only (cursor seeded with the
-  ## line's riRunBefore pairing state), never rescanning the full document.
-  if relX <= 0.0'f32: return vLine.startRune
-  let totalLocal = vLine.endRune - vLine.startRune
-  var cursor = GraphemeCursor(byteIdx: 0, runeIdx: 0'i32, riRun: vLine.riRunBefore)
-  var prevW = 0.0'f32
-  while cursor.runeIdx < totalLocal:
-    let curLocal = cursor.runeIdx
-    cursor = advanceGraphemeCursor(vLine.text, cursor, totalLocal).cursor
-    if cursor.runeIdx <= curLocal: ## defensive: always progress
-      inc cursor.runeIdx
-      cursor.byteIdx = min(cursor.byteIdx + 1, vLine.text.len)
-    let w = measure(runeSlice(vLine.text, 0'i32, cursor.runeIdx), fontSize, fontWeight, mono)
-    if relX < (prevW + w) * 0.5'f32:
-      return vLine.startRune + curLocal
-    prevW = w
-  result = vLine.endRune
-
 proc pushUndo*(node: var InteractiveNode) =
   node.taState.undoStack.add(UndoSnapshot(text: node.text, caretRuneIdx: node.caretRuneIdx, selectionAnchor: node.selectionAnchor))
   if node.taState.undoStack.len > MaxUndoHistory:
@@ -56,6 +30,7 @@ proc swapHistory(node: var InteractiveNode; src, dst: var seq[UndoSnapshot]): bo
   let snap = src[^1]
   src.setLen(src.len - 1)
   node.text = snap.text; node.caretRuneIdx = snap.caretRuneIdx; node.selectionAnchor = snap.selectionAnchor
+  markTextChanged(node)
   result = true
 
 proc undoTextArea*(node: var InteractiveNode): bool = swapHistory(node, node.taState.undoStack, node.taState.redoStack)
@@ -65,6 +40,7 @@ proc insertTextTa(node: var InteractiveNode; payload: string) =
   pushUndo(node)
   discard node.deleteSelection()
   node.text.insert(payload, runeByteOffset(node.text, node.caretRuneIdx))
+  markTextChanged(node)
   node.moveCaretTo(node.caretRuneIdx + int32(payload.runeLen), keepSelection = false)
 
 proc clampTaScroll*(node: var InteractiveNode; lineCount: int; lineHeight: float32) =
@@ -211,6 +187,7 @@ proc processTextAreaInput*(node: var InteractiveNode; state: var UiInputState;
       pushUndo(node)
       let prevR = prevGraphemeBoundary(node.text, node.caretRuneIdx)
       node.text.delete(runeByteOffset(node.text, prevR) ..< runeByteOffset(node.text, node.caretRuneIdx))
+      markTextChanged(node)
       node.moveCaretTo(prevR, keepSelection = false); changed = true
   of kaDelete:
     if not editable:
@@ -221,6 +198,7 @@ proc processTextAreaInput*(node: var InteractiveNode; state: var UiInputState;
       pushUndo(node)
       let nextR = nextGraphemeBoundary(node.text, node.caretRuneIdx)
       node.text.delete(runeByteOffset(node.text, node.caretRuneIdx) ..< runeByteOffset(node.text, nextR))
+      markTextChanged(node)
       node.selectionAnchor = node.caretRuneIdx; changed = true
   of kaSelectAll:
     node.selectionAnchor = 0'i32; node.caretRuneIdx = total; moved = true
@@ -273,19 +251,22 @@ proc squigglyPoints(x0, x1, baseY: float32): seq[float32] =
   ## nominal 4px tooth (at least 2 steps so narrow segments still zig) and
   ## 1.5px amplitude around baseY. Emitted as a cmdPath stroke (both the GL
   ## and software renderers stroke open cmdPath polylines), not rects.
-  result = @[]
   if x1 <= x0:
-    return
+    return @[]
   let width = x1 - x0
   var steps = int(width / 4.0'f32)
   if steps < 2:
     steps = 2
   let amp = 1.5'f32
+  result = newSeqOfCap[float32]((steps + 1) * 2)
   for k in 0 .. steps:
     let px = x0 + width * float32(k) / float32(steps)
     let py = if (k mod 2) == 0: baseY - amp else: baseY + amp
     result.add(px)
     result.add(py)
+
+var decStartsScratch {.threadvar.}: seq[float32]
+var decEndsScratch {.threadvar.}: seq[float32]
 
 proc emitDecoratedTextLine(node: InteractiveNode; vl: VisualLine; ly: float32;
                            contentX: float32; style: VisualStyle; effOpacity: float32;
@@ -299,15 +280,16 @@ proc emitDecoratedTextLine(node: InteractiveNode; vl: VisualLine; ly: float32;
   ## the caret (emitted by the caller after). Segment x offsets reuse the
   ## line-local linePrefixWidth so wrapped lines measure from their own start.
   let segs = decorationSegmentsForVisualLine(vl, node.taState.decorations)
-  var starts: seq[float32] = @[]
-  var ends: seq[float32] = @[]
+  var starts = addr decStartsScratch
+  var ends = addr decEndsScratch
+  starts[].setLen(0); ends[].setLen(0)
   for seg in segs:
-    starts.add(linePrefixWidth(vl, seg.startRune, style.fontSize, style.fontWeight, measure, style.monospace))
-    ends.add(linePrefixWidth(vl, seg.endRune, style.fontSize, style.fontWeight, measure, style.monospace))
+    starts[].add(linePrefixWidth(vl, seg.startRune, style.fontSize, style.fontWeight, measure, style.monospace))
+    ends[].add(linePrefixWidth(vl, seg.endRune, style.fontSize, style.fontWeight, measure, style.monospace))
   for i in 0 ..< segs.len:
     if segs[i].hasBgColor:
-      emitFlatRect(Rect(x: contentX + starts[i] - node.taState.scrollX, y: ly + 2.0'f32,
-                      w: max(1.0'f32, ends[i] - starts[i]),
+      emitFlatRect(Rect(x: contentX + starts[][i] - node.taState.scrollX, y: ly + 2.0'f32,
+                      w: max(1.0'f32, ends[][i] - starts[][i]),
                       h: max(2.0'f32, style.lineHeight - 4.0'f32)),
                  scaleAlpha(segs[i].bgColor, effOpacity), 0.0'f32, cmds)
   for i in 0 ..< segs.len:
@@ -317,7 +299,7 @@ proc emitDecoratedTextLine(node: InteractiveNode; vl: VisualLine; ly: float32;
       continue
     let segColor = if segs[i].hasFgColor: scaleAlpha(segs[i].fgColor, effOpacity)
                    else: effText
-    cmds.add(DrawCmd(kind: cmdText, x: contentX + starts[i] - node.taState.scrollX, y: ly,
+    cmds.add(DrawCmd(kind: cmdText, x: contentX + starts[][i] - node.taState.scrollX, y: ly,
                      lineHeight: style.lineHeight, text: segText, fontSize: style.fontSize,
                      fontWeight: style.fontWeight, color: segColor, monospace: style.monospace, letterSpacing: style.letterSpacing))
   for i in 0 ..< segs.len:
@@ -325,16 +307,15 @@ proc emitDecoratedTextLine(node: InteractiveNode; vl: VisualLine; ly: float32;
     of ukNone:
       discard
     of ukSolid:
-      emitFlatRect(Rect(x: contentX + starts[i] - node.taState.scrollX,
+      emitFlatRect(Rect(x: contentX + starts[][i] - node.taState.scrollX,
                       y: ly + style.lineHeight - 2.0'f32,
-                      w: max(1.0'f32, ends[i] - starts[i]), h: 1.0'f32),
+                      w: max(1.0'f32, ends[][i] - starts[][i]), h: 1.0'f32),
                  resolvedUnderlineColor(segs[i], effOpacity, effText), 0.0'f32, cmds)
     of ukSquiggly:
-      let segX0 = contentX + starts[i] - node.taState.scrollX
-      let segX1 = contentX + ends[i] - node.taState.scrollX
-      cmds.add(DrawCmd(kind: cmdPath,
-                       points: squigglyPoints(segX0, segX1, ly + style.lineHeight - 2.0'f32),
-                       closed: false,
+      let segX0 = contentX + starts[][i] - node.taState.scrollX
+      let segX1 = contentX + ends[][i] - node.taState.scrollX
+      var sqPts = squigglyPoints(segX0, segX1, ly + style.lineHeight - 2.0'f32)
+      cmds.add(DrawCmd(kind: cmdPath, points: move(sqPts), closed: false,
                        pathFillColor: Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 0'u8),
                        strokeColor: resolvedUnderlineColor(segs[i], effOpacity, effText),
                        strokeWidth: 1.0'f32))

@@ -77,9 +77,13 @@ type
     redoStack*: seq[UndoSnapshot]
     decorations*: seq[DecorationRun] ## styled document rune ranges (runtime-only)
     # Wrap cache (runtime-only): VisualLines for the keyed text/width/font.
-    # The 64-bit FNV-1a text hash is stored split into two uint32 fields.
+    # textRevision is bumped by core text mutators; wrapCacheTextPtr/bytes guard
+    # against direct text replacement without an O(n) hash per frame.
     wrapCacheLines*: seq[VisualLine]
     wrapCacheTextBytes*: int32
+    wrapCacheTextPtr*: uint64
+    wrapCacheTextRevision*: int32
+    textRevision*: int32
     wrapCacheHashLo*: uint32
     wrapCacheHashHi*: uint32
     wrapCacheWidth*: float32

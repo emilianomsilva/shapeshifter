@@ -5,7 +5,7 @@
 
 import std/[math, unicode]
 import contracts/[draw_cmd, events, geometry, i18n_types, nodes, style, typography_types]
-import core/multiline_text
+import core/[multiline_text, rich_text, text_input, text_wrap]
 import widgets/[catalog, theme, widget_types]
 
 const
@@ -145,12 +145,78 @@ proc testWidgetTextAreaMonospace() =
                            monospace = true).monospace
   doAssert not baseVisualStyle(defaultDarkTheme(), Color(), Color(), Color()).monospace
 
+proc testWrapBinaryAndCacheInvalidation() =
+  let measure = makeMonoAwareMeasurer()
+  var node = makeTa("alpha beta", @[], 0'i32, 0'i32)
+  ensureTextAreaWrap(node, 70.0'f32, 14.0'f32, 400'i32, measure, false)
+  doAssert lineTexts(node) == @["alpha beta"]
+  node.text = "omega zeta" # same byte length, different content
+  ensureTextAreaWrap(node, 70.0'f32, 14.0'f32, 400'i32, measure, false)
+  doAssert lineTexts(node) == @["omega zeta"],
+    "same-length replacement must invalidate the wrap cache"
+  # A grapheme cluster wider than maxWidth still advances whole (never splits combining mark).
+  let gr = wrapTextLines("e\u0301e\u0301", 10.0'f32, 14.0'f32, 400'i32, true, measure, false)
+  doAssert gr.len == 2
+  for l in gr:
+    doAssert l.text == "e\u0301"
+  # Binary-search wrapping of a long no-space line preserves every rune.
+  let longLine = "日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語"
+  let wrapped = wrapTextLines(longLine, 45.0'f32, 14.0'f32, 400'i32, true, measure, false)
+  doAssert wrapped.len > 1
+  var joined = ""
+  for l in wrapped:
+    doAssert l.text.len > 0
+    joined.add(l.text)
+  doAssert joined == longLine
+
+proc testBinaryCaretAndRuneIndex() =
+  let measure = makeMonoAwareMeasurer()
+  var field = InteractiveNode(id: "f", kind: nkTextInput, visible: true, text: "ação",
+    rect: Rect(x: 0.0'f32, y: 0.0'f32, w: 200.0'f32, h: 30.0'f32))
+  field.styleNormal.fontSize = 10.0'f32
+  field.styleNormal.fontWeight = 400'i32
+  doAssert runeIndexAtX(field, 2.4'f32, 0.0'f32, measure) == 0'i32
+  doAssert runeIndexAtX(field, 2.6'f32, 0.0'f32, measure) == 1'i32
+  doAssert runeIndexAtX(field, 11.9'f32, 0.0'f32, measure) == 2'i32
+  doAssert runeIndexAtX(field, 30.0'f32, 0.0'f32, measure) == 4'i32
+  field.styleNormal.letterSpacing = 4.0'f32
+  doAssert runeIndexAtX(field, 2.4'f32, 0.0'f32, measure) == 0'i32
+  doAssert runeIndexAtX(field, 2.6'f32, 0.0'f32, measure) == 1'i32
+  doAssert runeIndexAtX(field, 9.4'f32, 0.0'f32, measure) == 1'i32
+  let vl = VisualLine(text: "e\u0301x", startRune: 5'i32, endRune: 8'i32,
+                      logicalIdx: 0'i32, isFirstInLogical: true)
+  for xi in 0 .. 30:
+    let cx = caretAtLineX(vl, float32(xi), 14.0'f32, 400'i32, measure, false)
+    doAssert cx == 5'i32 or cx == 7'i32 or cx == 8'i32,
+      "caret split grapheme at x=" & $xi & ": " & $cx
+
+proc testRichLayoutCacheInvalidation() =
+  let measure = makeMonoAwareMeasurer()
+  let style = VisualStyle(fontSize: 14.0'f32, lineHeight: 20.0'f32,
+                          fontWeight: 400'i32, textColor: Ink)
+  let box = Rect(x: 10.0'f32, y: 20.0'f32, w: 200.0'f32, h: 40.0'f32)
+  var spans = @[RichSpan(text: "abc", bold: true)]
+  let a = layoutRichSpans(spans, box, style, ldLtr, measure)
+  doAssert a.len == 1 and a[0].text == "abc" and a[0].rect.x == 10.0'f32
+  spans[0].text = "xyz"
+  let b = layoutRichSpans(spans, box, style, ldLtr, measure)
+  doAssert b.len == 1 and b[0].text == "xyz"
+  spans[0].bold = false
+  let c = layoutRichSpans(spans, box, style, ldLtr, measure)
+  doAssert not c[0].bold
+  let moved = layoutRichSpans(spans, Rect(x: 25.0'f32, y: 30.0'f32, w: 200.0'f32, h: 40.0'f32),
+                              style, ldLtr, measure)
+  doAssert moved[0].rect.x == 25.0'f32 and moved[0].rect.y == 30.0'f32
+
 proc runMonospacePlumbingTests*() =
   testMonospaceEmission()
   testMonospaceWrapCacheKey()
   testMonospaceClickToCaret()
   testWidgetTextAreaMonospace()
-  echo "test_monospace_plumbing.nim passed (textarea emission sites, wrap cache key, click-to-caret, widget styles)."
+  testWrapBinaryAndCacheInvalidation()
+  testBinaryCaretAndRuneIndex()
+  testRichLayoutCacheInvalidation()
+  echo "test_monospace_plumbing.nim passed (textarea emission sites, wrap cache key, click-to-caret, widget styles, binary wrap/caret, rich cache)."
 
 when isMainModule:
   runMonospacePlumbingTests()

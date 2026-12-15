@@ -1,7 +1,7 @@
 ## Rich inline typography engine (<b>, <i>, <code>, <a> links) with word wrapping & BiDi.
 ## Specification: docs/09_WEBVIEW_PARITY_VISION.md Phase 9 & spec/ir_schema_v2.json.
 
-import std/[math, tables, unicode]
+import std/[hashes, math, tables, unicode]
 import contracts/[draw_cmd, geometry, i18n_types, nodes, style, typography_types]
 import ./[bidi, draw_primitives, text_utf8]
 
@@ -114,7 +114,8 @@ proc appendTokenOrSplit(tk: Token; maxW: float32; style: VisualStyle;
 
 type
   RichCacheKey = object
-    spans: seq[RichSpan]
+    spansFp: uint64
+    spanCount: int32
     w: float32
     padLeft, padRight, padTop: float32
     fontSize: float32
@@ -125,29 +126,70 @@ type
     dir: LayoutDirection
     procPtr: uint
     envPtr: uint
+  RichCacheEntry = object
+    frags: seq[RichFragment]
 
-var richLayoutCache {.threadvar.}: Table[RichCacheKey, seq[RichFragment]]
+func mixRich(h: var uint64; v: uint64) {.inline.} =
+  h = (h xor v) * 0x100000001b3'u64
 
-proc layoutRichSpans*(spans: openArray[RichSpan]; box: Rect; style: VisualStyle;
-                      dir: LayoutDirection; measure: TextMeasurer): seq[RichFragment] =
-  ## Wraps and lays out styled inline spans into positioned fragments inside box.
-  let key = RichCacheKey(
-    spans: @spans, w: box.w,
-    padLeft: style.padding.left, padRight: style.padding.right, padTop: style.padding.top,
+func colorBits(c: Color): uint64 {.inline.} =
+  uint64(c.r) or (uint64(c.g) shl 8) or (uint64(c.b) shl 16) or (uint64(c.a) shl 24)
+
+func richSpansFingerprint(spans: openArray[RichSpan]): uint64 =
+  var h = 0xcbf29ce484222325'u64
+  mixRich(h, uint64(spans.len))
+  for sp in spans:
+    mixRich(h, uint64(hash(sp.text)))
+    mixRich(h, uint64(hash(sp.i18nKey)))
+    mixRich(h, uint64(hash(sp.href)))
+    var flags = 0'u64
+    if sp.bold: flags = flags or 1'u64
+    if sp.italic: flags = flags or 2'u64
+    if sp.code: flags = flags or 4'u64
+    if sp.underline: flags = flags or 8'u64
+    if sp.hasColor: flags = flags or 16'u64
+    if sp.hasBgColor: flags = flags or 32'u64
+    mixRich(h, flags)
+    mixRich(h, colorBits(sp.color))
+    mixRich(h, colorBits(sp.bgColor))
+  result = h
+
+func richKey(spans: openArray[RichSpan]; w: float32; style: VisualStyle;
+             dir: LayoutDirection; measure: TextMeasurer): RichCacheKey =
+  RichCacheKey(spansFp: richSpansFingerprint(spans), spanCount: int32(spans.len),
+    w: w, padLeft: style.padding.left, padRight: style.padding.right, padTop: style.padding.top,
     fontSize: style.fontSize, fontWeight: style.fontWeight, lineHeight: style.lineHeight,
     textAlign: style.textAlign, textColor: style.textColor, dir: dir,
-    procPtr: cast[uint](rawProc(measure)), envPtr: cast[uint](rawEnv(measure))
-  )
-  if key in richLayoutCache:
-    let cached = richLayoutCache[key]
-    result = newSeqOfCap[RichFragment](cached.len)
-    for f in cached:
-      var nf = f
-      nf.rect.x += box.x
-      nf.rect.y += box.y
-      result.add(nf)
-    return
+    procPtr: cast[uint](rawProc(measure)), envPtr: cast[uint](rawEnv(measure)))
 
+const RichCacheCap = 512
+var richLayoutCache {.threadvar.}: Table[RichCacheKey, RichCacheEntry]
+var richCacheOrder {.threadvar.}: seq[RichCacheKey]
+var richCacheHead {.threadvar.}: int
+var richCacheInit {.threadvar.}: bool
+
+proc initRichCache() {.inline.} =
+  if not richCacheInit:
+    richLayoutCache = initTable[RichCacheKey, RichCacheEntry]()
+    richCacheOrder = @[]
+    richCacheHead = 0
+    richCacheInit = true
+
+proc storeRichCache(key: RichCacheKey; frags: var seq[RichFragment]) =
+  if richCacheOrder.len < RichCacheCap:
+    richCacheOrder.add(key)
+  else:
+    richLayoutCache.del(richCacheOrder[richCacheHead])
+    richCacheOrder[richCacheHead] = key
+    richCacheHead = (richCacheHead + 1) mod RichCacheCap
+  richLayoutCache[key] = RichCacheEntry(frags: move(frags))
+
+proc ensureRichFrags(spans: openArray[RichSpan]; box: Rect; style: VisualStyle;
+                     dir: LayoutDirection; measure: TextMeasurer): RichCacheKey =
+  initRichCache()
+  let key = richKey(spans, box.w, style, dir, measure)
+  if key in richLayoutCache:
+    return key
   var baseFrags: seq[RichFragment] = @[]
   let contentX = style.padding.left
   let maxW = max(16.0'f32, box.w - style.padding.left - style.padding.right)
@@ -232,27 +274,50 @@ proc layoutRichSpans*(spans: openArray[RichSpan]; box: Rect; style: VisualStyle;
         baseFrags.add(f)
     yCursor += lh
 
-  if richLayoutCache.len >= 256:
-    richLayoutCache.clear()
-  richLayoutCache[key] = baseFrags
-  result = newSeqOfCap[RichFragment](baseFrags.len)
-  for f in baseFrags:
+  storeRichCache(key, baseFrags)
+  result = key
+
+proc layoutRichSpansInto*(spans: openArray[RichSpan]; box: Rect; style: VisualStyle;
+                          dir: LayoutDirection; measure: TextMeasurer;
+                          dst: var seq[RichFragment]) =
+  ## Like layoutRichSpans but fills a reusable destination seq.
+  let key = ensureRichFrags(spans, box, style, dir, measure)
+  dst.setLen(0)
+  for f in richLayoutCache[key].frags:
     var nf = f
     nf.rect.x += box.x
     nf.rect.y += box.y
-    result.add(nf)
+    dst.add(nf)
+
+proc layoutRichSpans*(spans: openArray[RichSpan]; box: Rect; style: VisualStyle;
+                      dir: LayoutDirection; measure: TextMeasurer): seq[RichFragment] =
+  ## Wraps and lays out styled inline spans into positioned fragments inside box.
+  layoutRichSpansInto(spans, box, style, dir, measure, result)
 
 proc hitTestRichLink*(node: InteractiveNode; style: VisualStyle; dir: LayoutDirection;
                       measure: TextMeasurer; px, py: float32): string =
   ## Returns href string under (px, py) or "" if pointer is not over a link fragment.
   if not hasRichLinks(node):
     return ""
-  let frags = layoutRichSpans(node.spans, node.rect, style, dir, measure)
-  for f in frags:
-    if f.href.len > 0 and px >= f.rect.x and px <= f.rect.x + f.rect.w and
-       py >= f.rect.y and py <= f.rect.y + f.rect.h:
+  let key = ensureRichFrags(node.spans, node.rect, style, dir, measure)
+  let bx = node.rect.x
+  let by = node.rect.y
+  for f in richLayoutCache[key].frags:
+    if f.href.len > 0 and px >= f.rect.x + bx and px <= f.rect.x + bx + f.rect.w and
+       py >= f.rect.y + by and py <= f.rect.y + by + f.rect.h:
       return f.href
   result = ""
+
+func hasVisibleRichText(s: string): bool =
+  for r in runes(s):
+    if not isWhiteSpace(r):
+      return true
+  result = false
+
+type RichRun = tuple[rect: Rect, color: Color]
+var richEmitScratch {.threadvar.}: seq[RichFragment]
+var richBgRuns {.threadvar.}: seq[RichRun]
+var richUlRuns {.threadvar.}: seq[RichRun]
 
 proc emitRichTextDrawCmds*(node: InteractiveNode; style: VisualStyle; dir: LayoutDirection;
                            effOpacity: float32; measure: TextMeasurer;
@@ -265,41 +330,42 @@ proc emitRichTextDrawCmds*(node: InteractiveNode; style: VisualStyle; dir: Layou
     var scaledStops = newSeqOfCap[GradientStop](style.gradient.stops.len)
     for st in style.gradient.stops:
       scaledStops.add(GradientStop(offset: st.offset, color: scaleAlpha(st.color, effOpacity)))
-    let sg = GradientSpec(kind: style.gradient.kind, angleDeg: style.gradient.angleDeg,
-                          cx: style.gradient.cx, cy: style.gradient.cy, stops: scaledStops)
+    var sg = GradientSpec(kind: style.gradient.kind, angleDeg: style.gradient.angleDeg,
+                          cx: style.gradient.cx, cy: style.gradient.cy, stops: move(scaledStops))
     cmds.add(DrawCmd(kind: cmdGradient, gradRect: node.rect, gradRadii: effRadii(style),
-                     gradient: sg, gradEdgeWidths: effEdgeWidths(style),
+                     gradient: move(sg), gradEdgeWidths: effEdgeWidths(style),
                      gradEdgeColors: effEdgeColors(style, effOpacity)))
   else:
     emitBoxRect(node.rect, style, effOpacity, cmds)
-  let frags = layoutRichSpans(node.spans, node.rect, style, dir, measure)
+  layoutRichSpansInto(node.spans, node.rect, style, dir, measure, richEmitScratch)
+  let frags = addr richEmitScratch
   cmds.add(DrawCmd(kind: cmdClipPush, clipRect: node.rect))
   ## AUDIT §5.1: merge contiguous same-color bg pills and underline runs
   ## across word fragments (was a disconnected pill/gap per word).
-  var bgRuns: seq[tuple[rect: Rect, color: Color]] = @[]
-  var ulRuns: seq[tuple[rect: Rect, color: Color]] = @[]
-  for f in frags:
-    if f.hasBgColor and f.text.strip().len > 0:
+  richBgRuns.setLen(0)
+  richUlRuns.setLen(0)
+  for f in frags[]:
+    if f.hasBgColor and hasVisibleRichText(f.text):
       let pill = Rect(x: f.rect.x + 1.0'f32, y: f.rect.y + 1.0'f32,
                       w: max(2.0'f32, f.rect.w - 2.0'f32), h: max(2.0'f32, f.rect.h - 2.0'f32))
-      if bgRuns.len > 0 and bgRuns[^1].color == f.bgColor and
-         abs(pill.y - bgRuns[^1].rect.y) < 0.5'f32 and
-         abs(pill.x - (bgRuns[^1].rect.x + bgRuns[^1].rect.w)) < 3.0'f32:
-        bgRuns[^1].rect.w = (pill.x + pill.w) - bgRuns[^1].rect.x
+      if richBgRuns.len > 0 and richBgRuns[^1].color == f.bgColor and
+         abs(pill.y - richBgRuns[^1].rect.y) < 0.5'f32 and
+         abs(pill.x - (richBgRuns[^1].rect.x + richBgRuns[^1].rect.w)) < 3.0'f32:
+        richBgRuns[^1].rect.w = (pill.x + pill.w) - richBgRuns[^1].rect.x
       else:
-        bgRuns.add((pill, f.bgColor))
-    if f.underline and f.text.strip().len > 0:
+        richBgRuns.add((pill, f.bgColor))
+    if f.underline and hasVisibleRichText(f.text):
       let ulRect = Rect(x: f.rect.x, y: f.rect.y + style.lineHeight - 2.0'f32, w: f.rect.w, h: 1.0'f32)
-      if ulRuns.len > 0 and ulRuns[^1].color == f.color and
-         abs(ulRect.y - ulRuns[^1].rect.y) < 0.5'f32 and
-         abs(ulRect.x - (ulRuns[^1].rect.x + ulRuns[^1].rect.w)) < 3.0'f32:
-        ulRuns[^1].rect.w = (ulRect.x + ulRect.w) - ulRuns[^1].rect.x
+      if richUlRuns.len > 0 and richUlRuns[^1].color == f.color and
+         abs(ulRect.y - richUlRuns[^1].rect.y) < 0.5'f32 and
+         abs(ulRect.x - (richUlRuns[^1].rect.x + richUlRuns[^1].rect.w)) < 3.0'f32:
+        richUlRuns[^1].rect.w = (ulRect.x + ulRect.w) - richUlRuns[^1].rect.x
       else:
-        ulRuns.add((ulRect, f.color))
-  for (r, col) in bgRuns:
+        richUlRuns.add((ulRect, f.color))
+  for (r, col) in richBgRuns:
     cmds.add(DrawCmd(kind: cmdRect, rect: r, fillColor: scaleAlpha(col, effOpacity),
                      borderColor: Trans, borderWidth: 0.0'f32, radius: 4.0'f32))
-  for f in frags:
+  for f in frags[]:
     let fw = if f.bold: max(700'i32, style.fontWeight) else: style.fontWeight
     let textX = if f.code: f.rect.x + 3.0'f32 else: f.rect.x
     cmds.add(DrawCmd(
@@ -308,7 +374,7 @@ proc emitRichTextDrawCmds*(node: InteractiveNode; style: VisualStyle; dir: Layou
       color: scaleAlpha(f.color, effOpacity), italic: f.italic, monospace: f.code,
       letterSpacing: style.letterSpacing
     ))
-  for (r, col) in ulRuns:
+  for (r, col) in richUlRuns:
     cmds.add(DrawCmd(
       kind: cmdRect, rect: r,
       fillColor: scaleAlpha(col, effOpacity),

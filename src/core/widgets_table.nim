@@ -3,7 +3,7 @@
 
 import std/[algorithm, math, strutils, unicode]
 import contracts/[draw_cmd, events, geometry, i18n_types, nodes, style, widget_types]
-import ./[draw_primitives, i18n, interaction, virtual_list]
+import ./[draw_primitives, interaction, virtual_list]
 
 proc tryParseNumericCell(s: string; val: var float64): bool =
   var t = s.strip()
@@ -35,19 +35,23 @@ proc tryParseNumericCell(s: string; val: var float64): bool =
   except ValueError:
     result = false
 
-proc computeTableColBounds(node: InteractiveNode; barReserve: float32): seq[tuple[x0, w: float32]] =
+type ColBound = tuple[x0, w: float32]
+var tableColBoundsScratch {.threadvar.}: seq[ColBound]
+
+proc computeTableColBounds(node: InteractiveNode; barReserve: float32;
+                           bounds: var seq[ColBound]) =
+  bounds.setLen(0)
   let cols = node.table.columns
-  if cols.len == 0: return @[]
+  if cols.len == 0: return
   let availW = max(1.0'f32, node.rect.w - barReserve)
   var sumSpec = 0.0'f32
   for c in cols: sumSpec += max(1.0'f32, c.width)
   let scale = availW / max(1.0'f32, sumSpec)
-  result = newSeqOfCap[tuple[x0, w: float32]](cols.len)
   var curX = node.rect.x
   for i in 0 .. cols.high:
     let cw = if i == cols.high: max(1.0'f32, (node.rect.x + availW) - curX)
              else: max(1.0'f32, cols[i].width * scale)
-    result.add((x0: curX, w: cw))
+    bounds.add((x0: curX, w: cw))
     curX += cw
 
 proc initTableRows*(node: var InteractiveNode; rows: seq[seq[string]]) =
@@ -68,28 +72,49 @@ proc sortTableByColumn*(node: var InteractiveNode; colIdx: int32) =
   else:
     node.tableState.sortCol = colIdx
     node.tableState.sortDescending = false
+  type TableSortKey = object
+    idx: int32
+    isNum: bool
+    num: float64
+    lower: string
   let desc = node.tableState.sortDescending
   let ci = int(colIdx)
   let oldSel = node.tableState.selectedRow
-  var indexed = newSeqOfCap[(int32, seq[string])](node.tableState.rows.len)
+  var keys = newSeqOfCap[TableSortKey](node.tableState.rows.len)
   for i, r in node.tableState.rows:
-    indexed.add((int32(i), r))
-  indexed.sort(proc (a, b: (int32, seq[string])): int =
-    let sa = if ci < a[1].len: a[1][ci] else: ""
-    let sb = if ci < b[1].len: b[1][ci] else: ""
-    var na, nb: float64 = 0.0
-    let isA = tryParseNumericCell(sa, na); let isB = tryParseNumericCell(sb, nb)
+    let raw = if ci < r.len: r[ci] else: ""
+    var num = 0.0
+    let isNum = tryParseNumericCell(raw, num)
+    keys.add(TableSortKey(idx: int32(i), isNum: isNum, num: num, lower: toLower(raw)))
+  var order = newSeqOfCap[int](keys.len)
+  for i in 0 ..< keys.len:
+    order.add(i)
+  order.sort(proc (a, b: int): int =
+    let ka = keys[a]; let kb = keys[b]
     var c =
-      if isA and isB: (if na < nb: -1 elif na > nb: 1 else: 0)
-      elif isA != isB: (if isA: -1 else: 1)
-      else: cmp(toLower(sa), toLower(sb))
+      if ka.isNum and kb.isNum: (if ka.num < kb.num: -1 elif ka.num > kb.num: 1 else: 0)
+      elif ka.isNum != kb.isNum: (if ka.isNum: -1 else: 1)
+      else: cmp(ka.lower, kb.lower)
     if desc: c = -c
-    if c == 0: cmp(a[0], b[0]) else: c
-  )
-  for i, item in indexed:
-    node.tableState.rows[i] = item[1]
-    if oldSel >= 0'i32 and item[0] == oldSel:
-      node.tableState.selectedRow = int32(i)
+    if c == 0: cmp(ka.idx, kb.idx) else: c)
+  var newSel = oldSel
+  if oldSel >= 0'i32:
+    for newPos, orig in order:
+      if keys[orig].idx == oldSel:
+        newSel = int32(newPos)
+        break
+  # Apply the index permutation in place (swaps row buffers, no row copies).
+  var visited = newSeq[bool](order.len)
+  for start in 0 ..< order.len:
+    if visited[start]: continue
+    var cur = start
+    while true:
+      visited[cur] = true
+      let src = order[cur]
+      if visited[src]: break
+      swap(node.tableState.rows[cur], node.tableState.rows[src])
+      cur = src
+  node.tableState.selectedRow = newSel
 
 proc updateTable*(node: var InteractiveNode; state: UiInputState; events: var seq[UiEvent]) =
   if node.kind != nkTable or node.disabled or not node.visible:
@@ -146,8 +171,8 @@ proc updateTable*(node: var InteractiveNode; state: UiInputState; events: var se
   if state.mouseJustPressed and inBox and state.mouseY < node.rect.y + hdrH:
     node.tableState.hoveredRow = NoRow
     let barReserve = if m.hasScrollbar: m.trackRect.w + ScrollbarMarginRight + 2.0'f32 else: 0.0'f32
-    let colRects = computeTableColBounds(node, barReserve)
-    for ci, cr in colRects:
+    computeTableColBounds(node, barReserve, tableColBoundsScratch)
+    for ci, cr in tableColBoundsScratch:
       if state.mouseX >= cr.x0 and state.mouseX <= cr.x0 + cr.w:
         if node.table.columns[ci].sortable:
           sortTableByColumn(node, int32(ci))
@@ -172,17 +197,17 @@ proc emitAlignedCell(text: string; x, y, w, h, padX, fontSize, lineHeight: float
                      measure: TextMeasurer; cmds: var seq[DrawCmd]; letterSpacing = 0.0'f32) =
   if text.len == 0 or w <= padX * 2.0'f32: return
   let avail = max(1.0'f32, w - padX * 2.0'f32)
-  let fitted = fitTextToWidth(text, avail, fontSize, fontWeight, opEllipsis, fontSize, measure)
-  if fitted.fittedText.len == 0: return
-  let tw = measure(fitted.fittedText, fitted.fittedFontSize, fontWeight)
+  let fit = fitTextToWidthCached(text, avail, fontSize, fontWeight, opEllipsis, fontSize, measure)
+  if fit.fittedText.len == 0: return
+  let tw = fit.fittedWidth
   let tx =
     case align
     of taLeft: x + padX
     of taCenter: x + max(padX, (w - tw) * 0.5'f32)
     of taRight: x + max(padX, w - padX - tw)
   let ty = y + max(0.0'f32, (h - lineHeight) * 0.5'f32)
-  cmds.add(DrawCmd(kind: cmdText, x: tx, y: ty, lineHeight: lineHeight, text: fitted.fittedText,
-                   fontSize: fitted.fittedFontSize, fontWeight: fontWeight, color: col,
+  cmds.add(DrawCmd(kind: cmdText, x: tx, y: ty, lineHeight: lineHeight, text: fit.fittedText,
+                   fontSize: fit.fittedFontSize, fontWeight: fontWeight, color: col,
                    letterSpacing: letterSpacing))
 
 proc emitTableDrawCmds*(node: InteractiveNode; style: VisualStyle; effOpacity: float32;
@@ -198,7 +223,8 @@ proc emitTableDrawCmds*(node: InteractiveNode; style: VisualStyle; effOpacity: f
   let count = int32(node.tableState.rows.len)
   let m = computeVirtualListMetrics(bodyRect, rowH, count, node.tableState.scrollY, ts.scrollbarWidth)
   let barReserve = if m.hasScrollbar: m.trackRect.w + ScrollbarMarginRight + 2.0'f32 else: 0.0'f32
-  let colBounds = computeTableColBounds(node, barReserve)
+  var colBounds = addr tableColBoundsScratch
+  computeTableColBounds(node, barReserve, tableColBoundsScratch)
   let gridCol = scaleAlpha(ts.gridLineColor, effOpacity)
 
   # 1. Header bar + column titles + sort caret
@@ -209,25 +235,27 @@ proc emitTableDrawCmds*(node: InteractiveNode; style: VisualStyle; effOpacity: f
   let hdrFontSz = max(11.0'f32, style.fontSize)
   let hdrLineH = max(14.0'f32, style.lineHeight)
   for ci, col in ts.columns:
-    if ci >= colBounds.len: break
-    let cb = colBounds[ci]
+    if ci >= colBounds[].len: break
+    let cb = colBounds[][ci]
     var label = col.title
     let isSortedCol = node.tableState.sortCol == int32(ci)
     if isSortedCol:
       ## AUDIT §5.1: reserve room for the vector sort chevron (below) instead
       ## of appending ASCII " v"/" ^" to the title text.
       let titleAvail = max(1.0'f32, cb.w - ts.cellPaddingX * 2.0'f32 - 14.0'f32)
-      label = fitTextToWidth(col.title, titleAvail, hdrFontSz, 700'i32, opEllipsis, hdrFontSz, measure).fittedText
+      label = fitTextToWidthCached(col.title, titleAvail, hdrFontSz, 700'i32,
+                                   opEllipsis, hdrFontSz, measure).fittedText
     emitAlignedCell(label, cb.x0, node.rect.y, cb.w, hdrH, ts.cellPaddingX,
                     hdrFontSz, hdrLineH, 700'i32, col.align, hdrTextCol, measure, cmds, style.letterSpacing)
     if isSortedCol:
       let chX = cb.x0 + cb.w - ts.cellPaddingX - 10.0'f32
       let chMidY = node.rect.y + hdrH * 0.5'f32
-      let chPts = if node.tableState.sortDescending:
-                    @[chX, chMidY - 2.5'f32, chX + 5.0'f32, chMidY + 2.5'f32, chX + 10.0'f32, chMidY - 2.5'f32]
-                  else:
-                    @[chX, chMidY + 2.5'f32, chX + 5.0'f32, chMidY - 2.5'f32, chX + 10.0'f32, chMidY + 2.5'f32]
-      cmds.add(DrawCmd(kind: cmdPath, points: chPts, closed: false,
+      var chPts: seq[float32] =
+        if node.tableState.sortDescending:
+          @[chX, chMidY - 2.5'f32, chX + 5.0'f32, chMidY + 2.5'f32, chX + 10.0'f32, chMidY - 2.5'f32]
+        else:
+          @[chX, chMidY + 2.5'f32, chX + 5.0'f32, chMidY - 2.5'f32, chX + 10.0'f32, chMidY + 2.5'f32]
+      cmds.add(DrawCmd(kind: cmdPath, points: move(chPts), closed: false,
                        pathFillColor: TransparentColor, strokeColor: hdrTextCol, strokeWidth: 1.8'f32,
                        strokeCap: scRound, strokeJoin: sjRound))
     if ci > 0 and gridCol.a > 0'u8:
@@ -260,13 +288,13 @@ proc emitTableDrawCmds*(node: InteractiveNode; style: VisualStyle; effOpacity: f
                            fillColor: gridCol, borderColor: TransparentColor, borderWidth: 0.0'f32, radius: 0.0'f32))
         let rowCells = node.tableState.rows[int(rIdx)]
         for ci, col in ts.columns:
-          if ci >= colBounds.len or ci >= rowCells.len: break
-          emitAlignedCell(rowCells[ci], colBounds[ci].x0, ry, colBounds[ci].w, rowH, ts.cellPaddingX,
+          if ci >= colBounds[].len or ci >= rowCells.len: break
+          emitAlignedCell(rowCells[ci], colBounds[][ci].x0, ry, colBounds[][ci].w, rowH, ts.cellPaddingX,
                           style.fontSize, style.lineHeight, style.fontWeight, col.align, textCol, measure, cmds,
                           style.letterSpacing)
     if gridCol.a > 0'u8:
-      for ci in 1 ..< colBounds.len:
-        cmds.add(DrawCmd(kind: cmdRect, rect: Rect(x: colBounds[ci].x0, y: bodyRect.y, w: 1.0'f32, h: bodyRect.h),
+      for ci in 1 ..< colBounds[].len:
+        cmds.add(DrawCmd(kind: cmdRect, rect: Rect(x: colBounds[][ci].x0, y: bodyRect.y, w: 1.0'f32, h: bodyRect.h),
                          fillColor: gridCol, borderColor: TransparentColor, borderWidth: 0.0'f32, radius: 0.0'f32))
     if m.hasScrollbar:
       if ts.scrollbarTrackColor.a > 0'u8:
