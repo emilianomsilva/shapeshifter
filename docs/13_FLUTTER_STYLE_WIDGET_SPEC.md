@@ -1,7 +1,7 @@
 # `shapeshifter` Declarative Widget Library Specification (Flutter-Style Layer)
 
 > **Document ID**: `docs/13_FLUTTER_STYLE_WIDGET_SPEC.md`  
-> **Status**: Implemented (v2.0.0 — Pure Nim Layer 2.5 + 18/18 Conformance + Hybrid Dual-Authoring)  
+> **Status**: Implemented in package baseline v0.5.1 (spec version v2.0.0 — Pure Nim Layer 2.5, 18/18 Conformance, Hybrid Dual-Authoring; post-v0.5.1 parity status tracked in §10)  
 > **Compatibility**: 100% Additive & Non-Destructive — Preserves ALL baked HTML/CSS (`*.ssir.json`), pure-Nim CDP extractor, strict compilation (per-warning `--warningAsError:<Name>:on` promotions in `nim.cfg`; the umbrella `--warningAsError:on` flag is invalid in Nim), i18n, UTF-8 rune editing, and Nim-only target per ADR-007 (superseding ADR-003; non-Nim targets exit 2).
 
 ---
@@ -17,9 +17,9 @@
    - **Seamless Hybrid Composition** inside the same window:
      - **Widgets inside Baked HTML (`ViewportMount`)**: Design the outer app shell in HTML/CSS and mount a dynamic Flutter-style widget subtree inside any `data-viewport="id"` box.
      - **Baked HTML inside Widgets (`BakedView`)**: Embed any pre-baked `*.ssir.json` screen or component card inside a `Row`, `Column`, or `Scaffold` widget.
-2. **Zero Backend Changes Required**: The widget layer compiles down to the exact same `seq[InteractiveNode]` and `seq[DrawCmd]` (`cmdRect`, `cmdText`, `cmdClipPush`, `cmdClipPop`, `cmdImage`). `src/backends/` (`platform_sdl.nim`, `render_gl.nim`, `font_stb.nim`, and future Win32/Wayland/Vulkan/HarfBuzz backends) remain 100% unchanged and agnostic to whether a screen originated from HTML or Widgets.
-3. **Zero Browser / Zero WebView at Runtime**: Both authoring modes compile into the same ~1–3 MB stripped native executable with ~12–25 MB idle RAM and < 0.5% idle CPU.
-4. **Zero-Bindings Multi-Language Parity**: Widget layout constraints, reconciliation rules, and theme tokens are specified mathematically and verified by language-agnostic JSON conformance vectors (`spec/conformance/test_widget_layout_v1.json` and `spec/conformance/test_widget_reconciler_v1.json`) so `-nim`, `-rust`, `-go`, `-odin`, `-zig`, and `-py` targets behave identically without FFI bindings.
+2. **Zero Backend Changes Required**: The widget layer compiles down to the exact same `seq[InteractiveNode]` and `seq[DrawCmd]` (`cmdRect`, `cmdText`, `cmdClipPush`, `cmdClipPop`, `cmdShadow`, `cmdGradient`, `cmdImage`, `cmdPath`, `cmdLayerPush`, `cmdLayerPop`). `src/backends/` (`platform_native.nim` X11/GLX + Wayland/EGL and Win32/Cocoa adapters, legacy `platform_sdl.nim`, `render_gl.nim`, optional Vulkan subset, `font_stb.nim`/FreeType/HarfBuzz) remains agnostic to whether a screen originated from HTML or Widgets.
+3. **Zero Browser / Zero WebView at Runtime**: Both authoring modes compile into the same ~1–3 MB native executable with ~12–25 MB idle RAM and < 0.5% idle CPU.
+4. **Zero-Bindings Frozen Conformance**: Widget layout constraints, reconciliation rules, and theme tokens are specified mathematically and verified by language-agnostic JSON conformance vectors (e.g. `spec/conformance/test_widget_layout_v1.json`, `test_widget_reconciler_v1.json`, `test_widget_events_v1.json`, `test_widget_forms_v1.json`, `test_widget_wrap_v1.json`). Nim is the only in-repo implementation per ADR-007 (non-Nim CLI targets exit 2); the vectors remain the frozen language-agnostic contract reference.
 
 ---
 
@@ -38,32 +38,35 @@ The widget library sits as **Layer 2.5 (`src/widgets/`)** strictly inside the pu
                     │                                    │
                     ▼                                    ▼
 ┌────────────────────────────────────────────────────────────────────────────┐
-│  Layer 2.5: Widget Engine (`src/widgets/` — PURE, HEADLESS, ZERO C FFI)    │
+│  Layer 2.5: Widget Engine (`src/widgets/`, 27 modules — PURE, HEADLESS)    │
 │  ├── widget_types.nim   (Immutable Widget description tree + Key/ID)       │
 │  ├── constraints.nim    (Flutter BoxConstraints: minW/maxW/minH/maxH)      │
-│  ├── flex_layout.nim    (Single-pass Constraints-Down / Sizes-Up solver)   │
-│  ├── reconciler.nim     (Keyed diffing preserving focus/caret/scroll/anim) │
-│  ├── theme.nim          (ThemeData — auto-extracted from CSS :root tokens) │
-│  └── catalog.nim        (Scaffold, Row, Column, Expanded, Stack, Padding,  │
-│                          Container, Text, Button, TextInput, VirtualList,  │
-│                          BakedView, ViewportMount)                         │
+│  ├── flex_leaf.nim / flex_layout.nim / flex_layout_ext.nim (3-pass solver) │
+│  ├── reconciler*.nim    (Keyed diffing preserving focus/caret/scroll/anim) │
+│  ├── theme.nim/theme_ext.nim (ThemeData — CSS :root tokens + extensions)   │
+│  ├── catalog*.nim       (layout, chrome, surfaces, media, icons)           │
+│  ├── scroll_widgets.nim / gesture_dispatch.nim / animation.nim / navigator.nim │
+│  ├── notifier.nim / semantics_widgets.nim / document_widget.nim / scope.nim│
+│  └── ir_hydrate.nim     (Baked ScreenIR -> live Widget tree via widgetHint) │
 └────────────────────────────────────┬───────────────────────────────────────┘
                                      │ Emits flat `seq[InteractiveNode]`
                                      ▼
 ┌────────────────────────────────────────────────────────────────────────────┐
-│  Layer 2: Existing Pure Core (`src/core/` — UNCHANGED)                     │
-│  anchor_solver | i18n | interaction | text_input | virtual_list | draw_cmd │
+│  Layer 2: Pure Core (`src/core/`, 46 modules)                              │
+│  anchor_solver | i18n | interaction | text_input | virtual_list | draw_builder │
 └────────────────────────────────────┬───────────────────────────────────────┘
                                      │ Emits flat `seq[DrawCmd]`
                                      ▼
 ┌────────────────────────────────────────────────────────────────────────────┐
-│  Layer 3: Existing Swappable Backends (`src/backends/` — UNCHANGED)        │
-│  platform_sdl | render_gl (SDF) | font_stb  [Future: Win32/Wayland/Vulkan] │
+│  Layer 3: Swappable Backends (`src/backends/`, 64 modules)                 │
+│  platform_native (X11/Wayland/Win32/Cocoa) | platform_sdl (legacy) |       │
+│  render_gl SDF/3D | render_software | render_backend + optional Vulkan 1.x |│
+│  font_stb / FreeType / HarfBuzz (wired default)                            │
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Strict Dependency Invariants (Enforced by `AGENTS.md` & `nim.cfg`)
-- `src/widgets/` MAY import ONLY `src/contracts/`, `src/core/`, and pure Nim stdlib (`std/[math, tables, unicode, strutils, json]`).
+- `src/widgets/` MAY import ONLY `src/contracts/`, `src/core/`, sibling widget modules, and pure Nim stdlib allowlists.
 - `src/widgets/` MUST NEVER import `src/backends/`, SDL2, OpenGL, OS APIs, or `importc`.
 - Every module in `src/widgets/` MUST stay under **350 LOC** (hard max: 450 LOC) and compile with **0 warnings under the `nim.cfg` `--warningAsError:<Name>:on` promotions and `--mm:orc`**.
 - All numeric fields use fixed-width primitives (`float32`, `int32`, `uint8`, `bool`) for cross-language numeric parity.
@@ -217,7 +220,7 @@ type
 ```
 (Field list abbreviated; `src/widgets/widget_types.nim` is canonical. `tools/audit/audit.nim` fails the gate if any `wk*` kind above is missing from this document.)
 
-**Parity extension kinds (Phases 2-11, additive):** `wkPositioned`, `wkConstrainedBox`, `wkAspectRatio`, `wkFittedBox`, `wkFractionallySized`, `wkOverflowBox`, `wkIntrinsicWidth`, `wkIntrinsicHeight`, `wkOffstage`, `wkBaseline`, `wkListView`, `wkGridView`, `wkPageView`, `wkSingleChildScroll`, `wkGestureDetector`, `wkAbsorbPointer`, `wkIgnorePointer`, `wkMouseRegion`, `wkFocusScope`, `wkAnimatedBuilder`, `wkAnimatedContainer`, `wkAnimatedOpacity`, `wkAnimatedSwitcher`, `wkNavigator`, `wkDialog`, `wkBottomSheet`, `wkPopupMenu`, `wkTooltip`, `wkAppBar`, `wkNavigationBar`, `wkNavigationRail`, `wkTabBar`, `wkTabView`, `wkSwitch`, `wkChip`, `wkProgress`, `wkListTile`, `wkCard`, `wkExpansionTile`, `wkAvatar`, `wkSearchBar`, `wkSegmented`, `wkRangeSlider`, `wkBadge`, `wkStepper`, `wkCarousel`, `wkDatePicker`, `wkTimePicker`, `wkSelectableText`, `wkTextField`, `wkImage`, `wkSemantics`, `wkSnapshot`, `wkDocument`. Supporting contract enums: `bfFill`, `bfContain`, `bfCover`, `bfFitWidth`, `bfFitHeight`, `bfNoneFit`, `bfScaleDown`, `spClamping`, `spBouncing`, `spNeverScroll`, `axVertical`, `axHorizontal`, `arSlider`, `arSwitch`, `arProgress`, `arTab`, `arImage`, `caaBaseline`, `evTap`, `evDoubleTap`, `evLongPress`, `evPanStart`, `evPanUpdate`, `evPanEnd`, `evScaleUpdate`, `evPointerMove`, `evPointerCancel`, `nkSwitch`, `nkProgress`, `nkDocument`. These kinds are layered on the same `InteractiveNode`/`DrawCmd` engine.
+**Parity extension kinds (Phases 2-11, additive):** `wkPositioned`, `wkConstrainedBox`, `wkAspectRatio`, `wkFittedBox`, `wkFractionallySized`, `wkOverflowBox`, `wkIntrinsicWidth`, `wkIntrinsicHeight`, `wkOffstage`, `wkBaseline`, `wkListView`, `wkGridView`, `wkPageView`, `wkSingleChildScroll`, `wkGestureDetector`, `wkAbsorbPointer`, `wkIgnorePointer`, `wkMouseRegion`, `wkFocusScope`, `wkAnimatedBuilder`, `wkAnimatedContainer`, `wkAnimatedOpacity`, `wkAnimatedSwitcher`, `wkNavigator`, `wkDialog`, `wkBottomSheet`, `wkPopupMenu`, `wkTooltip`, `wkAppBar`, `wkNavigationBar`, `wkNavigationRail`, `wkTabBar`, `wkTabView`, `wkSwitch`, `wkChip`, `wkProgress`, `wkListTile`, `wkCard`, `wkExpansionTile`, `wkAvatar`, `wkSearchBar`, `wkSegmented`, `wkRangeSlider`, `wkBadge`, `wkStepper`, `wkCarousel`, `wkDatePicker`, `wkTimePicker`, `wkSelectableText`, `wkTextField`, `wkImage`, `wkSemantics`, `wkSnapshot`, `wkDocument`, `wkIcon`, `wkIconButton`. Supporting contract enums: `bfFill`, `bfContain`, `bfCover`, `bfFitWidth`, `bfFitHeight`, `bfNoneFit`, `bfScaleDown`, `spClamping`, `spBouncing`, `spNeverScroll`, `axVertical`, `axHorizontal`, `arSlider`, `arSwitch`, `arProgress`, `arTab`, `arImage`, `caaBaseline`, `evTap`, `evDoubleTap`, `evLongPress`, `evPanStart`, `evPanUpdate`, `evPanEnd`, `evScaleUpdate`, `evPointerMove`, `evPointerCancel`, `nkSwitch`, `nkProgress`, `nkIcon`, `nkDocument`. These kinds are layered on the same `InteractiveNode`/`DrawCmd` engine.
 
 ### 4.2 Ephemeral State Preservation Table (`RetainedStateStore`)
 The reconciler maintains a persistent map `retained: Table[string, RetainedWidgetState]` indexed by stable `widget.id`:
@@ -279,7 +282,7 @@ Golden vectors: `spec/conformance/test_widget_forms_v1.json` (layout rects + emi
 
 Golden vectors: `spec/conformance/test_widget_wrap_v1.json`. Children are laid out loose against the deflated inner constraints, then packed greedily into lines along the horizontal main axis: a child joins the current line when `lineMain + gap + childW <= innerMaxW` (bounded widths only; unbounded width never wraps). Line cross size is the max child height on the line; lines stack with `gap` between them. Container width is `min(innerMaxW, maxLineMain)` when bounded (constraint-clamped, so tight parents still stretch), else `maxLineMain`; height is the sum of line crosses plus inter-line gaps. `mainAlign` distributes per-line leftover exactly like flex (start/center/end/spaceBetween/spaceAround/spaceEvenly); `crossAlign` offsets children within their line (`caaStretch` behaves as start — children are not re-laid-out). `spacer()` is sugar for `expanded(flex = 1, child = sizedBox())`.
 
-`wkText` with `wrapText = true` (Phase 17) word-wraps via `core/multiline_text.wrapTextLines` when its width is bounded: height becomes `lineCount * lineHeight + vertical padding` at full constrained width, and `draw_builder` emits one `cmdText` per wrapped line (gated by the runtime-only `InteractiveNode.wrappedText` flag). Unbounded or `wrapText = false` keeps the single-line intrinsic size and overflow-policy fitting. Baseline alignment remains deferred: `TextMeasurer` returns width only, so a baseline metric would first need a contracts extension.
+`wkText` with `wrapText = true` (Phase 17) word-wraps via `core/multiline_text.wrapTextLines` when its width is bounded: height becomes `lineCount * lineHeight + vertical padding` at full constrained width, and `draw_builder` emits one `cmdText` per wrapped line (gated by the runtime-only `InteractiveNode.wrappedText` flag). Unbounded or `wrapText = false` keeps the single-line intrinsic size and overflow-policy fitting. Baseline alignment is **partial** (ADR-016): `TextMetricsMeasurer` exists and `flex_leaf.baselineOf` computes true baselines when metrics are threaded through `layoutWidgetTree(metrics=...)`; default `reconcileAndLayout`/`mountWidgetsInViewport` do not thread metrics yet (EM-proportion fallback), and `wkBaseline` padding handling is incomplete (AUDIT WF-12).
 
 ### Ergonomic Usage Example (Pure Nim — NEP-1 `camelCase` constructors under `--styleCheck:error`)
 
@@ -354,22 +357,22 @@ To ensure **baked HTML screens** and **Flutter-style widgets** share an identica
 
 ---
 
-## 8. Cross-Language Portability & Conformance Suite (Zero Bindings)
+## 8. Frozen Conformance Suite (Zero Bindings; Nim-Only Repo Target)
 
-To guarantee identical Flutter-style widget behavior across `-nim`, `-rust`, `-go`, `-odin`, `-zig`, and `-py` without cross-language bindings, add two language-agnostic golden JSON suites to `spec/conformance/`:
+shapeshifter is **Nim-only** (ADR-007, superseding ADR-003): no `-rust`/`-go`/`-odin`/`-zig`/`-py` targets exist or are planned in this repository. Widget layout constraints, reconciliation rules, and event routing are nevertheless specified mathematically and verified by language-agnostic golden JSON suites in `spec/conformance/` (retained as the frozen contract reference for any future external port):
 
-1. **`spec/conformance/test_widget_layout_v1.json`**:
-   - Tests `BoxConstraints` clamping, `Row`/`Column` with `gap`, `Expanded` flex ratios (`1:2:1`), `CrossAxisAlignment` (`start`, `center`, `end`, `stretch`), `MainAxisAlignment` (`spaceBetween`, `spaceEvenly`), `Padding`, `Stack` Z-ordering, intrinsic text sizing via the deterministic mock `TextMeasurer` (`runeLen * fontSize * 0.5`), and `BakedView` coordinate offsetting.
-2. **`spec/conformance/test_widget_reconciler_v1.json`**:
-   - Tests rebuilding a tree while a `TextInput` holds UTF-8 text `"ação"` with `caretRuneIdx = 3`, `selectionAnchor = 1`, and `VirtualList` at `scrollY = 420.0`: asserts all retained states survive rebuild intact when `id` matches, and are cleanly swept + blurred when a widget is removed from the tree.
+1. **`spec/conformance/test_widget_layout_v1.json`**: `BoxConstraints` clamping, `Row`/`Column` with `gap`, `Expanded` flex ratios (`1:2:1`), `CrossAxisAlignment` (`start`, `center`, `end`, `stretch`), `MainAxisAlignment` (`spaceBetween`, `spaceEvenly`), `Padding`, `Stack` Z-ordering, intrinsic text sizing via the deterministic mock `TextMeasurer` (`runeLen * fontSize * 0.5`), and `BakedView` coordinate offsetting.
+2. **`spec/conformance/test_widget_reconciler_v1.json`**: rebuilding a tree while a `TextInput` holds UTF-8 text `"ação"` with `caretRuneIdx = 3`, `selectionAnchor = 1`, and `VirtualList` at `scrollY = 420.0`: asserts retained state survives rebuild when `id` matches, and is cleanly swept + blurred when removed.
+3. **`spec/conformance/test_widget_events_v1.json`** (ADR-008 router priority/wildcards), **`test_widget_forms_v1.json`** (forms/table intrinsic layout), **`test_widget_wrap_v1.json`** (`wkWrap` greedy flow), and 13 engine suites make up the 18 total suites (see `docs/11_TESTING_AND_CONFORMANCE.md`).
 
-### Idiomatic Target Mapping (Zero FFI)
+### Nim Idioms Used (Single Implementation)
 
-| Concept | Nim (`-nim`) | Rust (`-rust`) | Odin (`-odin`) | Go (`-go`) | Python (`-py`) |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| Widget Tree | Value `object` + `seq[Widget]` | `enum Widget` + `Vec<Widget>` | `struct` + `[dynamic]Widget` | `Widget` struct + `[]Widget` | `@dataclass` + `list[Widget]` |
-| Retained State | `Table[string, RetainedWidgetState]` | `HashMap<String, RetainedState>` | `map[string]RetainedState` | `map[string]*RetainedState` | `dict[str, RetainedState]` |
-| Strict Check | per-warning `--warningAsError:<Name>:on` in `nim.cfg` | `#![deny(warnings)]` | `-vet -strict-style` | `go vet` + `staticcheck` | `mypy --strict` |
+| Concept | Nim implementation |
+| :--- | :--- |
+| Widget Tree | Value `object` + `seq[Widget]` (`src/widgets/widget_types.nim`) |
+| Retained State | `Table[string, RetainedWidgetState]` (`reconcileAndLayout`) |
+| Strict Check | per-warning `--warningAsError:<Name>:on` in `nim.cfg` |
+| Conformance runner | `tests/test_conformance.nim` (`nimble conformance`, 18/18 suites) |
 
 ---
 
@@ -389,7 +392,7 @@ To guarantee identical Flutter-style widget behavior across `-nim`, `-rust`, `-g
 ### Implemented Extensions (Post-W4 Parity)
 1. **Dual Light & Dark CSS Token Extraction & Runtime Reskinning**:
    - `tools/extractor/cdp_scripts_widgets.nim` extracts defined CSS custom properties cleanly (`--bg-app`/`--ss-bg-app`, `--bg-surface`/`--ss-bg-surface`, `--bg-elevated`/`--ss-bg-elevated`, `--border`/`--ss-border`, `--text-main`/`--ss-text-primary`, `--text-muted`/`--ss-text-muted`, `--accent`/`--ss-accent`, `--accent-hover`/`--ss-accent-hover`, `--accent-active`/`--ss-accent-active`, `--ss-selection-color`, typography, and radius) only for variables explicitly present in CSS so omitted `:root[data-theme="light"]` tokens inherit cleanly from `defaultLightTheme()` instead of leaking dark defaults.
-   - `src/widgets/theme.nim` (`applyThemeToScreen`) re-skins outer baked HTML shells, embedded `BakedView` cards, `edgeColors`, neutral gradients, `nkViewport` scrollbars, `nkTable` colors, `nkTextArea` gutters, `nkSelect` dropdown popups, `nkRichText` code pills, and 3D viewport `clearColor` / `ambientColor` together when switching between Dark and Light modes.
+   - `src/widgets/theme.nim` (`applyThemeToScreen`) re-skins outer baked HTML shells, embedded `BakedView` cards, `edgeColors`, neutral gradients, `nkViewport` scrollbars, `nkTable` colors, `nkTextArea` gutters, `nkSelect` dropdown popups, and 3D viewport `clearColor` / `ambientColor` together when switching between Dark and Light modes. Known limit (AUDIT WF-10): `nkSwitch`/`nkProgress` accents, `nkDocument` styles, and rich-text code-pill colors (luminance-derived) are not reskinned yet.
 2. **Equal 2D & 3D Capabilities Across Chrome CLI and Widget Engine**:
    - **Chrome CLI (`tools/extractor/`)**: Elements with `data-scene2d` / `<ss-sprite>` and `data-scene3d` / `<ss-camera>` / `<ss-light>` / `<ss-mesh>` (plus `customMesh` `customVerts`/`customIndices`) extract directly into `InteractiveNode.scene2d` and `InteractiveNode.scene3d` (`spec/ir_schema_v2.json`), parsed by `src/core/ir_loader_scene.nim`.
    - **Widget Engine (`src/widgets/catalog.nim`)**: `scene2dView` and `scene3dView` mount hierarchical `Scene2D` and `Scene3D` trees inside the Flutter-style widget tree with unified rendering via `draw_builder.nim`, `emitDualScene2DOverlayCmds`, `collectScene3DViewports`, `renderScene3DSoftware`, and `Gl3DRenderer`.
@@ -402,33 +405,33 @@ To guarantee identical Flutter-style widget behavior across `-nim`, `-rust`, `-g
 - **Image & Vector Formats**: Runtime image decoding (`src/vendor/stb_image.h`) supports **PNG, JPEG, and GIF (first frame)** — no PDF, WebP, animated GIF playback, or full CSS/SVG-XML DOM rendering at runtime. Baked assets are embedded in IR via Base64; GPU image textures use trilinear mipmaps (Phase 18.2; glyph atlases stay un-mipmapped). Chrome CLI `<ss-sprite kind="image" src="...">` inlines local-file and `data:` sources at bake time (Phase 18.4, `img_sprite_N` assets); remote http(s) sources are not fetched.
 - **3D Engine Scope**: Supports directional lighting, Blinn-Phong specular with PBR metallic/roughness terms (Phase 20.4), hemisphere fill, rim highlight, hierarchical node transforms, wireframe, and depth testing. Directional shadow mapping with 3x3 PCF (Phase 20.3; opt-in `castShadow`/`receiveShadow` per mesh, wireframe casters skipped) and a 4x MSAA resolve in the GL renderer (Phase 20.1) are implemented. Still absent: glTF skeletal/morph animation and spatial audio (documented non-goals).
 - **2D Polygon & Blend Limits**: Ear-clipping polygon triangulation expects simple non-self-intersecting contours. `Sprite2DNode.blend` is implemented (Phase 18.1): additive = `SRC_ALPHA/ONE`, multiply = `DST_COLOR/ZERO` (alpha-composited in the software rasterizer), carried by `DrawCmd.blend` and batch-switched in `render_gl.nim`.
-- **Platform Backend Coverage**: Native Linux X11/GLX and Wayland/EGL backends are live-tested against real compositors; `platform_win32.nim` and `platform_cocoa.nim` are verified via ABI/compilation checks on Linux and have not yet been executed on Windows or macOS hardware (Phase 19.2 CI runs them non-blocking). Wayland clipboard (`wl_data_device` selection source/offer) and cursor shapes (`wp_cursor_shape_manager_v1`) are implemented since Phase 19.1 (`src/backends/wayland_clipboard.nim`, live-verified on the reference compositor; clipboard serving happens during the poll/dispatch loop). Per ADR-007 decision D2 (2026-12-11) Win32/Cocoa remain **unverified for now**; WebP decoding is deferred pending a vendoring/license review.
+- **Platform Backend Coverage**: Native Linux X11/GLX and Wayland/EGL backends are live-tested against real compositors; `platform_win32.nim` and `platform_cocoa.nim` are verified via ABI/compilation checks on Linux and have not yet been executed on Windows or macOS hardware (Phase 19.2 CI runs them non-blocking; the Windows native popup module currently fails to compile — AUDIT BE-01). Wayland clipboard (`wl_data_device` selection source/offer) and cursor shapes (`wp_cursor_shape_manager_v1`) are implemented since Phase 19.1 (`src/backends/wayland_clipboard.nim`; clipboard serving happens during the poll/dispatch loop). Per `docs/HARDWARE_VERIFICATION.md`, external inter-client clipboard and cursor-hover checks remain open. Per ADR-007 decision D2 (2026-12-11) Win32/Cocoa remain **unverified for now**; WebP decoding is deferred pending a vendoring/license review. Accessibility is a deterministic `A11yTree` plus a Linux AT-SPI2 D-Bus announcement bridge, not a full UIA/AT-SPI/NSAccessibility tree (AUDIT BE-09).
 - **Visual Verification**: Automated gates verify CPU pixel framebuffers, `glGetError() == 0`, `glReadPixels`, and DOM/Widget geometry metrics, rather than an automated perceptual diff against live GPU composited desktop screenshots.
 
 #### Parity matrix (Phases 0-12)
 
-Roadmap authority: `adr/ADR-012-flutter-parity-roadmap.md` (tiers A/B/C; desktop-only per ADR-007, events per ADR-008, WASM per ADR-010; **icons deferred** to a later phase). Status key: **Foundation** = frozen contracts/types landed; **Landed** = behavior implemented + tested this wave; **Planned** = later phase.
+Roadmap authority: `adr/ADR-012-flutter-parity-roadmap.md` (tiers A/B/C; desktop-only per ADR-007, events per ADR-008, WASM per ADR-010). **Icons landed** in ADR-013 (`wkIcon`/`wkIconButton`/`icon`/`iconButton`/`fallbackIcon`, `nkIcon` draw) after the original ADR-012 deferral. Status key: **Foundation** = frozen contracts/types landed; **Landed** = behavior implemented + tested; **Partial** = foundation landed but the post-v0.5.1 audit found pending wiring (see `AUDIT.md` §3.1).
 
 | Phase | Scope | Status |
 | :--- | :--- | :--- |
 | 0 | ADR-012 + this parity matrix | Landed |
-| 1 | Framework core: `src/widgets/scope.nim` (`InheritedScope`: theme/direction/textScale/window/generation, `themeOf`, `effectiveFontSize`, `stateKey` for new code only), reconciler `scope` trailing parameter (v1 consumes theme override only), mount/unmount lifecycle hooks (`onMountHook`/`onUnmountHook`, fired once per retained entry), focus-scope tagging (`focusGroup` -> `focusGroupR`) | Landed (this wave) |
-| 2 | Layout completion: `intrinsicWidth`/`intrinsicHeight` exported from `flex_layout_ext.nim` (leaf formulas mirror `flex_leaf`; containers sum/max children); `wkIntrinsicWidth`/`wkIntrinsicHeight` tight-axis layout; `wkConstrainedBox` min clamp; `wkAspectRatio`; `wkFractionallySized`; `wkOverflowBox`; `wkOffstage` (true = min size, no child); `wkPositioned` stack offsets; `wkFittedBox` (natural-size layout, `BoxFit` scaling is draw-time only); `wkBaseline` passthrough | Landed (this wave) |
-| 3 | Scroll views: `wkListView`, `wkGridView`, `wkPageView`, `wkCarousel`, `wkSingleChildScroll`; `spClamping`/`spBouncing`/`spNeverScroll`; `axVertical`/`axHorizontal`; `VirtualListState.scrollX`/`axisHorizontal`/`pageIndex`/`crossCount` | Landed (Wave B: scroll physics in `core/virtual_list.nim`, constructors in `widgets/scroll_widgets.nim`) |
-| 4 | Gestures & pointer: `wkGestureDetector`, `wkAbsorbPointer`, `wkIgnorePointer`, `wkMouseRegion`, `wkFocusScope`; `evTap`, `evDoubleTap`, `evLongPress`, `evPanStart`, `evPanUpdate`, `evPanEnd`, `evScaleUpdate`, `evPointerMove`, `evPointerCancel`; `UiEvent.px/py/deltaX/deltaY/scaleFactor/pointerId/pointerKind`; `UiInputState.pointerKind/pointerCount/secondX/secondY/pointerCancelled/prevMouseX/prevMouseY` | Landed (Wave B: `core/gesture_recognizers.nim` + `widgets/gesture_dispatch.nim`) |
-| 5 | Animation: `wkAnimatedBuilder`, `wkAnimatedContainer`, `wkAnimatedOpacity`, `wkAnimatedSwitcher`; retained `animFrom/animTo/animElapsed/animDurationR/animActive`; explicit-`dt` stepping (no wall-clock reads) | Landed (Wave C: `core/physics.nim` + `widgets/animation.nim`) |
-| 6 | Navigation & overlays: `wkNavigator`, `wkDialog`, `wkBottomSheet`, `wkPopupMenu`, `wkTooltip`; retained `routeStack`/`routeResult` | Landed (Wave C: `widgets/navigator.nim` route stack + top-page emission; AUDIT pass: dialog/tooltip/sheet/popup wired through core `OverlaySpec` — scrim, slide/scale entrance, title-above-body dialog layout, tooltip label above child, sheet drag handle, compact popup items) |
-| 7 | Material/desktop catalog: `wkAppBar`, `wkNavigationBar`, `wkNavigationRail`, `wkTabBar`, `wkTabView`, `wkSwitch` (`nkSwitch` drawn + toggled in core), `wkChip`, `wkProgress` (`nkProgress` drawn in core; `progValue`/`progIndeterminate`/`progressValue`/`indeterminate`), `wkListTile`, `wkCard`, `wkExpansionTile` (`expanded` retained), `wkAvatar`, `wkSearchBar`, `wkSegmented` (= row), `wkRangeSlider` (`rangeMin`/`rangeMax`, `nkSlider` payload), `wkBadge`, `wkStepper` (= column), `wkCarousel`, `wkDatePicker` (`dateY/dateM/dateD`), `wkTimePicker` (`hour/minute`) | Landed (Wave D: `widgets/catalog_chrome.nim` + `catalog_surfaces.nim`) |
-| 8 | Text & media: `wkSelectableText`, `wkTextField`, `wkImage` (`imgId`, `bfFill`..`bfScaleDown` fit policy applied at draw time) | Landed (Wave D: `widgets/catalog_media.nim`; AUDIT pass: photos keep true colors — white×opacity tint, never the dark text color; `wkSelectableText` is readOnly (selection + copy, no edits); textField errors paint border/message in `theme.danger`) |
-| 9 | Snapshot states: `wkSnapshot` (`snapKind` 0=loading, 1=data, 2=error) | Landed (`src/widgets/notifier.nim`: `ValueNotifier[T]` + `Snapshot[T]` (`skLoading`/`skData`/`skError`) + `snapshotHost`/`snapshotString` preselecting the active child at construction) |
-| 10 | Data-surface completion: grid/page/carousel behaviors, `crossCount`/`crossSpacing`/`childAspect` geometry, form-surface hardening | Landed (Waves B/D: page/carousel selection at construction, grid viewport payload) |
-| 11 | Semantics & accessibility: `wkSemantics` (`semLabel/semHint/semValue` -> `a11yLabel/a11yHint/a11yValue`); roles `arSlider`, `arSwitch`, `arProgress`, `arTab`, `arImage` | Landed (`src/widgets/semantics_widgets.nim` `semantics`/`mergeSemantics`/`excludeSemantics`; `A11yNode.hint`; form-state a11y values for switch/checkbox/radio/slider/progress; keyboard activation for `arSwitch`/`arTab`/`arSlider`) |
-| 12 | Parity hardening: per-phase conformance suites (spec-first), docs refresh, audit drift, `nimble gate` | Landed (`tests/widget_tester.nim` `WidgetTester` harness + `describeScreenTree` inspector dump; spot suites land with each phase) |
+| 1 | Framework core: `src/widgets/scope.nim` (`InheritedScope`: theme/direction/textScale/window/generation, `themeOf`, `effectiveFontSize`, `stateKey` for new code only), reconciler `scope` trailing parameter (v1 consumes theme override only), mount/unmount lifecycle hooks (`onMountHook`/`onUnmountHook`, fired once per retained entry), focus-scope tagging (`focusGroup` -> `focusGroupR`) | Landed (theme-only consumption; focus groups/skipFocus partial — AUDIT WF-03/WF-17) |
+| 2 | Layout completion: `intrinsicWidth`/`intrinsicHeight` exported from `flex_layout_ext.nim` (leaf formulas mirror `flex_leaf`; containers sum/max children); `wkIntrinsicWidth`/`wkIntrinsicHeight` tight-axis layout; `wkConstrainedBox` min clamp; `wkAspectRatio`; `wkFractionallySized`; `wkOverflowBox`; `wkOffstage` (true = min size, no child); `wkPositioned` stack offsets; `wkFittedBox` (natural-size layout; BoxFit scaling pending); `wkBaseline` passthrough | Partial (layout kinds landed; BoxFit draw wiring pending — WF-01; baseline metrics partial — WF-12) |
+| 3 | Scroll views: `wkListView`, `wkGridView`, `wkPageView`, `wkCarousel`, `wkSingleChildScroll`; `spClamping`/`spBouncing`/`spNeverScroll`; `axVertical`/`axHorizontal`; `VirtualListState.scrollX`/`axisHorizontal`/`pageIndex`/`crossCount` | Partial (scroll physics in `core/virtual_list.nim`, constructors in `widgets/scroll_widgets.nim`; page/carousel static, retained pageIdx unused — WF-07) |
+| 4 | Gestures & pointer: `wkGestureDetector`, `wkAbsorbPointer`, `wkIgnorePointer`, `wkMouseRegion`, `wkFocusScope`; `evTap`, `evDoubleTap`, `evLongPress`, `evPanStart`, `evPanUpdate`, `evPanEnd`, `evScaleUpdate`, `evPointerMove`, `evPointerCancel`; `UiEvent.px/py/deltaX/deltaY/scaleFactor/pointerId/pointerKind`; `UiInputState.pointerKind/pointerCount/secondX/secondY/pointerCancelled/prevMouseX/prevMouseY` | Partial (`core/gesture_recognizers.nim` + `widgets/gesture_dispatch.nim`; external arena members/multi-pointer identity incomplete — WF-14) |
+| 5 | Animation: `wkAnimatedBuilder`, `wkAnimatedContainer`, `wkAnimatedOpacity`, `wkAnimatedSwitcher`; retained `animFrom/animTo/animElapsed/animDurationR/animActive`; explicit-`dt` stepping (no wall-clock reads) | Partial (`core/physics.nim` + `widgets/animation.nim`; `wkAnimatedBuilder` runs its builder only at construction — WF-05) |
+| 6 | Navigation & overlays: `wkNavigator`, `wkDialog`, `wkBottomSheet`, `wkPopupMenu`, `wkTooltip`; retained `routeStack`/`routeResult` | Partial (route stack + overlays wired through core `OverlaySpec`; overlay/navigator state split and tab-driven navigation pending — WF-08/WF-16) |
+| 7 | Material/desktop catalog: `wkAppBar`, `wkNavigationBar`, `wkNavigationRail`, `wkTabBar`, `wkTabView`, `wkSwitch` (`nkSwitch` drawn + toggled in core), `wkChip`, `wkProgress` (`nkProgress` drawn in core), `wkListTile`, `wkCard`, `wkExpansionTile` (`expandedInit`), `wkAvatar`, `wkSearchBar`, `wkSegmented` (= row), `wkRangeSlider`, `wkBadge`, `wkStepper` (= column), `wkCarousel`, `wkDatePicker`, `wkTimePicker` | Partial (constructors landed in `catalog_chrome.nim` + `catalog_surfaces.nim`; ExpansionTile retained state write-only, picker props write-only, nav bars inert — WF-06/WF-16) |
+| 8 | Text & media: `wkSelectableText`, `wkTextField`, `wkImage` (`imgId`, `bfFill`..`bfScaleDown` fit policy stored) | Partial (`catalog_media.nim`: photos keep true colors, `wkSelectableText` readOnly, textField danger errors; `wkImage.fit` not yet applied at draw time — WF-01) |
+| 9 | Snapshot states: `wkSnapshot` (`snapKind` 0=loading, 1=data, 2=error) | Partial (`notifier.nim`: `ValueNotifier[T]` + `Snapshot[T]` + `snapshotHost`/`snapshotString` preselect active child at construction only; listeners not wired to frame loop — WF-15) |
+| 10 | Data-surface completion: grid/page/carousel behaviors, `crossCount`/`crossSpacing`/`childAspect` geometry, form-surface hardening | Partial (grid payload and selection at construction; static paging — WF-07) |
+| 11 | Semantics & accessibility: `wkSemantics` (`semLabel/semHint/semValue` -> `a11yLabel/a11yHint/a11yValue`); roles `arSlider`, `arSwitch`, `arProgress`, `arTab`, `arImage` | Partial (`semantics_widgets.nim` + `A11yNode.hint` + form values/activation; raw-wkSemantics/excludeSemantics/expanded/explicit-role parity pending — WF-02/WF-09) |
+| 12 | Parity hardening: per-phase conformance suites (spec-first), docs refresh, audit drift, `nimble gate` | Landed (`tests/widget_tester.nim` `WidgetTester` harness + `describeScreenTree` inspector dump; spot conformance suites landed per phase) |
 
-Deferred notes (verified limitations, not silent gaps):
+Deferred/partial notes (verified limitations, not silent gaps):
 
-- **Baseline alignment landed (AUDIT pass, ADR-016)**: `TextMetricsMeasurer` (width/ascent/descent/capHeight/…) is threaded through `layoutWidgetTree(metrics=...)`; `caaBaseline` rows/wraps and `wkBaseline` unwrap via `flex_leaf.baselineOf`, falling back to Inter-like EM proportions when no metrics measurer is supplied.
-- **`BoxFit` contract landed, widget wiring pending**: `cmdImage.srcRect` (UV crop, negative-width mirror) is implemented in both backends and `wkFittedBox` still lays out at natural size; copying `wkImage.fit` into a draw-time `srcRect` crop (`bfContain`/`bfCover`/`bfScaleDown` letterboxing in `draw_builder`) remains future work.
+- **Baseline alignment partial (ADR-016)**: `TextMetricsMeasurer` (width/ascent/descent/capHeight/…) is threaded through `layoutWidgetTree(metrics=...)`; `caaBaseline` rows/wraps and `wkBaseline` unwrap via `flex_leaf.baselineOf`, falling back to Inter-like EM proportions when no metrics measurer is supplied. Default `reconcileAndLayout`/`mountWidgetsInViewport` do not thread metrics yet and `wkBaseline` padding handling is incomplete (WF-12).
+- **`BoxFit` contract landed, widget wiring pending**: `cmdImage.srcRect` (UV crop, negative-width mirror) is implemented in GL and software renderers (ignored by Vulkan) and `wkFittedBox` still lays out at natural size; copying `wkImage.fit` into a draw-time `srcRect` crop (`bfContain`/`bfCover`/`bfScaleDown` letterboxing in `draw_builder`) remains future work (WF-01).
 - **`InheritedScope` v1 consumption is theme-only**: `direction`, `winW`/`winH`, and `textScale` are recorded in the scope value; RTL mirroring and text-scale application land in later phases (`effectiveFontSize` is available now for callers).
 - **Retained keys**: `stateKey(kindTag, id)` (`"kind/id"`) is for new code only; existing plain-id keys (e.g. `retained["inFilter"]`) remain compatible.
 - Wave A tests: `tests/test_widgets_parity_a.nim` (intrinsic sizes, parity layout kinds, scope units + theme-override emission, lifecycle hooks, UTF-8 `ação`/`日本語`/`€100` intrinsics).
@@ -448,7 +451,7 @@ software renderers and now forwarded on every core emission path (panel, text
 input, textarea, rich text, forms, tables); the WASM Canvas2D host ignores it
 (no ABI slot, default 0).
 
-**Visual elegance pass (AUDIT 2026-12-13; ADR-015/016/017):** Tier-0 defects
+**Visual elegance pass (historical 2026-12-13 audit; ADR-015/016/017):** Tier-0 defects
 fixed (EM-unified font scaling + TTC offsets + HiDPI advance fix, clamped
 shadow integral with inset/cutout/per-corner radii, premultiplied borders,
 scaled button-icon strokes, `:focus-visible` rings on all controls, AA theme
@@ -461,12 +464,16 @@ path ops with caps/joins/dashes (flattened in core), rotation transforms,
 `cmdImage.srcRect`, `cmdText.fontRole`, extended cursors, pure-Nim SVG icon
 parser with freedesktop theme resolution (symbolic SVGs included), light
 FreeType hinting + stem darkening, banded atlas eviction, id-keyed animator
-tracks, widget transitions, smooth wheel targets. Deferred residuals (not
-silent gaps): runtime HarfBuzz shaping in the GL text loop, LCD subpixel
-rendering, color-emoji/variable-font/true-italic faces, native popup windows
-(`xdg_popup`/`WS_POPUP`/`NSPanel` — overlays currently composite in-window),
-Wayland fractional scaling/`wl_surface.frame`/IME/key-repeat, AT-SPI2/UIA
-trees, Vulkan/Metal backends, and dirty-rect damage tracking. Regression
+tracks, widget transitions, smooth wheel targets. Items originally listed here
+as deferred (runtime HarfBuzz shaping, LCD subpixel rendering, color-emoji/
+variable-font/true-italic faces, native popup windows, `wl_surface.frame` and
+Wayland IME) were subsequently landed; see the text-rendering section below and
+`docs/06` for current status. **Current real deferrals/limits** (post-v0.5.1):
+widget wiring for `BoxFit`/baseline metrics/document host (AUDIT WF-01/12/13),
+full AT-SPI2/UIA/NSAccessibility trees (only announcement bridge exists — BE-09),
+Wayland key-repeat/fractional scaling and full text-input-v3 (BE-08/BE-12),
+Vulkan feature parity and lifecycle fixes (BE-03/04/07), Win32/Cocoa hardware
+verification (ADR-007 D2), and dirty-rect damage tracking. Regression
 coverage: `tests/test_audit_fixes.nim`.
 
 **Text-rendering phases 1–5 (2026-12-13, closing the deferred items above):**
@@ -495,7 +502,8 @@ the FreeType modules that actually expose it (`cff`/`autofit`/`type1`/
 TrueType native hinting legitimately reports 0, same as Cairo).
 Regression coverage: `tests/test_text_phases.nim` plus LCD/HarfBuzz tests
 in `tests/test_audit_fixes.nim`. Native OS popup surfaces (`NativePopupSpec`:
-`xdg_popup` / `override_redirect` / `WS_POPUP` / `NSPanel`) are implemented
+`xdg_popup` / `override_redirect` / `WS_POPUP` / `NSPanel`; the Windows popup
+module currently fails to compile — AUDIT BE-01) are implemented
 in `src/backends/native_popup.nim` and automatically promoted for `select`,
 `popupMenu`, and `toolTip` via `src/app/native_popup_host.nim`. Full HarfBuzz
 glyph-ID shaping (including ligatures/clusters and RTL runs), `FT_LOAD_COLOR`
@@ -507,7 +515,7 @@ default-framebuffer requests (linear path uses the surface-FBO route there).
 
 ---
 
-## 12. Gesture Arena Arbitration & Architectural Lessons
+## 11. Gesture Arena Arbitration & Architectural Lessons
 
 1. **Deterministic Gesture Arena (`src/core/gesture_arena.nim` + `gesture_recognizers.nim`)**:
    - Competing pointer recognizers join a pointer-keyed arena in registration order; `GestureTracker` arbitrates `tap`, `longPress`, and `pan` (plus external candidates via `registerArenaMember`) through `GestureArena`.

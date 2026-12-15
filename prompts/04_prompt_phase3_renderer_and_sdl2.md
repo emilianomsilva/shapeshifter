@@ -9,13 +9,13 @@ Task (Phase 3 - Swappable Platform & GPU Renderer Backends):
 Implement the isolated C FFI backend layer inside `src/backends/` (communicating ONLY via `src/contracts/*`; zero imports of `src/core/*`; each `.nim` file <= 350 LOC):
 
 1. Vendor required static assets:
-   - `vendor/stb_truetype.h` (pinned upstream v1.28 from nothings/stb) + `vendor/stb_truetype.LICENSE`.
-   - Open-source Latin + Latin Extended UTF-8 TTF font in `assets/fonts/Inter-Regular.ttf` (plus `assets/fonts/OFL.txt` license; keep embedded font footprint compact so release binary stays < 2.0 MB).
+   - `src/vendor/stb_truetype.h` (pinned upstream v1.28 from nothings/stb) + `src/vendor/stb_truetype.LICENSE`.
+   - Open-source fonts in `src/vendor/fonts/`: `Inter-Regular.ttf` plus Medium/SemiBold/Bold OTF weights and `Inter-OFL.txt` (keep embedded footprint compact with `-d:shapeshifterMinimalFonts` so release binaries stay < 2.0 MB).
 2. `src/backends/font_stb.nim`:
-   - Compile `vendor/stb_truetype.h` directly into the binary with zero external font DLLs.
-   - Maintain a lazy shelf-packed `1024x1024` `GL_R8` dynamic glyph atlas keyed by `(codepoint: int32, pixelHeightRounded: int32, isBold: bool)` where `pixelHeightRounded = int32(round(fontSize * dpiScale))`.
-   - Handle atlas-full eviction cleanly by clearing/resetting shelves on overflow.
-   - Export `makeTextMeasurer(): TextMeasurer` iterating UTF-8 runes via `std/unicode.runes` and summing scaled advance + kerning widths.
+   - Compile `src/vendor/stb_truetype.h` directly into the binary with zero external font DLLs.
+   - Maintain a lazy shelf-packed `2048x2048` `GL_R8` banded dynamic glyph atlas keyed by `(codepoint: int32, pixelHeightRounded: int32, isBold: bool, isMono: bool)` where `pixelHeightRounded = int32(round(fontSize * dpiScale))`.
+   - Handle atlas-full eviction cleanly by recycling oldest shelf rows (shelf-LRU; clear only when whole atlas consumed).
+   - Export `makeTextMeasurer(): TextMeasurer` iterating UTF-8 runes via `std/unicode.runes` and summing scaled advance + kerning widths (the current tree wires FreeType/HarfBuzz via `font_metrics_inc.nim` by default).
 3. `src/backends/render_gl.nim`:
    - OpenGL 3.3 Core Profile batched renderer consuming `openArray[DrawCmd]`.
    - GLSL 330 SDF rounded-rectangle + inward anti-aliased border shader (`sdRoundedBox`).
@@ -33,7 +33,7 @@ Implement the isolated C FFI backend layer inside `src/backends/` (communicating
 
 Verification Gate:
 - Compile all backend modules cleanly under `nim.cfg` (NEVER pass `--hints:off`) -> 0 warnings, 0 errors.
-- Run `nimble gate` (`audit` + `test` + `conformance`) -> 100% green.
+- Run `nimble gate` (`audit` + `test` + `conformance` + WASM ABI/template/app checks) -> 100% green.
 - Verify a minimal smoke entry opens a window, renders `ui/main.html` cleanly with UTF-8 accents (`ação`) and crisp rounded rects, and exits cleanly.
 - Update `PROGRESS.md` (< 80 lines) and report results in plain English.
 ```

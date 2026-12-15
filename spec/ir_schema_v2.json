@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://shapeshifter.dev/schemas/ir/v2.0.0",
-  "title": "shapeshifter Screen IR v2.0.0 (Phases 7-12 Visuals, Motion, Typography, Layout, A11y & Reactive State)",
-  "description": "Backward-compatible extension of ir_schema_v1 adding Phase 7 visuals, Phase 8 motion/overlays, Phase 9 rich/multiline typography, and Phase 10 runtime Flexbox/Grid containers & breakpoints.",
+  "title": "shapeshifter Screen IR v2.0.0 (Phases 7-20 Visuals, Motion, Typography, Layout, A11y, Reactive, Tables/Forms, Icons, Scenes & WidgetHint)",
+  "description": "Backward-compatible extension of ir_schema_v1 adding visuals/motion/typography/layout/a11y/reactive/tables/forms fields, full 15 node kinds, ADR-013/015 style/icon fields, structured scene2d/scene3d payloads, full A11yRole enum, and widgetHint hydration metadata.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -43,42 +43,8 @@
       "type": "array",
       "items": { "$ref": "#/$defs/KeyframeDef" }
     },
-    "themeTokens": {
-      "type": "object",
-      "additionalProperties": true,
-      "properties": {
-        "bgApp": { "$ref": "#/$defs/Color" },
-        "bgSurface": { "$ref": "#/$defs/Color" },
-        "bgElevated": { "$ref": "#/$defs/Color" },
-        "border": { "$ref": "#/$defs/Color" },
-        "textMain": { "$ref": "#/$defs/Color" },
-        "textMuted": { "$ref": "#/$defs/Color" },
-        "accent": { "$ref": "#/$defs/Color" },
-        "accentHover": { "$ref": "#/$defs/Color" },
-        "accentActive": { "$ref": "#/$defs/Color" },
-        "selectionColor": { "$ref": "#/$defs/Color" },
-        "fontSizeBase": { "type": "number", "minimum": 10, "maximum": 32 },
-        "radiusMd": { "type": "number", "minimum": 0, "maximum": 24 }
-      }
-    },
-    "lightThemeTokens": {
-      "type": "object",
-      "additionalProperties": true,
-      "properties": {
-        "bgApp": { "$ref": "#/$defs/Color" },
-        "bgSurface": { "$ref": "#/$defs/Color" },
-        "bgElevated": { "$ref": "#/$defs/Color" },
-        "border": { "$ref": "#/$defs/Color" },
-        "textMain": { "$ref": "#/$defs/Color" },
-        "textMuted": { "$ref": "#/$defs/Color" },
-        "accent": { "$ref": "#/$defs/Color" },
-        "accentHover": { "$ref": "#/$defs/Color" },
-        "accentActive": { "$ref": "#/$defs/Color" },
-        "selectionColor": { "$ref": "#/$defs/Color" },
-        "fontSizeBase": { "type": "number", "minimum": 10, "maximum": 32 },
-        "radiusMd": { "type": "number", "minimum": 0, "maximum": 24 }
-      }
-    },
+    "themeTokens": { "$ref": "#/$defs/ThemeTokens" },
+    "lightThemeTokens": { "$ref": "#/$defs/ThemeTokens" },
     "nodes": {
       "type": "array",
       "items": { "$ref": "#/$defs/InteractiveNode" }
@@ -193,6 +159,7 @@
       "additionalProperties": false,
       "required": ["points", "closed", "fillColor", "strokeColor", "strokeWidth"],
       "properties": {
+        "opKind": { "type": "string", "enum": ["polyline", "quad", "cubic", "arc"] },
         "points": {
           "type": "array",
           "items": { "type": "number" }
@@ -200,7 +167,86 @@
         "closed": { "type": "boolean" },
         "fillColor": { "$ref": "#/$defs/Color" },
         "strokeColor": { "$ref": "#/$defs/Color" },
-        "strokeWidth": { "type": "number", "minimum": 0 }
+        "strokeWidth": { "type": "number", "minimum": 0 },
+        "strokeCap": { "type": "string", "enum": ["butt", "round", "square"] },
+        "strokeJoin": { "type": "string", "enum": ["miter", "round", "bevel"] }
+      }
+    },
+    "IconSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "ikNone", "ikSettings", "ikSearch", "ikHome", "ikArrowLeft", "ikArrowRight",
+            "ikArrowUp", "ikArrowDown", "ikChevronLeft", "ikChevronRight", "ikChevronDown",
+            "ikChevronUp", "ikCheck", "ikClose", "ikAdd", "ikRemove", "ikDelete", "ikEdit",
+            "ikMenu", "ikStar", "ikStarOutline", "ikPerson", "ikWarning", "ikInfo",
+            "ikError", "ikFavorite", "ikFavoriteOutline", "ikLock", "ikUnlock",
+            "ikVisibility", "ikVisibilityOff", "ikRefresh", "ikDownload", "ikUpload",
+            "ikFolder", "ikFolderOpen", "ikFile", "ikImage", "ikCamera", "ikMic",
+            "ikVolumeOn", "ikVolumeOff", "ikPlay", "ikPause", "ikStop", "ikMoreVertical",
+            "ikMoreHorizontal", "ikSort", "ikFilter", "ikCalendar", "ikClock", "ikMail",
+            "ikPhone"
+          ]
+        },
+        "source": { "type": "string", "enum": ["iksVector", "iksGlyph", "iksImage"] },
+        "codepoint": { "type": "integer", "minimum": 0 },
+        "fontRole": { "type": "integer", "minimum": 0 },
+        "paths": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/VectorPathOp" }
+        },
+        "viewBoxW": { "type": "number", "minimum": 0 },
+        "viewBoxH": { "type": "number", "minimum": 0 },
+        "imageId": { "type": "string" },
+        "useCurrentColor": { "type": "boolean" },
+        "mirrorRtl": { "type": "boolean" }
+      }
+    },
+    "ThemeTokens": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "bgApp": { "$ref": "#/$defs/Color" },
+        "bgSurface": { "$ref": "#/$defs/Color" },
+        "bgElevated": { "$ref": "#/$defs/Color" },
+        "border": { "$ref": "#/$defs/Color" },
+        "textMain": { "$ref": "#/$defs/Color" },
+        "textMuted": { "$ref": "#/$defs/Color" },
+        "accent": { "$ref": "#/$defs/Color" },
+        "accentHover": { "$ref": "#/$defs/Color" },
+        "accentActive": { "$ref": "#/$defs/Color" },
+        "accentFg": { "$ref": "#/$defs/Color" },
+        "selectionColor": { "$ref": "#/$defs/Color" },
+        "danger": { "$ref": "#/$defs/Color" },
+        "dangerHover": { "$ref": "#/$defs/Color" },
+        "dangerActive": { "$ref": "#/$defs/Color" },
+        "onAccent": { "$ref": "#/$defs/Color" },
+        "onDanger": { "$ref": "#/$defs/Color" },
+        "onSuccess": { "$ref": "#/$defs/Color" },
+        "onWarning": { "$ref": "#/$defs/Color" },
+        "onInfo": { "$ref": "#/$defs/Color" },
+        "focusRing": { "$ref": "#/$defs/Color" },
+        "surfaceLow": { "$ref": "#/$defs/Color" },
+        "surfaceBase": { "$ref": "#/$defs/Color" },
+        "surfaceHigh": { "$ref": "#/$defs/Color" },
+        "surfaceHighest": { "$ref": "#/$defs/Color" },
+        "success": { "$ref": "#/$defs/Color" },
+        "successHover": { "$ref": "#/$defs/Color" },
+        "warning": { "$ref": "#/$defs/Color" },
+        "warningHover": { "$ref": "#/$defs/Color" },
+        "info": { "$ref": "#/$defs/Color" },
+        "infoHover": { "$ref": "#/$defs/Color" },
+        "fontFamily": { "type": "string", "minLength": 1 },
+        "fontSizeBase": { "type": "number", "minimum": 10, "maximum": 32 },
+        "fontSizeTitle": { "type": "number", "minimum": 12, "maximum": 48 },
+        "radiusSm": { "type": "number", "minimum": 0, "maximum": 24 },
+        "spacingMd": { "type": "number", "minimum": 0, "maximum": 64 },
+        "radiusMd": { "type": "number", "minimum": 0, "maximum": 24 },
+        "radiusLg": { "type": "number", "minimum": 0, "maximum": 40 },
+        "radiusXl": { "type": "number", "minimum": 0, "maximum": 40 }
       }
     },
     "ImageAsset": {
@@ -257,10 +303,18 @@
         "padding": { "$ref": "#/$defs/EdgeInsets" },
         "textAlign": { "type": "string", "enum": ["left", "center", "right"] },
         "letterSpacing": { "type": "number" },
+        "monospace": { "type": "boolean" },
         "radii": { "$ref": "#/$defs/CornerRadii" },
         "edgeWidths": { "$ref": "#/$defs/EdgeInsets" },
         "edgeColors": { "$ref": "#/$defs/EdgeColors" },
         "shadow": { "$ref": "#/$defs/BoxShadow" },
+        "shadows": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/BoxShadow" }
+        },
+        "outlineColor": { "$ref": "#/$defs/Color" },
+        "outlineWidth": { "type": "number", "minimum": 0 },
+        "outlineOffset": { "type": "number" },
         "gradient": { "$ref": "#/$defs/GradientSpec" },
         "transform": { "$ref": "#/$defs/Transform2D" }
       }
@@ -273,7 +327,10 @@
         "translateX": { "type": "number" },
         "translateY": { "type": "number" },
         "scaleX": { "type": "number" },
-        "scaleY": { "type": "number" }
+        "scaleY": { "type": "number" },
+        "rotationRad": { "type": "number" },
+        "originX": { "type": "number" },
+        "originY": { "type": "number" }
       }
     },
     "CubicBezier": {
@@ -382,7 +439,8 @@
         "wordWrap": { "type": "boolean" },
         "gutterWidth": { "type": "number", "minimum": 0 },
         "lineNumberBgColor": { "$ref": "#/$defs/Color" },
-        "lineNumberColor": { "$ref": "#/$defs/Color" }
+        "lineNumberColor": { "$ref": "#/$defs/Color" },
+        "currentLineHighlight": { "type": "boolean" }
       }
     },
     "GridTrack": {
@@ -559,7 +617,7 @@
       ],
       "properties": {
         "id": { "type": "string", "minLength": 1, "pattern": "^[A-Za-z_][A-Za-z0-9_.-]*$" },
-        "kind": { "type": "string", "enum": ["panel", "button", "textInput", "viewport", "textArea", "richText", "table", "checkbox", "radio", "select", "slider"] },
+        "kind": { "type": "string", "enum": ["panel", "button", "textInput", "viewport", "textArea", "richText", "table", "checkbox", "radio", "select", "slider", "switch", "progress", "icon", "document"] },
         "zOrder": { "type": "integer", "minimum": 0 },
         "parentClipId": { "type": "string" },
         "baseRect": { "$ref": "#/$defs/Rect" },
@@ -576,7 +634,7 @@
         "overflowPolicy": { "type": "string", "enum": ["ellipsis", "clip", "shrinkToFit"] },
         "minFontSize": { "type": "number", "exclusiveMinimum": 0 },
         "textVAlign": { "type": "string", "enum": ["top", "center"] },
-        "cursor": { "type": "string", "enum": ["default", "pointer", "text"] },
+        "cursor": { "type": "string", "enum": ["default", "pointer", "text", "resizeEW", "resizeNS", "resizeNWSE", "resizeNESW", "grab", "grabbing", "notAllowed", "wait", "crosshair", "move"] },
         "disabled": { "type": "boolean" },
         "readOnly": { "type": "boolean" },
         "visible": { "type": "boolean" },
@@ -605,8 +663,11 @@
           "type": "array",
           "items": { "$ref": "#/$defs/BreakpointOverride" }
         },
-        "a11yRole": { "type": "string", "enum": ["", "group", "button", "textbox", "list", "dialog", "link", "heading"] },
+        "a11yRole": { "type": "string", "enum": ["", "window", "group", "button", "textbox", "list", "listitem", "dialog", "link", "heading", "slider", "switch", "progressbar", "tab", "image"] },
         "a11yLabel": { "type": "string" },
+        "a11yHint": { "type": "string" },
+        "a11yValue": { "type": "string" },
+        "icon": { "$ref": "#/$defs/IconSpec" },
         "bindKey": { "type": "string" },
         "bindAttr": { "type": "string", "enum": ["text", "value", "visible", "disabled"] },
         "activeClasses": { "type": "array", "items": { "type": "string" } },
@@ -616,38 +677,174 @@
         "splitRatio": { "type": "number", "minimum": 0, "maximum": 1 },
         "table": { "$ref": "#/$defs/TableSpec" },
         "form": { "$ref": "#/$defs/FormControlSpec" },
-        "scene2d": { "type": "object" },
-        "scene3d": { "type": "object", "description": "Free-form Scene3D payload (meshes/materials incl. Phase 20.4 metallic/roughness and Phase 20.3 castShadow/receiveShadow flags); validated semantically by tools/extractor/ir_validator_widgets.nim, not by this schema." },
-        "widgetHint": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "widgetKind": { "type": "string" },
-            "action": { "type": "string" },
-            "variant": { "type": "string" },
-            "gap": { "type": "number", "minimum": 0 },
-            "wrap": { "type": "boolean" },
-            "scrollY": { "type": "boolean" },
-            "flexGrow": { "type": "number", "minimum": 0 },
-            "crossAlign": { "type": "string" },
-            "mainAlign": { "type": "string" },
-            "docBlocks": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "kind": { "type": "string" },
-                  "headingLevel": { "type": "integer", "minimum": 1, "maximum": 6 },
-                  "ordered": { "type": "boolean" },
-                  "taskChecked": { "type": "boolean" },
-                  "taskId": { "type": "string" },
-                  "spans": { "type": "array" }
-                }
-              }
-            }
-          }
-        }
+        "scene2d": { "$ref": "#/$defs/Scene2DSpec" },
+        "scene3d": { "$ref": "#/$defs/Scene3DSpec" },
+        "widgetHint": { "$ref": "#/$defs/WidgetHint" }
+      }
+    },
+    "DocBlockHint": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string", "enum": ["heading", "paragraph", "blockQuote", "code", "horizontalRule", "listItem", "taskItem"] },
+        "headingLevel": { "type": "integer", "minimum": 1, "maximum": 6 },
+        "ordered": { "type": "boolean" },
+        "taskChecked": { "type": "boolean" },
+        "taskId": { "type": "string" },
+        "spans": { "type": "array", "items": { "$ref": "#/$defs/RichSpan" } }
+      }
+    },
+    "WidgetHint": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "widgetKind": { "type": "string", "enum": ["", "row", "column", "wrap", "progress", "document"] },
+        "action": { "type": "string", "pattern": "^$|^[A-Za-z_][A-Za-z0-9_.-]*$" },
+        "variant": { "type": "string", "enum": ["", "default", "primary", "nav", "ghost", "danger"] },
+        "gap": { "type": "number", "minimum": 0 },
+        "wrap": { "type": "boolean" },
+        "scrollY": { "type": "boolean" },
+        "flexGrow": { "type": "number", "minimum": 0 },
+        "crossAlign": { "type": "string", "enum": ["", "start", "center", "end", "stretch"] },
+        "mainAlign": { "type": "string", "enum": ["", "start", "center", "end", "spaceBetween"] },
+        "docBlocks": { "type": "array", "items": { "$ref": "#/$defs/DocBlockHint" } }
+      }
+    },
+    "Sprite2DNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "kind": { "type": "string", "enum": ["container", "rect", "circle", "image", "polygon", "lineStrip", "linestrip"] },
+        "visible": { "type": "boolean" },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "scaleX": { "type": "number" },
+        "scaleY": { "type": "number" },
+        "rotationRad": { "type": "number" },
+        "anchorX": { "type": "number" },
+        "anchorY": { "type": "number" },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "alpha": { "type": "number", "minimum": 0, "maximum": 1 },
+        "color": { "$ref": "#/$defs/Color" },
+        "strokeColor": { "$ref": "#/$defs/Color" },
+        "strokeWidth": { "type": "number", "minimum": 0 },
+        "cornerRadius": { "type": "number", "minimum": 0 },
+        "imageId": { "type": "string" },
+        "points": { "type": "array", "items": { "type": "number" } },
+        "blend": { "type": "string", "enum": ["normal", "additive", "multiply"] },
+        "zIndex": { "type": "integer" },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/Sprite2DNode" } }
+      }
+    },
+    "Scene2DSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["root"],
+      "properties": {
+        "width": { "type": "number", "exclusiveMinimum": 0 },
+        "height": { "type": "number", "exclusiveMinimum": 0 },
+        "clearColor": { "$ref": "#/$defs/Color" },
+        "cameraX": { "type": "number" },
+        "cameraY": { "type": "number" },
+        "cameraZoom": { "type": "number" },
+        "cameraRotRad": { "type": "number" },
+        "root": { "$ref": "#/$defs/Sprite2DNode" }
+      }
+    },
+    "Vertex3D": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "px": { "type": "number" },
+        "py": { "type": "number" },
+        "pz": { "type": "number" },
+        "nx": { "type": "number" },
+        "ny": { "type": "number" },
+        "nz": { "type": "number" },
+        "u": { "type": "number" },
+        "v": { "type": "number" }
+      }
+    },
+    "Material3D": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "baseColor": { "$ref": "#/$defs/Color" },
+        "specularColor": { "$ref": "#/$defs/Color" },
+        "ambientStrength": { "type": "number" },
+        "diffuseStrength": { "type": "number" },
+        "specularStrength": { "type": "number" },
+        "shininess": { "type": "number" },
+        "metallic": { "type": "number", "minimum": 0, "maximum": 1 },
+        "roughness": { "type": "number", "minimum": 0, "maximum": 1 },
+        "wireframe": { "type": "boolean" }
+      }
+    },
+    "Mesh3DNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "visible": { "type": "boolean" },
+        "geometry": { "type": "string", "enum": ["box", "sphere", "plane", "cylinder", "cone", "torus", "icosphere", "helix", "customMesh"] },
+        "px": { "type": "number" },
+        "py": { "type": "number" },
+        "pz": { "type": "number" },
+        "rx": { "type": "number" },
+        "ry": { "type": "number" },
+        "rz": { "type": "number" },
+        "sx": { "type": "number" },
+        "sy": { "type": "number" },
+        "sz": { "type": "number" },
+        "material": { "$ref": "#/$defs/Material3D" },
+        "castShadow": { "type": "boolean" },
+        "receiveShadow": { "type": "boolean" },
+        "customVerts": { "type": "array", "items": { "$ref": "#/$defs/Vertex3D" } },
+        "customIndices": { "type": "array", "items": { "type": "integer", "minimum": 0 } },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/Mesh3DNode" } }
+      }
+    },
+    "Camera3D": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "px": { "type": "number" },
+        "py": { "type": "number" },
+        "pz": { "type": "number" },
+        "targetX": { "type": "number" },
+        "targetY": { "type": "number" },
+        "targetZ": { "type": "number" },
+        "upX": { "type": "number" },
+        "upY": { "type": "number" },
+        "upZ": { "type": "number" },
+        "fovDeg": { "type": "number" },
+        "nearClip": { "type": "number" },
+        "farClip": { "type": "number" }
+      }
+    },
+    "Light3D": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "dx": { "type": "number" },
+        "dy": { "type": "number" },
+        "dz": { "type": "number" },
+        "color": { "$ref": "#/$defs/Color" },
+        "intensity": { "type": "number" }
+      }
+    },
+    "Scene3DSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["meshes"],
+      "properties": {
+        "clearColor": { "$ref": "#/$defs/Color" },
+        "camera": { "$ref": "#/$defs/Camera3D" },
+        "dirLight": { "$ref": "#/$defs/Light3D" },
+        "ambientColor": { "$ref": "#/$defs/Color" },
+        "meshes": { "type": "array", "items": { "$ref": "#/$defs/Mesh3DNode" } }
       }
     }
   }

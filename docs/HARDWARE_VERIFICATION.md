@@ -14,6 +14,13 @@ signed off on physical hardware. CI (`.github/workflows/ci.yml`) runs the
 Windows/macOS legs **non-blocking** until then — flip `experimental: false`
 for an OS only after its section passes here.
 
+**Source-of-truth note (docs cross-check, 2026-12-15):** README/docs/06/docs/13
+describe Wayland clipboard (`wl_data_device`) and cursor shapes
+(`wp_cursor_shape_manager_v1`) as implemented (Phase 19.1). That means code and
+reference-compositor object/own-round-trip checks passed; the external
+inter-client clipboard and cursor-hover boxes in the Wayland section below are
+still **open**, and this checklist remains the acceptance source of truth.
+
 ## Windows (physical machine)
 
 - [ ] `nimble gate` green (0 warnings/errors)

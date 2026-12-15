@@ -63,3 +63,10 @@ proc imageWidget*(id: string; imgId: string; w = -1.0'f32; h = -1.0'f32;
          styleNormal: sty, hasExplicitStyle: true, cursor: ckDefault,
          imgId: imgId, fit: fit, semLabel: semanticLabel,
          accentColor: theme.accent, visible: true)
+
+proc imageBox*(id: string; imageId: string; fit = bfContain;
+               fixedW = -1.0'f32; fixedH = -1.0'f32;
+               semanticLabel = ""; theme = defaultDarkTheme()): Widget =
+  ## Alias for `imageWidget` with the catalog's parameter names.
+  imageWidget(id = id, imgId = imageId, w = fixedW, h = fixedH, fit = fit,
+              semanticLabel = semanticLabel, theme = theme)

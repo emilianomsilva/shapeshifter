@@ -14,17 +14,17 @@ Task (Phases 4 & 5 - Unified CLI, Flagship MVP Demo App & Hardening):
      - `shapeshifter check [-nim | --target=<lang>]`
      - `shapeshifter --help` / `-h` (clean, beginner-friendly usage guide)
    - Parse target flags into the exhaustive `TargetLang` enum (`tlNim`, `tlRust`, `tlPy`, `tlGo`, `tlOdin`, `tlZig`, `tlC`).
-   - Execute full pipelines for `tlNim`; for unimplemented future targets print a clear pointer to `docs/10_MULTI_LANGUAGE_TARGET_SPEC.md` and `prompts/07_prompt_port_new_language_target.md`, exiting with code `2`.
+   - Execute full pipelines for `tlNim`; unsupported targets exit with code `2` citing ADR-007 (Nim-only); `docs/10_MULTI_LANGUAGE_TARGET_SPEC.md` is retained only as frozen contract reference and `prompts/07` is retired/redirects to ADR-007.
 2. Implement `src/app/main.nim` (Flagship MVP Demo App, <= 350 LOC):
-   - Embed `build/main.ssir.json`, `locales/en-US.json`, `locales/pt-BR.json`, and `assets/fonts/Inter-Regular.ttf` via `staticRead` so the release executable is self-contained.
+   - Embed `build/main.ssir.json`, `locales/en-US.json`, `locales/pt-BR.json` (the current repo also ships `locales/ar-SA.json`), and `src/vendor/fonts/Inter-Regular.ttf` via `staticRead` so the release executable is self-contained.
    - Populate `data-viewport="itemList"` with 10,000 UTF-8 demo items (including Portuguese/European words like `"Ação"`, `"Coração"`, `"Configuração"`, `"Über"`, `"€100"`) live-filtered by `data-input="searchBox"` (case-insensitive substring match).
    - Wire sidebar tabs (`btnTabAll`, `btnTabFavorites`, `btnTabSettings`), search clear (`btnClearSearch`), export action (`btnExport`), and instant runtime language switching (`btnLangEn` <-> `btnLangPt`).
    - Update `statusLabel` dynamically using pluralized `files.selected` / visible item count via `src/core/i18n.nim`.
    - Use event-driven dirty-flag rendering (`needsRedraw`) with pre-allocated `cmds` and `events` buffers (`cmds.setLen(0)`) so idle CPU stays < 0.5%.
 3. Full End-to-End Verification & Hardening:
    - Run `nimble extract` -> confirm `build/main.ssir.json` generates and validates cleanly.
-   - Run `nimble gate` -> confirm 0 warnings, 0 errors, `audit` pass, 100% unit tests pass, 5/5 conformance suites pass.
-   - Run `nimble release` -> measure and report the EXACT stripped binary size of `build/bin/shapeshifter_app` (must be < 2.0 MB; if over 2.0 MB, diagnose font/symbol size and optimize until under budget).
-   - Confirm CLI help, `shapeshifter validate build/main.ssir.json`, `shapeshifter check -nim`, and `shapeshifter build -rust` (exit 2 with helpful message) all work.
+   - Run `nimble gate` -> confirm 0 warnings, 0 errors, `audit` pass, 100% unit tests pass, all conformance suites (18/18 in the current tree) pass.
+   - Run `nimble release` -> measure and report the EXACT binary size of `build/bin/shapeshifter_app` (must be < 2.0 MB; if over 2.0 MB, diagnose font/symbol size and optimize; `nimble release_tiny` / `--tiny` adds explicit linker strip `-Wl,-s`).
+   - Confirm CLI help, `shapeshifter validate build/main.ssir.json`, `shapeshifter check -nim`, and `shapeshifter build -rust` (exit 2 citing ADR-007) all work.
 4. Update `PROGRESS.md` (< 80 lines) marking Phases 0-5 complete, and give the human operator the single command (`nimble dev` or `./build/bin/shapeshifter_app`) to launch the app.
 ```

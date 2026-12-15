@@ -85,6 +85,25 @@ proc checkFormStrict(f: JsonNode; path: string; errs: var seq[string]) =
     if lo > hi:
       errs.add(fmt"{path}.sliderMin: {lo} is greater than sliderMax {hi}.")
 
+proc checkRichSpanStrict(s: JsonNode; sp: string; errs: var seq[string]) =
+  if s.kind != JObject:
+    errs.add(fmt"{sp}: expected RichSpan object.")
+    return
+  checkUnknownKeys(s, sp, RichSpanKeys, errs)
+  strField(s, "text", sp, errs)
+  strField(s, "i18nKey", sp, errs)
+  strField(s, "href", sp, errs)
+  for bk in ["bold", "italic", "code", "underline"]: boolField(s, bk, sp, errs)
+  for ck in ["color", "bgColor"]:
+    if s.hasKey(ck): checkColorStrict(s[ck], sp & "." & ck, errs)
+
+proc isIdentString(s: string): bool =
+  if s.len == 0: return false
+  if s[0] notin {'A'..'Z', 'a'..'z', '_'}: return false
+  for ch in s:
+    if ch notin {'A'..'Z', 'a'..'z', '0'..'9', '_', '.', '-'}: return false
+  true
+
 proc checkNodeStrict(node: JsonNode; path: string; isV1: bool; errs: var seq[string]) =
   if node == nil or node.kind != JObject: return
   checkUnknownKeys(node, path, NodeKeys, errs)
@@ -97,7 +116,10 @@ proc checkNodeStrict(node: JsonNode; path: string; isV1: bool; errs: var seq[str
       errs.add(fmt"{path}.kind: '{kindNode.getStr()}' is not a v1 node kind.")
   strField(node, "parentId", path, errs)
   strField(node, "imageId", path, errs)
+  strField(node, "a11yHint", path, errs)
+  strField(node, "a11yValue", path, errs)
   boolField(node, "overlayInitialOpen", path, errs)
+  boolField(node, "readOnly", path, errs)
   checkRectStrict(node.getOrDefault("baseRect"), path & ".baseRect", errs)
   checkAnchorStrict(node.getOrDefault("anchor"), path & ".anchor", errs)
   for stName in ["styleNormal", "styleHover", "styleActive", "styleFocus"]:
@@ -114,6 +136,7 @@ proc checkNodeStrict(node: JsonNode; path: string; isV1: bool; errs: var seq[str
       checkUnknownKeys(ta, tp, TextAreaKeys, errs)
       boolField(ta, "showLineNumbers", tp, errs)
       boolField(ta, "wordWrap", tp, errs)
+      boolField(ta, "currentLineHighlight", tp, errs)
       discard numField(ta, "gutterWidth", tp, errs, 0.0)
       for ck in ["lineNumberBgColor", "lineNumberColor"]:
         if ta.hasKey(ck): checkColorStrict(ta[ck], tp & "." & ck, errs)
@@ -152,18 +175,7 @@ proc checkNodeStrict(node: JsonNode; path: string; isV1: bool; errs: var seq[str
     let spans = node["spans"]
     if spans.kind == JArray:
       for i in 0 ..< spans.len:
-        let s = spans[i]
-        let sp = fmt"{path}.spans[{i}]"
-        if s.kind != JObject:
-          errs.add(fmt"{sp}: expected RichSpan object.")
-          continue
-        checkUnknownKeys(s, sp, RichSpanKeys, errs)
-        strField(s, "text", sp, errs)
-        strField(s, "i18nKey", sp, errs)
-        strField(s, "href", sp, errs)
-        for bk in ["bold", "italic", "code", "underline"]: boolField(s, bk, sp, errs)
-        for ck in ["color", "bgColor"]:
-          if s.hasKey(ck): checkColorStrict(s[ck], sp & "." & ck, errs)
+        checkRichSpanStrict(spans[i], fmt"{path}.spans[{i}]", errs)
   if node.hasKey("transitions"):
     let trs = node["transitions"]
     if trs.kind == JArray:
@@ -213,6 +225,9 @@ proc checkNodeStrict(node: JsonNode; path: string; isV1: bool; errs: var seq[str
           errs.add(fmt"{vp}: expected VectorPathOp object.")
           continue
         checkUnknownKeys(v, vp, VectorOpKeys, errs)
+        enumField(v, "opKind", vp, ["polyline", "quad", "cubic", "arc"], errs)
+        enumField(v, "strokeCap", vp, ["butt", "round", "square"], errs)
+        enumField(v, "strokeJoin", vp, ["miter", "round", "bevel"], errs)
         boolField(v, "closed", vp, errs)
         discard numField(v, "strokeWidth", vp, errs, 0.0)
         for ck in ["fillColor", "strokeColor"]:
@@ -258,8 +273,16 @@ proc checkNodeStrict(node: JsonNode; path: string; isV1: bool; errs: var seq[str
       errs.add(fmt"{wp}: expected WidgetHint object.")
     else:
       checkUnknownKeys(wh, wp, WidgetHintKeys, errs)
-      for sk in ["widgetKind", "action", "variant", "crossAlign", "mainAlign"]:
-        strField(wh, sk, wp, errs)
+      enumField(wh, "widgetKind", wp, ["", "row", "column", "wrap", "progress", "document"], errs)
+      enumField(wh, "variant", wp, ["", "default", "primary", "nav", "ghost", "danger"], errs)
+      enumField(wh, "crossAlign", wp, ["", "start", "center", "end", "stretch"], errs)
+      enumField(wh, "mainAlign", wp, ["", "start", "center", "end", "spaceBetween"], errs)
+      let actNode = wh.getOrDefault("action")
+      if actNode != nil:
+        if actNode.kind != JString:
+          errs.add(fmt"{wp}.action: expected string.")
+        elif actNode.getStr().len > 0 and not isIdentString(actNode.getStr()):
+          errs.add(fmt"{wp}.action: invalid action identifier '{actNode.getStr()}'.")
       for bk in ["wrap", "scrollY"]:
         boolField(wh, bk, wp, errs)
       for nk in ["gap", "flexGrow"]:
@@ -276,9 +299,18 @@ proc checkNodeStrict(node: JsonNode; path: string; isV1: bool; errs: var seq[str
               errs.add(fmt"{dp}: expected DocBlockHint object.")
               continue
             checkUnknownKeys(db, dp, DocBlockHintKeys, errs)
-            for sk in ["kind", "taskId"]: strField(db, sk, dp, errs)
+            enumField(db, "kind", dp, ["heading", "paragraph", "blockQuote", "code",
+              "horizontalRule", "listItem", "taskItem"], errs)
+            strField(db, "taskId", dp, errs)
             for bk in ["ordered", "taskChecked"]: boolField(db, bk, dp, errs)
             discard numField(db, "headingLevel", dp, errs, 1.0, 6.0)
+            if db.hasKey("spans"):
+              let sps = db["spans"]
+              if sps.kind != JArray:
+                errs.add(fmt"{dp}.spans: expected array.")
+              else:
+                for si in 0 ..< sps.len:
+                  checkRichSpanStrict(sps[si], fmt"{dp}.spans[{si}]", errs)
 
 proc checkRootStrict*(root: JsonNode; errs: var seq[string]) =
   ## Strict pass over a parsed ScreenIR: unknown keys, version consistency,

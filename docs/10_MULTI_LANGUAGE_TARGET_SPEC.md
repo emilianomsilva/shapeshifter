@@ -1,8 +1,8 @@
 # 10 - Multi-Language Target Specification (`docs/10_MULTI_LANGUAGE_TARGET_SPEC.md`)
 
-**Status**: **FROZEN v2.0.0 SPECIFICATION** (Updated for 4K/120Hz, Tables/Forms, Cross-Platform Zero-SDL2 Backends & 2D/3D Engines)  
-**Active Implementation Language**: **Nim 2.x (`-nim`)** following incremental **Ship-of-Theseus** modular refinement.  
-**Multi-Language Policy**: **Superseded by ADR-007 (2026-12-11): Nim is the only target.** No other language target (`-rust`, `-go`, `-odin`, `-zig`, `-c`, `-py`) is planned; the CLI rejects them explicitly. This document is retained as the frozen, language-agnostic contract reference (schemas + conformance suites) that any future external port would implement 1:1 with zero cross-language FFI bindings. The remainder of this spec describes that frozen contract, not an active roadmap.
+**Status**: **FROZEN CONTRACT REFERENCE (schema v2.0.0)** (Updated for 18 conformance suites, ADR-015 DrawCmd fields, Tables/Forms, Cross-Platform Zero-SDL2 Backends & 2D/3D Engines)  
+**Active Implementation Language**: **Nim 2.x (`-nim`)** following incremental **Ship-of-Theseus** modular refinement (contracts 15, core 46, widgets 27, extractor 17, backends 64 modules).  
+**Multi-Language Policy**: **Superseded by ADR-007 (2026-12-11): Nim is the only target.** No other language target (`-rust`, `-go`, `-odin`, `-zig`, `-c`, `-py`) is planned; the CLI rejects them explicitly with exit code 2. This document is retained as the frozen, language-agnostic contract reference (schemas + conformance suites) that any future external port would implement 1:1 with zero cross-language FFI bindings. The remainder of this spec describes that frozen contract, not an active roadmap; `targets/<lang>/` trees are not part of this repository.
 
 ---
 
@@ -18,12 +18,12 @@ Every target implements against these frozen Draft 2020-12 JSON Schemas and univ
 
 | Artifact | Scope |
 |---|---|
-| `spec/ir_schema_v2.json` | Frozen ScreenIR v2 schema (`nkPanel`, `nkButton`, `nkTextInput`, `nkViewport`, `nkTextArea`, `nkRichText`, `nkTable`, `nkCheckbox`, `nkRadio`, `nkSelect`, `nkSlider`, Flexbox/Grid/@media, ClassDeltas, Reactive bindings, SplitDock, A11y, TableSpec, FormControlSpec). |
-| `spec/draw_cmd_schema_v2.json` | Painter's-order 2D DrawCmd v2 output (`cmdRect`, `cmdText`, `cmdClipPush`, `cmdClipPop`, `cmdShadow`, `cmdGradient`, `cmdImage`, `cmdPath`). |
+| `spec/ir_schema_v2.json` | Frozen ScreenIR v2 schema: node kinds (`panel`, `button`, `textInput`, `viewport`, `textArea`, `richText`, `table`, `checkbox`, `radio`, `select`, `slider`, `switch`, `progress`, `icon`, `document`), VisualStyle (incl. ADR-015 shadows/outlines, monospace, letterSpacing), Transform2D rotation/origin, IconSpec, VectorPathOp curve ops, Flexbox/Grid/@media, ClassDeltas, Reactive bindings, SplitDock, A11y roles, TableSpec, FormControlSpec, scene2d/scene3d payloads, widgetHint. |
+| `spec/draw_cmd_schema_v2.json` | Painter's-order 2D DrawCmd v2 output: `cmdRect` (incl. `hasRadii`/`hasEdgeBorders`), `cmdText` (`letterSpacing`, `fontRole`), `cmdClipPush` (`clipRadii`, `hasClipRadii`), `cmdClipPop`, `cmdShadow`, `cmdGradient`, `cmdImage` (`srcRect`, `hasSrcRect`), `cmdPath` (`strokeCap`, `strokeJoin`, `dashArray`, `fillRule`), `cmdLayerPush`, `cmdLayerPop`. |
 | `spec/i18n_catalog_schema_v1.json` | BCP-47 catalog, `{var}` interpolation, CLDR plural rules, 5-step fallback chain. |
 | `spec/ir_schema_v1.json`, `spec/draw_cmd_schema_v1.json` | Frozen v1 backward-compatible baseline contracts. |
 
-### Universal Conformance Test Matrix (14/14 Suites)
+### Universal Conformance Test Matrix (18/18 Suites)
 
 Any clean-room implementation must execute and pass **100% of vectors** in `spec/conformance/` (`abs(actual - expected) <= 0.01`):
 
@@ -41,6 +41,10 @@ Any clean-room implementation must execute and pass **100% of vectors** in `spec
 12. `test_phase13_tables_forms_v2.json`
 13. `test_widget_layout_v1.json`
 14. `test_widget_reconciler_v1.json`
+15. `test_widget_events_v1.json`
+16. `test_widget_forms_v1.json`
+17. `test_widget_wrap_v1.json`
+18. `test_golden_pixels_v1.json`
 
 ---
 
@@ -48,32 +52,34 @@ Any clean-room implementation must execute and pass **100% of vectors** in `spec
 
 Every target isolates code strictly into 4 unidirectional layers (`src/contracts/` -> `src/core/` -> `src/backends/` -> `src/app/`):
 
-### Layer 1: Pure Value Contracts (`src/contracts/`, 14 modules)
+### Layer 1: Pure Value Contracts (`src/contracts/`, 15 modules)
 Numeric primitives must use fixed widths (`float32`, `int32`, `uint8`, `uint32`, `bool`, `string`):
-- `geometry.nim`, `style.nim`, `nodes.nim`, `events.nim`, `draw_cmd.nim`, `i18n_types.nim`, `target_types.nim`
-- `animation_types.nim`, `typography_types.nim`, `layout_types.nim`, `os_types.nim`, `reactive_types.nim`, `widget_types.nim`, `scene_types.nim`
+- `animation_types.nim`, `draw_cmd.nim`, `events.nim`, `geometry.nim`, `i18n_types.nim`, `layout_ext_types.nim`, `layout_types.nim`, `nodes.nim`, `os_types.nim`, `reactive_types.nim`, `scene_types.nim`, `style.nim`, `target_types.nim`, `typography_types.nim`, `widget_types.nim`
 
-### Layer 2: Pure Deterministic Headless Engine (`src/core/`, 29 modules)
+### Layer 2: Pure Deterministic Headless Engine (`src/core/`, 46 modules)
 Must compile and pass all tests with zero display server, GPU, C FFI, or wall-clock calls (explicit `dt: float32`):
-- **Core Baseline**: `ir_loader`, `ir_loader_v2`, `anchor_solver`, `i18n`, `interaction`, `text_utf8`, `text_input`, `virtual_list`, `draw_builder`
-- **Visuals, Motion & Typography**: `easing`, `animator`, `overlay`, `bidi`, `multiline_text`, `rich_text`
-- **Layout & OS Core**: `flex_solver`, `grid_solver`, `breakpoint_solver`, `a11y_tree`
-- **Reactive & Tooling**: `reactive`, `class_deltas`, `split_dock`, `inspector`
-- **Tables & Form Controls**: `ir_loader_widgets`, `widgets_table`, `widgets_forms`
-- **2D (PixiJS-style) & 3D (Three.js-style) Scene Engines**: `math3d`, `scene2d`, `scene3d`
+- **IR Loading & Baseline**: `ir_loader`, `ir_loader_v2`, `ir_loader_scene`, `ir_loader_widgets`, `anchor_solver`, `i18n`, `interaction`, `text_utf8`, `text_input`, `text_wrap`, `multiline_text`, `rich_text`, `bidi`, `virtual_list`, `draw_builder`, `draw_primitives`, `draw_viewport`
+- **Visuals, Motion & Frame**: `easing`, `animator`, `overlay`, `physics`, `frame_step`, `inspector`
+- **Layout & OS Core**: `flex_solver`, `grid_solver`, `breakpoint_solver`, `a11y_tree`, `split_dock`
+- **Reactive & Gestures**: `reactive`, `class_deltas`, `gesture_arena`, `gesture_recognizers`
+- **Tables, Forms & Documents**: `widgets_table`, `widgets_forms`, `document_view`
+- **2D (PixiJS-style) & 3D (Three.js-style) Scene Engines**: `math3d`, `mesh3d_forms`, `mesh_builders`, `scene2d`, `scene3d`, `art2d`
+- **Icons & Text Include**: `icon_draw`, `icon_fallback`, `icon_vec_a`, `icon_vec_b`, `text_area_scrollbars_inc` (include-expanded into `multiline_text`)
 
-### Layer 2.5: Pure Flutter-Style Declarative Widget Layer (`src/widgets/`, 7 modules)
+### Layer 2.5: Pure Flutter-Style Declarative Widget Layer (`src/widgets/`, 27 modules)
 Runs strictly inside the pure headless boundary (`contracts/` + `core/` only; `docs/13_FLUTTER_STYLE_WIDGET_SPEC.md`):
-- `constraints`, `widget_types`, `theme`, `flex_layout`, `reconciler`, `catalog`, `widgets`
+- `constraints`, `widget_types`, `theme`, `theme_ext`, `flex_leaf`, `flex_layout`, `flex_layout_ext`, `reconciler`, `reconciler_mount`, `reconciler_state`, `event_router`, `scope`, `catalog`, `catalog_chrome`, `catalog_surfaces`, `catalog_media`, `catalog_icons`, `scroll_widgets`, `gesture_dispatch`, `animation`, `navigator`, `notifier`, `semantics_widgets`, `document_widget`, `ir_hydrate`, `widgets_core`, `widgets`
 
-### Layer 3: Swappable Zero-SDL2 Native Backends (`src/backends/`)
-- **Display & Windowing (Zero SDL2)**: Linux Wayland (`wayland_abi`, `platform_wayland` + `EGL`), Linux X11/GLX (`platform_x11`, `platform_x11_multi`, `x11_clipboard_dnd`, `x11_gl_abi`), Windows (`win32_abi`, `platform_win32` + `WGL`), macOS (`cocoa_abi`, `platform_cocoa` + `NSOpenGL`), dispatched uniformly by `platform_native.nim`.
-- **4K HiDPI & 120Hz Rendering Contract**: Support fractional/integer DPI scales up to `4.0x` (`3840x2160+`), adaptive swap interval (`setSwapInterval`), FreeType full X+Y autohinting + outline-space bold (`font_ft_hinter.nim`, `font_harfbuzz.nim`, `2048x2048` atlas in `font_stb.nim`), pixel-snapped OpenGL 3.3 Core 2D SDF (`render_gl.nim`, `gl_shaders.nim`), hardware Blinn-Phong 3D mesh/depth pipeline (`render_gl_3d.nim`), and headless CPU software renderer (`render_software.nim`) parity.
+### Layer 3: Swappable Zero-SDL2 Native Backends (`src/backends/`, 64 modules)
+- **Display & Windowing (Zero SDL2)**: Linux Wayland (`wayland_abi`, `platform_wayland`, `platform_wayland_win`, `wayland_{load,probe,descriptors,clipboard,popup,text_input}` + `EGL`), Linux X11/GLX (`platform_x11`, `platform_x11_multi`, `platform_x11_win`, `platform_x11_popup`, `x11_clipboard_dnd`, `x11_gl_abi`), Windows (`win32_abi`, `platform_win32` + `WGL`; popup module currently broken pending BE-01), macOS (`cocoa_abi`, `platform_cocoa` + `NSOpenGL`), dispatched uniformly by `platform_native.nim`; legacy `platform_sdl`/`sdl_abi` retained for three demo apps.
+- **4K HiDPI & 120Hz Rendering Contract**: Support fractional/integer DPI scales up to `4.0x` (`3840x2160+`), adaptive swap interval (`setSwapInterval`), FreeType light hinting + stem darkening + HarfBuzz shaping (`font_ft_hinter.nim`, `font_harfbuzz.nim` wired via `font_metrics_inc.nim`/bootstrap; `font_faces_inc.nim`, `font_metrics_inc.nim`, `2048x2048` banded atlas in `font_stb.nim`), pixel-snapped OpenGL 3.3 Core 2D SDF (`render_gl.nim`, `gl_shaders*.nim`, `render_gl_layer.nim`), hardware Blinn-Phong + PBR 3D mesh/depth pipeline with shadows/MSAA (`render_gl_3d.nim`), headless CPU software renderer (`render_software.nim`), and optional partial Vulkan 1.x subset (`vulkan_*.nim`, `render_vulkan.nim`; see `docs/06` §7).
 
 ---
 
-## 4. Target Checklist for Future Clean-Room Ports (`targets/<lang>/`)
+## 4. Frozen-Spec Implementer Checklist (External Ports Only — Not an Active Roadmap)
 
-1. Implement all 14 contract modules, 29 pure headless core modules, and 7 declarative widget modules inside `targets/<lang>/` with zero FFI bindings.
-2. Provide deterministic mock `TextMeasurer` (`runeLen(text) * (fontSize * 0.5)`) and in-memory `ClipboardOps` passing **all 14 suites** in `spec/conformance/*.json` (`<= 0.01` float tolerance).
-3. Pass strict zero-warning compilation, register `-<lang>` in `src/cli/shapeshifter_cli.nim`, and document prerequisites in `targets/<lang>/README.md`.
+The Nim repository is the only maintained implementation (ADR-007). An external party choosing to implement the frozen contract should:
+
+1. Implement all 15 contract modules' value semantics, pure headless core behavior, and declarative widget behavior from the frozen schemas/conformance vectors with zero FFI bindings to Nim.
+2. Provide deterministic mock `TextMeasurer` (`runeLen(text) * (fontSize * 0.5)`, ignoring the optional `mono` flag) and in-memory `ClipboardOps` passing **all 18 suites** in `spec/conformance/*.json` (`<= 0.01` float tolerance).
+3. Follow `docs/13` and `spec/css_supported_subset.md` for widget/catalog/authoring behavior; there is no in-repo `targets/<lang>/` directory or CLI target registration (non-Nim CLI targets intentionally exit 2).

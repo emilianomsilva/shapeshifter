@@ -37,64 +37,66 @@ Empirical verification against **Nim 2.4.2** established three facts that every 
 | `--warningAsError:ImplicitCyclicImport:on` | Rejects cyclic module imports | Tangled architecture graphs |
 | `--warningAsError:UnknownNotes:on` | Rejects invalid warning/hint names in configs/pragmas | Silent typos in warning flags |
 | Debug: `--checks:on --assertions:on --stackTrace:on --lineTrace:on --debugger:native` | Full runtime bounds/overflow/nil checks + symbols | Immediate failure with exact line trace during tests |
-| Release: `--opt:size --checks:off --assertions:off --define:strip -flto=auto -ffunction-sections -fdata-sections -Wl,--gc-sections` (macOS: `-Wl,-dead_strip`) | Whole-program dead-code elimination & symbol stripping | Keeps single binary inside the **0.8-2.0 MB** MVP budget |
+| Release: `--opt:size --checks:off --assertions:off --stackTrace:off --lineTrace:off --define:strip` + GCC/Linux `-flto=auto -ffunction-sections -fdata-sections -Wl,--gc-sections` (macOS: `-Wl,-dead_strip`) | Whole-program dead-code elimination and size optimization; note `--define:strip` is only a symbol definition — explicit linker stripping `-Wl,-s` is added by `release_tiny` / `--tiny` (GNU-ld/GCC assumptions; see AUDIT CI-03) | Keeps single binaries inside the **0.8-2.0 MB** MVP budget |
 
 ---
 
 ## 3. Static Architecture Audit Gate (`tools/audit/audit.nim`)
 
-Two rules cannot be enforced reliably by the Nim compiler alone (verified empirically on Nim 2.4.2): rejecting bare `except:` blocks and rejecting `else:` catch-all branches on core enums. In addition, layer boundaries, file length ceilings, and zero-Node/Python rules are repository-level invariants.
+Two rules cannot be enforced reliably by the Nim compiler alone (verified empirically on Nim 2.4.2): rejecting bare `except:` blocks and rejecting `else:` catch-all branches on core enums. In addition, layer boundaries, file length ceilings, anti-drift claims, and zero-Node/Python rules are repository-level invariants.
 
-Phase 0 MUST implement `tools/audit/audit.nim` (pure Nim stdlib, <= 250 LOC), invoked automatically by `nimble audit` and `nimble gate`. It scans the repository and exits `1` with file + line number on ANY violation:
+`tools/audit/audit.nim` (split into `cfg_checks.nim`, `module_index.nim`, `layer_rules.nim`, `enum_variants.nim`, `drift_checks.nim`) is invoked by `nimble audit` and `nimble gate`. It scans the repository and exits `1` with file + line number on ANY violation:
 
 | Audit Check | Scope | Hard Failure Condition |
 |---|---|---|
-| **1. Layer Isolation** | `src/contracts/`, `src/core/` | Any import or token matching `sdl`, `opengl`, `gl`, `stb`, `backends`, `app`, `cli`, `osproc`, `httpclient`, `net`, `times`, `importc`, `passL`, `passC`, `emit`, `compile` (in `src/contracts/` also forbid `os`, `json`, `unicode`, `strutils`, `math`, `algorithm` — allow only `std/tables` and `std/options`). |
-| **2. Backend Boundary** | `src/backends/` | Any import of `core/`, `app/`, `cli/`, `tools/`. |
-| **3. Zero Node / Zero Python** | Entire repo (excluding `.git/`, `build/`) | Any `package.json`, `package-lock.json`, `pnpm-lock.yaml`, `requirements.txt`, `pyproject.toml`, `*.mjs`, `*.cjs`, `*.py`. |
-| **4. Warning Suppression Containment** | All `*.nim` files | Any `warning[` or `hint[` pragma with `: off` outside `src/backends/`. Inside `src/backends/`, allowed ONLY if the immediately preceding line is a `#` justification comment explaining the C FFI reason. |
-| **5. No Bare `except:`** | `src/`, `tools/`, `tests/` | Any line whose stripped code is `except:` (bare untyped catch). Must specify `except CatchableError` or concrete exception type. |
-| **6. Exhaustive Core Enum `case`** | `src/`, `tools/` | Any `case` block switching on a core enum expression (`kind`, `keyAction`, `overflowPolicy`, `textAlign`, `textVAlign`, `cursor`, `direction`, `targetLang`) that contains an `else:` branch. |
-| **7. File Size Ceiling** | All `*.nim` files in `src/`, `tools/` | **Error (exit 1)** if file > **450 lines**. **Advisory note** printed if file > **350 lines** (split before adding features). |
-| **8. No `--hints:off` Bypass** | `nim.cfg`, `shapeshifter.nimble`, scripts | Any occurrence of `--hints:off` outside documentation comments. |
+| **1. Layer Isolation** | All `*.nim` files via canonical module-index allowlists (`module_index.nim`, `layer_rules.nim`) | Any import/from/export/include violating layer allowlists: `src/contracts/` pure values (`std/tables`, optional `std/options` only); `src/core/` and `src/widgets/` pure stdlib allowlist with zero OS/FFI/backend/widget tokens; `src/backends/` never imports `core/`, `widgets/`, `app/`, `cli/`, `tools/`; `tools/extractor/` never imports `backends/`, `core/`, `widgets/`, `app/`, `cli/`; `src/cli/` never imports `backends/`, `app/`, `widgets/` and only `src/core/ir_loader*`; umbrella `src/shapeshifter.nim` never exports/imports backends/app/cli/tools. |
+| **2. Zero Node / Zero Python / Shell** | Entire repo (excluding `.git/`, `build/`) | Any forbidden repo file (`package.json`, `package-lock.json`, `pnpm-lock.yaml`, `requirements.txt`, `pyproject.toml`) or extension (`*.mjs`, `*.cjs`, `*.py`, `*.zip`, `*.sh`, `*.bat`, `*.cmd`, `*.ts`, `*.tsx`). JS is confined to `tools/wasm/`. |
+| **3. Warning Suppression Containment** | All `*.nim` files | Any `warning[` or `hint[` pragma with `: off` outside `src/backends/`. Inside `src/backends/`, allowed ONLY if the immediately preceding line is a `#` justification comment explaining the C FFI reason. |
+| **4. No Bare `except:`** | `src/`, `tools/`, `tests/` | Any line whose stripped code is `except:` (bare untyped catch). Must specify `except CatchableError` or concrete exception type. |
+| **5. Exhaustive Core Enum `case`** | `src/`, `tools/` | Any `case` block switching on a core enum (variants derived from contract enum declarations + explicit registry) that contains an `else:` branch. |
+| **6. File Size Ceiling** | `src/`, `tools/`, `tests/` `*.nim` files | **Error (exit 1)** if a `src/`/`tools/` `.nim` file or any test `.nim` file > **450 lines**. **Advisory note** printed if a `src/`/`tools/` file > **350 lines** (split before adding features). `tests/` has only the hard cap. Include-expanded units currently print a note rather than failing (TA-07). |
+| **7. Strict Config & Tooling Guards** | `nim.cfg`, `shapeshifter.nimble`, `tools/wasm/nim_wasm.cfg` | Missing/weakened required `nim.cfg` strictness tokens or `:off` demotions; `--hints:off` anywhere outside docs comments; third-party `requires`; `nim_wasm.cfg` missing load-bearing builder tokens. |
+| **8. Anti-Drift Guards** | Docs/spec/runner/fixtures | Every `wk*` widget kind present in `docs/13`, `docs/WIDGET_QUICKREF.md`, `spec/widgets_catalog.json`; README conformance fractions equal the JSON suite count (18); ADR range matches ADR file count; AGENTS `src/core` file count matches actual; docs/03 + CONTRIBUTING suite-count tokens match conformance count; fixture `MANIFEST.txt` FNV-1a hashes for showcase screens; `tests/test_conformance.nim` `Suite()` call count matches JSON files. |
 
 ---
 
 ## 4. Coding Standards by Layer
 
-### Pure Layers (`src/contracts/`, `src/core/`, `tools/extractor/`, `tools/audit/`, `src/cli/`)
+### Pure Layers (`src/contracts/`, `src/core/`, `src/widgets/`, `tools/extractor/`, `tools/audit/`, `src/cli/`)
 - **Zero** `{.push warning[...]: off.}` or `{.push hint[...]: off.}` pragmas.
-- **Zero** `cast[...]` expressions (use explicit safe bit shifts `shl`/`shr`/`and`/`or` for WebSocket framing and SHA-1).
-- Use `func` (pure, checked by `--experimental:strictFuncs`) for all geometry, anchor math, hit-testing, UTF-8 rune stepping, i18n lookup/formatting/overflow, `VirtualList` calculations, and `DrawCmd` building.
+- **Zero** `cast[...]` expressions outside the narrow FFI/ABI boundary (use explicit safe bit shifts `shl`/`shr`/`and`/`or` for WebSocket framing and SHA-1).
+- Use `func` (pure, checked by `--experimental:strictFuncs`) for all geometry, anchor math, hit-testing, UTF-8 rune stepping, i18n lookup/formatting/overflow, `VirtualList` calculations, widget layout, and `DrawCmd` building.
 - Construct every contract struct using **named fields** (`Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8)`).
 - Handle every variant of core enums explicitly; never use `else: discard`.
 
 ### C FFI Layer (`src/backends/` ONLY)
-- Wrap only the minimal C API surface needed (~15-35 symbols across SDL2, OpenGL 3.3, and `stb_truetype`).
+- Wrap only the C API surface needed for dynamically loaded OS/GPU/font/image/icon libraries (SDL2 fallback, OpenGL 3.3/EGL/GLX, Wayland/X11, Win32/Cocoa, Vulkan, FreeType/HarfBuzz, vendored `stb_*`).
 - Place the exact upstream C function signature in a comment immediately above every `{.importc: "...".}` declaration.
 - Expose Nim-style `camelCase` wrappers (`sdlInit`, `glScissor`, `stbttInitFont`) so `--styleCheck:error` stays enabled globally.
 - If a C header triggers an unavoidable warning, isolate it to the smallest possible `{.push warning[SpecificName]: off.} ... {.pop.}` block with a 1-line `#` justification comment right above it.
 
 ---
 
-## 5. Automated CI Quality Gate Commands
+## 5. Automated Quality Gate Commands
 
-Before any milestone or task is marked complete, ALL commands below must exit `0`:
+`nimble gate` is the single blocking local gate. It runs:
 
 ```bash
-# 1. Static architecture, boundary, line-count, bare-except, and enum audit
-nimble audit
+nimble audit                              # 1. static architecture + anti-drift audit
+nimble test                               # 2. 37 unit test suites under tests/test_all.nim
+nimble conformance                        # 3. all 18 JSON conformance suites
+nim c -r tests/test_wasm_api.nim          # 4. native WASM ABI logic test
+nim check templates/contracts_reference.nim
+nim check templates/cdp_extractor_skeleton.nim
+nimble check_apps_compile                 # 5. compile 8 demo app mains against fixtures
+```
 
-# 2. Strict headless unit tests (no GPU / display required)
-nimble test
+Separate (not part of `nimble gate`) verification commands:
 
-# 3. Universal language-agnostic JSON conformance suite (all 18 suites)
-nimble conformance
-
-# 4. Unified CLI build & live HTML -> IR extraction + schema validation
-nimble extract
-
-# 5. Release binary build + footprint verification (< 2.0 MB stripped)
-nimble release
-ls -lh build/bin/shapeshifter_app
+```bash
+nimble extract       # live Chrome extraction of 7 ui/*.html screens + validation
+nimble test_live     # live headless Chrome CDP integration tests (needs Chrome)
+nimble cross_check   # Windows/macOS compile-only checks of backend branches
+nimble release       # release binary build + footprint check (< 2.0 MB)
+nimble release_tiny  # linker-stripped size-optimized build
 ```

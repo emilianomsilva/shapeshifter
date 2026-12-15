@@ -39,13 +39,23 @@ Input: ui/main.html
   +-> 6. Sample Viewport R1 (default 1000x700)
   |      `Emulation.setDeviceMetricsOverride(w1, h1, deviceScaleFactor=1, mobile=false)`.
   |      Wait 2 `requestAnimationFrame` ticks for layout settle.
-  |      Discover all elements matching `[data-panel],[data-id],[data-input],[data-viewport]`
-  |      in exact DOM paint order; assign temporary `data-ss-idx="0".."N-1"`.
-  |      Reject duplicate IDs or multi-tag elements immediately.
+  |      Discover all tagged elements matching the v2 selector set:
+  |      `data-panel`, `data-id`, `data-input`, `data-viewport`, `data-scene2d`,
+  |      `data-scene3d`, `data-textarea`, `data-rich`, `data-table`,
+  |      `data-checkbox`, `data-radio`, `data-select`, `data-slider`.
+  |      Assign temporary `data-ss-idx="0".."N-1"` in stable z-order/DOM order.
+  |      Reject duplicate IDs or multi-tag elements immediately; skip
+  |      `display:none` interactive nodes with a warning.
   |      Capture screen metadata, `parentClipId`, `baseRect` (R1), text/placeholder,
-  |      i18n keys, overflow policy, viewport `--ss-*` tokens, and `styleNormal`.
-  |      For interactive nodes (`button`, `textInput`), force `:hover`, `["hover","active"]`,
-  |      and `:focus` via `CSS.forcePseudoState`, read computed styles, then clear to `[]`.
+  |      i18n keys, overflow policy, viewport `--ss-*` tokens, links/readOnly,
+  |      table/form/rich/textarea/widgetHint/scene payloads, ARIA/a11y fields,
+  |      themeTokens/lightThemeTokens, and `styleNormal` (incl. radii, edge
+  |      borders, shadow(s), gradient, transform, letterSpacing, monospace,
+  |      outline fields).
+  |      For interactive nodes (`button`, `textInput`, `textArea`, `checkbox`,
+  |      `radio`, `select`, `slider`), force `:hover`, `["hover","active"]`
+  |      (non-textInput), and `["focus","focus-visible"]` via
+  |      `CSS.forcePseudoState`, read computed styles, then clear to `[]`.
   |
   +-> 7. Sample Viewport R2 (default 1200x800)
   |      `Emulation.setDeviceMetricsOverride(w2, h2, deviceScaleFactor=1, mobile=false)`.
@@ -55,8 +65,9 @@ Input: ui/main.html
   +-> 8. anchor_infer.nim
   |      Compute linear anchor coefficients `(ax, ay, aw, ah)` + snap clean fractions.
   |
-  +-> 9. ir_validator.nim
-  |      Validate every schema rule & semantic invariant in `spec/ir_schema_v1.json`.
+  +-> 9. ir_validator.nim + ir_validator_strict*.nim + ir_validator_widgets.nim
+  |      Validate schema rules, strict unknown-key/version checks, scene/theme
+  |      payloads, and semantic invariants for IR v1/v2 JSON.
   |
   +-> 10. Write formatted `*.ssir.json` (UTF-8, 2-space indent) and exit 0.
 ```
@@ -153,18 +164,23 @@ Because CDP listens on local loopback `ws://127.0.0.1:<port>` (plaintext TCP, no
 
 ### 4.3 Pseudo-State Style Baking
 1. Call `DOM.getDocument({"depth": -1})` -> `rootNodeId`.
-2. For each interactive node (`kind` in `{"button", "textInput"}`):
+2. For each interactive node (`kind` in `{"button", "textInput", "textArea", "checkbox", "radio", "select", "slider"}`):
    - Call `DOM.querySelector({"nodeId": rootNodeId, "selector": "[data-ss-idx=\"" & $idx & "\"]"})` -> `nodeId`.
    - Capture `styleHover`: `CSS.forcePseudoState({"nodeId": nodeId, "forcedPseudoClasses": ["hover"]})` -> evaluate computed style.
-   - If `kind == "button"`: capture `styleActive` with `forcedPseudoClasses: ["hover", "active"]` (real clicks also hover the element).
-   - Capture `styleFocus` with `forcedPseudoClasses: ["focus"]`.
+   - If `kind != "textInput"`: capture `styleActive` with `forcedPseudoClasses: ["hover", "active"]` (real clicks also hover the element).
+   - Capture `styleFocus` with `forcedPseudoClasses: ["focus", "focus-visible"]`.
    - **Always reset**: `CSS.forcePseudoState({"nodeId": nodeId, "forcedPseudoClasses": []})`.
+   - Non-support note: `::before`/`::after` content is not extracted (reported as a warning). Pseudo-state styles for panels/tables/rich text/viewports are not captured.
 
 ### 4.4 CSS Property & Unit Normalization (Inside Browser `Runtime.evaluate`)
 - **Colors**: parse `rgb(r, g, b)` and `rgba(r, g, b, a)` (and CSS Color 4 space syntax `rgb(r g b / a)`) into `{r, g, b, a}` integers `0..255` (`a = Math.round(alpha * 255)`). To normalize custom properties (`--ss-selection-color`, `--ss-row-hover`, `--ss-row-selected`, `--ss-scrollbar-thumb`), assign them briefly to an off-screen probe element's `color` property so Chrome itself resolves hex, `rgb()`, `rgba()`, and `var(...)` into canonical `rgb()`/`rgba()`!
-- **Uniform borders (MVP v1)**: inspect `borderTopWidth`, `borderRightWidth`, `borderBottomWidth`, `borderLeftWidth` (forcing width to `0` when corresponding `border*Style === "none"`). If all four sides have equal positive width, emit that `borderWidth` and `borderTopColor`; otherwise emit `borderWidth: 0.0` (single-edge borders are deferred to Phase 7 IR v2).
+- **Borders & radii**: inspect `borderTopWidth`, `borderRightWidth`, `borderBottomWidth`, `borderLeftWidth` (forcing width to `0` when corresponding `border*Style === "none"`). If all four sides have equal positive width and color, emit that `borderWidth` and `borderTopColor`; otherwise emit `borderWidth: 0.0` plus `edgeWidths`/`edgeColors` (per-edge borders). Asymmetric radii emit `radii` (`CornerRadii`) in addition to uniform `radius`.
+- **Shadows, gradients, transforms**: all `box-shadow` layers emit `shadows[]` (first also mirrored to legacy `shadow` only when single); first `linear-gradient`/`radial-gradient` layer emits `gradient`; `translate`/`scale` transforms emit `transform`; rotation/skew is approximated as scale+translate with a warning. Multi-layer gradients report a warning (first layer only).
 - **Line height**: if `cs.lineHeight === "normal"`, set `lineHeight = fontSize * 1.2`; else `parseFloat(cs.lineHeight)`.
 - **Font weight**: parse integer `100..900` (`"normal"` -> `400`, `"bold"` -> `700`).
+- **Letter spacing / monospace / outline**: non-zero `letter-spacing` emits `letterSpacing` px; monospace font stacks (`monospace`, Courier, Consolas, Menlo, DejaVu/Liberation Mono, JetBrains Mono, Fira Code, etc.) emit `monospace: true`; visible `outline` (`outline-style != none` with positive width) emits `outlineColor`, `outlineWidth`, `outlineOffset`.
+- **Read-only / a11y**: `readonly`/`data-readonly="true"` emits `readOnly: true`; `role`/heading tag fallback maps into the full 14-value `A11yRole` label set; `aria-label`/`alt` -> `a11yLabel`, `aria-description`/`data-a11y-hint` -> `a11yHint`, `aria-valuetext`/`data-a11y-value` -> `a11yValue`.
+- **Non-support warnings**: multiple shadows are now extracted; unsupported background-images, approximated rotations/skews, pseudo-element content, iframes, non-scene canvases, shadow DOM roots, skipped hidden interactive nodes, and SVG flattening limits (text/defs ignored, polylines lose true curves) are reported on stderr as `EXTRACT WARNING:` without failing extraction. Pseudo-element content, shadow DOM, iframes, and cross-document canvas/CSS SVG DOM remain explicit non-support.
 - **Overflow policy**: read `data-overflow`: `"ellipsis"` -> `"ellipsis"`, `"clip"` -> `"clip"`, `"shrink"` or `"shrinkToFit"` -> `"shrinkToFit"`. Defaults: `"clip"` for `textInput`, `"ellipsis"` for `panel`/`button`/`viewport`.
 - **Vertical alignment (`textVAlign`)**: read `data-valign` (`"top"` | `"center"`). Default: `"center"` for `button`, `textInput`, and flex-centered panels (`display.includes("flex") && alignItems === "center"`); `"top"` otherwise.
 - **`minW` / `minH`**: parse `cs.minWidth` and `cs.minHeight` if numeric px (`> 0`), else `0.0`.
@@ -202,20 +218,22 @@ All math uses IEEE-754 `float32`. Conformance suite: [spec/conformance/test_anch
 
 ---
 
-## 6. Build-Time Validation Rules (`tools/extractor/ir_validator.nim`)
+## 6. Build-Time Validation Rules (`tools/extractor/ir_validator*.nim`)
 
 `shapeshifter validate <file.ssir.json>` (and the final step of `extract`) MUST exit `1` with an actionable plain-English error if ANY of these fail:
 
 1. Invalid JSON syntax or root is not an object.
-2. `schemaVersion != "1.0.0"`.
+2. `schemaVersion` is neither `"1.0.0"` nor `"2.0.0"` (v1-labelled files may not use v2-only keys/kinds).
 3. `screenId` is empty or does not match `^[A-Za-z_][A-Za-z0-9_.-]*$`.
 4. `refW1 <= 0`, `refH1 <= 0`, `refW2 <= 0`, `refH2 <= 0`, `refW1 == refW2`, or `refH1 == refH2`.
 5. `minWindowW < 1` or `minWindowH < 1`.
 6. Any node has an empty `id`, invalid `id` pattern, or duplicate `id`.
-7. Any node has unknown `kind`, `overflowPolicy`, `textAlign`, `textVAlign`, or `cursor` enum string.
-8. Any `button`, `textInput`, or `viewport` node has `baseRect.w <= 0` or `baseRect.h <= 0`.
+7. Any node has unknown `kind` (15 kinds: `panel`, `button`, `textInput`, `viewport`, `textArea`, `richText`, `table`, `checkbox`, `radio`, `select`, `slider`, `switch`, `progress`, `icon`, `document`), `overflowPolicy`, `textAlign`, `textVAlign`, `cursor`, `a11yRole`, or other enum string outside the schema.
+8. Any non-panel node has `baseRect.w <= 0` or `baseRect.h <= 0` (needs-positive check covers button/textInput/viewport/textArea/richText/table/checkbox/radio/select/slider/switch/progress/icon/document).
 9. Any `viewport` node is missing the `viewport` object or has `viewport.rowHeight <= 0`.
 10. Any `Color` channel (`r`, `g`, `b`, `a`) is outside integer range `0..255`.
-11. Any `VisualStyle` has `fontSize <= 0`, `lineHeight <= 0`, `fontWeight` outside `100..900`, `opacity` outside `0.0..1.0`, `borderWidth < 0`, `radius < 0`, or negative padding.
+11. Any `VisualStyle` has `fontSize <= 0`, `lineHeight <= 0`, `fontWeight` outside `100..900`, `opacity` outside `0.0..1.0`, `borderWidth < 0`, `radius < 0`, negative padding, bad shadows/outline/radii/edge fields, or unknown keys.
 12. `nodes[i].zOrder < nodes[i - 1].zOrder` (must be monotonically non-decreasing).
 13. Any non-empty `parentClipId` does not reference an earlier node's `id` (`index < i`).
+14. Strict pass: unknown keys per object type, dangling `parentId`/`imageId`/animation-name references, duplicate image/animation names, non-finite numbers, empty `nodes`, invalid `widgetHint` enums (`widgetKind`, `variant`, `crossAlign`, `mainAlign`, `docBlocks.kind`), invalid `VectorPathOp`/`Transform2D`/`IconSpec` fields, invalid scene2d/scene3d objects or keys, and invalid/unknown theme-token keys.
+15. `ir_validator_widgets.nim` validates `TableSpec`, `FormControlSpec`, theme token types/ranges, and structured 2D/3D scene payloads (including material metallic/roughness range, shadow flags, custom-mesh index bounds).

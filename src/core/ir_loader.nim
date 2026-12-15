@@ -1,7 +1,7 @@
 ## Pure headless ScreenIR parser & validator (no OS/file I/O imports).
 ## Layer 2 (core): imports contracts and pure stdlib (json, sets, strformat, unicode) only.
 
-import std/[json, sets, strformat, unicode]
+import std/[json, sets, strformat, strutils, unicode]
 import contracts/[animation_types, geometry, layout_types, nodes, scene_types, style, typography_types, widget_types]
 import ./[class_deltas, ir_loader_scene, ir_loader_v2, ir_loader_widgets]
 
@@ -140,6 +140,41 @@ proc parseGradient(n: JsonNode): GradientSpec =
     stops: stops
   )
 
+func parseVectorOpKind(s: string): VectorOpKind =
+  case s
+  of "polyline", "voPolyline": voPolyline
+  of "quad", "voQuad": voQuad
+  of "cubic", "voCubic": voCubic
+  of "arc", "voArc": voArc
+  else: raise newException(ValueError, fmt"Unknown vector opKind: {s}")
+
+func parseStrokeCap(s: string): int32 =
+  case s
+  of "", "butt": 0'i32
+  of "round": 1'i32
+  of "square": 2'i32
+  else: raise newException(ValueError, fmt"Unknown strokeCap: {s}")
+
+func parseStrokeJoin(s: string): int32 =
+  case s
+  of "", "miter": 0'i32
+  of "round": 1'i32
+  of "bevel": 2'i32
+  else: raise newException(ValueError, fmt"Unknown strokeJoin: {s}")
+
+func parseIconKind(s: string): IconKind =
+  try:
+    result = parseEnum[IconKind](s)
+  except ValueError:
+    raise newException(ValueError, fmt"Unknown icon kind: {s}")
+
+func parseIconSource(s: string): IconSourceKind =
+  case s
+  of "iksVector", "vector": iksVector
+  of "iksGlyph", "glyph": iksGlyph
+  of "iksImage", "image": iksImage
+  else: raise newException(ValueError, fmt"Unknown icon source: {s}")
+
 proc parseSvgPaths(arr: JsonNode): seq[VectorPathOp] =
   if arr == nil or arr.kind != JArray:
     return @[]
@@ -151,12 +186,31 @@ proc parseSvgPaths(arr: JsonNode): seq[VectorPathOp] =
     for v in ptsArr:
       pts.add(numF32(v))
     result.add(VectorPathOp(
+      opKind: (if p.hasKey("opKind"): parseVectorOpKind(p["opKind"].getStr()) else: voPolyline),
       points: pts,
       closed: p["closed"].getBool(),
       fillColor: parseColor(p["fillColor"]),
       strokeColor: parseColor(p["strokeColor"]),
-      strokeWidth: max(0.0'f32, numF32(p["strokeWidth"]))
+      strokeWidth: max(0.0'f32, numF32(p["strokeWidth"])),
+      strokeCap: (if p.hasKey("strokeCap"): parseStrokeCap(p["strokeCap"].getStr()) else: 0'i32),
+      strokeJoin: (if p.hasKey("strokeJoin"): parseStrokeJoin(p["strokeJoin"].getStr()) else: 0'i32)
     ))
+
+proc parseIconSpec(n: JsonNode): IconSpec =
+  if n == nil or n.kind != JObject:
+    raise newException(ValueError, "Expected IconSpec JSON object.")
+  result = IconSpec(
+    kind: (if n.hasKey("kind"): parseIconKind(n["kind"].getStr()) else: ikNone),
+    source: (if n.hasKey("source"): parseIconSource(n["source"].getStr()) else: iksVector),
+    codepoint: (if n.hasKey("codepoint"): int32(n["codepoint"].getBiggestInt()) else: 0'i32),
+    fontRole: (if n.hasKey("fontRole"): int32(n["fontRole"].getBiggestInt()) else: 0'i32),
+    paths: (if n.hasKey("paths"): parseSvgPaths(n["paths"]) else: @[]),
+    viewBoxW: (if n.hasKey("viewBoxW"): numF32(n["viewBoxW"]) else: 0.0'f32),
+    viewBoxH: (if n.hasKey("viewBoxH"): numF32(n["viewBoxH"]) else: 0.0'f32),
+    imageId: n.getOrDefault("imageId").getStr(""),
+    useCurrentColor: n.getOrDefault("useCurrentColor").getBool(false),
+    mirrorRtl: n.getOrDefault("mirrorRtl").getBool(false)
+  )
 
 proc parseVisualStyle(n: JsonNode): VisualStyle =
   if n == nil or n.kind != JObject:
@@ -174,6 +228,8 @@ proc parseVisualStyle(n: JsonNode): VisualStyle =
     fontSize: clamp(numF32(n["fontSize"]), 0.0'f32, 512.0'f32), # audit hardening: bound rasterizer input
     lineHeight: numF32(n["lineHeight"]),
     fontWeight: int32(fw),
+    letterSpacing: (if n.hasKey("letterSpacing"): numF32(n["letterSpacing"]) else: 0.0'f32),
+    monospace: n.getOrDefault("monospace").getBool(false),
     opacity: numF32(n["opacity"]),
     padding: parseEdgeInsets(n["padding"]),
     textAlign: parseTextAlign(n["textAlign"].getStr()),
@@ -183,6 +239,14 @@ proc parseVisualStyle(n: JsonNode): VisualStyle =
     edgeWidths: (if n.hasKey("edgeWidths"): parseEdgeInsets(n["edgeWidths"]) else: EdgeInsets()),
     edgeColors: (if n.hasKey("edgeColors"): parseEdgeColors(n["edgeColors"]) else: EdgeColors()),
     shadow: (if n.hasKey("shadow"): parseBoxShadow(n["shadow"]) else: BoxShadow()),
+    shadows: (if n.hasKey("shadows") and n["shadows"].kind == JArray:
+                var ss: seq[BoxShadow] = @[]
+                for s in n["shadows"]: ss.add(parseBoxShadow(s))
+                ss
+              else: @[]),
+    outlineColor: (if n.hasKey("outlineColor"): parseColor(n["outlineColor"]) else: Color()),
+    outlineWidth: (if n.hasKey("outlineWidth"): max(0.0'f32, numF32(n["outlineWidth"])) else: 0.0'f32),
+    outlineOffset: (if n.hasKey("outlineOffset"): numF32(n["outlineOffset"]) else: 0.0'f32),
     gradient: (if n.hasKey("gradient"): parseGradient(n["gradient"]) else: GradientSpec(kind: gkNone, stops: @[])),
     hasTransform: n.hasKey("transform"),
     transform: (if n.hasKey("transform"): parseTransform2D(n["transform"]) else: IdentityTransform)
@@ -295,7 +359,9 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
       minFontSize: numF32(n["minFontSize"]),
       textVAlign: parseTextVAlign(n["textVAlign"].getStr()),
       cursor: parseCursorKind(n["cursor"].getStr()),
-      disabled: n["disabled"].getBool(), visible: isVis,
+      disabled: n["disabled"].getBool(),
+      readOnly: (if n.hasKey("readOnly"): n["readOnly"].getBool() else: false),
+      visible: isVis,
       viewport: vpSpec,
       imageId: (if n.hasKey("imageId"): n["imageId"].getStr() else: ""),
       svgPaths: (if n.hasKey("svgPaths"): parseSvgPaths(n["svgPaths"]) else: @[]),
@@ -310,6 +376,9 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
       baseFlexItem: fiSpec, flexItem: fiSpec, breakpoints: bpList,
       a11yRole: (if n.hasKey("a11yRole"): n["a11yRole"].getStr() else: ""),
       a11yLabel: (if n.hasKey("a11yLabel"): n["a11yLabel"].getStr() else: ""),
+      a11yHint: (if n.hasKey("a11yHint"): n["a11yHint"].getStr() else: ""),
+      a11yValue: (if n.hasKey("a11yValue"): n["a11yValue"].getStr() else: ""),
+      icon: (if n.hasKey("icon"): parseIconSpec(n["icon"]) else: IconSpec()),
       bindKey: (if n.hasKey("bindKey"): n["bindKey"].getStr() else: ""),
       bindAttr: parseBindTarget(bindAttrStr),
       activeClasses: actCls, classDeltas: clsDeltas,

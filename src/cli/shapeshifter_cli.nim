@@ -37,7 +37,7 @@ Usage:
   shapeshifter validate <file.ssir.json>
   shapeshifter build [-nim | --target=<lang>] [--release] [--tiny]
   shapeshifter check [-nim | --target=<lang>]
-  shapeshifter widgets [--json]
+  shapeshifter widgets [--json]        Machine-readable widget catalog
   shapeshifter --version | -v
   shapeshifter --help | -h
 

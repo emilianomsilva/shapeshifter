@@ -18,15 +18,16 @@ const
     "id", "kind", "zOrder", "parentClipId", "parentId", "baseRect", "anchor",
     "styleNormal", "styleHover", "styleActive", "styleFocus", "text", "i18nKey",
     "placeholder", "placeholderI18nKey", "placeholderColor", "overflowPolicy",
-    "minFontSize", "textVAlign", "cursor", "disabled", "visible", "viewport",
-    "a11yRole", "a11yLabel", "bindKey", "bindAttr", "activeClasses",
-    "classDeltas", "dockZone", "dockTitle", "splitRatio", "overlay",
+    "minFontSize", "textVAlign", "cursor", "disabled", "readOnly", "visible", "viewport",
+    "a11yRole", "a11yLabel", "a11yHint", "a11yValue", "icon", "bindKey", "bindAttr",
+    "activeClasses", "classDeltas", "dockZone", "dockTitle", "splitRatio", "overlay",
     "overlayInitialOpen", "imageId", "transitions", "animation", "spans",
     "svgPaths", "breakpoints", "layout", "flexItem", "textArea", "table", "form",
     "scene2d", "scene3d", "widgetHint"
   ]
   V2OnlyNodeKeys* = [
-    "parentId", "a11yRole", "a11yLabel", "bindKey", "bindAttr", "activeClasses",
+    "parentId", "a11yRole", "a11yLabel", "a11yHint", "a11yValue", "icon", "readOnly",
+    "bindKey", "bindAttr", "activeClasses",
     "classDeltas", "dockZone", "dockTitle", "splitRatio", "overlay",
     "overlayInitialOpen", "imageId", "transitions", "animation", "spans",
     "svgPaths", "breakpoints", "layout", "flexItem", "textArea", "table", "form",
@@ -36,10 +37,15 @@ const
   StyleKeys* = [
     "bgColor", "borderColor", "textColor", "selectionColor", "borderWidth",
     "radius", "radii", "edgeWidths", "edgeColors", "fontSize", "lineHeight",
-    "fontWeight", "opacity", "padding", "textAlign", "gradient", "shadow",
+    "fontWeight", "letterSpacing", "monospace", "opacity", "padding", "textAlign",
+    "gradient", "shadow", "shadows", "outlineColor", "outlineWidth", "outlineOffset",
     "transform"
   ]
-  V2OnlyStyleKeys* = ["radii", "edgeWidths", "edgeColors", "gradient", "shadow", "transform"]
+  V2OnlyStyleKeys* = [
+    "radii", "edgeWidths", "edgeColors", "gradient", "shadow", "shadows",
+    "outlineColor", "outlineWidth", "outlineOffset", "letterSpacing", "monospace",
+    "transform"
+  ]
   AnchorKeys* = ["ax", "ay", "aw", "ah", "minW", "minH"]
   RectKeys* = ["x", "y", "w", "h"]
   ColorKeys* = ["r", "g", "b", "a"]
@@ -90,12 +96,15 @@ const
   ]
   GridTrackKeys* = ["kind", "value"]
   FlexItemKeys* = ["grow", "shrink", "basis", "minW", "minH", "maxW", "maxH", "order", "colSpan", "rowSpan"]
-  TextAreaKeys* = ["showLineNumbers", "wordWrap", "gutterWidth", "lineNumberBgColor", "lineNumberColor"]
-  VectorOpKeys* = ["points", "closed", "fillColor", "strokeColor", "strokeWidth"]
+  TextAreaKeys* = ["showLineNumbers", "wordWrap", "gutterWidth", "lineNumberBgColor",
+                   "lineNumberColor", "currentLineHighlight"]
+  VectorOpKeys* = ["opKind", "points", "closed", "fillColor", "strokeColor",
+                   "strokeWidth", "strokeCap", "strokeJoin"]
   ShadowKeys* = ["offsetX", "offsetY", "blurRadius", "spreadRadius", "color", "inset"]
   GradientKeys* = ["kind", "angleDeg", "cx", "cy", "stops"]
   GradientStopKeys* = ["offset", "color"]
-  TransformKeys* = ["translateX", "translateY", "scaleX", "scaleY"]
+  TransformKeys* = ["translateX", "translateY", "scaleX", "scaleY",
+                    "rotationRad", "originX", "originY"]
   CornerRadiiKeys* = ["topLeft", "topRight", "bottomRight", "bottomLeft"]
   BezierKeys* = ["x1", "y1", "x2", "y2"]
 
@@ -160,6 +169,16 @@ proc checkColorStrict*(c: JsonNode; path: string; errs: var seq[string]) =
     elif n.getBiggestInt() < 0 or n.getBiggestInt() > 255:
       errs.add(fmt"{path}.{ch}: color value outside 0..255.")
 
+proc checkShadowStrict*(sh: JsonNode; sp: string; errs: var seq[string]) =
+  if sh == nil or sh.kind != JObject: return
+  checkUnknownKeys(sh, sp, ShadowKeys, errs)
+  discard numField(sh, "offsetX", sp, errs)
+  discard numField(sh, "offsetY", sp, errs)
+  discard numField(sh, "blurRadius", sp, errs, 0.0)
+  discard numField(sh, "spreadRadius", sp, errs)
+  boolField(sh, "inset", sp, errs)
+  if sh.hasKey("color"): checkColorStrict(sh["color"], sp & ".color", errs)
+
 proc checkTransformStrict*(t: JsonNode; path: string; errs: var seq[string]) =
   if t == nil or t.kind != JObject:
     errs.add(fmt"{path}: expected Transform2D object.")
@@ -219,14 +238,19 @@ proc checkStyleStrict*(st: JsonNode; path: string; isV1: bool; errs: var seq[str
   if st.hasKey("shadow"):
     let sh = st["shadow"]
     if sh.kind == JObject:
-      let sp = path & ".shadow"
-      checkUnknownKeys(sh, sp, ShadowKeys, errs)
-      discard numField(sh, "offsetX", sp, errs)
-      discard numField(sh, "offsetY", sp, errs)
-      discard numField(sh, "blurRadius", sp, errs, 0.0)
-      discard numField(sh, "spreadRadius", sp, errs)
-      boolField(sh, "inset", sp, errs)
-      if sh.hasKey("color"): checkColorStrict(sh["color"], sp & ".color", errs)
+      checkShadowStrict(sh, path & ".shadow", errs)
+  if st.hasKey("shadows"):
+    let arr = st["shadows"]
+    if arr.kind != JArray:
+      errs.add(fmt"{path}.shadows: expected array of BoxShadow objects.")
+    else:
+      for i in 0 ..< arr.len:
+        checkShadowStrict(arr[i], fmt"{path}.shadows[{i}]", errs)
+  if st.hasKey("letterSpacing"): discard numField(st, "letterSpacing", path, errs)
+  if st.hasKey("monospace"): boolField(st, "monospace", path, errs)
+  if st.hasKey("outlineColor"): checkColorStrict(st["outlineColor"], path & ".outlineColor", errs)
+  discard numField(st, "outlineWidth", path, errs, 0.0)
+  discard numField(st, "outlineOffset", path, errs)
   if st.hasKey("gradient"):
     let g = st["gradient"]
     if g.kind == JObject:

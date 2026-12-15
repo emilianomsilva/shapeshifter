@@ -16,14 +16,11 @@ You only need **three free tools** installed on your build computer (your end us
 1. **Nim 2.x** (the compiler that creates the tiny native app):
    - Linux/macOS: `curl https://nim-lang.org/choosenim/init.sh -sSf | sh`
    - Windows: download installer from `https://nim-lang.org/install_windows.html`
-   - Verify by running: `nim --version` (must show `2.0.0` or newer).
+   - Verify by running: `nim --version` (must show `2.4.0` or newer; verified on `2.4.2`).
 2. **Google Chrome, Chromium, Brave, or Microsoft Edge** (used only during `nimble extract` to measure your HTML layout — zero Python, zero Node.js required).
-3. **SDL2 development library** (used by the MVP window/graphics layer):
-   - Ubuntu / Debian: `sudo apt install libsdl2-dev`
-   - Fedora: `sudo dnf install SDL2-devel`
-   - Arch: `sudo pacman -S sdl2`
-   - macOS: `brew install sdl2`
-   - Windows (MSYS2 MinGW64): `pacman -S mingw-w64-x86_64-SDL2`
+3. **Graphics runtime for running desktop apps** (not needed to build or test):
+   - Native Linux apps use the distribution's X11/GLX or Wayland/EGL libraries (loaded at runtime) and need **no SDL2**.
+   - The legacy SDL2 demo apps (`main`, `showcase_main`, `pipeline_main`) dynamically load `libSDL2-2.0.so.0` at runtime; install your distro's SDL2 package (e.g. `libsdl2-2.0-0` on Debian/Ubuntu, `sdl2` on Arch, `brew install sdl2` on macOS, MSYS2 `SDL2` on Windows) only if you run those.
 
 ---
 
@@ -34,9 +31,9 @@ Every command runs from inside the `shapeshifter/` project folder:
 | Command | Plain-English Meaning | When to Run It |
 |---|---|---|
 | `nimble extract` | Reads `ui/main.html` in invisible Chrome and generates `build/main.ssir.json`. | Whenever you edit `ui/main.html`. |
-| `nimble gate` | Runs every automated rule, unit test, and cross-language accuracy test. | After every change (your AI agent runs this automatically). |
+| `nimble gate` | Runs the static audit, all 37 unit test suites, all 18 conformance suites, WASM ABI tests, template checks, and app compile checks. | After every change (your AI agent runs this automatically). |
 | `nimble dev` | Extracts the UI, runs all tests, and opens your live native app window. | Day-to-day testing while building features. |
-| `nimble release` | Builds your final stripped ~1-2 MB executable at `build/bin/shapeshifter_app`. | When you are ready to share or ship your app. |
+| `nimble release` / `nimble release_tiny` | Builds your ~1-2 MB executable at `build/bin/shapeshifter_app` (release_tiny adds explicit linker stripping `-Wl,-s` and size flags). | When you are ready to share or ship your app. |
 | `git status` | Shows which files changed so you can save a clean snapshot (`git commit`). | After each finished phase or feature. |
 
 ---

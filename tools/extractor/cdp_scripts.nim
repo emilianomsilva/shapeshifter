@@ -94,7 +94,7 @@ function ssReadVisualStyle(el, probe) {
   const rbr = Math.max(0, parseFloat(cs.borderBottomRightRadius) || 0);
   const rbl = Math.max(0, parseFloat(cs.borderBottomLeftRadius) || 0);
   const needsAsymRadii = Math.abs(rtl - rtr) > 0.01 || Math.abs(rtl - rbr) > 0.01 || Math.abs(rtl - rbl) > 0.01;
-  const shadow = ssParseShadow(cs.boxShadow);
+  const shadows = ssParseShadowList(cs.boxShadow);
   const gradient = ssParseGradient(cs.backgroundImage);
   const fs = Math.max(1, parseFloat(cs.fontSize) || 14);
   const lh = cs.lineHeight === "normal" ? fs * 1.2 : (parseFloat(cs.lineHeight) || fs * 1.2);
@@ -122,6 +122,19 @@ function ssReadVisualStyle(el, probe) {
     },
     textAlign: ta
   };
+  const ls = parseFloat(cs.letterSpacing || "0");
+  if (!Number.isNaN(ls) && Math.abs(ls) > 0.0001) styleOut.letterSpacing = ls;
+  const ff = (cs.fontFamily || "").toLowerCase();
+  if (/(^|,\s*)(monospace|courier new|courier|consolas|menlo|monaco|dejavu sans mono|liberation mono|jetbrains mono|fira code|source code pro|ubuntu mono)\b/.test(ff)) {
+    styleOut.monospace = true;
+  }
+  const olStyle = (cs.outlineStyle || "none").trim().toLowerCase();
+  const olW = parseFloat(cs.outlineWidth || "0") || 0;
+  if (olStyle !== "none" && olW > 0) {
+    styleOut.outlineWidth = olW;
+    styleOut.outlineColor = ssParseRgba(cs.outlineColor, { r: 59, g: 130, b: 246, a: 255 });
+    styleOut.outlineOffset = parseFloat(cs.outlineOffset || "0") || 0;
+  }
   if (needsAsymRadii) {
     styleOut.radii = { topLeft: rtl, topRight: rtr, bottomRight: rbr, bottomLeft: rbl };
   }
@@ -129,7 +142,10 @@ function ssReadVisualStyle(el, probe) {
     styleOut.edgeWidths = { top: bt, right: br, bottom: bb, left: bl };
     styleOut.edgeColors = { top: cTop, right: cRight, bottom: cBottom, left: cLeft };
   }
-  if (shadow) styleOut.shadow = shadow;
+  if (shadows.length > 0) {
+    styleOut.shadow = shadows[0];
+    if (shadows.length > 1) styleOut.shadows = shadows;
+  }
   if (gradient) styleOut.gradient = gradient;
   const tr = ssParseMatrixTransform(cs.transform);
   if (tr.hasTransform) {
@@ -266,7 +282,7 @@ function ssReadVisualStyle(el, probe) {
       overflowPolicy,
       minFontSize: Math.max(1, parseFloat(el.getAttribute("data-min-font-size") || "") || 10),
       textVAlign,
-      cursor: cs.cursor === "pointer" ? "pointer" : (cs.cursor === "text" ? "text" : "default"),
+      cursor: ssMapCursor(cs.cursor),
       disabled: el.hasAttribute("disabled"),
       visible: !el.hasAttribute("hidden") && cs.display !== "none" && cs.visibility !== "hidden"
     };

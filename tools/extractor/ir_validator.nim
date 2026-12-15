@@ -112,7 +112,8 @@ proc checkNode(node: JsonNode; idx: int; prevZ: var int; seenIds: var HashSet[st
   let kindNode = node.getOrDefault("kind")
   let kindStr = if kindNode != nil and kindNode.kind == JString: kindNode.getStr() else: ""
   if kindStr notin ["panel", "button", "textInput", "viewport", "textArea", "richText",
-                    "table", "checkbox", "radio", "select", "slider"]:
+                    "table", "checkbox", "radio", "select", "slider", "switch",
+                    "progress", "icon", "document"]:
     errs.add(fmt"{p}.kind: unknown node kind '{kindStr}'.")
 
   let zNode = node.getOrDefault("zOrder")
@@ -133,7 +134,8 @@ proc checkNode(node: JsonNode; idx: int; prevZ: var int; seenIds: var HashSet[st
       errs.add(fmt"{p}.parentClipId: '{cid}' does not reference an earlier node in painter's order.")
 
   let needsPositive = kindStr in ["button", "textInput", "viewport", "textArea", "richText",
-                                  "table", "checkbox", "radio", "select", "slider"]
+                                  "table", "checkbox", "radio", "select", "slider",
+                                  "switch", "progress", "icon", "document"]
   checkRect(node.getOrDefault("baseRect"), fmt"{p}.baseRect", needsPositive, errs)
   checkAnchor(node.getOrDefault("anchor"), fmt"{p}.anchor", errs)
   checkStyle(node.getOrDefault("styleNormal"), fmt"{p}.styleNormal", errs)
@@ -170,10 +172,16 @@ proc checkNode(node: JsonNode; idx: int; prevZ: var int; seenIds: var HashSet[st
   if node.hasKey("breakpoints") and node["breakpoints"].kind != JArray:
     errs.add(fmt"{p}.breakpoints: expected array.")
   if node.hasKey("a11yRole") and
-     node["a11yRole"].getStr() notin ["", "group", "button", "textbox", "list", "dialog", "link", "heading"]:
+     (node["a11yRole"].kind != JString or
+      node["a11yRole"].getStr() notin ["", "window", "group", "button", "textbox", "list",
+        "listitem", "dialog", "link", "heading", "slider", "switch", "progressbar",
+        "tab", "image"]):
     errs.add(fmt"{p}.a11yRole: invalid role.")
-  if node.hasKey("a11yLabel") and node["a11yLabel"].kind != JString:
-    errs.add(fmt"{p}.a11yLabel: expected string.")
+  for sf in ["a11yLabel", "a11yHint", "a11yValue"]:
+    if node.hasKey(sf) and node[sf].kind != JString:
+      errs.add(fmt"{p}.{sf}: expected string.")
+  if node.hasKey("readOnly") and node["readOnly"].kind != JBool:
+    errs.add(fmt"{p}.readOnly: expected boolean.")
   if node.hasKey("bindKey") and node["bindKey"].kind != JString:
     errs.add(fmt"{p}.bindKey: expected string.")
   if node.hasKey("bindAttr") and
@@ -234,8 +242,10 @@ proc checkNode(node: JsonNode; idx: int; prevZ: var int; seenIds: var HashSet[st
   if tva == nil or tva.kind != JString or tva.getStr() notin ["top", "center"]:
     errs.add(fmt"{p}.textVAlign: must be 'top' or 'center'.")
   let cur = node.getOrDefault("cursor")
-  if cur == nil or cur.kind != JString or cur.getStr() notin ["default", "pointer", "text"]:
-    errs.add(fmt"{p}.cursor: must be 'default', 'pointer', or 'text'.")
+  if cur == nil or cur.kind != JString or cur.getStr() notin [
+      "default", "pointer", "text", "resizeEW", "resizeNS", "resizeNWSE", "resizeNESW",
+      "grab", "grabbing", "notAllowed", "wait", "crosshair", "move"]:
+    errs.add(fmt"{p}.cursor: invalid cursor kind.")
   for bField in ["disabled", "visible"]:
     let bn = node.getOrDefault(bField)
     if bn == nil or bn.kind != JBool:

@@ -124,6 +124,91 @@ proc testParityLayoutKinds() =
   doAssert abs(rects["posBox"].x - 140.0'f32) < 0.01'f32
   doAssert abs(rects["posBox"].y - 75.0'f32) < 0.01'f32
 
+proc testCatalogConstructors() =
+  let meas = makeMockTextMeasurer()
+  let store = initI18nStore()
+  let pad = paddingBox(padAll(4.0'f32), child = text(id = "pboxTxt", text = "AA"),
+                       id = "pbox")
+  doAssert pad.kind == wkPadding and pad.id == "pbox" and pad.padding.left == 4.0'f32
+  let cb = constrainedBox(minW = 100.0'f32, maxW = 120.0'f32, minH = 80.0'f32,
+                          maxH = 90.0'f32,
+                          child = sizedBox(w = 200.0'f32, h = 200.0'f32, id = "cbKid"),
+                          id = "cbBox2")
+  doAssert cb.kind == wkConstrainedBox and cb.minW == 100.0'f32 and cb.maxW == 120.0'f32
+  doAssert abs(intrinsicWidth(cb, meas, store) - 120.0'f32) < 0.01'f32
+  doAssert abs(intrinsicHeight(cb, meas, store) - 90.0'f32) < 0.01'f32
+  let ar = aspectRatio(ratio = 2.0'f32, child = text(id = "arKid2", text = "AA"), id = "arBox2")
+  doAssert ar.kind == wkAspectRatio and ar.aspect == 2.0'f32
+  let fb = fittedBox(fit = bfCover, child = text(id = "fbKid2", text = "AA"), id = "fbBox2")
+  doAssert fb.kind == wkFittedBox and fb.fit == bfCover
+  let fr = fractionallySized(wFactor = 0.5'f32, hFactor = -1.0'f32,
+                             child = text(id = "frKid2", text = "AA"), id = "frBox2")
+  doAssert fr.kind == wkFractionallySized and fr.fracW == 0.5'f32 and fr.fracH == -1.0'f32
+  let ob = overflowBox(maxW = 180.0'f32, maxH = 60.0'f32,
+                       child = sizedBox(w = 300.0'f32, h = 200.0'f32, id = "obKid2"),
+                       id = "obBox2")
+  doAssert ob.kind == wkOverflowBox and ob.maxW == 180.0'f32 and ob.maxH == 60.0'f32
+  let iw = intrinsicWidthBox(child = text(id = "iwKid2", text = "AA"), id = "iwBox2")
+  doAssert iw.kind == wkIntrinsicWidth
+  let ih = intrinsicHeightBox(child = text(id = "ihKid2", text = "AA"), id = "ihBox2")
+  doAssert ih.kind == wkIntrinsicHeight
+  let off = offstage(offstage = true, child = text(id = "offKid2", text = "AA"), id = "offBox2")
+  doAssert off.kind == wkOffstage and off.offstage
+  let bl = baselineBox(child = text(id = "blKid2", text = "AA"), id = "blBox2")
+  doAssert bl.kind == wkBaseline
+  let pos = positioned(posL = 10.0'f32, posT = 20.0'f32,
+                       child = sizedBox(w = 30.0'f32, h = 15.0'f32, id = "posKid2"),
+                       id = "posBox2")
+  doAssert pos.kind == wkPositioned and pos.posL == 10.0'f32 and pos.posT == 20.0'f32
+  let img = imageBox(id = "imgBox2", imageId = "asset", fit = bfCover,
+                     fixedW = 100.0'f32, fixedH = 50.0'f32)
+  doAssert img.kind == wkImage and img.imgId == "asset" and img.fit == bfCover
+  doAssert img.fixedW == 100.0'f32 and img.fixedH == 50.0'f32
+  let tipA = toolTip(id = "tipA", child = text(id = "tipKidA", text = "AA"), text = "HintA",
+                     triggerId = "tipKidA", open = true)
+  doAssert tipA.kind == wkTooltip and tipA.text == "HintA" and tipA.children.len == 1
+  doAssert tipA.triggerId == "tipKidA" and tipA.overlayOpen
+
+  var retained = initRetainedStore()
+  var nodes: seq[InteractiveNode] = @[]
+  var input = UiInputState()
+  var evs: seq[UiEvent] = @[]
+  var rects = initTable[string, Rect]()
+  let tree = column(id = "catCol", crossAlign = caaStart, children = @[
+    constrainedBox(minW = 100.0'f32, maxW = 120.0'f32, minH = 80.0'f32, maxH = 90.0'f32,
+                   child = sizedBox(w = 200.0'f32, h = 200.0'f32, id = "cbKidLay"),
+                   id = "cbLay"),
+    aspectRatio(ratio = 2.0'f32, child = text(id = "arKidLay", text = "AA"), id = "arLay"),
+    fittedBox(fit = bfContain, child = text(id = "fbKidLay", text = "AA"), id = "fbLay"),
+    fractionallySized(wFactor = 0.5'f32, hFactor = -1.0'f32,
+                      child = text(id = "frKidLay", text = "AA"), id = "frLay"),
+    overflowBox(maxW = 180.0'f32, maxH = 60.0'f32,
+                child = sizedBox(w = 300.0'f32, h = 200.0'f32, id = "obKidLay"),
+                id = "obLay"),
+    intrinsicWidthBox(child = text(id = "iwKidLay", text = "AA"), id = "iwLay"),
+    offstage(offstage = true, child = text(id = "offKidLay", text = "AA"), id = "offLay"),
+    baselineBox(child = text(id = "blKidLay", text = "AA"), id = "blLay")])
+  reconcileAndLayout(tree, 400.0'f32, 600.0'f32, retained, nodes, input, evs, meas,
+                     layoutRects = addr rects)
+  doAssert abs(rects["cbLay"].w - 120.0'f32) < 0.01'f32
+  doAssert abs(rects["cbLay"].h - 90.0'f32) < 0.01'f32
+  doAssert abs(rects["arLay"].w - 400.0'f32) < 0.01'f32
+  doAssert abs(rects["arLay"].h - 200.0'f32) < 0.01'f32
+  doAssert abs(rects["fbLay"].w - 14.0'f32) < 0.01'f32
+  doAssert abs(rects["frLay"].w - 200.0'f32) < 0.01'f32
+  doAssert abs(rects["obLay"].w - 180.0'f32) < 0.01'f32
+  doAssert abs(rects["obLay"].h - 60.0'f32) < 0.01'f32
+  doAssert abs(rects["iwLay"].w - 14.0'f32) < 0.01'f32
+  doAssert "offKidLay" notin rects
+  let posStack = stack(id = "posCatStack", fixedW = 200.0'f32, fixedH = 100.0'f32,
+                       children = @[positioned(posL = 10.0'f32, posT = 20.0'f32,
+                         child = sizedBox(w = 30.0'f32, h = 15.0'f32, id = "posKidLay"),
+                         id = "posLay")])
+  reconcileAndLayout(posStack, 200.0'f32, 100.0'f32, retained, nodes, input, evs, meas,
+                     layoutRects = addr rects)
+  doAssert abs(rects["posLay"].x - 10.0'f32) < 0.01'f32
+  doAssert abs(rects["posLay"].y - 20.0'f32) < 0.01'f32
+
 proc testScopeUnits() =
   let dark = defaultDarkTheme()
   let light = defaultLightTheme()
@@ -221,11 +306,12 @@ proc testUtf8Intrinsic() =
 proc runWidgetsParityATests*() =
   testIntrinsicSizes()
   testParityLayoutKinds()
+  testCatalogConstructors()
   testScopeUnits()
   testScopeThemeEmission()
   testLifecycleHooks()
   testUtf8Intrinsic()
-  echo "test_widgets_parity_a.nim passed (intrinsic sizes/layout, parity kinds, InheritedScope + theme override, lifecycle hooks, UTF-8 intrinsics)."
+  echo "test_widgets_parity_a.nim passed (intrinsic sizes/layout, parity kinds, catalog constructors, InheritedScope + theme override, lifecycle hooks, UTF-8 intrinsics)."
 
 when isMainModule:
   runWidgetsParityATests()
