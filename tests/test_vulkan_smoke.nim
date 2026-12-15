@@ -239,6 +239,13 @@ proc main() =
     ]
     doAssert vkRb.vk.renderFrame(vkRb.vkSw, sz.logicalW, sz.logicalH,
                                  sz.drawableW, sz.drawableH, clear, lastCmds)
+    # Unified render_backend path must forward the 3D preDraw callback: an
+    # otherwise empty 2D frame still produces vertices from the 3D scene.
+    let emptyCmds: seq[DrawCmd] = @[]
+    vkRb.renderFrame(plat, sz.logicalW, sz.logicalH, sz.drawableW, sz.drawableH,
+                     clear, emptyCmds,
+                     [(frame: sc, clipRect: Rect(x: 20'f32, y: 100'f32, w: 300'f32, h: 200'f32))])
+    doAssert vkRb.vk.verts.len > 0, "render_backend must invoke preDrawCb for 3D scenes"
     echo "Vulkan live 2D + 3D + Swapchain + lifecycle smoke passed! GPU=", vkRb.vkCtx.gpuName
   vkRb.destroy()
   echo "test_vulkan_smoke.nim passed."

@@ -227,15 +227,14 @@ proc emitPostChildChrome*(w: Widget; ln: LaidOutNode; theme: ThemeData;
     stE.ownerScope = ownerScope
     stE.expanded = expandedNow; stE.hasExpandedInitR = true; stE.seenInFrame = true
     retained[ln.autoId] = stE
-  if w.kind == wkTabBar and ln.children.len > 0:
-    ## AUDIT §5.2: sliding-style active underline under the selected tab
-    ## (drawn at the selected tab's final rect; transitions animate it via
-    ## the animator's transform track on rebuilds).
+  if w.kind == wkTabBar:
+    ## AUDIT §5.2: active underline under the selected tab (`:row` wrapper
+    ## holds `:tab:<idx>` buttons, so resolve by id, never index ln.children).
     var selIdx = if w.hasTabSel: w.tabSel else: 0'i32
     if ln.autoId in retained:
       selIdx = retained[ln.autoId].tabIndex
-    if selIdx >= 0'i32 and int(selIdx) < ln.children.len:
-      let selId = ln.children[int(selIdx)].autoId
+    if selIdx >= 0'i32:
+      let selId = ln.autoId & ":tab:" & $selIdx
       for nn in outNodes:
         if nn.id == selId:
           let indRect = Rect(x: nn.rect.x, y: nn.rect.y + nn.rect.h - 3.0'f32,

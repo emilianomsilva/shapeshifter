@@ -1,7 +1,7 @@
 ## Tail coverage for tests/test_widgets_parity_d.nim (image fit, theme extensions).
 
-import std/[math, tables]
-import contracts/[draw_cmd, events, geometry, layout_ext_types, nodes]
+import std/[base64, math, tables]
+import contracts/[draw_cmd, events, geometry, layout_ext_types, nodes, style]
 import core/[draw_builder, interaction, widgets_forms]
 import widgets/widgets
 import ./mocks/mock_backends
@@ -114,6 +114,66 @@ proc testThemeExt() =
   doAssert vals3.len == 2 and extColor(vals3, "brand", fb) == seed
 
 
+proc pngHeaderB64(w, h: int32): string =
+  var raw = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR"
+  for v in [w, h]:
+    for sh in [24, 16, 8, 0]:
+      raw.add(cast[char](uint8((uint32(v) shr sh) and 0xff'u32)))
+  encode(raw)
+
+proc imageSrcRectFor(asset: ImageAsset; fit: BoxFit): tuple[hasSrc: bool, src: Rect] =
+  var scr = ScreenIR(schemaVersion: "2.0.0", screenId: "imgDimCache",
+    refW1: 100.0'f32, refH1: 100.0'f32, images: @[asset], nodes: @[
+      InteractiveNode(id: "im", kind: nkPanel, imageId: asset.id, fit: fit,
+        rect: Rect(x: 0.0'f32, y: 0.0'f32, w: 100.0'f32, h: 100.0'f32),
+        styleNormal: VisualStyle(opacity: 1.0'f32), visible: true, baseVisible: true)])
+  var cmds: seq[DrawCmd] = @[]
+  buildFrameDrawCmds(scr, UiInputState(), initTable[string, seq[string]](),
+                     makeMockTextMeasurer(), cmds)
+  for c in cmds:
+    case c.kind
+    of cmdImage: return (c.hasSrcRect, c.srcRect)
+    of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdPath,
+       cmdLayerPush, cmdLayerPop:
+      discard
+
+proc testImageDimSniffCache() =
+  let wide = pngHeaderB64(4'i32, 2'i32)
+  let tall = pngHeaderB64(2'i32, 4'i32)
+  doAssert wide.len == tall.len
+  doAssert sniffImageSize(wide) == (4'i32, 2'i32)
+  doAssert sniffImageSize(tall) == (2'i32, 4'i32)
+  let asset = ImageAsset(id: "img", mimeType: "image/png", dataBase64: wide)
+  # 4:2 source in 1:1 bfCover -> horizontal srcRect crop.
+  let r1 = imageSrcRectFor(asset, bfCover)
+  doAssert r1.hasSrc and abs(r1.src.x - 0.25'f32) < 0.001'f32 and
+    abs(r1.src.y) < 0.001'f32 and abs(r1.src.w - 0.5'f32) < 0.001'f32
+  doAssert imageSrcRectFor(asset, bfCover) == r1
+  # Same id and payload length with new data -> cache misses and re-sniffs.
+  var changed = asset
+  changed.dataBase64 = tall
+  let r2 = imageSrcRectFor(changed, bfCover)
+  doAssert r2.hasSrc and abs(r2.src.x) < 0.001'f32 and
+    abs(r2.src.y - 0.25'f32) < 0.001'f32 and abs(r2.src.h - 0.5'f32) < 0.001'f32
+  # COW in-place payload mutation (same length) invalidates the cached key.
+  var mutable = ImageAsset(id: "imgMut", mimeType: "image/png", dataBase64: wide)
+  doAssert imageSrcRectFor(mutable, bfCover) == r1
+  for i in 0 ..< mutable.dataBase64.len:
+    if mutable.dataBase64[i] != tall[i]:
+      mutable.dataBase64[i] = tall[i]
+  doAssert mutable.dataBase64 == tall
+  doAssert imageSrcRectFor(mutable, bfCover) == r2
+  # FIFO eviction past the 64-entry bound recomputes correctly.
+  for k in 0 ..< 70:
+    let w = int32(1 + (k mod 5))
+    let h = int32(1 + ((k div 5) mod 3))
+    let a = ImageAsset(id: "cyc" & $k, mimeType: "image/png", dataBase64: pngHeaderB64(w, h))
+    let got = imageSrcRectFor(a, bfCover)
+    let exp = fitImageRect(Rect(x: 0.0'f32, y: 0.0'f32, w: 100.0'f32, h: 100.0'f32),
+                           w, h, bfCover)
+    doAssert got.hasSrc == exp.hasSrcRect and got.src == exp.srcRect
+
 proc runWidgetsParityDTail*() =
   testImageFitWiring()
   testThemeExt()
+  testImageDimSniffCache()

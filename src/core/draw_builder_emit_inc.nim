@@ -59,7 +59,7 @@ proc emitPanelOrButton(node: InteractiveNode; style: VisualStyle;
     let tintAlpha = uint8(clamp(int(round(255.0'f32 * clamp(effOpacity, 0.0'f32, 1.0'f32))), 0, 255))
     let imgTint = Color(r: 255'u8, g: 255'u8, b: 255'u8, a: tintAlpha)
     ## WF-01: BoxFit draw rect + UV srcRect crop from baked image dimensions.
-    let imgDims = imageDimsById(images, node.imageId)
+    let imgDims = cachedImageDimsById(images, node.imageId)
     let fitted = fitImageRect(node.rect, imgDims.w, imgDims.h, node.fit)
     cmds.add(DrawCmd(kind: cmdImage, imageRect: fitted.rect, imageRadii: radii,
       imageId: node.imageId, tint: imgTint, srcRect: fitted.srcRect,
