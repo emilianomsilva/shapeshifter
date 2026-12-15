@@ -71,7 +71,7 @@ The CLI binary (`build/bin/shapeshifter`) handles target-independent commands an
 | `shapeshifter extract <in.html> [-o <out.ssir.json>] [--theme-out=<file>] [--browser=<path>] [--w1=1000 --h1=700 --w2=1200 --h2=800] [--timeout=<ms>]` | Runs the pure-Nim CDP extractor + strict validator. |
 | `shapeshifter validate <file.ssir.json>` | Validates JSON structure and all semantic invariants; exits `0` on pass, `1` on failure. |
 | `shapeshifter build -<lang> [--release] [--tiny]` (or `--target=<lang>`) | For `-nim`: resolves the repo root and builds `src/app/main.nim` under strict `nim.cfg` (auto-extracts `ui/main.html` if `build/main.ssir.json` is missing). For unsupported targets: prints the ADR-007 Nim-only message and exits `2`. |
-| `shapeshifter check -<lang>` | For `-nim`: mirrors the full `nimble gate` (audit, `test_all`, conformance, native WASM ABI, template + `scripts/showcase.nim` checks, 8 demo app `nim check`s, WASM Canvas2D host tests, static-server test). |
+| `shapeshifter check -<lang>` | For `-nim`: runs the repository check sequence in `src/cli/cli_platform.nim` (audit, `test_all`, conformance, native WASM ABI, template + `scripts/showcase.nim` checks, 8 demo app `nim check`s, WASM Canvas2D host tests, static-server test). `nimble gate` additionally runs `test_watchdog`, `test_abi_stress`, and `test_so`. |
 | `shapeshifter widgets [--json]` | Prints the built-in widget catalog (`spec/widgets_catalog.json` embedded at compile time). |
 
 There is no `shapeshifter init` subcommand in the CLI.
