@@ -3,7 +3,7 @@
 ## connection, path-traversal guarded under the root directory.
 ## Usage: serve [port] [rootDir]     (defaults: 8080, build/wasm-demo)
 
-import std/[monotimes, net, os, strutils, times]
+import std/[monotimes, nativesockets, net, os, strutils, times]
 
 proc percentDecode(s: string): string =
   result = ""
@@ -43,15 +43,25 @@ proc mimeFor(path: string): string =
   of "txt": "text/plain; charset=utf-8"
   else: "application/octet-stream"
 
-proc sendAll(client: Socket; data: string) =
+proc sendAll(client: Socket; data: string; deadline: MonoTime) =
+  # Non-blocking writes bounded by the connection deadline: a slow or stalled
+  # reader can no longer pin a blocking send() forever.
+  setBlocking(client.getFd(), false)
   var sent = 0
   while sent < data.len:
+    let remMs = int(inMilliseconds(deadline - getMonoTime()))
+    if remMs <= 0:
+      break
+    var writeFds = @[client.getFd()]
+    if selectWrite(writeFds, remMs) <= 0:
+      break
     let n = send(client, cast[pointer](unsafeAddr data[sent]), data.len - sent)
     if n <= 0:
       break
     sent += n
 
-proc respond(client: Socket; code: int32; body: string; mime = "text/plain; charset=utf-8") =
+proc respond(client: Socket; code: int32; body: string; deadline: MonoTime;
+             mime = "text/plain; charset=utf-8") =
   let reason = case code
     of 200'i32: "OK"
     of 404'i32: "Not Found"
@@ -60,7 +70,7 @@ proc respond(client: Socket; code: int32; body: string; mime = "text/plain; char
   sendAll(client, "HTTP/1.1 " & $code & " " & reason & "\r\n" &
     "Content-Type: " & mime & "\r\n" &
     "Content-Length: " & $body.len & "\r\n" &
-    "Connection: close\r\n\r\n" & body)
+    "Connection: close\r\n\r\n" & body, deadline)
 
 when defined(posix):
   proc cReadlink(path: cstring; buf: cstring; bufsiz: cint): cint {.importc: "readlink", header: "<unistd.h>".}
@@ -95,10 +105,10 @@ proc handleClient(client: Socket; rootAbs: string) =
       break
   let parts = line.split(' ')
   if parts.len < 2:
-    respond(client, 404'i32, "bad request\n")
+    respond(client, 404'i32, "bad request\n", deadline)
     return
   if parts[0] != "GET":
-    respond(client, 405'i32, "method not allowed\n")
+    respond(client, 405'i32, "method not allowed\n", deadline)
     return
   var urlPath = parts[1].split('?')[0]
   urlPath = percentDecode(urlPath)
@@ -107,28 +117,28 @@ proc handleClient(client: Socket; rootAbs: string) =
   let rel = urlPath.strip(leading = true, trailing = false, chars = {'/'})
   let candidate = normalizedPath(rootAbs / rel)
   if candidate != rootAbs and not candidate.startsWith(rootAbs & $DirSep):
-    respond(client, 404'i32, "not found\n")
+    respond(client, 404'i32, "not found\n", deadline)
     return
   if dirExists(candidate) or not fileExists(candidate):
-    respond(client, 404'i32, "not found\n")
+    respond(client, 404'i32, "not found\n", deadline)
     return
   var resolved = candidate
   var hops = 0
   while symlinkExists(resolved) and hops < 40:
     when not defined(posix):
-      respond(client, 404'i32, "not found\n")
+      respond(client, 404'i32, "not found\n", deadline)
       return
     let target = readLinkTarget(resolved)
     if target.len == 0:
-      respond(client, 404'i32, "not found\n")
+      respond(client, 404'i32, "not found\n", deadline)
       return
     resolved = normalizedPath(if isAbsolute(target): target else: parentDir(resolved) / target)
     inc hops
   let rootReal = normalizedPath(rootAbs)
   if resolved != rootReal and not resolved.startsWith(rootReal & $DirSep):
-    respond(client, 404'i32, "not found\n")
+    respond(client, 404'i32, "not found\n", deadline)
     return
-  respond(client, 200'i32, readFile(resolved), mimeFor(resolved))
+  respond(client, 200'i32, readFile(resolved), deadline, mimeFor(resolved))
 
 proc main() =
   var port = 8080

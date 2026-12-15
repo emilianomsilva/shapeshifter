@@ -13,9 +13,8 @@ const
   SocketTimeoutMs = 2500
   ServerStartTimeoutMs = 5000
 
-proc rawGet(port: int; path: string): tuple[code: int; body: string] =
+proc rawRequest(port: int; path: string): string =
   var client = newSocket()
-  var raw = ""
   try:
     client.connect("127.0.0.1", Port(port))
     client.send("GET " & path & " HTTP/1.1\r\nHost: loopback\r\nConnection: close\r\n\r\n")
@@ -29,13 +28,16 @@ proc rawGet(port: int; path: string): tuple[code: int; body: string] =
         let n = client.recv(buf, buf.len, timeout = remaining)
         if n <= 0:
           break
-        raw.add(buf[0 ..< n])
-        if raw.len > 1_048_576:
+        result.add(buf[0 ..< n])
+        if result.len > 1_048_576:
           break
       except CatchableError:
         break
   finally:
     client.close()
+
+proc rawGet(port: int; path: string): tuple[code: int; body: string] =
+  let raw = rawRequest(port, path)
   let lines = raw.splitLines()
   doAssert lines.len > 0, "empty response for " & path
   let parts = lines[0].split(' ')
@@ -159,7 +161,21 @@ proc main() =
   doAssert missing.code == 404
   let alive = rawGet(port, "/LICENSE")
   doAssert alive.code == 200, "server must survive malformed requests"
-  echo "test_serve.nim passed (loopback serve regression: extensionless/symlink/traversal)."
+
+  # CI-08 write safeguard: a non-reading client requesting a large body must
+  # not pin the single-threaded accept loop past the write deadline.
+  writeFile(root / "big.bin", repeat('x', 16_000_000))
+  let slow = newSocket()
+  try:
+    slow.connect("127.0.0.1", Port(port))
+    slow.send("GET /big.bin HTTP/1.1\r\nHost: loopback\r\nConnection: close\r\n\r\n")
+    sleep(6200)
+    let recovered = rawRequest(port, "/index.html")
+    doAssert recovered.startsWith("HTTP/1.1 200"),
+      "server stayed blocked on a stalled writer past write deadline"
+  finally:
+    slow.close()
+  echo "test_serve.nim passed (loopback serve regression: extensionless/symlink/traversal/write-deadline)."
 
 when isMainModule:
   main()
