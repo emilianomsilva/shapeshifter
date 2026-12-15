@@ -1,16 +1,9 @@
-## Shared catalog conformance builders for tests/conformance_vectors_catalog.nim.
+## Widget constructors for conformance_vectors_catalog.nim catalog cases.
+## Pure deterministic widget-layer helpers.
 
-import std/[json, tables]
-import contracts/[geometry]
+import std/json
 import widgets/widgets
 import ./conformance_vectors_common
-
-proc themeColorKey*(th: ThemeData; key: string): Color =
-  case key
-  of "accent": th.accent
-  of "bgElevated": th.bgElevated
-  of "danger": th.danger
-  else: raise newException(ValueError, "Unknown theme color key: " & key)
 
 proc buildCatalogWidget*(spec: JsonNode; th: ThemeData): Widget =
   let id = spec["id"].getStr()
@@ -89,22 +82,3 @@ proc buildCatalogWidget*(spec: JsonNode; th: ThemeData): Widget =
       theme = th)
   else:
     raise newException(ValueError, "Unknown catalog ctor: " & ctor)
-
-type
-  SeenBox* = ref object
-    intSeen*: Table[string, seq[int]]
-    strSeen*: Table[string, seq[string]]
-
-proc makeIntListener*(box: SeenBox; label: string): proc (v: int) {.closure.} =
-  proc (v: int) {.closure.} =
-    if label notin box.intSeen: box.intSeen[label] = @[]
-    box.intSeen[label].add(v)
-
-proc makeStrListener*(box: SeenBox; label: string): proc (v: string) {.closure.} =
-  proc (v: string) {.closure.} =
-    if label notin box.strSeen: box.strSeen[label] = @[]
-    box.strSeen[label].add(v)
-
-proc makeAdder*(delta: int): proc (v: int): int {.closure.} =
-  proc (v: int): int {.closure.} = v + delta
-

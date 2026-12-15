@@ -8,7 +8,32 @@ import core/[a11y_tree, interaction, overlay, widgets_forms]
 import widgets/widgets
 import ./mocks/mock_backends
 import ./conformance_vectors_common
-import ./conformance_vectors_catalog_helpers
+import ./conformance_vectors_catalog_builders
+
+proc themeColorKey(th: ThemeData; key: string): Color =
+  case key
+  of "accent": th.accent
+  of "bgElevated": th.bgElevated
+  of "danger": th.danger
+  else: raise newException(ValueError, "Unknown theme color key: " & key)
+
+type
+  SeenBox = ref object
+    intSeen: Table[string, seq[int]]
+    strSeen: Table[string, seq[string]]
+
+proc makeIntListener(box: SeenBox; label: string): proc (v: int) {.closure.} =
+  proc (v: int) {.closure.} =
+    if label notin box.intSeen: box.intSeen[label] = @[]
+    box.intSeen[label].add(v)
+
+proc makeStrListener(box: SeenBox; label: string): proc (v: string) {.closure.} =
+  proc (v: string) {.closure.} =
+    if label notin box.strSeen: box.strSeen[label] = @[]
+    box.strSeen[label].add(v)
+
+proc makeAdder(delta: int): proc (v: int): int {.closure.} =
+  proc (v: int): int {.closure.} = v + delta
 
 proc runCatalogVectorExtensions*(rootDoc: JsonNode) =
   let th = defaultDarkTheme()
