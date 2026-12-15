@@ -1,6 +1,17 @@
 proc envOr(name: string; fallback = ""): string =
   result = getEnv(name, fallback)
 
+proc linkOrCopy(target, linkPath: string) =
+  ## Prefer symlinks (cheap sysroot/resource staging); fall back to copying
+  ## when the host denies symlink creation (Windows without privileges).
+  try:
+    createSymlink(target, linkPath)
+  except CatchableError:
+    if dirExists(target):
+      copyDir(target, linkPath)
+    else:
+      copyFile(target, linkPath)
+
 proc resolvePath(root, path: string): string =
   if path.len == 0: return ""
   if isAbsolute(path): normalizedPath(path)

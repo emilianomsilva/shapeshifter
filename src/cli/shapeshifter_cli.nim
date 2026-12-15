@@ -5,6 +5,7 @@ import std/[json, os, osproc, strformat, strutils]
 import contracts/target_types
 import core/ir_loader
 import extractor/[extract_options, extractor_main, ir_validator]
+import cli/cli_platform
 
 const
   ShapeshifterNimble = staticRead("../../shapeshifter.nimble")
@@ -46,7 +47,7 @@ Usage:
   shapeshifter extract <input.html> [-o <out.ssir.json>] [--theme-out <file>] [--browser <path>] [--w1=1000 --h1=700 --w2=1200 --h2=800] [--port=0] [--timeout=8000]
   shapeshifter validate <file.ssir.json>
   shapeshifter build [-nim | --target=<lang>] [--release] [--tiny]
-  shapeshifter check [-nim | --target=<lang>]
+  shapeshifter check [-nim | --target=<lang>]   Full quality gate (mirrors nimble gate)
   shapeshifter widgets [--json]        Machine-readable widget catalog
   shapeshifter --version | -v
   shapeshifter --help | -h
@@ -88,9 +89,11 @@ proc targetDisplayName(lang: TargetLang): string =
   of tlZig: "-zig (Zig)"
   of tlC: "-c (C11)"
 
-proc runNimStep(args: openArray[string]; workingDir = ""): int =
-  let nimExe = findExe("nim")
-  let exePath = if nimExe.len > 0: nimExe else: "nim"
+proc runCommand(argv: seq[string]; workingDir = ""): int =
+  if argv.len == 0: return 1
+  let found = findExe(argv[0])
+  let exePath = if found.len > 0: found else: argv[0]
+  let args = if argv.len > 1: argv[1 .. ^1] else: @[]
   var p = startProcess(exePath, workingDir = workingDir, args = args,
                        options = {poUsePath, poParentStreams})
   try:
@@ -139,7 +142,7 @@ proc cmdValidate(args: seq[string]): int =
     stderr.writeLine("VALIDATE ERROR: " & e.msg)
     result = 1
 
-proc parseTargetAndFlags(args: seq[string]; allowRelease: bool): tuple[
+proc parseTargetAndFlags*(args: seq[string]; allowRelease: bool): tuple[
     ok: bool, exitCode: int, target: TargetLang, releaseMode: bool, tinyMode: bool] =
   var target = tlNim
   var releaseMode = false
@@ -177,31 +180,15 @@ proc unimplementedTargetExit(lang: TargetLang): int =
   result = 2
 
 proc runNimGate(home: string): int =
-  let steps = [
-    @["c", "-r", "tools/audit/audit.nim"],
-    @["c", "-r", "tests/test_all.nim"],
-    @["c", "-r", "tests/test_conformance.nim"],
-    @["c", "-r", "tests/test_wasm_api.nim"],
-    @["check", "templates/contracts_reference.nim"],
-    @["check", "templates/cdp_extractor_skeleton.nim"]
-  ]
-  for step in steps:
-    let rc = runNimStep(step, home)
-    if rc != 0:
-      return rc
   if not dirExists(home / "build"):
     createDir(home / "build")
-  let checkAppsDir = home / "build" / "check-apps"
-  if not dirExists(checkAppsDir):
-    createDir(checkAppsDir)
-  if not fileExists(home / "build" / "main.ssir.json"):
-    for kind, path in walkDir(home / "tests" / "fixtures"):
-      if kind == pcFile and path.endsWith(".ssir.json"):
-        copyFile(path, home / "build" / extractFilename(path))
-  for app in ["main", "showcase_main", "pipeline_main", "vault_main",
-              "studio_main", "desk_main", "hybrid_main", "audit_showcase_main"]:
-    let rc = runNimStep(@["c", "-o:build/check-apps/" & app,
-                          "src/app/" & app & ".nim"], home)
+  for kind, path in walkDir(home / "tests" / "fixtures"):
+    if kind == pcFile and path.endsWith(".ssir.json"):
+      let dst = home / "build" / extractFilename(path)
+      if not fileExists(dst):
+        copyFile(path, dst)
+  for argv in gateCommands():
+    let rc = runCommand(argv, home)
     if rc != 0:
       return rc
   result = 0
@@ -243,17 +230,9 @@ proc cmdBuild(args: seq[string]): int =
     let binDir = home / "build" / "bin"
     if not dirExists(binDir):
       createDir(binDir)
-    var nimArgs = @["c"]
-    if parsed.releaseMode:
-      nimArgs.add(["-d:release", "-d:shapeshifterGui"])
-    if parsed.tinyMode:
-      nimArgs.add(["-d:shapeshifterTiny", "--opt:size",
-                   "--passC:-ffunction-sections", "--passC:-fdata-sections",
-                   "--passL:-Wl,--gc-sections", "--passL:-s"])
-    const outBinRel = when defined(windows): "build/bin/shapeshifter_app.exe"
-                      else: "build/bin/shapeshifter_app"
-    nimArgs.add(["-o:" & outBinRel, "src/app/main.nim"])
-    let rc = runNimStep(nimArgs, home)
+    let nimArgs = buildNimArgs(parsed.releaseMode, parsed.tinyMode, hostOS)
+    let outBinRel = appBinaryRelPath(hostOS)
+    let rc = runCommand(@["nim"] & nimArgs, home)
     let outBin = home / outBinRel
     if rc == 0 and fileExists(outBin):
       let bytes = getFileSize(outBin)
