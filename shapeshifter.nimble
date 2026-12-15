@@ -108,15 +108,8 @@ task wasm_host_test, "Phase D (ADR-010): Node mock-canvas tests for the Canvas2D
 task test_serve, "Loopback regression test for the WASM demo static server (tools/wasm/serve.nim)":
   exec "nim c -r tests/test_serve.nim"
 
-task test_install, "Clean-room Nimble install smoke: isolated NIMBLE_DIR install + downstream consumer (umbrella + font_stb/vendor)":
-  exec "rm -rf /tmp/opencode/nimble-test && mkdir -p /tmp/opencode/nimble-test"
-  exec "NIMBLE_DIR=/tmp/opencode/nimble-test nimble install -y"
-  exec "test -f /tmp/opencode/nimble-test/pkgs2/shapeshifter-*/vendor/stb_truetype.h"
-  exec "test -f /tmp/opencode/nimble-test/pkgs2/shapeshifter-*/vendor/stb_image.h"
-  exec "test -f /tmp/opencode/nimble-test/pkgs2/shapeshifter-*/vendor/stb_image.LICENSE"
-  exec "cd /tmp/opencode/nimble-test/pkgs2/shapeshifter-*/vendor && sha256sum -c MANIFEST"
-  exec "nim c -o:/tmp/opencode/nimble-test/consumer --path:/tmp/opencode/nimble-test/pkgs2/shapeshifter-*/ tests/package_consumer.nim"
-  exec "/tmp/opencode/nimble-test/consumer src/vendor/fonts/Inter-Regular.ttf"
+task test_install, "Clean-room Nimble install smoke: isolated temp NIMBLE_DIR install + downstream consumer (umbrella + font_stb/vendor)":
+  exec "nim c -r tools/install_smoke.nim"
 
 task wasm_demo, "Phase D (ADR-010): stage and serve the browser demo (blocks; Ctrl-C to stop)":
   exec "nimble wasm_build"

@@ -19,6 +19,8 @@ nimcache/
 /tools/audit/audit
 /tools/audit/drift_checks
 /tools/extractor/extractor_main
+/tools/install_smoke
+/tools/golden_update
 /tools/wasm/serve
 /tools/wasm/wasm_build
 /src/app/*_main
