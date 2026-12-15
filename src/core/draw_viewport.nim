@@ -9,6 +9,7 @@ import ./[i18n, scene2d, virtual_list]
 proc emitViewport*(node: InteractiveNode; style: VisualStyle;
                   effOpacity: float32; rows: openArray[string];
                   measure: TextMeasurer; cmds: var seq[DrawCmd]) =
+  emitStyleShadowAndOutline(node.rect, style, effOpacity, cmds)
   emitBoxRect(node.rect, style, effOpacity, cmds)
   if node.hasScene2d and not node.hasScene3d:
     let pad = 1.0'f32

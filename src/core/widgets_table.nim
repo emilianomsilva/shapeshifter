@@ -190,10 +190,8 @@ proc emitTableDrawCmds*(node: InteractiveNode; style: VisualStyle; effOpacity: f
   let ts = node.table
   let hdrH = max(20.0'f32, ts.headerHeight)
   let rowH = max(16.0'f32, ts.rowHeight)
-  cmds.add(DrawCmd(kind: cmdRect, rect: node.rect,
-                   fillColor: scaleAlpha(style.bgColor, effOpacity),
-                   borderColor: scaleAlpha(style.borderColor, effOpacity),
-                   borderWidth: style.borderWidth, radius: style.radius))
+  emitStyleShadowAndOutline(node.rect, style, effOpacity, cmds)
+  emitBoxRect(node.rect, style, effOpacity, cmds)
   cmds.add(DrawCmd(kind: cmdClipPush, clipRect: node.rect))
   let bodyRect = Rect(x: node.rect.x, y: node.rect.y + hdrH,
                       w: node.rect.w, h: max(0.0'f32, node.rect.h - hdrH))

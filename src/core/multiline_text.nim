@@ -257,10 +257,6 @@ proc processTextAreaInput*(node: var InteractiveNode; state: var UiInputState;
   if changed:
     events.add(UiEvent(kind: evChange, targetId: node.id, rowIndex: NoRow))
 
-proc emitTaRect(rect: Rect; fill: Color; radius = 0.0'f32; cmds: var seq[DrawCmd]) {.inline.} =
-  const Trans = Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 0'u8)
-  cmds.add(DrawCmd(kind: cmdRect, rect: rect, fillColor: fill, borderColor: Trans, borderWidth: 0.0'f32, radius: radius))
-
 func resolvedUnderlineColor(seg: DecorationSegment; effOpacity: float32;
                             effText: Color): Color {.inline.} =
   ## Winning underline color, else the segment fg, else the line text color.
@@ -310,7 +306,7 @@ proc emitDecoratedTextLine(node: InteractiveNode; vl: VisualLine; ly: float32;
     ends.add(linePrefixWidth(vl, seg.endRune, style.fontSize, style.fontWeight, measure, style.monospace))
   for i in 0 ..< segs.len:
     if segs[i].hasBgColor:
-      emitTaRect(Rect(x: contentX + starts[i] - node.taState.scrollX, y: ly + 2.0'f32,
+      emitFlatRect(Rect(x: contentX + starts[i] - node.taState.scrollX, y: ly + 2.0'f32,
                       w: max(1.0'f32, ends[i] - starts[i]),
                       h: max(2.0'f32, style.lineHeight - 4.0'f32)),
                  scaleAlpha(segs[i].bgColor, effOpacity), 0.0'f32, cmds)
@@ -329,7 +325,7 @@ proc emitDecoratedTextLine(node: InteractiveNode; vl: VisualLine; ly: float32;
     of ukNone:
       discard
     of ukSolid:
-      emitTaRect(Rect(x: contentX + starts[i] - node.taState.scrollX,
+      emitFlatRect(Rect(x: contentX + starts[i] - node.taState.scrollX,
                       y: ly + style.lineHeight - 2.0'f32,
                       w: max(1.0'f32, ends[i] - starts[i]), h: 1.0'f32),
                  resolvedUnderlineColor(segs[i], effOpacity, effText), 0.0'f32, cmds)
@@ -352,19 +348,17 @@ proc emitTextAreaDrawCmds*(node: var InteractiveNode; state: UiInputState;
   ## reused across frames (ADR-011); no other node field is mutated and the
   ## emitted DrawCmds are identical to the uncached computation.
   emitStyleShadowAndOutline(node.rect, style, effOpacity, cmds)
-  cmds.add(DrawCmd(kind: cmdRect, rect: node.rect, fillColor: scaleAlpha(style.bgColor, effOpacity),
-                   borderColor: scaleAlpha(style.borderColor, effOpacity),
-                   borderWidth: style.borderWidth, radius: style.radius))
+  emitBoxRect(node.rect, style, effOpacity, cmds)
   let gw = gutterWidthFor(node)
   let contentX = node.rect.x + gw + style.padding.left
   let contentW = max(8.0'f32, node.rect.w - gw - style.padding.left - style.padding.right)
   ensureTextAreaWrap(node, contentW, style.fontSize, style.fontWeight, measure, style.monospace)
   cmds.add(DrawCmd(kind: cmdClipPush, clipRect: node.rect))
   if gw > 0.0'f32:
-    emitTaRect(Rect(x: node.rect.x, y: node.rect.y, w: gw, h: node.rect.h),
+    emitFlatRect(Rect(x: node.rect.x, y: node.rect.y, w: gw, h: node.rect.h),
                scaleAlpha(node.textArea.lineNumberBgColor, effOpacity), 0.0'f32, cmds)
     ## AUDIT §5.1: 1px divider hairline between gutter and text.
-    emitTaRect(Rect(x: node.rect.x + gw - 1.0'f32, y: node.rect.y, w: 1.0'f32, h: node.rect.h),
+    emitFlatRect(Rect(x: node.rect.x + gw - 1.0'f32, y: node.rect.y, w: 1.0'f32, h: node.rect.h),
                scaleAlpha(style.borderColor, effOpacity), 0.0'f32, cmds)
   ## AUDIT #11: when horizontally scrolled, clip text to the content region
   ## (starting after the gutter) so it can never paint over the line numbers.
@@ -398,14 +392,14 @@ proc emitTextAreaDrawCmds*(node: var InteractiveNode; state: UiInputState;
       ## effOpacity), so the band stays subordinate to a real selection.
       ## Horizontal scroll does not shift it (it covers the viewport width);
       ## vertical placement follows the loop's ly (scrollY) math.
-      emitTaRect(Rect(x: contentX, y: ly + 2.0'f32, w: contentW,
+      emitFlatRect(Rect(x: contentX, y: ly + 2.0'f32, w: contentW,
                       h: max(2.0'f32, style.lineHeight - 4.0'f32)),
                  scaleAlpha(style.selectionColor, effOpacity * 0.35'f32), 0.0'f32, cmds)
     if isFoc and node.hasSelection() and selE > vl.startRune and selS < vl.endRune:
       let s0 = max(selS, vl.startRune); let e0 = min(selE, vl.endRune)
       let sx = linePrefixWidth(vl, s0, style.fontSize, style.fontWeight, measure, style.monospace)
       let ex = linePrefixWidth(vl, e0, style.fontSize, style.fontWeight, measure, style.monospace)
-      emitTaRect(Rect(x: contentX + sx - node.taState.scrollX, y: ly + 2.0'f32,
+      emitFlatRect(Rect(x: contentX + sx - node.taState.scrollX, y: ly + 2.0'f32,
                       w: max(3.0'f32, ex - sx), h: max(2.0'f32, style.lineHeight - 4.0'f32)),
                  scaleAlpha(style.selectionColor, effOpacity), 2.0'f32, cmds)
     if vl.text.len > 0 and node.taState.decorations.len == 0:
@@ -423,7 +417,7 @@ proc emitTextAreaDrawCmds*(node: var InteractiveNode; state: UiInputState;
                        monospace: style.monospace, letterSpacing: style.letterSpacing))
     if isFoc and state.caretVisible and idx == cVLine:
       let cx = linePrefixWidth(vl, node.caretRuneIdx, style.fontSize, style.fontWeight, measure, style.monospace)
-      emitTaRect(Rect(x: contentX + cx - node.taState.scrollX, y: ly + 2.0'f32,
+      emitFlatRect(Rect(x: contentX + cx - node.taState.scrollX, y: ly + 2.0'f32,
                       w: 1.5'f32, h: max(2.0'f32, style.lineHeight - 4.0'f32)),
                  effText, 0.0'f32, cmds)
   if textClipPushed:

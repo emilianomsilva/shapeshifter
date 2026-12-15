@@ -174,7 +174,8 @@ proc runWasmApiTests*() =
   echo "SS_HASH=", hash
   # Pinned by tools/wasm/test_wasm.js (ADR-010 float-determinism gate): the
   # wasm build must reproduce this exact cmd-stream hash on main.ssir.json.
-  doAssert hash == 13192785136140289573'u64, "SS_HASH drifted: " & $hash
+  ## WF-04: main.ssir.json itemList viewport now emits its style shadow.
+  doAssert hash == 12009685118247748963'u64, "SS_HASH drifted: " & $hash
   # Pointer click into the first text input, then UTF-8 text entry.
   let parsed = parseScreenIr(MainScreenJson)
   var clicked = false

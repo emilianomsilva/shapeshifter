@@ -17,26 +17,36 @@ proc selectPopupRect*(node: InteractiveNode; maxWinH = 900.0'f32): Rect =
   y = clamp(y, 4.0'f32, max(4.0'f32, maxWinH - h - 4.0'f32))
   result = Rect(x: node.rect.x, y: y, w: max(120.0'f32, node.rect.w), h: h)
 
+proc commitSelectPopupClick(nodes: var openArray[InteractiveNode]; idx: int;
+                            mouseX, mouseY, maxWinH: float32;
+                            events: var seq[UiEvent]): bool =
+  ## Closes open select popup `idx`; when the press lands on a row, commits it
+  ## (text/displayText/selectedIndex + evChange). Returns true iff a row was chosen.
+  let popR = selectPopupRect(nodes[idx], maxWinH)
+  if rectContains(popR, mouseX, mouseY) and nodes[idx].form.options.len > 0:
+    let row = clamp(int32(floor((mouseY - popR.y) / OptionRowHeight)),
+                    0'i32, int32(nodes[idx].form.options.len - 1))
+    nodes[idx].form.selectedIndex = row
+    nodes[idx].text = nodes[idx].form.options[int(row)]
+    nodes[idx].displayText = nodes[idx].text
+    nodes[idx].form.open = false
+    events.add(UiEvent(kind: evChange, targetId: nodes[idx].id, rowIndex: row))
+    return true
+  nodes[idx].form.open = false
+  result = false
+
 proc routeFormPopupPreHit*(nodes: var openArray[InteractiveNode]; state: var UiInputState;
                            events: var seq[UiEvent]; maxWinH = 900.0'f32): bool =
   ## Intercepts pointer events when a <select> dropdown popup is open to stop click-through and re-open.
   for i in countdown(nodes.high, 0):
-    if nodes[i].kind == nkSelect and nodes[i].form.open and not nodes[i].disabled and nodes[i].visible:
-      let popR = selectPopupRect(nodes[i], maxWinH)
-      let inPop = rectContains(popR, state.mouseX, state.mouseY)
+    if nodes[i].kind == nkSelect and nodes[i].form.open and
+       not nodes[i].disabled and nodes[i].visible:
       if state.mouseJustPressed:
-        if inPop and nodes[i].form.options.len > 0:
-          let idx = clamp(int32(floor((state.mouseY - popR.y) / OptionRowHeight)),
-                          0'i32, int32(nodes[i].form.options.len - 1))
-          nodes[i].form.selectedIndex = idx
-          nodes[i].text = nodes[i].form.options[int(idx)]
-          nodes[i].displayText = nodes[i].text
-          events.add(UiEvent(kind: evChange, targetId: nodes[i].id, rowIndex: idx))
-        nodes[i].form.open = false
+        discard commitSelectPopupClick(nodes, i, state.mouseX, state.mouseY, maxWinH, events)
         state.activeId = ""
         state.hoveredId = ""
         return true
-      if inPop:
+      if rectContains(selectPopupRect(nodes[i], maxWinH), state.mouseX, state.mouseY):
         state.hoveredId = ""
         return true
       return false
@@ -91,17 +101,10 @@ proc updateFormWidgets*(nodes: var openArray[InteractiveNode]; state: UiInputSta
   ## Handles Checkbox, Radio group exclusivity, Slider dragging/keys, and Select dropdown popups.
   if state.mouseJustPressed:
     for i in countdown(nodes.high, 0):
-      if nodes[i].kind == nkSelect and nodes[i].form.open and not nodes[i].disabled and nodes[i].visible:
-        let popR = selectPopupRect(nodes[i], maxWinH)
-        if rectContains(popR, state.mouseX, state.mouseY) and nodes[i].form.options.len > 0:
-          let idx = clamp(int32(floor((state.mouseY - popR.y) / OptionRowHeight)), 0'i32, int32(nodes[i].form.options.len - 1))
-          nodes[i].form.selectedIndex = idx
-          nodes[i].text = nodes[i].form.options[int(idx)]
-          nodes[i].displayText = nodes[i].text
-          nodes[i].form.open = false
-          events.add(UiEvent(kind: evChange, targetId: nodes[i].id, rowIndex: idx))
+      if nodes[i].kind == nkSelect and nodes[i].form.open and
+         not nodes[i].disabled and nodes[i].visible:
+        if commitSelectPopupClick(nodes, i, state.mouseX, state.mouseY, maxWinH, events):
           return true
-        nodes[i].form.open = false
         result = true
 
   for i in 0 .. nodes.high:
@@ -218,6 +221,7 @@ proc emitFormWidgetDrawCmds*(node: InteractiveNode; style: VisualStyle; state: U
   let accCol = scaleAlpha(accent, effOpacity)
   let txtCol = scaleAlpha(style.textColor, effOpacity)
   let brdCol = scaleAlpha(style.borderColor, effOpacity)
+  emitStyleShadowAndOutline(node.rect, style, effOpacity, cmds)
   case node.kind
   of nkCheckbox, nkRadio:
     let boxS = 18.0'f32
@@ -279,9 +283,10 @@ proc emitFormWidgetDrawCmds*(node: InteractiveNode; style: VisualStyle; state: U
       cmds.add(DrawCmd(kind: cmdRect, rect: Rect(x: kx, y: ky, w: 16.0'f32, h: 16.0'f32),
                        fillColor: knobFill, borderColor: knobBrd, borderWidth: 2.0'f32, radius: 8.0'f32))
   of nkSelect:
-    cmds.add(DrawCmd(kind: cmdRect, rect: node.rect, fillColor: scaleAlpha(style.bgColor, effOpacity),
-                     borderColor: if node.form.open: accCol else: brdCol,
-                     borderWidth: max(1.0'f32, style.borderWidth), radius: style.radius))
+    var boxStyle = style
+    if node.form.open: boxStyle.borderColor = accent
+    boxStyle.borderWidth = max(1.0'f32, style.borderWidth)
+    emitBoxRect(node.rect, boxStyle, effOpacity, cmds)
     let label =
       if node.form.selectedIndex >= 0 and int(node.form.selectedIndex) < node.form.options.len:
         node.form.options[int(node.form.selectedIndex)]

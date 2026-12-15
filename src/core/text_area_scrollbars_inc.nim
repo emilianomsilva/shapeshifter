@@ -15,9 +15,9 @@ proc emitTextAreaScrollbars(node: InteractiveNode; style: VisualStyle; effOpacit
     let thumbH = clamp(viewH * (viewH / totalH), min(24.0'f32, viewH), viewH)
     let maxScr = totalH - viewH
     let ratio = if maxScr > 0.0'f32: clamp(node.taState.scrollY / maxScr, 0.0'f32, 1.0'f32) else: 0.0'f32
-    emitTaRect(Rect(x: trackX, y: trackY, w: barW, h: viewH),
+    emitFlatRect(Rect(x: trackX, y: trackY, w: barW, h: viewH),
                scaleAlpha(style.borderColor, effOpacity), 4.0'f32, cmds)
-    emitTaRect(Rect(x: trackX, y: trackY + ratio * (viewH - thumbH), w: barW, h: thumbH),
+    emitFlatRect(Rect(x: trackX, y: trackY + ratio * (viewH - thumbH), w: barW, h: thumbH),
                effText, 4.0'f32, cmds)
   if not node.textArea.wordWrap:
     var maxLineW = 0.0'f32
@@ -30,7 +30,7 @@ proc emitTextAreaScrollbars(node: InteractiveNode; style: VisualStyle; effOpacit
       let thumbW = clamp(contentW * (contentW / maxLineW), min(24.0'f32, contentW), contentW)
       let maxScrX = maxLineW - contentW
       let ratioX = if maxScrX > 0.0'f32: clamp(node.taState.scrollX / maxScrX, 0.0'f32, 1.0'f32) else: 0.0'f32
-      emitTaRect(Rect(x: contentX, y: trackY2, w: contentW, h: barH),
+      emitFlatRect(Rect(x: contentX, y: trackY2, w: contentW, h: barH),
                  scaleAlpha(style.borderColor, effOpacity), 4.0'f32, cmds)
-      emitTaRect(Rect(x: contentX + ratioX * (contentW - thumbW), y: trackY2, w: thumbW, h: barH),
+      emitFlatRect(Rect(x: contentX + ratioX * (contentW - thumbW), y: trackY2, w: thumbW, h: barH),
                  effText, 4.0'f32, cmds)

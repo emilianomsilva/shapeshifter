@@ -12,9 +12,23 @@ proc referenceEmit*(node: InteractiveNode; state: UiInputState; style: VisualSty
                    effOpacity: float32; measure: TextMeasurer;
                    cmds: var seq[DrawCmd]) =
   const Trans = Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 0'u8)
+  let radii = if style.hasRadii: style.radii
+              else: CornerRadii(topLeft: style.radius, topRight: style.radius,
+                                bottomRight: style.radius, bottomLeft: style.radius)
+  let ew = if style.hasEdgeBorders: style.edgeWidths
+           else: EdgeInsets(top: style.borderWidth, right: style.borderWidth,
+                            bottom: style.borderWidth, left: style.borderWidth)
+  let bc = scaleAlpha(style.borderColor, effOpacity)
+  let ec = if style.hasEdgeBorders:
+             EdgeColors(top: scaleAlpha(style.edgeColors.top, effOpacity),
+                        right: scaleAlpha(style.edgeColors.right, effOpacity),
+                        bottom: scaleAlpha(style.edgeColors.bottom, effOpacity),
+                        left: scaleAlpha(style.edgeColors.left, effOpacity))
+           else: EdgeColors(top: bc, right: bc, bottom: bc, left: bc)
   cmds.add(DrawCmd(kind: cmdRect, rect: node.rect, fillColor: scaleAlpha(style.bgColor, effOpacity),
-                   borderColor: scaleAlpha(style.borderColor, effOpacity),
-                   borderWidth: style.borderWidth, radius: style.radius))
+                   borderColor: bc, borderWidth: style.borderWidth, radius: style.radius,
+                   radii: radii, hasRadii: style.hasRadii, edgeWidths: ew,
+                   edgeColors: ec, hasEdgeBorders: style.hasEdgeBorders))
   let gw = if not node.textArea.showLineNumbers: 0.0'f32
            elif node.textArea.gutterWidth > 0.0'f32: node.textArea.gutterWidth
            else: 40.0'f32

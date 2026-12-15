@@ -354,9 +354,7 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
         parentClipId: curClip, parentId: curParent, baseRect: ln.rect, rect: ln.rect,
         visible: true, baseVisible: true, cursor: w.cursor,
         styleNormal: baseVisualStyle(theme, Color(), Color(), theme.textMain, 400'i32, 0.0'f32, 0.0'f32, 0.0'f32))
-      mn.icon = IconSpec(kind: ikNone, source: iksVector, codepoint: 0'i32, fontRole: 0'i32,
-                         paths: @[], viewBoxW: 1.0'f32, viewBoxH: 1.0'f32, imageId: "",
-                         useCurrentColor: false, mirrorRtl: false)
+      mn.icon = emptyIconSpec()
       outNodes.add(mn)
       nodeParent = ln.autoId
 
