@@ -21,7 +21,7 @@ const
     "minFontSize", "textVAlign", "cursor", "disabled", "readOnly", "visible", "viewport",
     "a11yRole", "a11yLabel", "a11yHint", "a11yValue", "icon", "bindKey", "bindAttr",
     "activeClasses", "classDeltas", "dockZone", "dockTitle", "splitRatio", "overlay",
-    "overlayInitialOpen", "imageId", "transitions", "animation", "spans",
+    "overlayInitialOpen", "imageId", "fit", "transitions", "animation", "spans",
     "svgPaths", "breakpoints", "layout", "flexItem", "textArea", "table", "form",
     "scene2d", "scene3d", "widgetHint"
   ]
@@ -29,7 +29,7 @@ const
     "parentId", "a11yRole", "a11yLabel", "a11yHint", "a11yValue", "icon", "readOnly",
     "bindKey", "bindAttr", "activeClasses",
     "classDeltas", "dockZone", "dockTitle", "splitRatio", "overlay",
-    "overlayInitialOpen", "imageId", "transitions", "animation", "spans",
+    "overlayInitialOpen", "imageId", "fit", "transitions", "animation", "spans",
     "svgPaths", "breakpoints", "layout", "flexItem", "textArea", "table", "form",
     "scene2d", "scene3d", "widgetHint"
   ]
@@ -72,7 +72,7 @@ const
     "checked", "radioGroup", "sliderMin", "sliderMax", "sliderStep",
     "sliderValue", "options", "selectedIndex", "accentColor"
   ]
-  ImageKeys* = ["id", "mimeType", "dataBase64"]
+  ImageKeys* = ["id", "mimeType", "dataBase64", "width", "height"]
   KeyframeDefKeys* = ["name", "stops"]
   KeyframeStopKeys* = ["offset", "bgColor", "borderColor", "textColor", "opacity", "transform", "radius"]
   AnimationSpecKeys* = [

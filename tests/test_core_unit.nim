@@ -3,9 +3,11 @@
 ## mouse drag-select, caret blink, applyLocale, VirtualList click, and draw clipping.
 
 import std/[os, strutils, tables]
-import contracts/[draw_cmd, events, geometry, nodes, os_types, reactive_types, style, widget_types]
+import contracts/[draw_cmd, events, geometry, layout_ext_types, nodes, os_types, reactive_types, style, widget_types]
 import core/[draw_builder, i18n, ir_loader, physics, split_dock, text_input, text_utf8, virtual_list, widgets_table]
 import ./mocks/mock_backends
+
+const TinyPngB64 = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR42mP8z8Dwn4EIwDiqBgAACRcD/58wL2wAAAAASUVORK5CYII="
 
 proc testIrLoaderDefaultsAndErrors() =
   let minimalIr = """{
@@ -235,13 +237,72 @@ proc testImp33And34Backfill() =
   doAssert not fileExists("locales/does_not_exist_xx.json")
   discard PlatformCapabilities(canMaximize: true)
 
+proc nearRect(a, b: Rect): bool =
+  abs(a.x - b.x) < 0.01'f32 and abs(a.y - b.y) < 0.01'f32 and
+    abs(a.w - b.w) < 0.01'f32 and abs(a.h - b.h) < 0.01'f32
+
+proc testBoxFitMathAndImageDims() =
+  let dst = Rect(x: 10.0'f32, y: 20.0'f32, w: 200.0'f32, h: 100.0'f32)
+  # bfFill: full destination, no crop.
+  var r = fitImageRect(dst, 400'i32, 400'i32, bfFill)
+  doAssert r.rect == dst and not r.hasSrcRect
+  # bfContain: square source in 2:1 box -> 100x100 centered at x = 10 + 50.
+  r = fitImageRect(dst, 400'i32, 400'i32, bfContain)
+  doAssert nearRect(r.rect, Rect(x: 60.0'f32, y: 20.0'f32, w: 100.0'f32, h: 100.0'f32)) and
+    not r.hasSrcRect
+  # bfCover: 2:1 destination from square source -> vertical crop 0.5 centered.
+  r = fitImageRect(dst, 400'i32, 400'i32, bfCover)
+  doAssert nearRect(r.rect, dst) and r.hasSrcRect
+  doAssert nearRect(r.srcRect, Rect(x: 0.0'f32, y: 0.25'f32, w: 1.0'f32, h: 0.5'f32))
+  # bfCover with tall source -> horizontal crop.
+  r = fitImageRect(dst, 100'i32, 400'i32, bfCover)
+  doAssert nearRect(r.rect, dst) and r.hasSrcRect
+  doAssert nearRect(r.srcRect, Rect(x: 0.0'f32, y: 0.4375'f32, w: 1.0'f32, h: 0.125'f32))
+  # bfFitWidth: width fills 200 -> 200x200, centered vertically (y = -30).
+  r = fitImageRect(dst, 400'i32, 400'i32, bfFitWidth)
+  doAssert nearRect(r.rect, Rect(x: 10.0'f32, y: -30.0'f32, w: 200.0'f32, h: 200.0'f32)) and
+    not r.hasSrcRect
+  # bfFitHeight: height fills 100 -> 100x100 centered horizontally.
+  r = fitImageRect(dst, 400'i32, 400'i32, bfFitHeight)
+  doAssert nearRect(r.rect, Rect(x: 60.0'f32, y: 20.0'f32, w: 100.0'f32, h: 100.0'f32)) and
+    not r.hasSrcRect
+  # bfNoneFit smaller than box: natural 100x50 centered, no crop.
+  r = fitImageRect(dst, 100'i32, 50'i32, bfNoneFit)
+  doAssert nearRect(r.rect, Rect(x: 60.0'f32, y: 45.0'f32, w: 100.0'f32, h: 50.0'f32)) and
+    not r.hasSrcRect
+  # bfNoneFit larger than box: cropped to destination in UV space.
+  r = fitImageRect(dst, 400'i32, 400'i32, bfNoneFit)
+  doAssert nearRect(r.rect, dst) and r.hasSrcRect
+  doAssert nearRect(r.srcRect, Rect(x: 0.25'f32, y: 0.375'f32, w: 0.5'f32, h: 0.25'f32))
+  # bfScaleDown: never upscales a smaller 100x100 source.
+  r = fitImageRect(dst, 100'i32, 100'i32, bfScaleDown)
+  doAssert nearRect(r.rect, Rect(x: 60.0'f32, y: 20.0'f32, w: 100.0'f32, h: 100.0'f32)) and
+    not r.hasSrcRect
+  # bfScaleDown shrinks a larger source like contain.
+  r = fitImageRect(dst, 400'i32, 400'i32, bfScaleDown)
+  doAssert nearRect(r.rect, Rect(x: 60.0'f32, y: 20.0'f32, w: 100.0'f32, h: 100.0'f32))
+  # Missing/invalid dims fall back to legacy full-rect stretch.
+  r = fitImageRect(dst, 0'i32, 0'i32, bfCover)
+  doAssert nearRect(r.rect, dst) and not r.hasSrcRect
+  # Header sniff: 2x2 PNG/GIF + explicit ImageAsset dims take precedence.
+  doAssert sniffImageSize(TinyPngB64) == (2'i32, 2'i32)
+  doAssert sniffImageSize("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7") ==
+    (1'i32, 1'i32)
+  doAssert sniffImageSize("not-base64!!") == (0'i32, 0'i32)
+  let asset = ImageAsset(id: "a", mimeType: "image/png", dataBase64: TinyPngB64,
+                         width: 40'i32, height: 20'i32)
+  doAssert imageAssetDims(asset) == (40'i32, 20'i32)
+  doAssert imageDimsById([asset], "a") == (40'i32, 20'i32)
+  doAssert imageDimsById([asset], "missing") == (0'i32, 0'i32)
+
 proc runCoreUnitTests*() =
   testIrLoaderDefaultsAndErrors()
   testUtf8WordBoundariesAndMouseDrag()
   testTabCyclingBlinkAndLocaleSwitch()
   testVirtualListClickAndDrawEdgeCases()
   testImp33And34Backfill()
-  echo "test_core_unit.nim passed (ir_loader, word bounds, Tab, i18n applyLocale, VirtualList, DrawBuilder, IMP-33/34)."
+  testBoxFitMathAndImageDims()
+  echo "test_core_unit.nim passed (ir_loader, word bounds, Tab, i18n applyLocale, VirtualList, DrawBuilder, BoxFit, IMP-33/34)."
 
 when isMainModule:
   runCoreUnitTests()

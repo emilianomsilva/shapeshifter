@@ -149,6 +149,7 @@ proc testSchemaParity() =
   sameKeys("WidgetHintKeys", WidgetHintKeys, defs["WidgetHint"]["properties"])
   sameKeys("DocBlockHintKeys", DocBlockHintKeys, defs["DocBlockHint"]["properties"])
   sameKeys("IconKeys", IconKeys, defs["IconSpec"]["properties"])
+  sameKeys("ImageKeys", ImageKeys, defs["ImageAsset"]["properties"])
   for kindName in ["panel", "button", "textInput", "viewport", "textArea", "richText",
                    "table", "checkbox", "radio", "select", "slider", "switch",
                    "progress", "icon", "document"]:
@@ -221,10 +222,20 @@ proc testNewFieldsAndEnums() =
     "mirrorRtl":false,"paths":[{"opKind":"quad","points":[0,0,0.5,0,1,1],"closed":false,
     "fillColor":{"r":0,"g":0,"b":0,"a":0},"strokeColor":{"r":255,"g":255,"b":255,"a":255},
     "strokeWidth":2,"strokeCap":"round","strokeJoin":"round"}]}""")
+  node["fit"] = %"cover"
+  ir["images"] = parseJson("""[{"id":"imgA","mimeType":"image/png","dataBase64":"AA==",
+                              "width":320,"height":180}]""")
   let errs = validateIrJson(ir)
   doAssert errs.len == 0, "new v2 fields must validate clean: " & errs.join("; ")
 
   # Enum / widgetHint / icon / scene / theme negative cases.
+  ir = baseIr()
+  ir["nodes"][0]["fit"] = %"stretch"
+  expectErr(ir, "fit", "invalid fit")
+  ir = baseIr()
+  ir["images"] = parseJson("""[{"id":"imgA","mimeType":"image/png","dataBase64":"AA==",
+                              "width":0}]""")
+  expectErr(ir, "width", "zero image width")
   ir = baseIr()
   ir["nodes"][0]["cursor"] = %"bogus-cursor"
   expectErr(ir, "cursor", "invalid cursor")
@@ -262,6 +273,10 @@ proc testNewFieldsAndEnums() =
   ir["schemaVersion"] = %"1.0.0"
   ir["nodes"][0]["readOnly"] = %true
   expectErr(ir, "v2-only field", "v1 with readOnly")
+  ir = baseIr()
+  ir["schemaVersion"] = %"1.0.0"
+  ir["nodes"][0]["fit"] = %"contain"
+  expectErr(ir, "v2-only field", "v1 with fit")
 
 proc runIrValidatorStrictTests*() =
   testFixturesValidateClean()

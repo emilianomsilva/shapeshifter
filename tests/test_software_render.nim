@@ -2,7 +2,7 @@
 ## Requires zero display server or GPU.
 
 import std/[json, tables]
-import contracts/[draw_cmd, events, geometry]
+import contracts/[draw_cmd, events, geometry, layout_ext_types, nodes, style]
 import core/[anchor_solver, draw_builder, ir_loader]
 import backends/[font_stb, image_stb, render_software, visual_math]
 import ./mocks/mock_backends
@@ -89,10 +89,37 @@ proc testGoldenPixelsCpuRenderer() =
   let sbThumb = surf.pxAt(330'i32, 220'i32)
   doAssert sbThumb.r > bgPx.r and sbThumb.b > bgPx.b
 
+proc testBoxFitSoftwarePixels() =
+  let img = ImageAsset(id: "fitTiny", mimeType: "image/png", dataBase64: TinyPngB64)
+  let clear = Color(r: 10'u8, g: 20'u8, b: 30'u8, a: 255'u8)
+  for fit in [bfContain, bfCover]:
+    var scr = ScreenIR(schemaVersion: "2.0.0", screenId: "fitSoft",
+      refW1: 100.0'f32, refH1: 50.0'f32, backgroundColor: clear,
+      images: @[img], nodes: @[
+        InteractiveNode(id: "fitIm", kind: nkPanel, imageId: "fitTiny", fit: fit,
+          rect: Rect(x: 0.0'f32, y: 0.0'f32, w: 100.0'f32, h: 50.0'f32),
+          styleNormal: VisualStyle(opacity: 1.0'f32),
+          visible: true, baseVisible: true)])
+    var cmds: seq[DrawCmd] = @[]
+    buildFrameDrawCmds(scr, UiInputState(), initTable[string, seq[string]](),
+                       makeMockTextMeasurer(), cmds)
+    let surf = renderToRgba(100'i32, 50'i32, clear, cmds, nil, scr.images)
+    if fit == bfContain:
+      # 2x2 source in 100x50 box: contain draws centered 50x50, so x=5 is bg.
+      let side = surf.pxAt(5'i32, 25'i32)
+      doAssert side == clear, "contain should letterbox outside center square"
+      let mid = surf.pxAt(50'i32, 25'i32)
+      doAssert mid.a == 255'u8 and (mid.r != clear.r or mid.g != clear.g or mid.b != clear.b)
+    else:
+      # cover fills the entire 100x50 destination via UV crop.
+      let edge = surf.pxAt(2'i32, 25'i32)
+      doAssert edge.a == 255'u8 and (edge.r != clear.r or edge.g != clear.g or edge.b != clear.b)
+
 proc runSoftwareRenderTests*() =
   testImageDecoderAndMath()
   testGoldenPixelsCpuRenderer()
-  echo "test_software_render.nim passed (stb_image PNG/JPEG/GIF, SDF 4-corner/edge, shadow, gradient, SVG, CPU pixels)."
+  testBoxFitSoftwarePixels()
+  echo "test_software_render.nim passed (stb_image PNG/JPEG/GIF, SDF 4-corner/edge, shadow, gradient, SVG, BoxFit, CPU pixels)."
 
 when isMainModule:
   runSoftwareRenderTests()

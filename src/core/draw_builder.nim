@@ -17,8 +17,8 @@ proc scaleGradient(g: GradientSpec; effOpacity: float32): GradientSpec =
   )
 
 proc emitPanelOrButton(node: InteractiveNode; style: VisualStyle;
-                       effOpacity: float32; measure: TextMeasurer;
-                       cmds: var seq[DrawCmd]) =
+                       effOpacity: float32; images: openArray[ImageAsset];
+                       measure: TextMeasurer; cmds: var seq[DrawCmd]) =
   let radii = effRadii(style)
   let ew = effEdgeWidths(style)
   let ec = effEdgeColors(style, effOpacity)
@@ -40,8 +40,12 @@ proc emitPanelOrButton(node: InteractiveNode; style: VisualStyle;
     ## icon images go through nkIcon/icon_draw instead.
     let tintAlpha = uint8(clamp(int(round(255.0'f32 * clamp(effOpacity, 0.0'f32, 1.0'f32))), 0, 255))
     let imgTint = Color(r: 255'u8, g: 255'u8, b: 255'u8, a: tintAlpha)
-    cmds.add(DrawCmd(kind: cmdImage, imageRect: node.rect, imageRadii: radii, imageId: node.imageId,
-      tint: imgTint))
+    ## WF-01: BoxFit draw rect + UV srcRect crop from baked image dimensions.
+    let imgDims = imageDimsById(images, node.imageId)
+    let fitted = fitImageRect(node.rect, imgDims.w, imgDims.h, node.fit)
+    cmds.add(DrawCmd(kind: cmdImage, imageRect: fitted.rect, imageRadii: radii,
+      imageId: node.imageId, tint: imgTint, srcRect: fitted.srcRect,
+      hasSrcRect: fitted.hasSrcRect))
 
   let label = if node.displayText.len > 0: node.displayText else: node.text
   ## nkButton icon slot (ADR-014 + AUDIT #4/#12): svgPaths, else the nkButton
@@ -268,7 +272,7 @@ proc emitSingleNode(screen: var ScreenIR; i: int; state: UiInputState;
   screen.nodes[i].rect = rm.rect
   case screen.nodes[i].kind
   of nkPanel, nkButton:
-    emitPanelOrButton(screen.nodes[i], rm.style, rm.effOpacity, measure, cmds)
+    emitPanelOrButton(screen.nodes[i], rm.style, rm.effOpacity, screen.images, measure, cmds)
   of nkTextInput:
     emitTextInput(screen.nodes[i], state, rm.style, rm.effOpacity, measure, cmds)
   of nkViewport:

@@ -189,6 +189,7 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
       textVAlign: tvCenter, cursor: w.cursor, disabled: w.disabled, visible: true, baseVisible: true
     )
     n.icon = resolvedIconSpec(w, stN.textColor)
+    n.fit = w.fit
     if w.kind in {wkButton, wkIconButton} and w.iconPaths.len > 0: n.svgPaths = w.iconPaths
     if w.semLabel.len > 0: n.a11yLabel = w.semLabel
     n.a11yHint = w.semHint
@@ -396,7 +397,13 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
       if outNodes.len > beforeIdx:
         outNodes[beforeIdx].styleNormal.opacity *= swVal
     else:
-      emitNodeFromWidget(ch, theme, ownerScope, nextClip, nodeParent, retained, store, bakedScreens, outNodes, layoutRects)
+      if w.kind == wkFittedBox and (ch.widget.kind == wkImage or ch.widget.imgId.len > 0):
+        var fitted = ch
+        fitted.widget.fit = w.fit
+        fitted.rect = ln.rect
+        emitNodeFromWidget(fitted, theme, ownerScope, nextClip, nodeParent, retained, store, bakedScreens, outNodes, layoutRects)
+      else:
+        emitNodeFromWidget(ch, theme, ownerScope, nextClip, nodeParent, retained, store, bakedScreens, outNodes, layoutRects)
 
   emitPostChildChrome(w, ln, theme, ownerScope, nextClip, retained, outNodes)
 
