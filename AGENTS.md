@@ -74,7 +74,7 @@ shapeshifter/
 │   ├── golden_lib.nim               # Shared golden-case builders (conformance runner + golden_update tool)
 │   ├── golden_update.nim            # Golden hash recomputation tool (requires --confirm)
 │   ├── wasm/                        # WASM32/WASI engine + builder + Canvas2D host + static server (ADR-010; only place JS lives)
-│   └── extractor/                 # Pure-Nim Chrome CDP extractor (17 files: browser_detect, sha1_pure,
+│   └── extractor/                 # Pure-Nim Chrome CDP extractor (18 files: browser_detect, sha1_pure,
 │                                  # ws_client, cdp_session, extractor_main, anchor_infer, ir_validator*, cdp_scripts_*)
 ├── src/
 │   ├── shapeshifter.nim           # Umbrella module (`import shapeshifter`, Phase A): contracts + core entry points + widgets barrel ONLY (audit-enforced, no backends/tools)
@@ -84,7 +84,7 @@ shapeshifter/
 │   ├── widgets/                   # Layer 2.5: declarative widgets (27 files: constraints, widget_types, theme/theme_ext,
 │   │                              # flex_layout/flex_leaf/flex_layout_ext, reconciler*/event_router/scope, catalog*/catalog_{chrome,media,icons,surfaces},
 │   │                              # scroll_widgets/gesture_dispatch/animation/navigator/notifier/semantics_widgets/document_widget/ir_hydrate, widgets*)
-│   ├── backends/                  # Layer 3: swappable OS/GPU adapters (ONLY C FFI layer; 66 files:
+│   ├── backends/                  # Layer 3: swappable OS/GPU adapters (ONLY C FFI layer; 71 files:
 │   │                              # platform_{sdl,native,x11,wayland,win32,cocoa,wayland_win,x11_*,*_popup}, render_{gl,gl_3d,software,vulkan,backend},
 │   │                              # font_{stb,ft_hinter,harfbuzz (wired via bootstrap unless SHAPESHIFTER_HARFBUZZ=0),system,config,metrics/fac*}, wayland_{abi,load,descriptors,clipboard,probe,popup,text_input}, ...)
 │   ├── cli/                       # Unified CLI: shapeshifter_cli.nim (extract|validate|build|check -nim)
