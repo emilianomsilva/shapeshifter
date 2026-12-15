@@ -1,7 +1,6 @@
 ## Vulkan Stage 2: WSI Surface, Swapchain, ImageViews, RenderPass, Framebuffers & Present.
 ## Layer 3 (backends): imports contracts/geometry, ./vulkan_abi, ./vulkan_device ONLY.
 
-import std/math
 import contracts/geometry
 import ./[visual_math, vulkan_abi, vulkan_device]
 export visual_math.srgbByteToLinear, visual_math.colorToLinearF4

@@ -5,68 +5,12 @@
 
 import std/[base64, os, strutils, tables]
 import contracts/nodes
-import ./font_stb
+import ./[font_stb, icon_system_win]
+when defined(macosx):
+  import ./icon_system_mac
+export icon_system_win.windowsIconCodepoint
 when not defined(windows) and not defined(macosx):
   import ./svg_path ## Linux theme SVG parsing (unused on Windows/macOS)
-when defined(macosx):
-  import ./cocoa_abi
-
-proc windowsIconCodepoint*(kind: IconKind): int32 =
-  ## Segoe MDL2 Assets / Fluent codepoints (high-confidence subset).
-  ## Non-Windows builds always return 0 (no glyph source).
-  result = 0'i32
-  when defined(windows):
-    case kind
-    of ikMenu: result = 0xE700'i32
-    of ikSettings: result = 0xE713'i32
-    of ikSearch: result = 0xE721'i32
-    of ikAdd: result = 0xE710'i32
-    of ikRemove: result = 0xE738'i32
-    of ikArrowLeft: result = 0xE72B'i32
-    of ikArrowRight: result = 0xE72A'i32
-    of ikArrowUp: result = 0xE74A'i32
-    of ikArrowDown: result = 0xE74B'i32
-    of ikChevronLeft: result = 0xE76B'i32
-    of ikChevronRight: result = 0xE76C'i32
-    of ikChevronUp: result = 0xE70E'i32
-    of ikChevronDown: result = 0xE70D'i32
-    of ikCheck: result = 0xE73E'i32
-    of ikClose: result = 0xE8BB'i32
-    of ikDelete: result = 0xE74D'i32
-    of ikEdit: result = 0xE70F'i32
-    of ikHome: result = 0xE80F'i32
-    of ikStar: result = 0xE734'i32
-    of ikRefresh: result = 0xE72C'i32
-    of ikDownload: result = 0xE896'i32
-    of ikUpload: result = 0xE898'i32
-    of ikWarning: result = 0xE7BA'i32
-    of ikInfo: result = 0xE946'i32
-    of ikPerson: result = 0xE77B'i32
-    of ikLock: result = 0xE72E'i32
-    # AUDIT §3.1: extended Fluent/MDL2 subset (verified common assignments;
-    # kinds without a confident codepoint stay on the vector fallback).
-    of ikPlay: result = 0xE768'i32
-    of ikPause: result = 0xE769'i32
-    of ikStop: result = 0xE71A'i32
-    of ikMic: result = 0xE720'i32
-    of ikCamera: result = 0xE722'i32
-    of ikFolder: result = 0xE8B7'i32
-    of ikFile: result = 0xE8B5'i32
-    of ikImage: result = 0xE8B9'i32
-    of ikMail: result = 0xE715'i32
-    of ikPhone: result = 0xE717'i32
-    of ikCalendar: result = 0xE787'i32
-    of ikClock: result = 0xE917'i32
-    of ikFilter: result = 0xE71C'i32
-    of ikMoreVertical: result = 0xE712'i32
-    of ikMoreHorizontal: result = 0xE711'i32
-    of ikStarOutline: result = 0xE735'i32
-    of ikNone, ikFavorite, ikFavoriteOutline, ikError,
-       ikUnlock, ikVisibility, ikVisibilityOff, ikFolderOpen,
-       ikVolumeOn, ikVolumeOff, ikSort:
-      discard
-  else:
-    discard kind
 
 proc linuxIconThemeName*(kind: IconKind): string =
   ## Freedesktop icon theme name for a kind; "" when no plausible name.
@@ -271,47 +215,6 @@ proc sfSymbolName*(kind: IconKind): string =
   of ikMail: result = "envelope.fill"
   of ikPhone: result = "phone.fill"
   of ikNone: result = ""
-
-when defined(macosx):
-  proc macSymbolPngBase64(name: string): string =
-    ## Renders an SF Symbol via NSImage -> PNG bytes (base64). "" on failure.
-    let poolCls = objcGetClass("NSAutoreleasePool".cstring)
-    let pool = if poolCls != nil:
-      objcMsg0(objcMsg0(poolCls, selRegisterName("alloc".cstring)),
-                selRegisterName("init".cstring))
-    else:
-      nil
-    defer:
-      if pool != nil: discard objcMsg0(pool, selRegisterName("drain".cstring))
-    let strCls = objcGetClass("NSString".cstring)
-    let imgCls = objcGetClass("NSImage".cstring)
-    if strCls == nil or imgCls == nil: return ""
-    let strAlloc = objcMsg0(strCls, selRegisterName("alloc".cstring))
-    if strAlloc == nil: return ""
-    let nsName = objcMsg1Ptr(strAlloc, selRegisterName("initWithUTF8String:".cstring),
-                             cast[pointer](name.cstring))
-    if nsName == nil: return ""
-    defer: discard objcMsg0(nsName, selRegisterName("release".cstring))
-    let img = objcMsg2Ptr(imgCls,
-      selRegisterName("imageWithSystemSymbolName:accessibilityDescription:".cstring),
-      nsName, nil)
-    if img == nil: return ""
-    let tiff = objcMsg0(img, selRegisterName("TIFFRepresentation".cstring))
-    if tiff == nil: return ""
-    let repCls = objcGetClass("NSBitmapImageRep".cstring)
-    if repCls == nil: return ""
-    let rep = objcMsg1Ptr(repCls, selRegisterName("imageRepWithData:".cstring), tiff)
-    if rep == nil: return ""
-    let png = objcMsg2U64(rep, selRegisterName("representationUsingType:properties:".cstring),
-                          4'u64, 0'u64) ## NSPNGFileType = 4, properties = nil
-    if png == nil: return ""
-    let n = int(objcMsgGetU64(png, selRegisterName("length".cstring)))
-    if n <= 0: return ""
-    let bytes = cast[ptr UncheckedArray[uint8]](objcMsg0(png, selRegisterName("bytes".cstring)))
-    if bytes == nil: return ""
-    var raw = newString(n)
-    for i in 0 ..< n: raw[i] = char(bytes[i])
-    result = encode(raw)
 
 proc resolveSystemIcon*(kind: IconKind): tuple[found: bool, spec: IconSpec] =
   ## Best available system icon: Windows Fluent glyph, macOS SF Symbol

@@ -2,12 +2,12 @@
 ## Layer 3 (backends): zero libSDL2 linkage or dependency on any OS target!
 
 import contracts/[events, i18n_types, nodes, os_types]
-import ./[native_popup, platform_cocoa, platform_common, platform_win32]
+import ./[native_popup, platform_cocoa, platform_win32]
 
 when defined(linux) or defined(bsd):
   import std/[os, strutils]
-  import ./[platform_wayland, platform_wayland_win, wayland_clipboard, wayland_probe,
-    wayland_text_input]
+  import ./[platform_common, platform_wayland, platform_wayland_win, wayland_clipboard,
+    wayland_probe, wayland_text_input]
   import ./[platform_x11, platform_x11_multi, platform_x11_popup, platform_x11_win, wayland_abi, wayland_popup, x11_gl_abi]
 elif defined(windows):
   import ./[platform_win32_popup, win32_abi]
