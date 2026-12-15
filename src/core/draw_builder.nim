@@ -288,7 +288,8 @@ proc emitSingleNode(screen: var ScreenIR; i: int; state: UiInputState;
   of nkCheckbox, nkRadio, nkSelect, nkSlider, nkSwitch, nkProgress:
     emitFormWidgetDrawCmds(screen.nodes[i], rm.style, state, rm.effOpacity, measure, cmds, animator.elapsed)
   of nkDocument:
-    emitBoxRect(screen.nodes[i].rect, rm.style, rm.effOpacity, cmds)
+    emitStyleShadowAndOutline(rm.rect, rm.style, rm.effOpacity, cmds)
+    emitBoxRect(rm.rect, rm.style, rm.effOpacity, cmds)
     if screen.nodes[i].id in docHosts:
       var host = docHosts[screen.nodes[i].id]
       let pad = rm.style.padding

@@ -9,6 +9,12 @@ import ./[animation, flex_leaf, theme, widget_types]
 proc initRetainedStore*(): RetainedStateStore =
   initTable[string, RetainedWidgetState]()
 
+func emptyIconSpec*(): IconSpec {.inline.} =
+  ## Placeholder payload for non-icon nodes (nkPanel/nkIcon hit wrappers).
+  IconSpec(kind: ikNone, source: iksVector, codepoint: 0'i32, fontRole: 0'i32,
+           paths: @[], viewBoxW: 1.0'f32, viewBoxH: 1.0'f32, imageId: "",
+           useCurrentColor: false, mirrorRtl: false)
+
 proc scaleVisualForFit(st: var VisualStyle; sc: float32) =
   st.fontSize = max(9.0'f32, st.fontSize * sc)
   st.lineHeight = max(11.0'f32, st.lineHeight * sc)
@@ -255,9 +261,7 @@ proc emitPostChildChrome*(w: Widget; ln: LaidOutNode; theme: ThemeData;
       displayText: (if expandedNow: "▾" else: "▸"), textVAlign: tvCenter,
       styleNormal: baseVisualStyle(theme, Color(), Color(), theme.textMain, 400'i32,
                                    14.0'f32, 0.0'f32, 0.0'f32, EdgeInsets(), taCenter))
-    chev.icon = IconSpec(kind: ikNone, source: iksVector, codepoint: 0'i32, fontRole: 0'i32,
-                         paths: @[], viewBoxW: 1.0'f32, viewBoxH: 1.0'f32, imageId: "",
-                         useCurrentColor: false, mirrorRtl: false)
+    chev.icon = emptyIconSpec()
     outNodes.add(chev)
     if ln.autoId in retained:
       var stE = retained[ln.autoId]
@@ -285,9 +289,7 @@ proc emitPostChildChrome*(w: Widget; ln: LaidOutNode; theme: ThemeData;
             visible: true, baseVisible: true,
             styleNormal: baseVisualStyle(theme, theme.accent, Color(), theme.onAccent,
                                          400'i32, 0.0'f32, 0.0'f32, 0.0'f32))
-          ind.icon = IconSpec(kind: ikNone, source: iksVector, codepoint: 0'i32, fontRole: 0'i32,
-                              paths: @[], viewBoxW: 1.0'f32, viewBoxH: 1.0'f32, imageId: "",
-                              useCurrentColor: false, mirrorRtl: false)
+          ind.icon = emptyIconSpec()
           outNodes.add(ind)
           break
   if w.kind == wkBottomSheet:
@@ -300,9 +302,7 @@ proc emitPostChildChrome*(w: Widget; ln: LaidOutNode; theme: ThemeData;
       visible: true, baseVisible: true,
       styleNormal: baseVisualStyle(theme, theme.border, Color(), theme.textMain,
                                    400'i32, 0.0'f32, 0.0'f32, 2.0'f32))
-    handle.icon = IconSpec(kind: ikNone, source: iksVector, codepoint: 0'i32, fontRole: 0'i32,
-                           paths: @[], viewBoxW: 1.0'f32, viewBoxH: 1.0'f32, imageId: "",
-                           useCurrentColor: false, mirrorRtl: false)
+    handle.icon = emptyIconSpec()
     outNodes.add(handle)
   if w.kind == wkTooltip and w.text.len > 0:
     ## AUDIT §5.2: tooltip label draws AFTER (above) its child, just below it.
@@ -331,7 +331,5 @@ proc emitPostChildChrome*(w: Widget; ln: LaidOutNode; theme: ThemeData;
                                    500'i32, 12.0'f32, 0.0'f32, theme.radiusSm,
                                    EdgeInsets(top: 2.0'f32, right: 8.0'f32, bottom: 2.0'f32, left: 8.0'f32),
                                    taCenter))
-    tip.icon = IconSpec(kind: ikNone, source: iksVector, codepoint: 0'i32, fontRole: 0'i32,
-                        paths: @[], viewBoxW: 1.0'f32, viewBoxH: 1.0'f32, imageId: "",
-                        useCurrentColor: false, mirrorRtl: false)
+    tip.icon = emptyIconSpec()
     outNodes.add(tip)

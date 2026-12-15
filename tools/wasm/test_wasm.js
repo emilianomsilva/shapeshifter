@@ -25,7 +25,7 @@ function mixWord(hash, word) {
 async function main() {
   const wasmPath = process.argv[2];
   const fixturePath = process.argv[3];
-  const expectedHash = process.argv[4] || '13192785136140289573';
+  const expectedHash = process.argv[4] || '12009685118247748963';
   const winW = Number(process.argv[5] || 1200);
   const winH = Number(process.argv[6] || 800);
   const rowsMode = process.argv[7] === 'rows';

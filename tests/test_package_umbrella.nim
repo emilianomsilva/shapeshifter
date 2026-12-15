@@ -28,7 +28,8 @@ proc testUmbrellaBakedScreen() =
   var input = UiInputState()
   var cmds: seq[DrawCmd] = @[]
   buildFrameDrawCmds(screen, input, initTable[string, seq[string]](), umbrellaMeasurer, cmds)
-  doAssert cmds.len == 24, "umbrella baked screen must produce the pinned 24 DrawCmds"
+  ## 25 = 24 prior cmds + the itemList viewport's style shadow (WF-04 shared emitter).
+  doAssert cmds.len == 25, "umbrella baked screen must produce the pinned 25 DrawCmds"
 
 
 proc testUmbrellaSurface() =

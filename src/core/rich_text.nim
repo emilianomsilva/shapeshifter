@@ -259,35 +259,7 @@ proc emitRichTextDrawCmds*(node: InteractiveNode; style: VisualStyle; dir: Layou
                            cmds: var seq[DrawCmd]) =
   ## Emits DrawCmds for rich inline spans (shadows, gradients, code pills, links, bold/italic text).
   const Trans = Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 0'u8)
-  let radii =
-    if style.hasRadii: style.radii
-    else: CornerRadii(topLeft: style.radius, topRight: style.radius,
-                      bottomRight: style.radius, bottomLeft: style.radius)
-  let ew =
-    if style.hasEdgeBorders: style.edgeWidths
-    else: EdgeInsets(top: style.borderWidth, right: style.borderWidth,
-                     bottom: style.borderWidth, left: style.borderWidth)
-  let ec =
-    if style.hasEdgeBorders:
-      EdgeColors(
-        top: scaleAlpha(style.edgeColors.top, effOpacity),
-        right: scaleAlpha(style.edgeColors.right, effOpacity),
-        bottom: scaleAlpha(style.edgeColors.bottom, effOpacity),
-        left: scaleAlpha(style.edgeColors.left, effOpacity)
-      )
-    else:
-      let bc = scaleAlpha(style.borderColor, effOpacity)
-      EdgeColors(top: bc, right: bc, bottom: bc, left: bc)
-
-  if style.shadow.color.a > 0'u8:
-    let sc = scaleAlpha(style.shadow.color, effOpacity)
-    if sc.a > 0'u8:
-      cmds.add(DrawCmd(
-        kind: cmdShadow, shadowRect: node.rect, shadowRadii: radii,
-        offsetX: style.shadow.offsetX, offsetY: style.shadow.offsetY,
-        blurRadius: style.shadow.blurRadius, spreadRadius: style.shadow.spreadRadius,
-        shadowColor: sc, inset: style.shadow.inset
-      ))
+  emitStyleShadowAndOutline(node.rect, style, effOpacity, cmds)
 
   if style.gradient.kind != gkNone and style.gradient.stops.len >= 2:
     var scaledStops = newSeqOfCap[GradientStop](style.gradient.stops.len)
@@ -295,17 +267,11 @@ proc emitRichTextDrawCmds*(node: InteractiveNode; style: VisualStyle; dir: Layou
       scaledStops.add(GradientStop(offset: st.offset, color: scaleAlpha(st.color, effOpacity)))
     let sg = GradientSpec(kind: style.gradient.kind, angleDeg: style.gradient.angleDeg,
                           cx: style.gradient.cx, cy: style.gradient.cy, stops: scaledStops)
-    cmds.add(DrawCmd(kind: cmdGradient, gradRect: node.rect, gradRadii: radii,
-                     gradient: sg, gradEdgeWidths: ew, gradEdgeColors: ec))
+    cmds.add(DrawCmd(kind: cmdGradient, gradRect: node.rect, gradRadii: effRadii(style),
+                     gradient: sg, gradEdgeWidths: effEdgeWidths(style),
+                     gradEdgeColors: effEdgeColors(style, effOpacity)))
   else:
-    cmds.add(DrawCmd(
-      kind: cmdRect, rect: node.rect,
-      fillColor: scaleAlpha(style.bgColor, effOpacity),
-      borderColor: scaleAlpha(style.borderColor, effOpacity),
-      borderWidth: style.borderWidth, radius: style.radius,
-      radii: radii, hasRadii: style.hasRadii,
-      edgeWidths: ew, edgeColors: ec, hasEdgeBorders: style.hasEdgeBorders
-    ))
+    emitBoxRect(node.rect, style, effOpacity, cmds)
   let frags = layoutRichSpans(node.spans, node.rect, style, dir, measure)
   cmds.add(DrawCmd(kind: cmdClipPush, clipRect: node.rect))
   ## AUDIT §5.1: merge contiguous same-color bg pills and underline runs
