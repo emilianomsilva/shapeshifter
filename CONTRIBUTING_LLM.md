@@ -50,7 +50,7 @@ Break every feature or phase into vertical slices that leave the repository comp
 
 Every milestone or agent PR MUST satisfy all gates before reporting `DONE`:
 
-0. **Full Automated Gate (`nimble gate`)**: runs `nimble audit`, `nimble test` (37 unit test suites), `nimble conformance` (all 18 suites), native `tests/test_wasm_api.nim`, `nim check templates/contracts_reference.nim`, `nim check templates/cdp_extractor_skeleton.nim`, and `nimble check_apps_compile` (8 demo mains). CI additionally runs the `wasm` job (`wasm_spike`, `wasm_test`, `wasm_host_test`, `test_serve`), `cross_check` (Windows/macOS `nim check`), and a manual/weekly `live` job (`extract`, `test_live`, Xvfb GL smokes). `test_install` and `tests/test_vulkan_smoke.nim` are not wired into CI.
+0. **Full Automated Gate (`nimble gate`)**: runs `nimble audit` (includes template locale JSON/HTML + fixture MANIFEST validation), `nimble test` (37 unit test suites), `nimble conformance` (all 18 suites), native `tests/test_wasm_api.nim`, `nim check` on both templates and `scripts/showcase.nim`, `nimble check_apps_compile` (`nim check` of all 8 demo mains), `nimble wasm_host_test` (Node mock-canvas), and `nimble test_serve` (loopback static server). CI additionally runs the `gate` matrix job (with a Linux `nimble test_install` clean-room step), the `wasm` job (hash-pin drift via `tools/wasm/hash_pins.nim --write` + `git diff --exit-code`, `wasm_spike`, `wasm_test`; apt toolchain only in this job), `cross_check` (Windows/macOS `nim check`), and a manual/weekly `live` job (`extract`, `test_live`, Xvfb GL/Vulkan smokes incl. `nimble test_vulkan`). Windows/macOS stay experimental until physical hardware sign-off (ADR-007 D2).
 1. **Static Architecture Audit (`nimble audit`)**:
    - `src/contracts/`, `src/core/`, and `src/widgets/` contain zero OS, SDL2, OpenGL, `importc`, `passL`, or `passC` references and only allowed pure stdlib imports.
    - Repository contains zero Python or Node.js build/runtime files (`*.py`, `*.mjs`, `*.cjs`, `package.json`, `requirements.txt`), JS only under `tools/wasm/`, no shell scripts.
@@ -62,7 +62,7 @@ Every milestone or agent PR MUST satisfy all gates before reporting `DONE`:
 3. **Headless Unit Test Gate (`nimble test`)**: Passes 100% with no GPU or display server.
 4. **Universal Conformance Gate (`nimble conformance`)**: Passes 100% of all 18 suites in `spec/conformance/*.json` within float tolerance `0.01'f32`.
 5. **Extractor & Schema Gate** *(when HTML/CSS or extractor changes)*: `nimble extract` succeeds cleanly and `shapeshifter validate build/main.ssir.json` exits `0`; run `nimble test_live` when a local Chrome is available.
-6. **Binary Budget Gate** *(at phase milestones)*: release binary **< 2.0 MB** (MVP budget). Note `nimble release` relies on release flags/dead-section GC; `-Wl,-s` linker stripping is explicit only in `nimble release_tiny` / `--tiny` (`--define:strip` in `nim.cfg` is only a symbol definition).
+6. **Binary Budget Gate** *(at phase milestones)*: release binary **< 2.0 MB** (MVP budget). `nimble release` and `nimble release_tiny` both pass explicit linker stripping (`--passL:-s`); `release_tiny` and `scripts/showcase.nim --tiny` pass `-d:shapeshifterTiny` + size flags with per-OS linker GC (`-Wl,--gc-sections` on GNU ld / `-Wl,-dead_strip` on macOS). `--define:strip` in `nim.cfg` is only a symbol definition.
 
 ---
 

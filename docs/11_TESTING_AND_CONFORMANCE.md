@@ -9,11 +9,15 @@ Automated tests are the deterministic feedback loop that keeps AI-maintained cod
 | Layer | Location / Command | Headless (No GPU)? | Speed Target | Purpose |
 |---|---|---|---|---|
 | **1. Static Audit** | `tools/audit/audit.nim` (`nimble audit`) | YES | < 0.5 s | Enforces Ship-of-Theseus import boundaries, pure-layer stdlib allowlists, zero Node/Python/shell, JS only in `tools/wasm/`, file LOC limits, no bare `except:`, exhaustive core enum `case`, no `--hints:off`, strict cfg tokens, and anti-drift guards. |
-| **2. Universal Conformance Suite** | `spec/conformance/*.json` + `tests/test_conformance.nim` (`nimble conformance`) | YES | ~1 s | Proves exact mathematical and behavioral parity of the `-nim` engine against the frozen spec (18 JSON suites). |
-| **3. Unit Tests** | `tests/test_all.nim` (`nimble test`, 37 suites) | YES | seconds | Tests contracts, `ws_client`, anchor/IR validators, core engine, phases, widgets parity A–H, backends/software render, app/CLI, document/forms/typography, icons/fonts, audit fixes/scroll, retained state, and `ir_hydrate`; also pulls `test_package_umbrella`. |
-| **4. Gate Extras** | `nimble gate` | YES | seconds | Native `tests/test_wasm_api.nim`, `nim check` of both templates, and compile-only checks of 8 demo app mains (`nimble check_apps_compile`). |
+| **2. Universal Conformance Suite** | `spec/conformance/*.json` + `tests/test_conformance.nim` (`nimble conformance`) | YES | ~1 s | Proves exact mathematical and behavioral parity of the `-nim` engine against the frozen spec (18 JSON suites, `inc suiteCount`/`Suite()` counts audit-guarded). |
+| **3. Unit Tests** | `tests/test_all.nim` (`nimble test`, 37 suites) | YES | seconds | Tests contracts, `ws_client`, anchor/IR validators, core engine, phases, widgets parity A–H, backends/software render, app/CLI, document/forms/typography, icons/fonts, audit fixes/scroll, retained state, and `ir_hydrate`; also pulls `test_package_umbrella` transitively via `test_contracts`. |
+| **4. Gate Extras** | `nimble gate` | YES | seconds | Native `tests/test_wasm_api.nim`, `nim check` of both templates + `scripts/showcase.nim`, `nimble check_apps_compile` (`nim check` of 8 demo app mains), `nimble wasm_host_test` (Node mock-canvas translator tests), and `nimble test_serve` (loopback static-server regression). Template locale JSON/HTML and full fixture MANIFEST hashes are validated by `nimble audit`. |
 | **5. Live Extractor Integration Test** | `tests/test_extractor_cdp.nim` (`nimble test_live`) | YES (headless Chrome) | 2-5 s | Runs extraction against real Chrome/Chromium and verifies valid IR schema, inferred anchors, `parentClipId`, pseudo-states, scenes/forms/widgets, and temp-profile cleanup. |
-| **6. Live GPU / Standalone Tests** | `test_native_gl_smoke`, `test_gpu_smoke`, `test_serve`, `nimble test_package`, `nimble test_install`, `test_vulkan_smoke` (orphan) | GPU / Node / Chrome dependent | manual / CI `live`/`wasm` | Live GL/Vulkan smokes, WASM static server, downstream package/install checks. `test_vulkan_smoke.nim` is not wired into any task/CI; `test_install` is not in CI. |
+| **6. Live GPU / Standalone Tests** | `test_native_gl_smoke`, `test_gpu_smoke`, `nimble test_install`, `nimble test_vulkan`, `nimble test_package` | GPU / Chrome / Nimble install dependent | manual / CI `live`/`gate` | Live GL/Vulkan smokes (CI `live` job runs `nimble test_vulkan` under Xvfb), clean-room package install smoke (CI gate job Linux step), downstream umbrella smoke. `test_serve` and `wasm_host_test` are now part of `nimble gate`. |
+
+### 1.1 Standalone Test Allowlist (Audit-Guarded)
+
+`tools/audit/drift_guards.nim` requires every `tests/test_*.nim` to be registered in `tests/test_all.nim` (imported directly or transitively, with its exported `run*Tests*` proc called) or listed in the explicit standalone allowlist: `test_conformance`, `test_extractor_cdp`, `test_gpu_smoke`, `test_native_gl_smoke`, `test_serve`, `test_vulkan_smoke`, and `test_wasm_api`. `test_package_umbrella` is imported by `test_contracts` and therefore runs inside `test_all` without adding a suite count.
 
 ---
 
@@ -26,7 +30,7 @@ Every Unicode code point (rune) — regardless of UTF-8 byte length (`'a'`, `'ç
 
 $$\text{width}(\text{text}, \text{fontSize}, \text{fontWeight}, \text{mono}) = \text{float32}(\text{runeLen}(\text{text})) \times (\text{fontSize} \times 0.5)$$
 
-At `fontSize = 16.0'f32`, every Unicode rune is exactly `8.0'f32` logical pixels wide. The mock accepts the optional `mono: bool = false` argument (ADR-013) and ignores it.
+At `fontSize = 16.0'f32`, every Unicode rune is exactly `8.0'f32` logical pixels wide. The mock accepts the optional `mono: bool = false` argument (ADR-018) and ignores it.
 
 ### 2.2 Conformance `ClipboardOps`
 Backed by an in-memory `var clipText: string = ""` string captured by closure (`getText` returns `clipText`, `setText` assigns `clipText`).
@@ -35,7 +39,7 @@ Backed by an in-memory `var clipText: string = ""` string captured by closure (`
 
 ## 3. The Golden Conformance Suites (`spec/conformance/`)
 
-18 suites (count derived in `tests/test_conformance.nim` `main()` and audit-guarded against `README.md` and the runner's `Suite()` call count; table summarizes the spec files):
+18 suites (count derived in `tests/test_conformance.nim` `main()` and audit-guarded against `README.md`, `AGENTS.md`, `CONTRIBUTING_LLM.md`, `docs/03`, `docs/11`, and the runner's `Suite()` + `inc suiteCount` counts; table summarizes the spec files):
 
 | File | Coverage (generated summary) |
 |---|---|

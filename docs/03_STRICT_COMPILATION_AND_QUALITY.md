@@ -37,7 +37,7 @@ Empirical verification against **Nim 2.4.2** established three facts that every 
 | `--warningAsError:ImplicitCyclicImport:on` | Rejects cyclic module imports | Tangled architecture graphs |
 | `--warningAsError:UnknownNotes:on` | Rejects invalid warning/hint names in configs/pragmas | Silent typos in warning flags |
 | Debug: `--checks:on --assertions:on --stackTrace:on --lineTrace:on --debugger:native` | Full runtime bounds/overflow/nil checks + symbols | Immediate failure with exact line trace during tests |
-| Release: `--opt:size --checks:off --assertions:off --stackTrace:off --lineTrace:off --define:strip` + GCC/Linux `-flto=auto -ffunction-sections -fdata-sections -Wl,--gc-sections` (macOS: `-Wl,-dead_strip`) | Whole-program dead-code elimination and size optimization; note `--define:strip` is only a symbol definition — explicit linker stripping `-Wl,-s` is added by `release_tiny` / `--tiny` (GNU-ld/GCC assumptions; see AUDIT CI-03) | Keeps single binaries inside the **0.8-2.0 MB** MVP budget |
+| Release: `--opt:size --checks:off --assertions:off --stackTrace:off --lineTrace:off --define:strip` + GCC/Linux `-flto=auto -ffunction-sections -fdata-sections -Wl,--gc-sections` (macOS: `-Wl,-dead_strip`) | Whole-program dead-code elimination and size optimization; `--define:strip` is only a symbol definition, so `nimble release`, `release_tiny`, and `shapeshifter build --tiny` add explicit linker stripping (`--passL:-s`); `release_tiny`/`showcase --tiny` gate GNU-ld flags per host OS (macOS uses `-Wl,-dead_strip`) | Keeps single binaries inside the **0.8-2.0 MB** MVP budget |
 
 ---
 
@@ -56,7 +56,7 @@ Two rules cannot be enforced reliably by the Nim compiler alone (verified empiri
 | **5. Exhaustive Core Enum `case`** | `src/`, `tools/` | Any `case` block switching on a core enum (variants derived from contract enum declarations + explicit registry) that contains an `else:` branch. |
 | **6. File Size Ceiling** | `src/`, `tools/`, `tests/` `*.nim` files | **Error (exit 1)** if a `src/`/`tools/` `.nim` file or any test `.nim` file > **450 lines**. **Advisory note** printed if a `src/`/`tools/` file > **350 lines** (split before adding features). `tests/` has only the hard cap. Include-expanded units currently print a note rather than failing (TA-07). |
 | **7. Strict Config & Tooling Guards** | `nim.cfg`, `shapeshifter.nimble`, `tools/wasm/nim_wasm.cfg` | Missing/weakened required `nim.cfg` strictness tokens or `:off` demotions; `--hints:off` anywhere outside docs comments; third-party `requires`; `nim_wasm.cfg` missing load-bearing builder tokens. |
-| **8. Anti-Drift Guards** | Docs/spec/runner/fixtures | Every `wk*` widget kind present in `docs/13`, `docs/WIDGET_QUICKREF.md`, `spec/widgets_catalog.json`; README conformance fractions equal the JSON suite count (18); ADR range matches ADR file count; AGENTS `src/core` file count matches actual; docs/03 + CONTRIBUTING suite-count tokens match conformance count; fixture `MANIFEST.txt` FNV-1a hashes for showcase screens; `tests/test_conformance.nim` `Suite()` call count matches JSON files. |
+| **8. Anti-Drift Guards** | Docs/spec/runner/fixtures/templates | Every `wk*` widget kind present in `docs/13`, `docs/WIDGET_QUICKREF.md`, `spec/widgets_catalog.json`; README conformance/unit fractions validated on every line (incl. `%2F`, spaces, bold/backtick formatting); suite counts in README, AGENTS, CONTRIBUTING, docs/03 and docs/11 match derived unit (37) and conformance (18) counts; every `tests/test_*.nim` is registered in `test_all.nim` (import + called `run*Tests`) or in the explicit standalone allowlist; conformance `inc suiteCount` and `Suite()` call counts match `spec/conformance/*.json`; ADR files numbered contiguously with matching headings and README/AGENTS ranges (backtick-safe); AGENTS module counts for contracts/core/widgets/backends/extractor match actual; every committed file under `tests/fixtures/` + `ui/` matches `tests/fixtures/MANIFEST.txt` (FNV-1a) and `build/` live-extraction drift is checked; `shapeshifter.nimble` wasm_build exports match `{.exportc.}` procs (+ malloc/free), wasm_test coverage uses `-` hash pin, pins file has both hashes; template locale JSON parses with required fields/key parity and starter HTML matches `ui/main.html` + references existing i18n keys. |
 
 ---
 
@@ -79,16 +79,19 @@ Two rules cannot be enforced reliably by the Nim compiler alone (verified empiri
 
 ## 5. Automated Quality Gate Commands
 
-`nimble gate` is the single blocking local gate. It runs:
+`nimble gate` is the single blocking local gate (toolchain-free; no wasm32 compiler, GPU, or Chrome needed). It runs:
 
 ```bash
-nimble audit                              # 1. static architecture + anti-drift audit
+nimble audit                              # 1. static architecture + anti-drift + template/fixture hash audit
 nimble test                               # 2. 37 unit test suites under tests/test_all.nim
 nimble conformance                        # 3. all 18 JSON conformance suites
 nim c -r tests/test_wasm_api.nim          # 4. native WASM ABI logic test
 nim check templates/contracts_reference.nim
 nim check templates/cdp_extractor_skeleton.nim
-nimble check_apps_compile                 # 5. compile 8 demo app mains against fixtures
+nim check scripts/showcase.nim
+nimble check_apps_compile                 # 5. nim check of 8 demo app mains against committed fixtures
+nimble wasm_host_test                     # 6. Node mock-canvas Canvas2D host tests
+nimble test_serve                         # 7. loopback static-server regression test
 ```
 
 Separate (not part of `nimble gate`) verification commands:
@@ -97,6 +100,10 @@ Separate (not part of `nimble gate`) verification commands:
 nimble extract       # live Chrome extraction of 7 ui/*.html screens + validation
 nimble test_live     # live headless Chrome CDP integration tests (needs Chrome)
 nimble cross_check   # Windows/macOS compile-only checks of backend branches
-nimble release       # release binary build + footprint check (< 2.0 MB)
-nimble release_tiny  # linker-stripped size-optimized build
+nimble test_install  # clean-room isolated Nimble install + downstream consumer smoke
+nimble test_vulkan   # live Vulkan smoke (display + Vulkan driver; CI live job under Xvfb)
+nimble wasm_spike    # wasm32-wasi toolchain proof (needs clang/wasi-libc + Node)
+nimble wasm_test     # wasm build + Node determinism harness against hash_pins.txt
+nimble release       # gate + linker-stripped release binary
+nimble release_tiny  # gate + size-optimized stripped build (-d:shapeshifterTiny)
 ```
