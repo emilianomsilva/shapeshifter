@@ -200,6 +200,7 @@ type
   VkMapMemProc* = proc (dev: VkPtr; mem: VkHandle; offset, size: uint64; flags: uint32; ppData: ptr pointer): int32 {.cdecl.}
   VkUnmapMemProc* = proc (dev: VkPtr; mem: VkHandle) {.cdecl.}
   VkAllocCmdBufsProc* = proc (dev: VkPtr; pInfo: ptr VkCommandBufferAllocateInfo; pBufs: ptr VkPtr): int32 {.cdecl.}
+  VkFreeCmdBufsProc* = proc (dev: VkPtr; pool: VkHandle; cnt: uint32; pBufs: ptr VkPtr) {.cdecl.}
   VkCreateSemProc* = proc (dev: VkPtr; pInfo: ptr VkSemaphoreCreateInfo; pAlloc: pointer; pSem: ptr VkHandle): int32 {.cdecl.}
   VkCreateFenceProc* = proc (dev: VkPtr; pInfo: ptr VkFenceCreateInfo; pAlloc: pointer; pFence: ptr VkHandle): int32 {.cdecl.}
 
@@ -247,6 +248,7 @@ type
     createFb*: VkCreateFbProc
     destroyFb*: VkDestroyFbProc
     allocCmdBufs*: VkAllocCmdBufsProc
+    freeCmdBufs*: VkFreeCmdBufsProc
     beginCmdBuf*: VkBeginCmdBufProc
     endCmdBuf*: VkEndCmdBufProc
     resetCmdBuf*: VkResetCmdBufProc

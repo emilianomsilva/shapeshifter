@@ -6,17 +6,19 @@ import contracts/geometry
 import ./[vulkan_abi, vulkan_device]
 
 const
-  MaxFramesInFlight = 2
+  MaxFramesInFlight* = 2
 
 type
   VulkanSwapchain* = ref object
     ctx*: VulkanDeviceContext
     surface*, swapchain*, renderPass*: VkHandle
-    format*: int32
+    format*, renderPassFmt*: int32
     extent*: VkExtent2D
     images*, views*, framebuffers*: seq[VkHandle]
     cmdBufs*: array[MaxFramesInFlight, VkPtr]
     imgAvailSems*, renDoneSems*, inFlightFences*: array[MaxFramesInFlight, VkHandle]
+    fencePending: array[MaxFramesInFlight, bool]
+    outOfDate*: bool
     curFrame*: int
 
 func srgbByteToLinear*(u: uint8): float32 {.inline.} =
@@ -127,7 +129,6 @@ proc buildSwapchain(sw: VulkanSwapchain; width, height: int32): bool =
   if caps.maxImageCount > 0'u32 and imgCount > caps.maxImageCount:
     imgCount = caps.maxImageCount
   let (fmt, cs) = pickSurfaceFormat(ctx, sw.surface)
-  sw.format = fmt
   var scInfo = VkSwapchainCreateInfoKHR(
     sType: VkStructureTypeSwapchainCreateKhr, surface: sw.surface,
     minImageCount: imgCount, imageFormat: fmt, imageColorSpace: cs,
@@ -141,9 +142,14 @@ proc buildSwapchain(sw: VulkanSwapchain; width, height: int32): bool =
   discard vl.getSwapImgs(ctx.dev, sw.swapchain, addr cnt, nil)
   sw.images.setLen(int(cnt))
   discard vl.getSwapImgs(ctx.dev, sw.swapchain, addr cnt, addr sw.images[0])
+  if sw.renderPass != 0'u64 and sw.renderPassFmt != fmt:
+    vl.destroyRp(ctx.dev, sw.renderPass, nil)
+    sw.renderPass = 0'u64
   if sw.renderPass == 0'u64:
     sw.renderPass = createRenderPass(ctx, fmt)
     if sw.renderPass == 0'u64: return false
+  sw.format = fmt
+  sw.renderPassFmt = fmt
   sw.views.setLen(int(cnt))
   sw.framebuffers.setLen(int(cnt))
   for i in 0 ..< int(cnt):
@@ -166,11 +172,20 @@ proc destroy*(sw: VulkanSwapchain) =
   let vl = sw.ctx.vl; let dev = sw.ctx.dev
   discard vl.devWaitIdle(dev)
   destroySwapchainResources(sw)
+  if sw.cmdBufs[0] != nil and vl.freeCmdBufs != nil:
+    vl.freeCmdBufs(dev, sw.ctx.cmdPool, uint32(MaxFramesInFlight), addr sw.cmdBufs[0])
+    for i in 0 ..< MaxFramesInFlight: sw.cmdBufs[i] = nil
   for i in 0 ..< MaxFramesInFlight:
-    if sw.imgAvailSems[i] != 0'u64: vl.destroySem(dev, sw.imgAvailSems[i], nil)
-    if sw.renDoneSems[i] != 0'u64: vl.destroySem(dev, sw.renDoneSems[i], nil)
-    if sw.inFlightFences[i] != 0'u64: vl.destroyFence(dev, sw.inFlightFences[i], nil)
+    if sw.imgAvailSems[i] != 0'u64:
+      vl.destroySem(dev, sw.imgAvailSems[i], nil); sw.imgAvailSems[i] = 0'u64
+    if sw.renDoneSems[i] != 0'u64:
+      vl.destroySem(dev, sw.renDoneSems[i], nil); sw.renDoneSems[i] = 0'u64
+    if sw.inFlightFences[i] != 0'u64:
+      vl.destroyFence(dev, sw.inFlightFences[i], nil); sw.inFlightFences[i] = 0'u64
+    sw.fencePending[i] = false
   if sw.renderPass != 0'u64: vl.destroyRp(dev, sw.renderPass, nil); sw.renderPass = 0'u64
+  sw.renderPassFmt = 0'i32
+  sw.outOfDate = false
 
 proc initVulkanSwapchain*(ctx: VulkanDeviceContext; surface: VkHandle; width, height: int32): VulkanSwapchain =
   if ctx == nil or ctx.dev == nil or surface == 0'u64: return nil
@@ -197,23 +212,46 @@ proc initVulkanSwapchain*(ctx: VulkanDeviceContext; surface: VkHandle; width, he
   result = sw
 
 proc recreate*(sw: VulkanSwapchain; width, height: int32): bool =
-  if sw == nil or sw.ctx == nil: return false
+  if sw == nil or sw.ctx == nil or sw.ctx.dev == nil: return false
   discard sw.ctx.vl.devWaitIdle(sw.ctx.dev)
   destroySwapchainResources(sw)
-  buildSwapchain(sw, width, height)
+  result = buildSwapchain(sw, width, height)
+  if result: sw.outOfDate = false
+
+proc waitFrame*(sw: VulkanSwapchain): bool =
+  ## Waits for the fence guarding `curFrame` when that slot has a submission in flight.
+  if sw == nil or sw.ctx == nil or sw.ctx.dev == nil or sw.ctx.vl == nil: return false
+  let fi = sw.curFrame
+  if not sw.fencePending[fi]: return true
+  sw.ctx.vl.waitFences(sw.ctx.dev, 1'u32, addr sw.inFlightFences[fi],
+                       1'u32, high(uint64)) == VkSuccess
+
+proc waitAllFrames*(sw: VulkanSwapchain): bool =
+  ## Waits for every frame-in-flight fence (required before shared atlas/VBO rewrites).
+  if sw == nil or sw.ctx == nil or sw.ctx.dev == nil or sw.ctx.vl == nil: return false
+  for i in 0 ..< MaxFramesInFlight:
+    if sw.fencePending[i] and
+       sw.ctx.vl.waitFences(sw.ctx.dev, 1'u32, addr sw.inFlightFences[i],
+                            1'u32, high(uint64)) != VkSuccess:
+      return false
+  true
 
 proc beginFrame*(sw: VulkanSwapchain; clearColor: Color; imgIdx: var uint32; cmd: var VkPtr): bool =
   if sw == nil or sw.swapchain == 0'u64: return false
   let vl = sw.ctx.vl; let dev = sw.ctx.dev; let fi = sw.curFrame
-  discard vl.waitFences(dev, 1'u32, addr sw.inFlightFences[fi], 1'u32, high(uint64))
+  if not sw.waitFrame(): return false
   let acq = vl.acquireNextImg(dev, sw.swapchain, high(uint64), sw.imgAvailSems[fi], 0'u64, addr imgIdx)
-  if acq == VkErrorOutOfDateKhr: return false
+  if acq == VkErrorOutOfDateKhr:
+    sw.outOfDate = true
+    return false
   if acq != VkSuccess and acq != VkSuboptimalKhr: return false
-  discard vl.resetFences(dev, 1'u32, addr sw.inFlightFences[fi])
+  if vl.resetFences(dev, 1'u32, addr sw.inFlightFences[fi]) != VkSuccess: return false
+  sw.fencePending[fi] = false
   cmd = sw.cmdBufs[fi]
-  discard vl.resetCmdBuf(cmd, 0'u32)
+  if vl.resetCmdBuf(cmd, 0'u32) != VkSuccess: return false
   var bInfo = VkCommandBufferBeginInfo(sType: VkStructureTypeCommandBufferBegin, flags: VkCmdBufUsageOneTimeSubmitBit)
   if vl.beginCmdBuf(cmd, addr bInfo) != VkSuccess: return false
+  sw.outOfDate = false
   let isSrgb = sw.format == VkFormatB8G8R8A8Srgb
   var cv = VkClearValue(color: VkClearColorValue(float32: colorToLinearF4(clearColor, isSrgb)))
   var rpBegin = VkRenderPassBeginInfo(
@@ -241,6 +279,7 @@ proc endAndPresent*(sw: VulkanSwapchain; imgIdx: uint32; cmd: VkPtr): bool =
   )
   if vl.queueSubmit(sw.ctx.graphicsQueue, 1'u32, addr sub, sw.inFlightFences[fi]) != VkSuccess:
     return false
+  sw.fencePending[fi] = true
   var idx = imgIdx
   var pres = VkPresentInfoKHR(
     sType: VkStructureTypePresentInfoKhr,
@@ -250,4 +289,7 @@ proc endAndPresent*(sw: VulkanSwapchain; imgIdx: uint32; cmd: VkPtr): bool =
   )
   let rc = vl.queuePresent(sw.ctx.graphicsQueue, addr pres)
   sw.curFrame = (fi + 1) mod MaxFramesInFlight
+  if rc == VkErrorOutOfDateKhr:
+    sw.outOfDate = true
+    return false
   result = rc == VkSuccess or rc == VkSuboptimalKhr

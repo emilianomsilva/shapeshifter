@@ -33,6 +33,10 @@ const
   VkImageLayoutShaderReadOnlyOpt* = 5'i32
   VkDescriptorTypeCombinedImageSampler* = 1'i32
   VkMemoryPropertyDeviceLocalBit* = 0x00000001'u32
+  VkPipelineStageFragmentShaderBit* = 0x00000080'u32
+  VkPipelineStageTransferBit* = 0x00001000'u32
+  VkAccessShaderReadBit* = 0x00000020'u32
+  VkAccessTransferWriteBit* = 0x00001000'u32
 
 type
   VkShaderModuleCreateInfo* {.bycopy.} = object
@@ -250,6 +254,7 @@ type
     createDescPool*: proc (dev: VkPtr; pInfo: ptr VkDescriptorPoolCreateInfo; pAlloc: pointer; pP: ptr VkHandle): int32 {.cdecl.}
     destroyDescPool*: proc (dev: VkPtr; p: VkHandle; pAlloc: pointer) {.cdecl.}
     allocDescSets*: proc (dev: VkPtr; pInfo: ptr VkDescriptorSetAllocInfoPtr; pSets: ptr VkHandle): int32 {.cdecl.}
+    freeDescSets*: proc (dev: VkPtr; pool: VkHandle; cnt: uint32; pSets: ptr VkHandle): int32 {.cdecl.}
     updateDescSets*: proc (dev: VkPtr; wCnt: uint32; pW: ptr VkWriteDescriptorSet; cCnt: uint32; pC: pointer) {.cdecl.}
     createPipeLayout*: proc (dev: VkPtr; pInfo: ptr VkPipelineLayoutCreateInfo; pAlloc: pointer; pL: ptr VkHandle): int32 {.cdecl.}
     destroyPipeLayout*: proc (dev: VkPtr; l: VkHandle; pAlloc: pointer) {.cdecl.}
@@ -283,7 +288,8 @@ proc loadVkPipeProcs*(vl: VulkanLib; dev: VkPtr): VkPipeProcs =
   ld(createShaderMod, "vkCreateShaderModule"); ld(destroyShaderMod, "vkDestroyShaderModule")
   ld(createDescLayout, "vkCreateDescriptorSetLayout"); ld(destroyDescLayout, "vkDestroyDescriptorSetLayout")
   ld(createDescPool, "vkCreateDescriptorPool"); ld(destroyDescPool, "vkDestroyDescriptorPool")
-  ld(allocDescSets, "vkAllocateDescriptorSets"); ld(updateDescSets, "vkUpdateDescriptorSets")
+  ld(allocDescSets, "vkAllocateDescriptorSets"); ld(freeDescSets, "vkFreeDescriptorSets")
+  ld(updateDescSets, "vkUpdateDescriptorSets")
   ld(createPipeLayout, "vkCreatePipelineLayout"); ld(destroyPipeLayout, "vkDestroyPipelineLayout")
   ld(createGraphicsPipes, "vkCreateGraphicsPipelines"); ld(destroyPipe, "vkDestroyPipeline")
   ld(createSampler, "vkCreateSampler"); ld(destroySampler, "vkDestroySampler")

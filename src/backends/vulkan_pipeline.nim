@@ -7,10 +7,10 @@ type
   VulkanPipelines* = ref object
     descLayout*, descPool*, pipeLayout*, sampler*: VkHandle
     vertMod*, solidFragMod*, texFragMod*: VkHandle
-    solidPipe*, texPipe*: VkHandle
+    solidPipe*, texPipe*, renderPass*: VkHandle
 
   VulkanTexture* = ref object
-    image*, mem*, view*, descSet*: VkHandle
+    image*, mem*, view*, descSet*, descPool*: VkHandle
     w*, h*: int32
 
 proc createShaderMod(ctx: VulkanDeviceContext; pp: VkPipeProcs; words: seq[uint32]): VkHandle =
@@ -90,6 +90,33 @@ proc destroy*(pipes: VulkanPipelines; ctx: VulkanDeviceContext; pp: VkPipeProcs)
   if pipes.vertMod != 0'u64: pp.destroyShaderMod(dev, pipes.vertMod, nil)
   if pipes.solidFragMod != 0'u64: pp.destroyShaderMod(dev, pipes.solidFragMod, nil)
   if pipes.texFragMod != 0'u64: pp.destroyShaderMod(dev, pipes.texFragMod, nil)
+  pipes.solidPipe = 0'u64; pipes.texPipe = 0'u64
+  pipes.pipeLayout = 0'u64; pipes.descPool = 0'u64; pipes.descLayout = 0'u64
+  pipes.sampler = 0'u64; pipes.renderPass = 0'u64
+  pipes.vertMod = 0'u64; pipes.solidFragMod = 0'u64; pipes.texFragMod = 0'u64
+
+proc retargetRenderPass*(pipes: VulkanPipelines; ctx: VulkanDeviceContext;
+                         pp: VkPipeProcs; renderPass: VkHandle): bool =
+  ## Rebuilds only the graphics pipelines after a swapchain render-pass change.
+  if pipes == nil or ctx == nil or ctx.dev == nil or pp == nil or renderPass == 0'u64:
+    return false
+  if pipes.renderPass == renderPass and pipes.solidPipe != 0'u64 and pipes.texPipe != 0'u64:
+    return true
+  let dev = ctx.dev
+  if pipes.solidPipe != 0'u64:
+    pp.destroyPipe(dev, pipes.solidPipe, nil); pipes.solidPipe = 0'u64
+  if pipes.texPipe != 0'u64:
+    pp.destroyPipe(dev, pipes.texPipe, nil); pipes.texPipe = 0'u64
+  pipes.solidPipe = buildPipe(ctx, pp, renderPass, pipes.pipeLayout, pipes.vertMod, pipes.solidFragMod)
+  pipes.texPipe = buildPipe(ctx, pp, renderPass, pipes.pipeLayout, pipes.vertMod, pipes.texFragMod)
+  if pipes.solidPipe == 0'u64 or pipes.texPipe == 0'u64:
+    if pipes.solidPipe != 0'u64:
+      pp.destroyPipe(dev, pipes.solidPipe, nil); pipes.solidPipe = 0'u64
+    if pipes.texPipe != 0'u64:
+      pp.destroyPipe(dev, pipes.texPipe, nil); pipes.texPipe = 0'u64
+    return false
+  pipes.renderPass = renderPass
+  result = true
 
 proc initVulkanPipelines*(ctx: VulkanDeviceContext; pp: VkPipeProcs; renderPass: VkHandle): VulkanPipelines =
   if ctx == nil or pp == nil or renderPass == 0'u64: return nil
@@ -133,13 +160,20 @@ proc initVulkanPipelines*(ctx: VulkanDeviceContext; pp: VkPipeProcs; renderPass:
   pipes.texPipe = buildPipe(ctx, pp, renderPass, pipes.pipeLayout, pipes.vertMod, pipes.texFragMod)
   if pipes.solidPipe == 0'u64 or pipes.texPipe == 0'u64:
     pipes.destroy(ctx, pp); return nil
+  pipes.renderPass = renderPass
   result = pipes
 
 proc destroy*(tex: VulkanTexture; ctx: VulkanDeviceContext; pp: VkPipeProcs) =
   if tex == nil or ctx == nil or ctx.dev == nil or pp == nil: return
-  if tex.view != 0'u64: ctx.vl.destroyImgView(ctx.dev, tex.view, nil)
-  if tex.image != 0'u64: pp.destroyImg(ctx.dev, tex.image, nil)
-  if tex.mem != 0'u64: ctx.vl.freeMem(ctx.dev, tex.mem, nil)
+  if tex.descSet != 0'u64 and tex.descPool != 0'u64 and pp.freeDescSets != nil:
+    discard pp.freeDescSets(ctx.dev, tex.descPool, 1'u32, addr tex.descSet)
+  tex.descSet = 0'u64; tex.descPool = 0'u64
+  if tex.view != 0'u64:
+    ctx.vl.destroyImgView(ctx.dev, tex.view, nil); tex.view = 0'u64
+  if tex.image != 0'u64:
+    pp.destroyImg(ctx.dev, tex.image, nil); tex.image = 0'u64
+  if tex.mem != 0'u64:
+    ctx.vl.freeMem(ctx.dev, tex.mem, nil); tex.mem = 0'u64
 
 proc createVulkanTexture*(ctx: VulkanDeviceContext; pp: VkPipeProcs; pipes: VulkanPipelines;
                           w, h: int32; rgba: openArray[uint8]; srgb = false): VulkanTexture =
@@ -154,7 +188,7 @@ proc createVulkanTexture*(ctx: VulkanDeviceContext; pp: VkPipeProcs; pipes: Vulk
   if not ctx.uploadBufferData(stMem, byteSz, unsafeAddr rgba[0]): return nil
 
   let fmt = if srgb: VkFormatR8G8B8A8Srgb else: VkFormatR8G8B8A8Unorm
-  let tex = VulkanTexture(w: w, h: h)
+  let tex = VulkanTexture(w: w, h: h, descPool: pipes.descPool)
   var imgInfo = VkImageCreateInfo(
     sType: VkStructureTypeImageCreate, imageType: 1'i32, format: fmt,
     extent: VkExtent3D(width: uint32(w), height: uint32(h), depth: 1'u32),
@@ -177,8 +211,10 @@ proc createVulkanTexture*(ctx: VulkanDeviceContext; pp: VkPipeProcs; pipes: Vulk
     commandPool: ctx.cmdPool, level: VkCommandBufferLevelPrimary, commandBufferCount: 1'u32)
   if ctx.vl.allocCmdBufs(ctx.dev, addr allocCmd, addr cmd) != VkSuccess:
     tex.destroy(ctx, pp); return nil
+  defer: ctx.vl.freeCmdBufs(ctx.dev, ctx.cmdPool, 1'u32, addr cmd)
   var bInfo = VkCommandBufferBeginInfo(sType: VkStructureTypeCommandBufferBegin, flags: VkCmdBufUsageOneTimeSubmitBit)
-  discard ctx.vl.beginCmdBuf(cmd, addr bInfo)
+  if ctx.vl.beginCmdBuf(cmd, addr bInfo) != VkSuccess:
+    tex.destroy(ctx, pp); return nil
   let rng = VkImageSubresourceRange(aspectMask: VkImageAspectColorBit, levelCount: 1'u32, layerCount: 1'u32)
   var bar1 = VkImageMemoryBarrier(sType: VkStructureTypeImageMemoryBarrier,
     srcAccessMask: 0'u32, dstAccessMask: 0x1000'u32, oldLayout: VkImageLayoutUndefined,
@@ -195,10 +231,12 @@ proc createVulkanTexture*(ctx: VulkanDeviceContext; pp: VkPipeProcs; pipes: Vulk
     newLayout: VkImageLayoutShaderReadOnlyOpt, srcQueueFamilyIndex: VkSubpassExternal,
     dstQueueFamilyIndex: VkSubpassExternal, image: tex.image, subresourceRange: rng)
   pp.cmdPipeBarrier(cmd, 0x1000'u32, 0x80'u32, 0'u32, 0'u32, nil, 0'u32, nil, 1'u32, addr bar2)
-  discard ctx.vl.endCmdBuf(cmd)
+  if ctx.vl.endCmdBuf(cmd) != VkSuccess:
+    tex.destroy(ctx, pp); return nil
   var sub = VkSubmitInfo(sType: VkStructureTypeSubmitInfo, commandBufferCount: 1'u32, pCommandBuffers: addr cmd)
-  discard ctx.vl.queueSubmit(ctx.graphicsQueue, 1'u32, addr sub, 0'u64)
-  discard pp.queueWaitIdle(ctx.graphicsQueue)
+  if ctx.vl.queueSubmit(ctx.graphicsQueue, 1'u32, addr sub, 0'u64) != VkSuccess or
+     pp.queueWaitIdle(ctx.graphicsQueue) != VkSuccess:
+    tex.destroy(ctx, pp); return nil
 
   var ivInfo = VkImageViewCreateInfo(sType: VkStructureTypeImageViewCreate, image: tex.image,
     viewType: 1'i32, format: fmt, subresourceRange: rng)
