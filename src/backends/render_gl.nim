@@ -203,38 +203,58 @@ proc dispatchCmds(r: GlRenderer; cmds: openArray[DrawCmd]) =
 proc clearColorF4(r: GlRenderer; c: Color): array[4, float32] =
   ## Phase 3: glClearColor into an sRGB target expects LINEAR values (the
   ## hardware encodes on write); convert the encoded clear color first.
-  result = colorF4(c)
-  if not r.linearOn: return
-  for i in 0 .. 2:
-    let v = result[i]
-    result[i] = if v <= 0.04045'f32: v / 12.92'f32
-                else: pow((v + 0.055'f32) / 1.055'f32, 2.4'f32)
+  if r.linearOn: linearColorF4(c) else: colorF4(c)
 
-proc renderFrame*(r: GlRenderer; logicalW, logicalH, drawableW, drawableH: int32; clearColor: Color; cmds: openArray[DrawCmd]) =
+proc renderTargetFbo*(r: GlRenderer): GlUint =
+  ## Render-order contract (BE-05/BE-06): 2D main pass -> 3D scenes -> 2D
+  ## overlay pass -> single final encode blit. All frame passes share one target:
+  ## the persistent linear sRGB surface FBO when encodeFinal is active, else the
+  ## default framebuffer (direct-sRGB or legacy encoded pipeline). Valid after
+  ## beginFrame (which may allocate/choose the surface target).
+  if r.encodeFinal and r.surfaceFbo.fbo != 0'u32: r.surfaceFbo.fbo else: 0'u32
+
+proc beginFrame*(r: GlRenderer; logicalW, logicalH, drawableW, drawableH: int32; clearColor: Color) =
+  ## Starts a frame in the shared target (clears it) for the 2D main pass;
+  ## callers interleave 3D (renderTargetFbo) and renderOverlayPass, then MUST
+  ## call finishFrame exactly once so 3D is composited before the encode blit.
   r.beginPassSetup(logicalW, logicalH, drawableW, drawableH)
   r.maybeSwitchToDirectSrgb()
   if r.encodeFinal:
     discard r.ensureSurfaceFbo(r.drawableW, r.drawableH)
   let cc = r.clearColorF4(clearColor)
   r.gl.clearColor(cc[0], cc[1], cc[2], cc[3]); r.gl.clear(GlColorBufferBit)
+
+proc submitFrameCmds*(r: GlRenderer; cmds: openArray[DrawCmd]) =
   r.dispatchCmds(cmds)
+
+proc finishFrame*(r: GlRenderer) =
+  ## Final pass of the frame contract: single linear->sRGB encode blit of the
+  ## surface FBO (when encodeFinal) after 2D main, 3D, and 2D overlay are in it.
   r.drawEncodeBlit()
   if getEnv("SHAPESHIFTER_DUMP_FRAME").len > 0 and r.dumpFrameCount < 2:
     ## Diagnostics: also dump in direct-sRGB mode (blit path never runs).
     inc r.dumpFrameCount
     r.dumpGlPpm("/tmp/opencode/default.ppm", r.drawableW, r.drawableH)
 
+proc renderFrame*(r: GlRenderer; logicalW, logicalH, drawableW, drawableH: int32; clearColor: Color; cmds: openArray[DrawCmd]) =
+  ## Self-contained 2D-only frame (back-compat for apps without 3D/overlays).
+  r.beginFrame(logicalW, logicalH, drawableW, drawableH, clearColor)
+  r.submitFrameCmds(cmds)
+  r.finishFrame()
+
 proc renderOverlayPass*(r: GlRenderer; logicalW, logicalH, drawableW, drawableH: int32; cmds: openArray[DrawCmd]) =
-  ## Renders transparent 2D HUD / PixiJS stage / inspector pass without clearing framebuffer.
+  ## Renders transparent 2D HUD / PixiJS stage / inspector pass into the frame
+  ## target without clearing and WITHOUT encode-blitting: the caller must call
+  ## finishFrame after this pass. On encodeFinal the overlay lands in the same
+  ## surface FBO as 2D main + 3D so the final blit preserves all of them.
   if cmds.len == 0: return
   r.beginPassSetup(logicalW, logicalH, drawableW, drawableH)
   ## AUDIT IMP-09d: the default-framebuffer probe draws a full-screen quad and
   ## this pass has no clear, so probing here overwrote the already-rendered
-  ## main pass. The probe runs once from renderFrame only.
+  ## main pass. The probe runs once from beginFrame/renderFrame only.
   if r.encodeFinal:
     discard r.ensureSurfaceFbo(r.drawableW, r.drawableH) ## content preserved
   r.dispatchCmds(cmds)
-  r.drawEncodeBlit()
 
 proc destroy*(r: GlRenderer) =
   if r == nil: return
