@@ -1,7 +1,7 @@
 ## Headless unit & CPU framebuffer verification for Flutter-Style Widget Layer (docs/13).
 
 import std/[tables]
-import contracts/[draw_cmd, events, geometry, nodes, style]
+import contracts/[draw_cmd, events, geometry, nodes, style, typography_types]
 import core/[draw_builder, i18n, interaction, ir_loader, scene3d, text_input,
              virtual_list, widgets_forms]
 import backends/[font_stb, render_software]
@@ -202,6 +202,17 @@ proc testHybridAppEndToEnd() =
   let btnRect = app.screen.nodes[embBtn].rect
   doAssert btnRect.x >= embRect.x and (btnRect.x + btnRect.w) <= (embRect.x + embRect.w + 0.5'f32)
 
+  ## Theme reskin is memoized: same-theme rebuild leaves baked styles untouched.
+  let sentinel = Color(r: 7'u8, g: 8'u8, b: 9'u8, a: 255'u8)
+  let hdr0 = findNodeIndex(app.screen.nodes, "hybridHeader")
+  let oldHdrBg = app.screen.nodes[hdr0].styleNormal.bgColor
+  app.screen.nodes[hdr0].styleNormal.bgColor = sentinel
+  app.applyHybridRebuild(1100.0'f32, 720.0'f32, meas)
+  let hdr1 = findNodeIndex(app.screen.nodes, "hybridHeader")
+  doAssert app.screen.nodes[hdr1].styleNormal.bgColor == sentinel,
+    "same-theme rebuild must not re-run applyThemeToScreen"
+  app.screen.nodes[hdr1].styleNormal.bgColor = oldHdrBg
+
   # Tab navigation cycles across focusable controls even from empty focus
   doAssert stepFocusNavigation(app.screen.nodes, app.input, TextInputEvent(keyAction: kaTab), app.events)
   doAssert app.input.focusedId.len > 0
@@ -271,10 +282,44 @@ proc testHybridAppEndToEnd() =
 
 ## Phase 16: widget table/forms catalog layout + retained state across rebuilds.
 
+proc testWidgetI18nArgsAndRichScratch() =
+  let meas = makeMockTextMeasurer()
+  var store = initI18nStore("en-US", "en-US")
+  store.registerCatalog(parseLocaleCatalog(
+    """{"schemaVersion":"1.0.0","locale":"en-US","displayName":"English","direction":"ltr","messages":{"greet":"Hello {name}"}}"""))
+  var argsA = initTable[string, string]()
+  argsA["name"] = "Ação"
+  var argsB = initTable[string, string]()
+  argsB["name"] = "日本語"
+  let tree = column(id = "i18nArgsRoot", crossAlign = caaStart, children = @[
+    text(id = "tA", i18nKey = "greet", i18nArgs = argsA, text = "fallbackA"),
+    text(id = "tB", i18nKey = "greet", i18nArgs = argsB, text = "fallbackB")])
+  var retained = initRetainedStore()
+  var nodes: seq[InteractiveNode] = @[]
+  var input = UiInputState()
+  var evs: seq[UiEvent] = @[]
+  reconcileAndLayout(tree, 400.0'f32, 200.0'f32, retained, nodes, input, evs, meas, store)
+  let aIdx = findNodeIndex(nodes, "tA")
+  let bIdx = findNodeIndex(nodes, "tB")
+  doAssert aIdx >= 0 and bIdx >= 0
+  doAssert nodes[aIdx].displayText == "Hello Ação"
+  doAssert nodes[bIdx].displayText == "Hello 日本語"
+  var rects = initTable[string, Rect]()
+  let richTree = column(id = "richScratchRoot", crossAlign = caaStart, children = @[
+    sizedBox(id = "rb1", w = 80.0'f32, h = -1.0'f32, child =
+      richText(id = "r1", spans = @[RichSpan(text: "Ação coração "), RichSpan(text: "über €100")])),
+    sizedBox(id = "rb2", w = 200.0'f32, h = -1.0'f32, child =
+      richText(id = "r2", spans = @[RichSpan(text: "日本語")]))])
+  reconcileAndLayout(richTree, 400.0'f32, 200.0'f32, retained, nodes, input, evs, meas,
+                     layoutRects = addr rects)
+  doAssert rects["r1"].h > rects["r2"].h,
+    "rich text scratch must not leak wrapped content between widgets"
+
 proc runWidgetsTests*() =
   testConstraintsAndFlexLayout()
   testReconcilerStatePreservationAndBlurSweep()
   testI18nThemeTokensAndDualHybridBridges()
+  testWidgetI18nArgsAndRichScratch()
   testHybridAppEndToEnd()
   runWidgetsTail()
   echo "test_widgets.nim passed (constraints, 3-pass flex, keyed reconciler, i18n, theme tokens, BakedView + ViewportMount, HybridApp, CPU render, Phase 16 widget forms retention, Phase 17 events/spacer)."

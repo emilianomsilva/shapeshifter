@@ -9,18 +9,21 @@ import contracts/[geometry, i18n_types, nodes, style]
 import core/[document_view, i18n]
 import ./[constraints, theme, widget_types]
 
-proc mapArgs(t: Table[string, string]): seq[(string, string)] =
-  for k, v in t.pairs: result.add((k, v))
+var argsScratch {.threadvar.}: seq[(string, string)]
+
+proc resolveWidgetText(key, fallback: string; args: Table[string, string];
+                       store: I18nStore): string =
+  if key.len == 0 or store.catalogs.len == 0: return fallback
+  if args.len == 0: return store.resolveText(key, [], fallback)
+  argsScratch.setLen(0)
+  for k, v in args.pairs: argsScratch.add((k, v))
+  result = store.resolveText(key, argsScratch, fallback)
 
 proc resolveWidgetLabel*(w: Widget; store: I18nStore): string =
-  if w.i18nKey.len > 0 and store.catalogs.len > 0:
-    return store.resolveText(w.i18nKey, mapArgs(w.i18nArgs), w.text)
-  w.text
+  resolveWidgetText(w.i18nKey, w.text, w.i18nArgs, store)
 
 proc resolveWidgetPlaceholder*(w: Widget; store: I18nStore): string =
-  if w.placeholderI18nKey.len > 0 and store.catalogs.len > 0:
-    return store.resolveText(w.placeholderI18nKey, mapArgs(w.i18nArgs), w.placeholder)
-  w.placeholder
+  resolveWidgetText(w.placeholderI18nKey, w.placeholder, w.i18nArgs, store)
 
 var currentTextMetrics*: TextMetricsMeasurer = nil
   ## Set by layoutWidgetTree for the duration of one layout pass (ADR-016);

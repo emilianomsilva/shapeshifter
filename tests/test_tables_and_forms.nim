@@ -256,8 +256,70 @@ proc testTableCellFitCacheInvalidation() =
   doAssert minShrunk.fittedText == "Configurações..." and
            abs(minShrunk.fittedFontSize - 10.0'f32) < 0.001'f32
 
+proc testTextInputScratchPreeditAndSelection() =
+  let measure = makeMockTextMeasurer()
+  let ink = Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 255'u8)
+  let style = VisualStyle(fontSize: 10.0'f32, lineHeight: 12.0'f32, fontWeight: 400'i32,
+    textColor: ink, bgColor: TestPaper, borderColor: TestInk, borderWidth: 1.0'f32,
+    letterSpacing: 2.0'f32,
+    padding: EdgeInsets(top: 2.0'f32, right: 4.0'f32, bottom: 2.0'f32, left: 4.0'f32))
+  var node = InteractiveNode(
+    id: "tiScratch", kind: nkTextInput, visible: true, baseVisible: true,
+    rect: Rect(x: 10.0'f32, y: 20.0'f32, w: 200.0'f32, h: 30.0'f32),
+    baseRect: Rect(x: 10.0'f32, y: 20.0'f32, w: 200.0'f32, h: 30.0'f32),
+    styleNormal: style, styleFocus: style, text: "ação€",
+    caretRuneIdx: 2'i32, selectionAnchor: 0'i32,
+    preeditText: "日本", preeditCursor: 1'i32)
+  var scr = ScreenIR(refW1: 300.0'f32, refH1: 100.0'f32, nodes: @[node])
+  var cmds: seq[DrawCmd] = @[]
+  buildFrameDrawCmds(scr, UiInputState(focusedId: "tiScratch", caretVisible: true),
+                     initTable[string, seq[string]](), measure, cmds)
+  var sawDisplay, sawSel, sawPreedit, sawCaret = false
+  for c in cmds:
+    case c.kind
+    of cmdText:
+      if c.text == "aç日本ão€": sawDisplay = true
+    of cmdRect:
+      if abs(c.rect.x - 14.0'f32) < 0.01'f32 and abs(c.rect.w - 12.0'f32) < 0.01'f32: sawSel = true
+      if abs(c.rect.x - 26.0'f32) < 0.01'f32 and abs(c.rect.w - 14.0'f32) < 0.01'f32 and
+         abs(c.rect.h - 1.5'f32) < 0.001'f32: sawPreedit = true
+      if abs(c.rect.x - 33.0'f32) < 0.01'f32 and abs(c.rect.w - 1.5'f32) < 0.01'f32: sawCaret = true
+    of cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath,
+       cmdLayerPush, cmdLayerPop:
+      discard
+  doAssert sawDisplay and sawSel and sawPreedit and sawCaret
+  ## Sequential emission must not leak scratch buffers between inputs.
+  var fresh = node
+  fresh.id = "tiFresh"; fresh.text = "über€"; fresh.caretRuneIdx = 1'i32
+  fresh.selectionAnchor = 1'i32; fresh.preeditText = ""; fresh.preeditCursor = 0'i32
+  var scr2 = ScreenIR(refW1: 300.0'f32, refH1: 100.0'f32, nodes: @[fresh])
+  var cmds2: seq[DrawCmd] = @[]
+  buildFrameDrawCmds(scr2, UiInputState(focusedId: "tiFresh", caretVisible: true),
+                     initTable[string, seq[string]](), measure, cmds2)
+  var sawSecond = false
+  for c in cmds2:
+    case c.kind
+    of cmdText:
+      if c.text == "über€": sawSecond = true
+      doAssert "日本" notin c.text
+    of cmdRect, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath,
+       cmdLayerPush, cmdLayerPop:
+      discard
+  doAssert sawSecond
+  ## Reused scratch buffers must not mutate previously emitted draw commands.
+  var firstStillIntact = false
+  for c in cmds:
+    case c.kind
+    of cmdText:
+      if c.text == "aç日本ão€": firstStillIntact = true
+    of cmdRect, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath,
+       cmdLayerPush, cmdLayerPop:
+      discard
+  doAssert firstStillIntact
+
 proc runTablesAndFormsTests*() =
   testTableCellFitCacheInvalidation()
+  testTextInputScratchPreeditAndSelection()
   testLargeVirtualTableScrollAndSort()
   testCpuRenderTablesAndOpenSelectPopup()
   testCoreFormSemanticsPins()

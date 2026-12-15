@@ -241,6 +241,15 @@ type
     sortDescending*: bool     ## wkTable sort direction
     taUndo*: seq[UndoSnapshot] ## nkTextArea/nkTextInput undo history (retained)
     taRedo*: seq[UndoSnapshot] ## nkTextArea/nkTextInput redo history (retained)
+    taRevision*: int32        ## nkTextArea textRevision across rebuilds
+    taWrapLines*: seq[VisualLine] ## nkTextArea cached wrapped lines
+    taWrapTextRevision*: int32
+    taWrapWidth*: float32
+    taWrapFontSize*: float32
+    taWrapFontWeight*: int32
+    taWrapMono*: bool
+    taWrapWordWrap*: bool
+    taWrapValid*: bool
     # ---- Transient drag / glide state (AUDIT IMP-06) ----
     draggingSlider*: bool       ## nkSlider thumb drag in flight
     draggingListScrollbar*: bool ## nkViewport scrollbar drag in flight

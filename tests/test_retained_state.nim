@@ -3,8 +3,8 @@
 ## undo retention, readOnly textarea, grapheme-safe click-to-caret and word
 ## boundaries, and Shift+Tab direction.
 
-import std/[tables, unicode]
-import contracts/[events, geometry, i18n_types, nodes, style, typography_types, widget_types]
+import std/[strutils, tables, unicode]
+import contracts/[draw_cmd, events, geometry, i18n_types, nodes, style, typography_types, widget_types]
 import core/[multiline_text, text_input, text_utf8]
 import widgets/widgets
 import ./mocks/mock_backends
@@ -194,6 +194,61 @@ proc testWordBoundariesKeepClusters() =
   let (ws, we) = wordRangeAt("cafe\u0301", 3'i32)
   doAssert ws == 0'i32 and we == 5'i32, "double-click must select the whole cluster"
 
+proc testTextAreaWrapCacheSurvivesRebuild() =
+  let meas = makeMockTextMeasurer()
+  var t = initWidgetTester(400.0'f32, 300.0'f32)
+  let app = column(id = "taWrapRoot", crossAlign = caaStart, children = @[
+    textArea(id = "taWrap", text = "alpha beta gamma delta epsilon zeta",
+             showLineNumbers = false, wordWrap = true,
+             fixedW = 120.0'f32, fixedH = 80.0'f32)])
+  t.pumpWidget(app, meas)
+  let idx = t.findNode("taWrap")
+  doAssert idx >= 0
+  var state = UiInputState()
+  var cmds: seq[DrawCmd] = @[]
+  emitTextAreaDrawCmds(t.nodes[idx], state, t.nodes[idx].styleNormal, 1.0'f32, meas, cmds)
+  doAssert t.nodes[idx].taState.wrapCacheValid and t.nodes[idx].taState.wrapCacheLines.len > 1
+  let wrappedLen = t.nodes[idx].taState.wrapCacheLines.len
+  syncRetainedState(t.nodes, t.retained)
+  doAssert t.retained["taWrap"].taWrapValid and
+           t.retained["taWrap"].taWrapLines.len == wrappedLen
+  t.pumpWidget(app, meas)
+  let idx2 = t.findNode("taWrap")
+  doAssert idx2 >= 0 and t.nodes[idx2].taState.wrapCacheValid
+  var calls = 0
+  let counting: TextMeasurer = proc (text: string; fs: float32; fw: int32; mono: bool): float32 =
+    inc calls
+    result = meas(text, fs, fw, mono)
+  cmds.setLen(0)
+  emitTextAreaDrawCmds(t.nodes[idx2], state, t.nodes[idx2].styleNormal, 1.0'f32, counting, cmds)
+  doAssert calls == 0, "restored textarea wrap cache should not rewrap, calls=" & $calls
+  ## Runtime edit: rebuild carries the edited text and its fresh wrap cache.
+  var taInput = UiInputState(focusedId: "taWrap")
+  var evs: seq[UiEvent] = @[]
+  processTextAreaInput(t.nodes[idx2], taInput, TextInputEvent(textInput: "X"),
+                       ClipboardOps(), meas, evs)
+  doAssert t.nodes[idx2].text.contains("X") and t.nodes[idx2].taState.textRevision > 0'i32
+  syncRetainedState(t.nodes, t.retained)
+  t.pumpWidget(app, meas)
+  let idx3 = t.findNode("taWrap")
+  doAssert idx3 >= 0 and t.nodes[idx3].text.contains("X")
+  doAssert t.nodes[idx3].taState.wrapCacheValid
+  calls = 0
+  cmds.setLen(0)
+  emitTextAreaDrawCmds(t.nodes[idx3], state, t.nodes[idx3].styleNormal, 1.0'f32, counting, cmds)
+  doAssert calls == 0, "edited textarea cache should survive rebuild, calls=" & $calls
+  ## Changed prop text invalidates retained lines and rewraps on next draw.
+  let changed = column(id = "taWrapRoot", crossAlign = caaStart, children = @[
+    textArea(id = "taWrap", text = "short", showLineNumbers = false, wordWrap = true,
+             fixedW = 120.0'f32, fixedH = 80.0'f32)])
+  t.pumpWidget(changed, meas)
+  let idx4 = t.findNode("taWrap")
+  doAssert idx4 >= 0 and t.nodes[idx4].text == "short"
+  doAssert t.nodes[idx4].taState.wrapCacheTextRevision != t.nodes[idx4].taState.textRevision
+  cmds.setLen(0)
+  emitTextAreaDrawCmds(t.nodes[idx4], state, t.nodes[idx4].styleNormal, 1.0'f32, meas, cmds)
+  doAssert t.nodes[idx4].taState.wrapCacheLines.len == 1
+
 proc testShiftTabCyclesBackwards() =
   var nodes = @[buildInputNode("a", ""), buildInputNode("b", ""), buildInputNode("c", "")]
   var state = UiInputState(focusedId: "b")
@@ -216,6 +271,7 @@ proc runRetainedStateTests*() =
   testReadOnlyTextAreaIgnoresEdits()
   testClickToCaretLandsOnClusterBoundary()
   testWordBoundariesKeepClusters()
+  testTextAreaWrapCacheSurvivesRebuild()
   testShiftTabCyclesBackwards()
   runRetainedStateTail()
   echo "test_retained_state.nim passed (drag/glide retention, hidden+navigator sweep, undo/readOnly/grapheme/shift-tab, overlay/routeResult)."

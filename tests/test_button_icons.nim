@@ -5,7 +5,7 @@
 
 import std/[math, tables]
 import contracts/[draw_cmd, events, geometry, nodes, style]
-import core/draw_builder
+import core/[draw_builder, draw_primitives]
 import widgets/widgets
 import ./mocks/mock_backends
 
@@ -267,12 +267,77 @@ proc testFlexIntrinsicGrows() =
     "second x shifted by " & $(withIcon["secondBtn"].x - plain["secondBtn"].x) &
     " != " & $extra
 
+proc transformedRef(op: VectorPathOp; ox, oy, sx, sy: float32): seq[float32] =
+  let flat = flattenVectorOp(int32(op.opKind), op.points, op.closed)
+  var pi = 0
+  while pi + 1 < flat.len:
+    result.add(ox + flat[pi] * sx)
+    result.add(oy + flat[pi + 1] * sy)
+    pi += 2
+
+proc pathPointsOf(c: DrawCmd): seq[float32] =
+  case c.kind
+  of cmdPath: result = c.points
+  of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage,
+     cmdLayerPush, cmdLayerPop:
+    result = @[]
+
+proc testCurvedPathFlattenAndGradientReuse() =
+  let ops = @[
+    VectorPathOp(opKind: voQuad, points: @[0.0'f32, 0.0'f32, 0.5'f32, 0.9'f32, 1.0'f32, 0.0'f32],
+                 closed: false, fillColor: IconFill, strokeColor: IconStroke, strokeWidth: 1.5'f32),
+    VectorPathOp(opKind: voCubic, points: @[0.0'f32, 0.0'f32, 0.0'f32, 1.0'f32, 1.0'f32, 1.0'f32, 1.0'f32, 0.0'f32],
+                 closed: true, fillColor: IconFill, strokeColor: IconStroke, strokeWidth: 1.5'f32),
+    VectorPathOp(opKind: voArc, points: @[0.5'f32, 0.5'f32, 0.4'f32, 0.3'f32, 0.0'f32, 360.0'f32],
+                 closed: false, fillColor: IconFill, strokeColor: IconStroke, strokeWidth: 1.5'f32),
+    VectorPathOp(opKind: voPolyline, points: @[0.0'f32, 1.0'f32, 1.0'f32, 1.0'f32, 1.0'f32, 0.0'f32],
+                 closed: false, fillColor: IconFill, strokeColor: IconStroke, strokeWidth: 1.5'f32)]
+  let node = makeButtonNode(nkButton, "", ops, taLeft)
+  let paths = pathCmds(emitNode(node))
+  doAssert paths.len == ops.len
+  let box = min(max(0.0'f32, node.rect.h * 0.62'f32), 20.0'f32)
+  let ix = node.rect.x + max(0.0'f32, (node.rect.w - box) * 0.5'f32)
+  let iy = node.rect.y + max(0.0'f32, (node.rect.h - box) * 0.5'f32)
+  for i, op in ops:
+    doAssert pathPointsOf(paths[i]) == transformedRef(op, ix, iy, box, box), "curve " & $i
+  let panel = makeButtonNode(nkPanel, "", @[ops[1]], taLeft)
+  let pPaths = pathCmds(emitNode(panel))
+  doAssert pPaths.len == 1 and
+    pathPointsOf(pPaths[0]) == transformedRef(ops[1], panel.rect.x, panel.rect.y,
+                                              panel.rect.w, panel.rect.h)
+  ## Opaque gradients keep the source stops; translucent ones scale alpha.
+  var gradNode = makeButtonNode(nkPanel, "", @[], taLeft)
+  gradNode.styleNormal.gradient = GradientSpec(kind: gkLinear, angleDeg: 45.0'f32,
+    stops: @[GradientStop(offset: 0.0'f32, color: IconFill),
+             GradientStop(offset: 1.0'f32, color: IconStroke)])
+  var grad: GradientSpec
+  var sawGrad = false
+  for c in emitNode(gradNode):
+    case c.kind
+    of cmdGradient:
+      sawGrad = true; grad = c.gradient
+    of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdImage, cmdPath,
+       cmdLayerPush, cmdLayerPop: discard
+  doAssert sawGrad and grad.stops.len == 2 and grad.stops[0].color == IconFill and
+           grad.stops[1].color == IconStroke
+  gradNode.styleNormal.opacity = 0.5'f32
+  sawGrad = false
+  for c in emitNode(gradNode):
+    case c.kind
+    of cmdGradient:
+      sawGrad = true; grad = c.gradient
+    of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdImage, cmdPath,
+       cmdLayerPush, cmdLayerPop: discard
+  doAssert sawGrad and grad.stops[0].color == scaleAlpha(IconFill, 0.5'f32) and
+           grad.stops[1].color == scaleAlpha(IconStroke, 0.5'f32)
+
 proc runButtonIconTests*() =
   testNoIconUnchanged()
   testIconOnlyCentered()
   testIconWithLabel()
   testReconcilerCarriesIcon()
   testFlexIntrinsicGrows()
+  testCurvedPathFlattenAndGradientReuse()
   echo "test_button_icons.nim passed (no-icon golden shape, icon box geometry, label shift, reconciler carry, flex intrinsic)."
 
 when isMainModule:

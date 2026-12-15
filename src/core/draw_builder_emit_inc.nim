@@ -1,3 +1,39 @@
+var textSliceA, textSliceB {.threadvar.}: string
+
+proc transformedPathPoints(opKind: int32; points: openArray[float32];
+                           ox, oy, sx, sy: float32): seq[float32] =
+  ## ADR-015 flattening fused with the affine map: one owned seq per path.
+  template put(x, y: float32) =
+    result.add(ox + x * sx); result.add(oy + y * sy)
+  template curve(steps: int; body: untyped) =
+    result = newSeqOfCap[float32](steps * 2 + 2)
+    for i {.inject.} in 0 .. steps:
+      let t {.inject.} = float32(i) / float32(steps)
+      let u {.inject.} = 1.0'f32 - t
+      body
+  case opKind
+  of 1'i32:
+    if points.len < 6: return @[]
+    curve(16):
+      put(u * u * points[0] + 2.0'f32 * u * t * points[2] + t * t * points[4],
+          u * u * points[1] + 2.0'f32 * u * t * points[3] + t * t * points[5])
+  of 2'i32:
+    if points.len < 8: return @[]
+    curve(24):
+      put(u * u * u * points[0] + 3.0'f32 * u * u * t * points[2] + 3.0'f32 * u * t * t * points[4] + t * t * t * points[6],
+          u * u * u * points[1] + 3.0'f32 * u * u * t * points[3] + 3.0'f32 * u * t * t * points[5] + t * t * t * points[7])
+  of 3'i32:
+    if points.len < 6: return @[]
+    curve(32):
+      let deg = points[4] + (points[5] - points[4]) * float32(i) / float32(32)
+      let rad = deg * (PI / 180.0'f32)
+      discard u; put(float32(points[0] + points[2] * cos(rad)), float32(points[1] + points[3] * sin(rad)))
+  else:
+    if points.len < 4: return @[]
+    result = newSeqOfCap[float32]((points.len div 2) * 2)
+    for pi in countup(0, points.len - 2, 2):
+      put(points[pi], points[pi + 1])
+
 proc emitPanelOrButton(node: InteractiveNode; style: VisualStyle;
                        effOpacity: float32; images: openArray[ImageAsset];
                        measure: TextMeasurer; cmds: var seq[DrawCmd]) =
@@ -32,12 +68,10 @@ proc emitPanelOrButton(node: InteractiveNode; style: VisualStyle;
   let label = if node.displayText.len > 0: node.displayText else: node.text
   ## nkButton icon slot (ADR-014 + AUDIT #4/#12): svgPaths, else the nkButton
   ## `icon` IconSpec vector payload. Other kinds keep full-rect scaling.
-  let fromIconSpec = node.kind == nkButton and node.svgPaths.len == 0 and
+  let hasSvgPaths = node.svgPaths.len > 0
+  let fromIconSpec = node.kind == nkButton and not hasSvgPaths and
                      node.icon.source == iksVector and node.icon.paths.len > 0
-  let buttonPaths: seq[VectorPathOp] = if node.svgPaths.len > 0: node.svgPaths
-                    elif fromIconSpec: node.icon.paths
-                    else: @[]
-  let hasButtonIcon = node.kind == nkButton and buttonPaths.len > 0
+  let hasButtonIcon = node.kind == nkButton and (hasSvgPaths or fromIconSpec)
   let buttonIconBox = if hasButtonIcon:
                         min(max(0.0'f32, node.rect.h * 0.62'f32), 20.0'f32)
                       else: 0.0'f32
@@ -50,10 +84,11 @@ proc emitPanelOrButton(node: InteractiveNode; style: VisualStyle;
   let availTextW = max(0.0'f32, contentW - buttonLabelShift)
 
   let fittedLabel = if label.len > 0 and not node.wrappedText:
-                      fitTextToWidth(label, availTextW, style.fontSize, style.fontWeight,
-                                     node.overflowPolicy, node.minFontSize, measure,
-                                     style.letterSpacing)
-                    else: (fittedText: "", fittedFontSize: style.fontSize, needsClip: false)
+                      fitTextToWidthCached(label, availTextW, style.fontSize, style.fontWeight,
+                                           node.overflowPolicy, node.minFontSize, measure,
+                                           style.letterSpacing)
+                    else: (fittedText: "", fittedFontSize: style.fontSize, needsClip: false,
+                           fittedWidth: 0.0'f32)
   let unitTextW = if fittedLabel.fittedText.len > 0:
                     measure(fittedLabel.fittedText, fittedLabel.fittedFontSize,
                             style.fontWeight, style.monospace) +
@@ -74,15 +109,10 @@ proc emitPanelOrButton(node: InteractiveNode; style: VisualStyle;
                     else: node.rect.y
   let pathW = if hasButtonIcon: buttonIconBox else: node.rect.w
   let pathH = if hasButtonIcon: buttonIconBox else: node.rect.h
-  for op in buttonPaths:
-    let flatPts = flattenVectorOp(int32(op.opKind), op.points, op.closed)
-    if flatPts.len >= 4:
-      var worldPts = newSeqOfCap[float32](flatPts.len)
-      var pi = 0
-      while pi + 1 < flatPts.len:
-        worldPts.add(buttonIconX + flatPts[pi] * pathW)
-        worldPts.add(buttonIconY + flatPts[pi + 1] * pathH)
-        pi += 2
+  template emitPathOp(op: VectorPathOp) =
+    let worldPts = transformedPathPoints(int32(op.opKind), op.points,
+      buttonIconX, buttonIconY, pathW, pathH)
+    if worldPts.len >= 4:
       ## AUDIT #4: normalized stroke fractions (<=0.5, e.g. icon_vec 0.075)
       ## scale by the icon box; baked absolute widths (>0.5) pass through.
       let effStrokeW = if hasButtonIcon and op.strokeWidth <= 0.5'f32 and op.strokeWidth > 0.0'f32:
@@ -98,6 +128,10 @@ proc emitPanelOrButton(node: InteractiveNode; style: VisualStyle;
         pathFillColor: fillC, strokeColor: strokeC, strokeWidth: effStrokeW,
         strokeCap: strokeCapOf(op.strokeCap),
         strokeJoin: strokeJoinOf(op.strokeJoin)))
+  if hasSvgPaths:
+    for op in node.svgPaths: emitPathOp(op)
+  elif fromIconSpec:
+    for op in node.icon.paths: emitPathOp(op)
   if label.len == 0:
     return
 
@@ -158,13 +192,13 @@ proc emitTextInput(node: var InteractiveNode; state: UiInputState;
   ## AUDIT #11: caret/selection measurement honors style.monospace, and the
   ## scrollback keeps the 1.5px caret (plus 0.5px slack) inside the clip.
   let isFocused = (state.focusedId == node.id) and not node.disabled
-  let caretPrefix = runeSlice(node.text, 0'i32, node.caretRuneIdx)
+  setRuneRange(textSliceB, node.text, 0'i32, node.caretRuneIdx)
   let preeditVis = if isFocused and node.preeditText.len > 0: node.preeditText else: ""
-  let preeditBeforeCaret = if preeditVis.len > 0: runeSlice(preeditVis, 0'i32, node.preeditCursor) else: ""
-  let caretStr = caretPrefix & preeditBeforeCaret
-  var caretPx = measure(caretStr, style.fontSize, style.fontWeight, style.monospace)
-  if style.letterSpacing != 0.0'f32 and caretStr.len > 0:
-    caretPx += float32(max(0, caretStr.runeLen - 1)) * style.letterSpacing
+  if preeditVis.len > 0 and node.preeditCursor > 0'i32:
+    discard copyRuneRange(textSliceB, textSliceB.len, preeditVis, 0'i32, node.preeditCursor)
+  var caretPx = measure(textSliceB, style.fontSize, style.fontWeight, style.monospace)
+  if style.letterSpacing != 0.0'f32 and textSliceB.len > 0:
+    caretPx += float32(max(0, textSliceB.runeLen - 1)) * style.letterSpacing
   let caretSlack = 2.0'f32
   if caretPx - node.scrollOffsetX > contentW - caretSlack:
     node.scrollOffsetX = caretPx - (contentW - caretSlack)
@@ -184,10 +218,10 @@ proc emitTextInput(node: var InteractiveNode; state: UiInputState;
 
   if isFocused and node.hasSelection():
     let (sRune, eRune) = node.selectionRange()
-    let sStr = runeSlice(node.text, 0'i32, sRune)
-    let eStr = runeSlice(node.text, 0'i32, eRune)
-    var startPx = measure(sStr, style.fontSize, style.fontWeight, style.monospace)
-    var endPx = measure(eStr, style.fontSize, style.fontWeight, style.monospace)
+    setRuneRange(textSliceB, node.text, 0'i32, sRune)
+    var startPx = measure(textSliceB, style.fontSize, style.fontWeight, style.monospace)
+    setRuneRange(textSliceB, node.text, 0'i32, eRune)
+    var endPx = measure(textSliceB, style.fontSize, style.fontWeight, style.monospace)
     if style.letterSpacing != 0.0'f32:
       if sRune > 1'i32: startPx += float32(sRune - 1'i32) * style.letterSpacing
       if eRune > 1'i32: endPx += float32(eRune - 1'i32) * style.letterSpacing
@@ -195,23 +229,29 @@ proc emitTextInput(node: var InteractiveNode; state: UiInputState;
                       w: max(2.0'f32, endPx - startPx), h: bandH),
                  scaleAlpha(style.selectionColor, effOpacity), 2.0'f32, cmds)
 
-  let displayStr =
-    if preeditVis.len > 0:
-      caretPrefix & preeditVis & runeSlice(node.text, node.caretRuneIdx, int32(node.text.runeLen))
-    else: node.text
-  if displayStr.len > 0:
-    emitTextLine(contentX - node.scrollOffsetX, textY, style, displayStr, style.fontSize, effText, cmds)
-    if preeditVis.len > 0:
-      var preStartPx = measure(caretPrefix, style.fontSize, style.fontWeight, style.monospace)
-      var preEndPx = measure(caretPrefix & preeditVis, style.fontSize, style.fontWeight, style.monospace)
-      if style.letterSpacing != 0.0'f32:
-        if caretPrefix.runeLen > 1: preStartPx += float32(caretPrefix.runeLen - 1) * style.letterSpacing
-        if (caretPrefix & preeditVis).runeLen > 1:
-          preEndPx += float32((caretPrefix & preeditVis).runeLen - 1) * style.letterSpacing
-      emitFlatRect(Rect(x: contentX + preStartPx - node.scrollOffsetX,
-                        y: textY + style.lineHeight - 2.0'f32,
-                        w: max(2.0'f32, preEndPx - preStartPx), h: 1.5'f32),
-                   effText, 0.0'f32, cmds)
+  if preeditVis.len > 0:
+    setRuneRange(textSliceB, node.text, 0'i32, node.caretRuneIdx)
+    textSliceB.add(preeditVis)
+    discard copyRuneRange(textSliceB, textSliceB.len, node.text,
+                          node.caretRuneIdx, int32(node.text.runeLen))
+    emitTextLine(contentX - node.scrollOffsetX, textY, style, textSliceB,
+                 style.fontSize, effText, cmds)
+    setRuneRange(textSliceA, node.text, 0'i32, node.caretRuneIdx)
+    let preStartRunes = textSliceA.runeLen
+    var preStartPx = measure(textSliceA, style.fontSize, style.fontWeight, style.monospace)
+    textSliceA.add(preeditVis)
+    var preEndPx = measure(textSliceA, style.fontSize, style.fontWeight, style.monospace)
+    if style.letterSpacing != 0.0'f32:
+      if preStartRunes > 1: preStartPx += float32(preStartRunes - 1) * style.letterSpacing
+      if textSliceA.runeLen > 1:
+        preEndPx += float32(textSliceA.runeLen - 1) * style.letterSpacing
+    emitFlatRect(Rect(x: contentX + preStartPx - node.scrollOffsetX,
+                      y: textY + style.lineHeight - 2.0'f32,
+                      w: max(2.0'f32, preEndPx - preStartPx), h: 1.5'f32),
+                 effText, 0.0'f32, cmds)
+  elif node.text.len > 0:
+    emitTextLine(contentX - node.scrollOffsetX, textY, style, node.text,
+                 style.fontSize, effText, cmds)
   else:
     let ph = if node.displayPlaceholder.len > 0: node.displayPlaceholder else: node.placeholder
     if ph.len > 0:
@@ -223,5 +263,3 @@ proc emitTextInput(node: var InteractiveNode; state: UiInputState;
                  effText, 0.0'f32, cmds)
 
   cmds.add(DrawCmd(kind: cmdClipPop))
-
-

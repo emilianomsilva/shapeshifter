@@ -35,8 +35,17 @@ proc tryParseNumericCell(s: string; val: var float64): bool =
   except ValueError:
     result = false
 
-type ColBound = tuple[x0, w: float32]
+type
+  ColBound = tuple[x0, w: float32]
+  TableSortKey = object
+    idx: int32
+    isNum: bool
+    num: float64
+    lower: string
 var tableColBoundsScratch {.threadvar.}: seq[ColBound]
+var tableSortKeysScratch {.threadvar.}: seq[TableSortKey]
+var tableSortOrderScratch {.threadvar.}: seq[int]
+var tableSortVisitedScratch {.threadvar.}: seq[bool]
 
 proc computeTableColBounds(node: InteractiveNode; barReserve: float32;
                            bounds: var seq[ColBound]) =
@@ -72,25 +81,20 @@ proc sortTableByColumn*(node: var InteractiveNode; colIdx: int32) =
   else:
     node.tableState.sortCol = colIdx
     node.tableState.sortDescending = false
-  type TableSortKey = object
-    idx: int32
-    isNum: bool
-    num: float64
-    lower: string
   let desc = node.tableState.sortDescending
   let ci = int(colIdx)
   let oldSel = node.tableState.selectedRow
-  var keys = newSeqOfCap[TableSortKey](node.tableState.rows.len)
+  tableSortKeysScratch.setLen(0)
   for i, r in node.tableState.rows:
     let raw = if ci < r.len: r[ci] else: ""
     var num = 0.0
     let isNum = tryParseNumericCell(raw, num)
-    keys.add(TableSortKey(idx: int32(i), isNum: isNum, num: num, lower: toLower(raw)))
-  var order = newSeqOfCap[int](keys.len)
-  for i in 0 ..< keys.len:
-    order.add(i)
-  order.sort(proc (a, b: int): int =
-    let ka = keys[a]; let kb = keys[b]
+    tableSortKeysScratch.add(TableSortKey(idx: int32(i), isNum: isNum, num: num, lower: toLower(raw)))
+  tableSortOrderScratch.setLen(0)
+  for i in 0 ..< tableSortKeysScratch.len:
+    tableSortOrderScratch.add(i)
+  tableSortOrderScratch.sort(proc (a, b: int): int =
+    let ka = tableSortKeysScratch[a]; let kb = tableSortKeysScratch[b]
     var c =
       if ka.isNum and kb.isNum: (if ka.num < kb.num: -1 elif ka.num > kb.num: 1 else: 0)
       elif ka.isNum != kb.isNum: (if ka.isNum: -1 else: 1)
@@ -99,19 +103,22 @@ proc sortTableByColumn*(node: var InteractiveNode; colIdx: int32) =
     if c == 0: cmp(ka.idx, kb.idx) else: c)
   var newSel = oldSel
   if oldSel >= 0'i32:
-    for newPos, orig in order:
-      if keys[orig].idx == oldSel:
+    for newPos, orig in tableSortOrderScratch:
+      if tableSortKeysScratch[orig].idx == oldSel:
         newSel = int32(newPos)
         break
   # Apply the index permutation in place (swaps row buffers, no row copies).
-  var visited = newSeq[bool](order.len)
+  let order = tableSortOrderScratch
+  tableSortVisitedScratch.setLen(order.len)
+  for i in 0 ..< order.len:
+    tableSortVisitedScratch[i] = false
   for start in 0 ..< order.len:
-    if visited[start]: continue
+    if tableSortVisitedScratch[start]: continue
     var cur = start
     while true:
-      visited[cur] = true
+      tableSortVisitedScratch[cur] = true
       let src = order[cur]
-      if visited[src]: break
+      if tableSortVisitedScratch[src]: break
       swap(node.tableState.rows[cur], node.tableState.rows[src])
       cur = src
   node.tableState.selectedRow = newSel

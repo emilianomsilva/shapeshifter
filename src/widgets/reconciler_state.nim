@@ -110,6 +110,23 @@ proc syncRetainedState*(nodes: openArray[InteractiveNode]; retained: var Retaine
       if n.kind == nkTextArea:
         st.scrollY = n.taState.scrollY
         st.scrollOffsetX = n.taState.scrollX
+        st.taRevision = n.taState.textRevision
+        let textPtr = if n.text.len > 0: cast[uint64](n.text[0].addr) else: 0'u64
+        let cacheOk = n.taState.wrapCacheValid and
+          n.taState.wrapCacheTextBytes == int32(n.text.len) and
+          n.taState.wrapCacheTextPtr == textPtr and
+          n.taState.wrapCacheTextRevision == n.taState.textRevision
+        st.taWrapValid = cacheOk
+        if cacheOk:
+          st.taWrapLines = n.taState.wrapCacheLines
+          st.taWrapTextRevision = n.taState.wrapCacheTextRevision
+          st.taWrapWidth = n.taState.wrapCacheWidth
+          st.taWrapFontSize = n.taState.wrapCacheFontSize
+          st.taWrapFontWeight = n.taState.wrapCacheFontWeight
+          st.taWrapMono = n.taState.wrapCacheMono
+          st.taWrapWordWrap = n.taState.wrapCacheWordWrap
+        else:
+          st.taWrapLines = @[]
       if n.kind == nkDocument:
         st.scrollY = st.docHost.scrollY
       let targetHov = if hoveredId == n.id and not n.disabled: 1.0'f32 else: 0.0'f32
