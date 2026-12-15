@@ -15,6 +15,17 @@ const
   WlSurfaceCommit* = 6'u32
   WlSurfaceSetBufferScale* = 8'u32
   XdgWmBaseCreatePositioner* = 1'u32
+  XdgPosSetSize* = 1'u32
+  XdgPosSetAnchorRect* = 2'u32
+  XdgPosSetAnchor* = 3'u32
+  XdgPosSetGravity* = 4'u32
+  XdgPosSetConstraintAdj* = 5'u32
+  XdgPosSetOffset* = 6'u32
+  XdgPosDestroy* = 0'u32
+  XdgPopupDestroy* = 0'u32
+  XdgPopupGrab* = 1'u32
+  XdgSurfaceDestroy* = 0'u32
+  WlSurfaceDestroy* = 0'u32
   XdgWmBaseGetXdgSurface* = 2'u32
   XdgWmBasePong* = 3'u32
   XdgSurfaceGetToplevel* = 1'u32

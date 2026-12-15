@@ -3,7 +3,8 @@
 
 import std/math
 import contracts/geometry
-import ./[vulkan_abi, vulkan_device]
+import ./[visual_math, vulkan_abi, vulkan_device]
+export visual_math.srgbByteToLinear, visual_math.colorToLinearF4
 
 const
   MaxFramesInFlight* = 2
@@ -20,17 +21,6 @@ type
     fencePending: array[MaxFramesInFlight, bool]
     outOfDate*: bool
     curFrame*: int
-
-func srgbByteToLinear*(u: uint8): float32 {.inline.} =
-  let s = float32(u) / 255.0'f32
-  if s <= 0.04045'f32: s / 12.92'f32
-  else: pow((s + 0.055'f32) / 1.055'f32, 2.4'f32)
-
-func colorToLinearF4*(c: Color; srgb = true): array[4, float32] {.inline.} =
-  if srgb:
-    [srgbByteToLinear(c.r), srgbByteToLinear(c.g), srgbByteToLinear(c.b), float32(c.a) / 255.0'f32]
-  else:
-    [float32(c.r) / 255.0'f32, float32(c.g) / 255.0'f32, float32(c.b) / 255.0'f32, float32(c.a) / 255.0'f32]
 
 proc createWaylandSurface*(ctx: VulkanDeviceContext; dpy, wlSurf: pointer): VkHandle =
   if ctx == nil or ctx.vl == nil or ctx.vl.createWlSurf == nil: return 0'u64

@@ -3,6 +3,7 @@
 
 import std/unicode
 import contracts/events
+import ./platform_common
 
 proc utf8ToUtf16Le*(s: string): seq[uint16] =
   ## Encodes UTF-8 string into null-terminated UTF-16LE code units (surrogate safe).
@@ -71,15 +72,9 @@ proc feedWin32CharUnit*(pendingHigh: var uint16; unit: uint16; outText: var stri
   false
 
 func mapWinVkToKeyAction*(vk: uint32; ctrl, shift: bool): KeyAction =
-  if ctrl:
-    case vk
-    of 0x43'u32: return kaCopy
-    of 0x58'u32: return kaCut
-    of 0x56'u32: return kaPaste
-    of 0x41'u32: return kaSelectAll
-    of 0x5A'u32: return if shift: kaRedo else: kaUndo
-    of 0x59'u32: return kaRedo
-    else: discard
+  if ctrl and vk <= 0xFF'u32:
+    let act = shortcutAction(char(vk), shift)
+    if act != kaNone: return act
   case vk
   of 0x08'u32: kaBackspace
   of 0x2E'u32: kaDelete

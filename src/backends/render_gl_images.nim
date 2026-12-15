@@ -56,10 +56,7 @@ proc uploadAssetImage*(gl: GlProcs; images: var Table[string, GlImageTex]; a: Im
                        srgb = false) =
   ## Decodes one base64 asset and uploads it; corrupt assets are skipped
   ## (never abort startup), matching the original registerImages contract.
-  if a.dataBase64.len == 0: return
-  let decoded =
-    try: decodeBase64Image(a.dataBase64)
-    except CatchableError: DecodedImage()
+  let decoded = decodeAssetImage(a)
   if decoded.width == 0: return
   uploadRgbaImage(gl, images, a.id, decoded.width, decoded.height, decoded.rgba, srgb)
 

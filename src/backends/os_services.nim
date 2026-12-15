@@ -3,6 +3,7 @@
 
 import std/[base64, os, osproc, strutils, unicode]
 import contracts/[geometry, os_types]
+import ./uri_list
 when not defined(windows) and not defined(macosx):
   import std/[posix, times] ## bounded popen capture + appearance cache
 when defined(windows):
@@ -38,28 +39,11 @@ proc escapePsSingleQuoted*(s: string): string {.inline.} =
 
 proc decodePercentUri*(uri: string): string =
   ## Decodes file:///path%20with%20spaces URIs into local filesystem paths (POSIX / Windows).
-  var body = uri.strip()
-  if body.len == 0 or body.startsWith("#"): return ""
-  if body.startsWith("file://"):
-    body = body[7 .. ^1]
-    if body.startsWith("localhost/"): body = body[9 .. ^1]
-    when defined(windows):
-      if body.len >= 3 and body[0] == '/' and body[2] == ':': body = body[1 .. ^1]
-  var i = 0
-  while i < body.len:
-    if body[i] == '%' and i + 2 < body.len:
-      try:
-        let b = parseHexInt(body[i + 1 .. i + 2])
-        result.add(char(b)); i += 3; continue
-      except ValueError: discard
-    result.add(body[i]); inc i
+  uriLineToPath(uri, decodeBarePaths = true, trimLine = true, allowBarePaths = true)
 
 proc parseUriDropList*(payload: string): seq[string] =
   ## Parses RFC 2483 text/uri-list payloads from Xdnd / Wayland wl_data_device / OS drop.
-  result = @[]
-  for rawLine in payload.splitLines():
-    let path = decodePercentUri(rawLine)
-    if path.len > 0: result.add(path)
+  parseUriLines(payload, decodeBarePaths = true, trimLine = true, allowBarePaths = true)
 
 proc openFileDialog*(spec: FileDialogSpec): FileDialogResult =
   ## Invokes OS native file/folder picker (zenity/kdialog, PowerShell -EncodedCommand, escaped osascript).

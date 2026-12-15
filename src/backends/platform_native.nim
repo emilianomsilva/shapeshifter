@@ -2,11 +2,10 @@
 ## Layer 3 (backends): zero libSDL2 linkage or dependency on any OS target!
 
 import contracts/[events, i18n_types, nodes, os_types]
-import ./[native_popup, platform_cocoa, platform_win32]
+import ./[native_popup, platform_cocoa, platform_common, platform_win32]
 
 when defined(linux) or defined(bsd):
   import std/[os, strutils]
-  import contracts/style
   import ./[platform_wayland, platform_wayland_win, wayland_clipboard, wayland_probe,
     wayland_text_input]
   import ./[platform_x11, platform_x11_multi, platform_x11_popup, platform_x11_win, wayland_abi, wayland_popup, x11_gl_abi]
@@ -246,16 +245,7 @@ proc syncCursor*(p: NativePlatform; hoveredId: string; nodes: openArray[Interact
   elif defined(linux) or defined(bsd):
     if not p.useWayland: syncCursor(p.x11, hoveredId, nodes)
     elif p.wl != nil:
-      var wantKind = ckDefault
-      if hoveredId.len > 0:
-        if p.lastHoverIdx >= 0 and p.lastHoverIdx <= nodes.high and
-           nodes[p.lastHoverIdx].id == hoveredId:
-          wantKind = nodes[p.lastHoverIdx].cursor
-        else:
-          p.lastHoverIdx = -1
-          for i in 0 .. nodes.high:
-            if nodes[i].id == hoveredId:
-              p.lastHoverIdx = i; wantKind = nodes[i].cursor; break
+      let wantKind = hoveredCursor(hoveredId, nodes, p.lastHoverIdx)
       syncWaylandCursor(p.wl, wantKind)
       syncWaylandWindowControls(p.wl, hoveredId, nodes)
 

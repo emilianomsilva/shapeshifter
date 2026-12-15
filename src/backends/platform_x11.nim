@@ -4,7 +4,7 @@
 
 import std/[math, os, posix, strutils, times]
 import contracts/[events, i18n_types, nodes, os_types, style]
-import ./[gl_loader, os_services, x11_clipboard_dnd, x11_gl_abi]
+import ./[gl_loader, os_services, platform_common, x11_clipboard_dnd, x11_gl_abi]
 
 type
   X11Platform* = ref object
@@ -198,14 +198,7 @@ proc handleKeyPress(p: X11Platform; kev: var XKeyEv) =
   var outEv = TextInputEvent(shiftDown: (kev.state and ShiftMask) != 0'u32,
                              ctrlDown: (kev.state and ControlMask) != 0'u32)
   if outEv.ctrlDown and ks <= 0xFF'u64:
-    case toLowerAscii(char(uint8(ks)))
-    of 'c': outEv.keyAction = kaCopy
-    of 'x': outEv.keyAction = kaCut
-    of 'v': outEv.keyAction = kaPaste
-    of 'a': outEv.keyAction = kaSelectAll
-    of 'z': outEv.keyAction = if outEv.shiftDown: kaRedo else: kaUndo
-    of 'y': outEv.keyAction = kaRedo
-    else: discard
+    outEv.keyAction = shortcutAction(char(uint8(ks)), outEv.shiftDown)
     if outEv.keyAction != kaNone: p.keyQueue.add(outEv); return
   case ks
   of XkBackSpace: outEv.keyAction = kaBackspace
@@ -371,16 +364,7 @@ proc x11CursorFor*(p: X11Platform; want: CursorKind): XCursor =
   result = p.curCache[want]
 
 proc syncCursor*(p: X11Platform; hoveredId: string; nodes: openArray[InteractiveNode]) =
-  var want = ckDefault
-  if hoveredId.len > 0:
-    if p.lastHoverIdx >= 0 and p.lastHoverIdx <= nodes.high and
-       nodes[p.lastHoverIdx].id == hoveredId:
-      want = nodes[p.lastHoverIdx].cursor
-    else:
-      p.lastHoverIdx = -1
-      for i in 0 .. nodes.high:
-        if nodes[i].id == hoveredId:
-          p.lastHoverIdx = i; want = nodes[i].cursor; break
+  let want = hoveredCursor(hoveredId, nodes, p.lastHoverIdx)
   if want != p.currentCursor:
     let cur = x11CursorFor(p, want)
     if cur != 0'u64:

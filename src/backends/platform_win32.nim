@@ -4,7 +4,7 @@
 when defined(windows):
   import std/[dynlib, math, times]
   import contracts/[events, i18n_types, nodes, os_types, style]
-  import ./win32_abi
+  import ./[platform_common, win32_abi]
 
   type
     Win32Platform* = ref object
@@ -25,13 +25,6 @@ when defined(windows):
       curKind: CursorKind
       lastHoverIdx: int
       lastNs: int64
-
-    DetachedWin32Window* = ref object
-      parent*: Win32Platform
-      hwnd*: HWND
-      hdc*: HDC
-      winW*, winH*: int32
-      closedByUser*: bool
 
   proc detectWinDpi(h: HWND): float32 =
     let u32 = loadLib(User32Lib)
@@ -206,11 +199,6 @@ when defined(windows):
     let corner: int32 = 2'i32 ## DWMWCP_ROUND
     discard winDwmSetWindowAttribute(hwnd, 33'u32, cast[pointer](addr corner), 4'u32)
 
-  proc syncWin32TitleBarDark*(p: Win32Platform) =
-    ## Re-apply the OS dark-mode titlebar (call after an app theme toggle).
-    if p != nil and p.hwnd != nil:
-      applyWin32DarkTitleBar(p.hwnd)
-
   proc initWin32Platform*(title: string; width, height, minW, minH: int32; hidden = false): Win32Platform =
     enablePerMonitorDpi()
     let inst = winGetModuleHandleW(nil)
@@ -367,16 +355,7 @@ when defined(windows):
     result = not p.closed
 
   proc syncCursor*(p: Win32Platform; hoveredId: string; nodes: openArray[InteractiveNode]) =
-    var want = ckDefault
-    if hoveredId.len > 0:
-      if p.lastHoverIdx >= 0 and p.lastHoverIdx <= nodes.high and
-         nodes[p.lastHoverIdx].id == hoveredId:
-        want = nodes[p.lastHoverIdx].cursor
-      else:
-        p.lastHoverIdx = -1
-        for i in 0 .. nodes.high:
-          if nodes[i].id == hoveredId:
-            p.lastHoverIdx = i; want = nodes[i].cursor; break
+    let want = hoveredCursor(hoveredId, nodes, p.lastHoverIdx)
     if want != p.curKind:
       p.curKind = want
       discard winSetCursor(winCursorFor(p, want))

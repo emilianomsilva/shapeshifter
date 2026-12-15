@@ -4,6 +4,7 @@
 import std/math
 import contracts/geometry
 import ./visual_math
+export visual_math.srgbToLinear01, visual_math.linearToSrgb255
 
 type
   SoftwareSurface* = object
@@ -24,37 +25,6 @@ type
     hasRadii*: bool
     opacity*: float32
     blurRadius*: float32
-
-const
-  SrgbToLinLut: array[256, float32] = block:
-    var t: array[256, float32]
-    for i in 0 .. 255:
-      let c = float32(i) / 255.0'f32
-      t[i] = if c <= 0.04045'f32: c / 12.92'f32 else: pow((c + 0.055'f32) / 1.055'f32, 2.4'f32)
-    t
-
-  LinToSrgbLut: array[4096, float32] = block:
-    var t: array[4096, float32]
-    for i in 0 .. 4095:
-      let c = float32(i) / 4095.0'f32
-      let s = if c <= 0.0031308'f32: c * 12.92'f32
-              else: pow(c, 1.0'f32 / 2.4'f32) * 1.055'f32 - 0.055'f32
-      t[i] = s * 255.0'f32
-    t
-
-func srgbToLinear01*(v: float32): float32 {.inline.} =
-  ## Phase 3 / IMP-22: exact O(1) LUT for integer byte inputs; fallback for fractional.
-  let iv = int(v)
-  if float32(iv) == v and iv >= 0 and iv <= 255:
-    return SrgbToLinLut[iv]
-  let c = clamp(v / 255.0'f32, 0.0'f32, 1.0'f32)
-  if c <= 0.04045'f32: c / 12.92'f32
-  else: pow((c + 0.055'f32) / 1.055'f32, 2.4'f32)
-
-func linearToSrgb255*(v: float32): float32 {.inline.} =
-  ## Phase 3 / IMP-22: 4096-entry LUT inverse EOTF (zero per-pixel pow).
-  let idx = clamp(int(v * 4095.0'f32 + 0.5'f32), 0, 4095)
-  result = LinToSrgbLut[idx]
 
 func blendPxMode*(dst: var seq[uint8]; w, x, y: int32; r, g, b, alpha: float32; mode: int32) {.inline.} =
   ## mode mirrors DrawCmd.blend / GL blendFunc triples (Phase 18.1):

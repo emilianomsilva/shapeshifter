@@ -1,7 +1,7 @@
 ## Vulkan Stage 3: 2D DrawCmd Stream Renderer (Rects, Shadows, Gradients, Paths, Text, Images, Clipping).
 ## Layer 3 (backends): imports contracts/*, sibling backend modules, std/* ONLY.
 
-import std/[base64, math, tables, unicode]
+import std/[math, tables, unicode]
 import contracts/[draw_cmd, geometry, nodes]
 import ./[font_stb, image_stb, visual_math, vulkan_abi, vulkan_abi_pipe, vulkan_device,
           vulkan_pipeline, vulkan_swapchain, vulkan_upload, vulkan_shapes, vulkan_draw2d]
@@ -263,17 +263,15 @@ proc registerImages*(vr: VulkanRenderer; assets: openArray[ImageAsset]) =
   if vr == nil: return
   for a in assets:
     if a.id.len == 0 or a.dataBase64.len == 0: continue
-    try:
-      let dec = decodeImageBytes(decode(a.dataBase64))
-      if dec.width > 0 and dec.height > 0:
-        let old = vr.images.getOrDefault(a.id, nil)
-        if old != nil:
-          discard vr.ctx.vl.devWaitIdle(vr.ctx.dev)
-          old.destroy(vr.ctx, vr.pp)
-          vr.images.del(a.id)
-        let tex = createVulkanTexture(vr.ctx, vr.pp, vr.pipes, dec.width, dec.height, dec.rgba, true)
-        if tex != nil: vr.images[a.id] = tex
-    except CatchableError: discard
+    let dec = decodeAssetImage(a)
+    if dec.width > 0 and dec.height > 0:
+      let old = vr.images.getOrDefault(a.id, nil)
+      if old != nil:
+        discard vr.ctx.vl.devWaitIdle(vr.ctx.dev)
+        old.destroy(vr.ctx, vr.pp)
+        vr.images.del(a.id)
+      let tex = createVulkanTexture(vr.ctx, vr.pp, vr.pipes, dec.width, dec.height, dec.rgba, true)
+      if tex != nil: vr.images[a.id] = tex
 
 proc renderFrame*(vr: VulkanRenderer; sw: VulkanSwapchain; logicalW, logicalH, drawableW, drawableH: int32;
                   clearColor: Color; cmds: openArray[DrawCmd];

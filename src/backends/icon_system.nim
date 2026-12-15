@@ -1,6 +1,6 @@
 ## System-first icon resolution (ADR-013): Windows Segoe Fluent/Media glyph
 ## codepoints, freedesktop Linux theme PNG/SVG lookup, macOS SF Symbols.
-## Layer 3 (backends): imports contracts/nodes, ./font_stb, stdlib ONLY.
+## Layer 3 (backends): imports contracts/nodes, ./font_stb, ./svg_path (Linux), stdlib ONLY.
 ## Misses fall back to embedded vectors (core/icon_fallback) in app layer.
 
 import std/[base64, os, strutils, tables]

@@ -1,7 +1,7 @@
 ## Pure-Nim SVG icon parser (ADR-015 follow-up, AUDIT Tier 1 §3):
 ## <path>/<circle>/<rect>/<line>/<polyline>/<polygon>/<ellipse> -> flattened
-## normalized VectorPathOp polylines. Layer 2 (core): contracts + draw_primitives.
-## Curves/arcs flatten at parse time (16-32 subdivisions) so backends and
+## normalized VectorPathOp polylines. Layer 3 (backends): imports contracts only.
+## Curves/arcs flatten at parse time so consumers get backend-neutral vectors.
 
 import std/[math, strutils]
 import contracts/[geometry, nodes]

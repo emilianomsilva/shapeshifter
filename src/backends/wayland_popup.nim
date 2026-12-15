@@ -5,19 +5,6 @@ import std/math
 import contracts/os_types
 import ./[wayland_abi, platform_wayland_win]
 
-const
-  XdgPosSetSize = 1'u32
-  XdgPosSetAnchorRect = 2'u32
-  XdgPosSetAnchor = 3'u32
-  XdgPosSetGravity = 4'u32
-  XdgPosSetConstraintAdj = 5'u32
-  XdgPosSetOffset = 6'u32
-  XdgPosDestroy = 0'u32
-  XdgPopupDestroy = 0'u32
-  XdgPopupGrab = 1'u32
-  XdgSurfaceDestroy = 0'u32
-  WlSurfaceDestroy = 0'u32
-
 type
   WaylandPopup* = ref object
     parent*: WaylandPlatform
