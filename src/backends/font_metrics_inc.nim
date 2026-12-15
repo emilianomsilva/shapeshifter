@@ -2,39 +2,38 @@
 ## Textually included by font_stb.nim (shares its private scope); not a standalone module.
 
 proc beginSwAtlas*(eng: FontEngine): SwAtlasSnapshot =
-  ## IMP-22: swaps in the persistent CPU atlas without clearing the GL atlas.
-  result = (eng.glyphs, eng.cursorX, eng.cursorY, eng.rowHeight, eng.bandIdx,
-            eng.onUpload, eng.onClear)
+  ## IMP-22: O(1) swap into the persistent CPU atlas without clearing the GL atlas.
+  result = (onUp: eng.onUpload, onClr: eng.onClear)
   let bpp = if eng.lcdMode: 4'i32 else: 1'i32
   let wantLen = int(AtlasSize * AtlasSize * bpp)
   if eng.swAtlas.len != wantLen or eng.swAtlasBpp != bpp:
     eng.swAtlas.setLen(wantLen)
-    for i in 0 ..< wantLen: eng.swAtlas[i] = 0'u8
+    zeroMem(addr eng.swAtlas[0], wantLen)
     eng.swGlyphs.clear()
     eng.swCursorX = 1'i32; eng.swCursorY = 1'i32
     eng.swRowHeight = 0'i32; eng.swBandIdx = 0'i32
     eng.swAtlasBpp = bpp
-  eng.glyphs = eng.swGlyphs
-  eng.cursorX = eng.swCursorX; eng.cursorY = eng.swCursorY
-  eng.rowHeight = eng.swRowHeight; eng.bandIdx = eng.swBandIdx
+  swap(eng.glyphs, eng.swGlyphs)
+  swap(eng.cursorX, eng.swCursorX); swap(eng.cursorY, eng.swCursorY)
+  swap(eng.rowHeight, eng.swRowHeight); swap(eng.bandIdx, eng.swBandIdx)
   eng.onUpload = proc (x, y, w, h: int32; pixels: openArray[uint8]) {.gcsafe, raises: [].} =
     let rowBytes = if h > 0'i32: pixels.len div int(h) else: 0
+    if rowBytes <= 0: return
+    let stride = int(AtlasSize) * int(bpp)
     for row in 0 ..< int(h):
-      for i in 0 ..< rowBytes:
-        eng.swAtlas[((int(y) + row) * int(AtlasSize) + int(x)) * int(bpp) + i] =
-          pixels[row * rowBytes + i]
+      let dst = (int(y) + row) * stride + int(x) * int(bpp)
+      if dst >= 0 and dst + rowBytes <= eng.swAtlas.len:
+        copyMem(addr eng.swAtlas[dst], unsafeAddr pixels[row * rowBytes], rowBytes)
   eng.onClear = proc (y, h: int32) {.gcsafe, raises: [].} =
-    for row in int(y) ..< int(y + h):
-      for i in 0 ..< int(AtlasSize) * int(bpp):
-        eng.swAtlas[row * int(AtlasSize) * int(bpp) + i] = 0'u8
+    let stride = int(AtlasSize) * int(bpp)
+    let r0 = max(0, int(y)); let r1 = min(int(AtlasSize), int(y + h))
+    if r1 > r0:
+      zeroMem(addr eng.swAtlas[r0 * stride], (r1 - r0) * stride)
 
 proc endSwAtlas*(eng: FontEngine; saved: SwAtlasSnapshot) =
-  eng.swGlyphs = eng.glyphs
-  eng.swCursorX = eng.cursorX; eng.swCursorY = eng.cursorY
-  eng.swRowHeight = eng.rowHeight; eng.swBandIdx = eng.bandIdx
-  eng.glyphs = saved.glyphs
-  eng.cursorX = saved.cx; eng.cursorY = saved.cy
-  eng.rowHeight = saved.rh; eng.bandIdx = saved.bi
+  swap(eng.glyphs, eng.swGlyphs)
+  swap(eng.cursorX, eng.swCursorX); swap(eng.cursorY, eng.swCursorY)
+  swap(eng.rowHeight, eng.swRowHeight); swap(eng.bandIdx, eng.swBandIdx)
   eng.onUpload = saved.onUp; eng.onClear = saved.onClr
 
 proc registerFallbackFontBytes*(eng: FontEngine; fontBytes: string) =
@@ -50,6 +49,7 @@ proc registerFallbackFontBytes*(eng: FontEngine; fontBytes: string) =
     eng.fallbackBytes.setLen(idx); eng.fallbackInfos.setLen(idx); return
   eng.fallbackFtIdx.add(addMemoryFace(eng.ftHinter, eng.fallbackBytes[idx][]))
   eng.fallbackHbIdx.add(-1'i32)
+  eng.invalidateFaceCaches()
 
 proc registerNamedFontFile*(eng: FontEngine; family: string; weight: int32;
                             path: string; isMono = false; isItalic = false): bool =
@@ -64,69 +64,13 @@ proc registerNamedFontFile*(eng: FontEngine; family: string; weight: int32;
 proc setPrimaryFamily*(eng: FontEngine; family: string) =
   if eng == nil: return
   eng.primaryFamily = toLowerAscii(family)
+  eng.invalidateFaceCaches()
 
 proc registeredFaceCount*(eng: FontEngine): int {.inline.} =
   if eng == nil: 0 else: eng.namedFaces.len
 
 proc primaryFamilyName*(eng: FontEngine): string {.inline.} =
   if eng == nil: "" else: eng.primaryFamily
-
-proc enableHarfBuzz*(eng: FontEngine): bool =
-  ## Phase 2: lazily create the HarfBuzz shaper over this engine's embedded
-  ## faces (regular/bold/mono slots). Returns false when libharfbuzz or
-  ## FreeType is unavailable; callers keep the stb path (deterministic).
-  if eng == nil: return false
-  if getEnv("SHAPESHIFTER_HARFBUZZ").toLowerAscii() in ["0", "false", "off"]:
-    eng.hbOn = false
-    return false
-  if eng.hbEng != nil:
-    eng.hbOn = true
-    return true
-  try:
-    eng.hbEng = initHbFontEngine(eng.regBytes, eng.boldBytes, eng.monoBytes, @[])
-    eng.hbOn = eng.hbEng != nil
-  except CatchableError:
-    eng.hbEng = nil
-    eng.hbOn = false
-  result = eng.hbOn
-
-func isRtlCp(cp: int32): bool {.inline.} =
-  (cp >= 0x0590'i32 and cp <= 0x08FF'i32) or
-    (cp >= 0xFB1D'i32 and cp <= 0xFDFF'i32) or
-    (cp >= 0xFE70'i32 and cp <= 0xFEFF'i32) or
-    (cp >= 0x10800'i32 and cp <= 0x10FFF'i32) or
-    (cp >= 0x1E800'i32 and cp <= 0x1EFFF'i32)
-
-func isStrongLtrCp(cp: int32): bool {.inline.} =
-  (cp >= 0x0041'i32 and cp <= 0x005A'i32) or
-    (cp >= 0x0061'i32 and cp <= 0x007A'i32) or
-    (cp >= 0x00C0'i32 and cp <= 0x02AF'i32) or
-    (cp >= 0x0370'i32 and cp <= 0x058F'i32) or
-    (cp >= 0x0900'i32 and cp <= 0x1FFF'i32) or
-    (cp >= 0x3040'i32 and cp <= 0xD7AF'i32)
-
-proc hbFaceForFaceIdx(eng: FontEngine; faceIdx: int32): int =
-  if eng.hbEng == nil: return -1
-  if faceIdx == 0'i32: return 0
-  if faceIdx == 1'i32:
-    return if eng.hbEng.boldFaceIdx >= 0: eng.hbEng.boldFaceIdx else: 0
-  if faceIdx == 2'i32:
-    return if eng.hbEng.monoFaceIdx >= 0: eng.hbEng.monoFaceIdx else: 0
-  if faceIdx >= 100'i32 and faceIdx < 200'i32:
-    let ni = int(faceIdx - 100'i32)
-    if ni >= 0 and ni <= eng.namedFaces.high:
-      if eng.namedFaces[ni].hbFaceIdx < 0'i32 and eng.namedFaces[ni].holder != nil:
-        eng.namedFaces[ni].hbFaceIdx = int32(addMemFacePublic(eng.hbEng, eng.namedFaces[ni].holder[]))
-      return int(eng.namedFaces[ni].hbFaceIdx)
-  if faceIdx >= 200'i32:
-    let fi = int(faceIdx - 200'i32)
-    if fi >= 0 and fi <= eng.fallbackBytes.high:
-      while eng.fallbackHbIdx.len <= fi:
-        eng.fallbackHbIdx.add(-1'i32)
-      if eng.fallbackHbIdx[fi] < 0'i32 and eng.fallbackBytes[fi] != nil:
-        eng.fallbackHbIdx[fi] = int32(addMemFacePublic(eng.hbEng, eng.fallbackBytes[fi][]))
-      return int(eng.fallbackHbIdx[fi])
-  result = 0
 
 proc ftIdxForFaceIdx(eng: FontEngine; faceIdx: int32): int =
   if faceIdx == 1'i32: return eng.boldFtIdx
@@ -140,67 +84,6 @@ proc ftIdxForFaceIdx(eng: FontEngine; faceIdx: int32): int =
     if fi >= 0 and fi < eng.fallbackFtIdx.len:
       return eng.fallbackFtIdx[fi]
   result = eng.regFtIdx
-
-proc shapeRun*(eng: FontEngine; text: string; fontSize: float32;
-               fontWeight: int32; mono: bool; italic = false): seq[ShapedGlyph] =
-  ## HarfBuzz-shaped run (GPOS kerning, ligatures, and Arabic/RTL joining)
-  ## against the rasterizer's resolved face, or @[] when shaping is disabled.
-  if eng == nil or not eng.hbOn or text.len == 0:
-    return @[]
-  if eng.hbEng == nil and not eng.enableHarfBuzz():
-    return @[]
-
-  var runs: seq[tuple[text: string, rtl: bool, faceIdx: int32]] = @[]
-  var curText = ""
-  var curRtl = false
-  var curSet = false
-  var curFaceIdx = -1'i32
-  var firstStrongRtl = false
-  var sawStrong = false
-  for r in runes(text):
-    let cp = int32(r)
-    let rRtl = isRtlCp(cp)
-    let rLtr = isStrongLtrCp(cp)
-    let rFace = if cp <= 32'i32 and curFaceIdx >= 0'i32: curFaceIdx
-                else: faceForRequest(eng, cp, fontWeight, mono, italic).faceIdx
-    if not sawStrong and (rRtl or rLtr):
-      firstStrongRtl = rRtl
-      sawStrong = true
-    if not curSet:
-      curFaceIdx = rFace
-      if rRtl or rLtr:
-        curRtl = rRtl
-        curSet = true
-    elif (rRtl and not curRtl) or (rLtr and curRtl) or rFace != curFaceIdx:
-      if curText.len > 0:
-        runs.add((curText, curRtl, curFaceIdx))
-      curText = ""
-      curRtl = rRtl
-      curFaceIdx = rFace
-    curText.add($r)
-  if curText.len > 0:
-    runs.add((curText, curRtl, curFaceIdx))
-  if firstStrongRtl and runs.len > 1:
-    var rev: seq[tuple[text: string, rtl: bool, faceIdx: int32]] = @[]
-    for i in countdown(runs.high, 0):
-      rev.add(runs[i])
-    runs = rev
-
-  try:
-    for run in runs:
-      let hbIdx = eng.hbFaceForFaceIdx(run.faceIdx)
-      if hbIdx < 0:
-        return @[]
-      var shaped = eng.hbEng.shapeWithFace(hbIdx, run.text, fontSize, rtl = run.rtl)
-      var anyNonZero = false
-      for i in 0 .. shaped.high:
-        if shaped[i].glyphId != 0'u32: anyNonZero = true
-        shaped[i].faceIdx = int(run.faceIdx)
-        result.add(shaped[i])
-      if not anyNonZero and shaped.len > 0:
-        return @[]
-  except CatchableError:
-    result = @[]
 
 proc ensureShapedGlyph*(eng: FontEngine; glyphId: uint32; fontSize: float32;
                         fontWeight: int32; dpiScale: float32;
@@ -307,16 +190,21 @@ proc ensureShapedGlyph*(eng: FontEngine; glyphId: uint32; fontSize: float32;
 
 proc getVerticalMetrics*(eng: FontEngine; fontSize: float32;
                          fontWeight: int32; mono = false): tuple[ascent, descent: float32] =
+  let key = VMetricsKey(fontSizeBits: cast[uint32](fontSize), weight: fontWeight, mono: mono)
+  if key in eng.vmetricsCache: return eng.vmetricsCache[key]
   let req0 = faceForRequest(eng, 0'i32, fontWeight, mono)
   if not req0.stbValid and req0.ftIdx >= 0'i32:
     ## FT-only face (.ttc/CFF): metrics come from FreeType directly (ADR-016).
     let ftm = ftFaceMetrics(eng.ftHinter, req0.ftIdx, max(1'i32, int32(round(fontSize))))
-    return (ascent: ftm.ascent, descent: ftm.descent)
-  let info = if req0.stbValid: req0.info else: facePtr(eng, fontWeight, mono).info
-  let scale = float32(stbttScaleForPixelHeight(info, cfloat(fontSize)))
-  var asc, desc, gap: cint
-  stbttGetFontVMetrics(info, addr asc, addr desc, addr gap)
-  result = (ascent: float32(asc) * scale, descent: float32(desc) * scale)
+    result = (ascent: ftm.ascent, descent: ftm.descent)
+  else:
+    let info = if req0.stbValid: req0.info else: facePtr(eng, fontWeight, mono).info
+    let scale = float32(stbttScaleForPixelHeight(info, cfloat(fontSize)))
+    var asc, desc, gap: cint
+    stbttGetFontVMetrics(info, addr asc, addr desc, addr gap)
+    result = (ascent: float32(asc) * scale, descent: float32(desc) * scale)
+  if eng.vmetricsCache.len >= 1024: eng.vmetricsCache.clear()
+  eng.vmetricsCache[key] = result
 
 proc getKernLogical*(eng: FontEngine; prevCp, cp: int32;
                      fontSize: float32; fontWeight: int32; mono = false): float32 =
@@ -347,10 +235,10 @@ proc makeTextMeasurer*(eng: FontEngine): TextMeasurer =
     ## Phase 2: HarfBuzz advances (GPOS kerning) when shaping is enabled —
     ## layout and renderers share the same shaped advances (Pango parity).
     if eng.hbOn:
-      let shaped = eng.shapeRun(text, fontSize, fontWeight, mono)
-      if shaped.len > 0:
+      let shaped = eng.shapeRunCached(text, fontSize, fontWeight, mono)
+      if shaped != nil and shaped[].len > 0:
         var shapedTotal = 0.0'f32
-        for sg in shaped:
+        for sg in shaped[]:
           shapedTotal += sg.xAdvance
         return shapedTotal
     var total = 0.0'f32

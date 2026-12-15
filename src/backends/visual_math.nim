@@ -99,53 +99,64 @@ func ptInTri(px, py, ax, ay, bx, by, cx, cy: float32): bool {.inline.} =
 
 proc triangulatePolygon*(pts: openArray[float32]): seq[float32] =
   ## Ear-clipping triangulation returning flat triangle vertices (x0,y0,x1,y1,x2,y2,...).
+  ## Uses an intrusion-free doubly linked ring so ear removal stays O(1).
   let nVerts = pts.len div 2
   if nVerts < 3:
     return @[]
-  var verts: seq[int] = @[]
   var area = 0.0'f32
   for i in 0 ..< nVerts:
-    verts.add(i)
     let j = (i + 1) mod nVerts
     area += pts[i * 2] * pts[j * 2 + 1] - pts[j * 2] * pts[i * 2 + 1]
+  var active = nVerts
   # Remove closing duplicate vertex if last == first
-  if nVerts > 3 and abs(pts[0] - pts[(nVerts - 1) * 2]) < 0.01'f32 and
-     abs(pts[1] - pts[(nVerts - 1) * 2 + 1]) < 0.01'f32:
-    verts.setLen(nVerts - 1)
-  if verts.len < 3:
+  if active > 3 and abs(pts[0] - pts[(active - 1) * 2]) < 0.01'f32 and
+     abs(pts[1] - pts[(active - 1) * 2 + 1]) < 0.01'f32:
+    dec active
+  if active < 3:
     return @[]
 
+  var nextIdx = newSeq[int32](active)
+  var prevIdx = newSeq[int32](active)
+  for i in 0 ..< active:
+    nextIdx[i] = int32((i + 1) mod active)
+    prevIdx[i] = int32((i + active - 1) mod active)
   let windingSign = if area >= 0.0'f32: 1.0'f32 else: -1.0'f32
-  result = newSeqOfCap[float32]((verts.len - 2) * 6)
+  result = newSeqOfCap[float32]((active - 2) * 6)
   var guard = 0
-  while verts.len > 3 and guard < verts.len * verts.len:
+  var start = 0
+  while active > 3 and guard < active * active:
     inc guard
     var clipped = false
-    for idx in 0 ..< verts.len:
-      let iPrev = verts[(idx + verts.len - 1) mod verts.len]
-      let iCurr = verts[idx]
-      let iNext = verts[(idx + 1) mod verts.len]
+    var curr = start
+    for _ in 0 ..< active:
+      let iPrev = int(prevIdx[curr])
+      let iCurr = curr
+      let iNext = int(nextIdx[curr])
       let ax = pts[iPrev * 2]; let ay = pts[iPrev * 2 + 1]
       let bx = pts[iCurr * 2]; let by = pts[iCurr * 2 + 1]
       let cx = pts[iNext * 2]; let cy = pts[iNext * 2 + 1]
-      if cross2d(ax, ay, bx, by, cx, cy) * windingSign <= 0.0'f32:
-        continue
-      var hasInside = false
-      for k in verts:
-        if k == iPrev or k == iCurr or k == iNext:
-          continue
-        if ptInTri(pts[k * 2], pts[k * 2 + 1], ax, ay, bx, by, cx, cy):
-          hasInside = true
+      if cross2d(ax, ay, bx, by, cx, cy) * windingSign > 0.0'f32:
+        var hasInside = false
+        var k = start
+        for _ in 0 ..< active:
+          if k != iPrev and k != iCurr and k != iNext and
+             ptInTri(pts[k * 2], pts[k * 2 + 1], ax, ay, bx, by, cx, cy):
+            hasInside = true
+            break
+          k = int(nextIdx[k])
+        if not hasInside:
+          result.add([ax, ay, bx, by, cx, cy])
+          nextIdx[iPrev] = int32(iNext)
+          prevIdx[iNext] = int32(iPrev)
+          if iCurr == start: start = iNext
+          dec active
+          clipped = true
           break
-      if not hasInside:
-        result.add([ax, ay, bx, by, cx, cy])
-        verts.delete(idx)
-        clipped = true
-        break
+      curr = iNext
     if not clipped:
       break
-  if verts.len == 3:
-    let a = verts[0]; let b = verts[1]; let c = verts[2]
+  if active == 3:
+    let a = start; let b = int(nextIdx[a]); let c = int(nextIdx[b])
     result.add([pts[a * 2], pts[a * 2 + 1], pts[b * 2], pts[b * 2 + 1], pts[c * 2], pts[c * 2 + 1]])
 
 proc addDiscTris(result: var seq[float32]; cx, cy, r: float32; steps = 16) =

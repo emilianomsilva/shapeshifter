@@ -1,7 +1,7 @@
 ## Optional swappable HarfBuzz + FreeType text shaper & fallback font backend.
 ## Layer 3 (backends): runtime dynlib bindings (no -dev C headers required); zero src/core/ imports.
 
-import std/[math, os, unicode]
+import std/[hashes, math, os, tables, unicode]
 import contracts/i18n_types
 
 when defined(windows):
@@ -67,13 +67,29 @@ type
     faceIdx*: int
     xAdvance*, xOffset*, yOffset*: float32
 
+  HbShapeKey = object
+    fIdx: int
+    text: string
+    fontSizeBits: uint32
+    rtl: bool
+
   HbFontEngineObj = object
     ftLib: FtLib
     faces: seq[HbFaceSlot]
     boldFaceIdx*: int
     monoFaceIdx*: int
+    buf: HbBuffer
+    shapeCache: Table[HbShapeKey, ref seq[ShapedGlyph]]
 
   HbFontEngine* = ref HbFontEngineObj
+
+func hash(k: HbShapeKey): Hash =
+  var h: Hash = 0
+  h = h !& hash(k.fIdx)
+  h = h !& hash(k.text)
+  h = h !& hash(k.fontSizeBits)
+  h = h !& hash(k.rtl)
+  result = !$h
 
 proc ftInitFreeType(alibrary: ptr FtLib): cint {.importc: "FT_Init_FreeType", dynlib: FtLibName.}
 proc ftDoneFreeType(library: FtLib): cint {.importc: "FT_Done_FreeType", dynlib: FtLibName.}
@@ -95,6 +111,7 @@ proc hbFtFontSetLoadFlags(font: HbFont; flags: cint): void {.importc: "hb_ft_fon
 proc hbFontDestroy(font: HbFont) {.importc: "hb_font_destroy", dynlib: HbLibName.}
 proc hbBufferCreate(): HbBuffer {.importc: "hb_buffer_create", dynlib: HbLibName.}
 proc hbBufferDestroy(buf: HbBuffer) {.importc: "hb_buffer_destroy", dynlib: HbLibName.}
+proc hbBufferReset(buf: HbBuffer) {.importc: "hb_buffer_reset", dynlib: HbLibName.}
 proc hbBufferAddUtf8(buf: HbBuffer; text: cstring; textLen: cint; itemOff: cuint;
                      itemLen: cint) {.importc: "hb_buffer_add_utf8", dynlib: HbLibName.}
 proc hbBufferSetDirection(buf: HbBuffer; dir: cint) {.importc: "hb_buffer_set_direction", dynlib: HbLibName.}
@@ -147,6 +164,10 @@ proc addFileFace(eng: HbFontEngine; path: string): int =
   result = eng.faces.high
 
 proc destroyEngineObj(eng: var HbFontEngineObj) =
+  if eng.buf != nil:
+    hbBufferDestroy(eng.buf)
+    eng.buf = nil
+  eng.shapeCache.clear()
   for i in 0 .. eng.faces.high:
     if eng.faces[i].hbFont != nil:
       hbFontDestroy(eng.faces[i].hbFont)
@@ -168,7 +189,8 @@ proc initHbFontEngine*(regFontBytes: string; boldFontBytes = ""; monoFontBytes =
   var lib: FtLib = nil
   if ftInitFreeType(addr lib) != 0:
     raise newException(IOError, "Failed to initialize FreeType.")
-  var eng = HbFontEngine(ftLib: lib, faces: @[], boldFaceIdx: -1, monoFaceIdx: -1)
+  var eng = HbFontEngine(ftLib: lib, faces: @[], boldFaceIdx: -1, monoFaceIdx: -1,
+                         shapeCache: initTable[HbShapeKey, ref seq[ShapedGlyph]]())
   if eng.addMemFace(regFontBytes) < 0:
     ## AUDIT IMP-09b: clear eng.ftLib before the manual done, otherwise the
     ## `=destroy` that runs while the exception unwinds frees the library twice.
@@ -211,18 +233,24 @@ proc addMemFacePublic*(eng: HbFontEngine; bytes: string): int =
   if eng == nil or eng.ftLib == nil: return -1
   result = eng.addMemFace(bytes)
 
-proc shapeWithFace*(eng: HbFontEngine; fIdx: int; text: string; fontSize: float32;
-                    rtl = false): seq[ShapedGlyph] =
-  ## Shapes UTF-8 text against an explicit HarfBuzz face index.
+proc shapeWithFaceCached*(eng: HbFontEngine; fIdx: int; text: string; fontSize: float32;
+                          rtl = false): ref seq[ShapedGlyph] =
+  ## Shapes UTF-8 text against an explicit HarfBuzz face index, reusing the
+  ## engine's hb_buffer and a bounded per-face shape cache.
   if eng == nil or text.len == 0 or fIdx < 0 or fIdx > eng.faces.high or
      eng.faces[fIdx].hbFont == nil:
-    return @[]
+    return nil
+  let key = HbShapeKey(fIdx: fIdx, text: text, fontSizeBits: cast[uint32](fontSize), rtl: rtl)
+  if key in eng.shapeCache:
+    return eng.shapeCache[key]
   let px = uint32(max(1, int(round(fontSize))))
   let pxScale = fontSize / float32(px)
   eng.ensureFacePx(fIdx, px)
-  let buf = hbBufferCreate()
-  if buf == nil: return @[]
-  defer: hbBufferDestroy(buf)
+  if eng.buf == nil:
+    eng.buf = hbBufferCreate()
+  let buf = eng.buf
+  if buf == nil: return nil
+  hbBufferReset(buf)
   hbBufferAddUtf8(buf, text.cstring, cint(text.len), 0'u32, cint(text.len))
   hbBufferSetDirection(buf, if rtl: HbDirectionRtl else: HbDirectionLtr)
   hbBufferGuessSegmentProperties(buf)
@@ -232,7 +260,8 @@ proc shapeWithFace*(eng: HbFontEngine; fIdx: int; text: string; fontSize: float3
   let infos = hbBufferGetGlyphInfos(buf, addr count)
   let posns = hbBufferGetGlyphPositions(buf, addr count)
   let n = int(count)
-  result = newSeqOfCap[ShapedGlyph](n)
+  var holder = new(seq[ShapedGlyph])
+  holder[].setLen(n)
   let iArr = cast[ptr UncheckedArray[HbGlyphInfo]](infos)
   let pArr = cast[ptr UncheckedArray[HbGlyphPos]](posns)
   for i in 0 ..< n:
@@ -243,14 +272,24 @@ proc shapeWithFace*(eng: HbFontEngine; fIdx: int; text: string; fontSize: float3
       xAdv = fontSize * 1.15'f32
       xOff = 0.0'f32
       yOff = 0.0'f32
-    result.add(ShapedGlyph(
+    holder[][i] = ShapedGlyph(
       glyphId: iArr[i].codepoint,
       cluster: iArr[i].cluster,
       faceIdx: fIdx,
       xAdvance: xAdv,
       xOffset: xOff,
       yOffset: yOff
-    ))
+    )
+  if eng.shapeCache.len >= 512: eng.shapeCache.clear()
+  eng.shapeCache[key] = holder
+  result = holder
+
+proc shapeWithFace*(eng: HbFontEngine; fIdx: int; text: string; fontSize: float32;
+                    rtl = false): seq[ShapedGlyph] =
+  ## Shapes UTF-8 text against an explicit HarfBuzz face index.
+  let cached = eng.shapeWithFaceCached(fIdx, text, fontSize, rtl)
+  if cached != nil: result = cached[]
+  else: result = @[]
 
 proc shapeText*(eng: HbFontEngine; text: string; fontSize: float32;
                 fontWeight = 400'i32; mono = false; rtl = false): seq[ShapedGlyph] =

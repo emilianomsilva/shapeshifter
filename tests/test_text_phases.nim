@@ -196,11 +196,29 @@ proc testHarfBuzzShaping() =
   doAssert itDark > 10, "True italic shaped run must rasterize pixels"
 
 
+proc testShapeCacheAndFaceMetricsCache() =
+  let eng = initFontEngine(EmbeddedInterRegular, "", nil, nil)
+  if not eng.enableHarfBuzz(): return
+  let a = eng.shapeRunCached("AV", 20.0'f32, 400'i32, false)
+  let b = eng.shapeRunCached("AV", 20.0'f32, 400'i32, false)
+  doAssert a != nil and b != nil and cast[pointer](a) == cast[pointer](b),
+    "repeated shapeRunCached must hit the bounded shape cache"
+  let c = eng.shapeRunCached("AV", 24.0'f32, 400'i32, false)
+  doAssert c != nil and cast[pointer](c) != cast[pointer](a)
+  let r1 = eng.shapeRun("ação €100", 18.0'f32, 400'i32, false)
+  let r2 = eng.shapeRun("ação €100", 18.0'f32, 400'i32, false)
+  doAssert r1.len == r2.len
+  for i in 0 ..< r1.len: doAssert r1[i] == r2[i]
+  let m1 = eng.getVerticalMetrics(16.0'f32, 400'i32)
+  let m2 = eng.getVerticalMetrics(16.0'f32, 400'i32)
+  doAssert m1 == m2 and m1.ascent > 0.0'f32
+
 proc runTextPhaseTests*() =
   testSubpixelPhaseGlyphs()
   testFtHinterRepeatedPx()
   testLcdAtlasUpload()
   testHarfBuzzShaping()
+  testShapeCacheAndFaceMetricsCache()
   testLinearBlending()
   testFontRenderSettings()
   testStemDarkeningProbe()

@@ -4,7 +4,7 @@
 import std/[json, tables]
 import contracts/[draw_cmd, events, geometry]
 import core/[anchor_solver, draw_builder, ir_loader]
-import backends/[font_stb, image_stb, render_software, visual_math]
+import backends/[font_stb, image_stb, render_software, render_software_cache, visual_math]
 import ./mocks/mock_backends
 
 const
@@ -49,6 +49,20 @@ proc testImageDecoderAndMath() =
   let strokes = buildStrokeQuads([0.0'f32, 0.0'f32, 40.0'f32, 0.0'f32], false, 4.0'f32)
   doAssert strokes.len == 12
 
+proc testDecodedAssetCacheReuse() =
+  let img1 = decodedAssetCached("asset-id", TinyPngB64)
+  let img2 = decodedAssetCached("asset-id", TinyPngB64)
+  doAssert img1 != nil and img2 != nil
+  doAssert cast[pointer](img1) == cast[pointer](img2),
+    "same id+payload must reuse the cached decoded image"
+  let gifB64 = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+  let img3 = decodedAssetCached("asset-id", gifB64)
+  doAssert img3 != nil and img3.width == 1'i32 and img3.height == 1'i32
+  doAssert cast[pointer](img3) != cast[pointer](img1),
+    "changed payload for the same id must re-decode"
+  let a = decodedAssetCached("other-id", TinyPngB64)
+  doAssert a != nil and cast[pointer](a) != cast[pointer](img3)
+
 proc testGoldenPixelsCpuRenderer() =
   let suite = parseJson(readFile("spec/conformance/test_phase7_visuals_v2.json"))
   var screen = parseScreenIrJson(suite["screen"])
@@ -91,6 +105,7 @@ proc testGoldenPixelsCpuRenderer() =
 
 proc runSoftwareRenderTests*() =
   testImageDecoderAndMath()
+  testDecodedAssetCacheReuse()
   testGoldenPixelsCpuRenderer()
   echo "test_software_render.nim passed (stb_image PNG/JPEG/GIF, SDF 4-corner/edge, shadow, gradient, SVG, CPU pixels)."
 

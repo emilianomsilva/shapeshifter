@@ -22,6 +22,8 @@ const
 type
   StbttFontInfo {.importc: "stbtt_fontinfo", header: "stb_truetype.h", bycopy.} = object
 
+include ./font_cache_types_inc
+
 # int stbtt_InitFont(stbtt_fontinfo *info, const unsigned char *data, int offset);
 proc stbttInitFont(info: ptr StbttFontInfo; data: ptr uint8;
                    offset: cint): cint {.importc: "stbtt_InitFont", header: "stb_truetype.h".}
@@ -97,10 +99,8 @@ type
   GlyphUploadProc* = proc (x, y, w, h: int32; pixels: openArray[uint8]) {.closure, gcsafe, raises: [].}
   AtlasClearProc* = proc (y, h: int32) {.closure, gcsafe, raises: [].}
 
-  SwAtlasSnapshot* = tuple[
-    glyphs: Table[GlyphKey, GlyphEntry], cx, cy, rh, bi: int32,
-    onUp: GlyphUploadProc, onClr: AtlasClearProc]
-    ## Zeroes atlas rows [y, y+h) (one band at a time, ADR-016).
+  SwAtlasSnapshot* = tuple[onUp: GlyphUploadProc, onClr: AtlasClearProc]
+    ## O(1) swap snapshot: callbacks are saved; tables/cursors swap in place.
 
   FontEngine* = ref object
     ftHinter: FtHinter
@@ -137,6 +137,11 @@ type
     swCursorX, swCursorY, swRowHeight, swBandIdx: int32
     swAtlasBpp: int32
     scratchBuf: seq[uint8]
+    faceCache: Table[FaceReqKey, FaceReq]
+    vmetricsCache: Table[VMetricsKey, tuple[ascent, descent: float32]]
+    shapeCache: Table[ShapeKey, ref seq[ShapedGlyph]]
+    shapeCacheOrder: seq[ShapeKey]
+    faceGen: uint32
     onUpload*: GlyphUploadProc
     onClear*: AtlasClearProc
 
@@ -173,6 +178,10 @@ proc initFontEngine*(regFontBytes: string; boldFontBytes = "";
     namedFaces: @[], primaryFamily: "",
     ftHinter: ftH, regFtIdx: -1, boldFtIdx: -1, monoFtIdx: -1,
     glyphs: initTable[GlyphKey, GlyphEntry](),
+    faceCache: initTable[FaceReqKey, FaceReq](),
+    vmetricsCache: initTable[VMetricsKey, tuple[ascent, descent: float32]](),
+    shapeCache: initTable[ShapeKey, ref seq[ShapedGlyph]](), shapeCacheOrder: @[],
+    faceGen: 0'u32,
     cursorX: 1'i32, cursorY: 1'i32, rowHeight: 0'i32, bandIdx: 0'i32, scratchBuf: @[],
     onUpload: onUpload, onClear: onClear
   )
@@ -207,6 +216,14 @@ func weightBucket*(w: int32): int32 {.inline.} =
   elif w <= 650'i32: 600'i32
   else: 700'i32
 
+proc invalidateFaceCaches(eng: FontEngine) =
+  if eng == nil: return
+  eng.faceCache.clear()
+  eng.vmetricsCache.clear()
+  eng.shapeCache.clear()
+  eng.shapeCacheOrder.setLen(0)
+  inc eng.faceGen
+
 proc registerNamedFont*(eng: FontEngine; family: string; weight: int32;
                         fontBytes: string; isMono = false; isItalic = false): bool =
   ## Registers a named family/weight face (CFF OTF ok: stb metrics + FT raster).
@@ -220,6 +237,7 @@ proc registerNamedFont*(eng: FontEngine; family: string; weight: int32;
   face.ftIdx = int32(addMemoryFace(eng.ftHinter, face.holder[]))
   if not face.stbOk and face.ftIdx < 0'i32: return false
   eng.namedFaces.add(face)
+  invalidateFaceCaches(eng)
   result = true
 
 proc setAtlasCallbacks*(eng: FontEngine; onUpload: GlyphUploadProc;
@@ -261,38 +279,7 @@ proc facePtr(eng: FontEngine; fontWeight: int32; mono = false): tuple[info: ptr 
     result = (addr eng.regInfo, false)
 
 include ./font_faces_inc
-
-proc faceForRequest(eng: FontEngine; cp: int32; weight: int32; mono: bool; italic = false):
-    tuple[info: ptr StbttFontInfo, ftIdx: int32, faceIdx: int32, realBold: bool,
-          realItalic: bool, stbValid: bool, namedIdx: int32] =
-  let bucket = weightBucket(weight)
-  var namedIdx = -1'i32
-  if eng.primaryFamily.len > 0:
-    namedIdx = findNamedFace(eng, cp, bucket, mono, 0'i32, italic)
-    if namedIdx < 0'i32:
-      namedIdx = findNamedFace(eng, cp, bucket, mono, 1'i32, italic)
-  if namedIdx < 0'i32:
-    namedIdx = findNamedFace(eng, cp, bucket, mono, 2'i32, italic)
-  if namedIdx < 0'i32:
-    namedIdx = findNamedFace(eng, cp, bucket, mono, 3'i32, italic)
-  if namedIdx >= 0'i32:
-    let face = eng.namedFaces[int(namedIdx)]
-    return (addr eng.namedFaces[int(namedIdx)].info, face.ftIdx,
-            100'i32 + namedIdx, face.weight >= 600'i32, face.isItalic, face.stbOk, namedIdx)
-  let (slotInfo, slotBold) = facePtr(eng, weight, mono)
-  var slotFaceIdx = 0'i32; var slotFtIdx = eng.regFtIdx
-  if mono and eng.hasMono:
-    slotFaceIdx = 2'i32; slotFtIdx = eng.monoFtIdx
-  elif weight >= 600'i32 and eng.hasBold:
-    slotFaceIdx = 1'i32; slotFtIdx = eng.boldFtIdx
-  if cp <= 32'i32 or stbttFindGlyphIndex(slotInfo, cint(cp)) != 0:
-    return (slotInfo, int32(slotFtIdx), slotFaceIdx, slotBold, false, true, -1'i32)
-  for i in 0 .. eng.fallbackInfos.high:
-    if stbttFindGlyphIndex(addr eng.fallbackInfos[i], cint(cp)) != 0:
-      let fbFt = if i < eng.fallbackFtIdx.len: eng.fallbackFtIdx[i] else: -1
-      return (addr eng.fallbackInfos[i], int32(fbFt), 200'i32 + int32(i), slotBold,
-              false, true, -1'i32)
-  result = (slotInfo, int32(slotFtIdx), slotFaceIdx, slotBold, false, true, -1'i32)
+include ./font_shape_cache_inc
 
 proc ensureGlyph*(eng: FontEngine; codepoint: int32; fontSize: float32;
                   fontWeight: int32; dpiScale: float32;
