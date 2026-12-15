@@ -14,13 +14,6 @@ import ./[test_contracts, test_ws_client, test_ir_and_anchor, test_ir_validator_
           test_direct_coverage_widgets, test_direct_coverage_widgets_b,
           test_direct_coverage_backends]
 
-proc runDirectCoverage() =
-  runDirectCoverageTests()
-  runDirectCoverageCoreBTests()
-  runDirectCoverageWidgetsTests()
-  runDirectCoverageWidgetsBTests()
-  runDirectCoverageBackendsTests()
-
 proc main() =
   runContractTests()
   runWsClientTests()
@@ -59,7 +52,11 @@ proc main() =
   runTextPhaseTests()
   runRetainedStateTests()
   runIrHydrateTests()
-  runDirectCoverage()
+  runDirectCoverageTests()
+  runDirectCoverageCoreBTests()
+  runDirectCoverageWidgetsTests()
+  runDirectCoverageWidgetsBTests()
+  runDirectCoverageBackendsTests()
   echo "test_all.nim passed (100% headless unit tests green)."
 
 when isMainModule:

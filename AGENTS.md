@@ -90,7 +90,7 @@ shapeshifter/
 │   ├── cli/                       # Unified CLI: shapeshifter_cli.nim (extract|validate|build|check -nim)
 │   └── app/                       # Layer 4: demo apps (main/showcase/pipeline/vault/studio/desk/hybrid + states/scenes)
 └── tests/
-    ├── test_all.nim               # Headless unit runner (37 suites)
+    ├── test_all.nim               # Headless unit runner (42 suites)
     ├── test_conformance.nim       # Conformance runner (18 suites, derived count)
     ├── conformance_v2*.nim, conformance_golden.nim
     ├── test_extractor_cdp.nim     # Live Chrome CDP tests (nimble test_live; not in gate)
