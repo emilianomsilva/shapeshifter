@@ -58,7 +58,7 @@ Equal 2D and 3D scene capabilities work through **both** the Chrome CLI (`data-s
 
 ## Verified Binaries & Quality Gate
 
-Verified on Linux x86_64 (Nim 2.4.2, zero warnings, zero errors under strict `nim.cfg`; post-v0.5.1 AUDIT closeout, 2026-12-15; closure matrix in `AUDIT.md` §9): `nimble gate` and `nimble extract` (7 showcase screens) exit 0, and `nimble test_live` passes (fresh extraction needs local Chrome). Release binaries were re-measured 2026-12-15 with `-d:release -d:shapeshifterGui --passL:-s`; size budgets are asserted by `nimble check_size` (tiny `<= 2,000,000 B`) and `nimble release` (full app `<= 4 MiB`):
+Verified on Linux x86_64 (Nim 2.4.2, zero warnings, zero errors under strict `nim.cfg`; post-v0.5.1 AUDIT closeout, 2026-12-15; closure matrix in `AUDIT.md` §9): `nimble gate` and `nimble extract` (7 showcase screens) exit 0, and `nimble test_live` passes (fresh extraction needs local Chrome). Release binaries were measured 2026-12-15 on Linux x86_64 with `-d:release -d:shapeshifterGui --passL:-s`; exact byte counts are build-dependent (observed within one linker page, ~4 KiB, across rebuilds/toolchains), so sizes below are approximate while the enforced budgets are exact: tiny `<= 2,000,000 B` via `nimble check_size`, full app `<= 4,194,304 B` (4 MiB) via `nimble release`:
 
 | Check / Artifact | Measured Result |
 |---|---|
@@ -68,16 +68,16 @@ Verified on Linux x86_64 (Nim 2.4.2, zero warnings, zero errors under strict `ni
 | `nimble conformance` | **18/18** language-agnostic JSON conformance suites passing |
 | `nimble cross_check` | Windows + macOS backend `nim check` branches clean (physical runtime unverified per `docs/HARDWARE_VERIFICATION.md`) |
 | Live GPU, Chrome CDP & Install Suites | `nimble test_live` (headless Chrome CDP, all 7 screens), `test_native_gl_smoke.nim` (X11/GLX + Wayland/EGL, 4K, 120Hz), `test_gpu_smoke.nim`, `test_vulkan_smoke.nim` (`nimble test_vulkan`, live Vulkan + swapchain lifecycle), `nimble test_install` (isolated `NIMBLE_DIR` install + downstream consumer), and WASM (`nimble wasm_spike` / `wasm_test`, `SS_HASH` pins) all passing on 2026-12-15 (not part of `nimble gate`) |
-| `build/bin/shapeshifter_app` | **3,805,240 B (3.63 MiB / 3.81 MB)** (`-d:release -d:shapeshifterGui --passL:-s`; all four Inter weights embedded; legacy `platform_sdl` path dynamically loads `libSDL2-2.0.so.0` at runtime; `<= 4 MiB` guard via `nimble release`) |
-| `build/bin/shapeshifter_app_tiny` | **1,282,104 B (1.22 MiB / 1.28 MB)** (`-d:shapeshifterTiny --opt:size --gc-sections --passL:-s`; embeds only `Inter-Regular.ttf`; `<= 2.0 MB` guard via `nimble check_size` / `release_tiny`) |
-| `build/bin/shapeshifter_hybrid` | **4,366,776 B (4.16 MiB)** (`-d:release -d:shapeshifterGui --passL:-s`, `platform_native`, zero SDL2, HTML shell + Flutter widgets + forms/wrap panel + 2D/3D) |
-| `build/bin/shapeshifter_studio` | **3,862,648 B (3.68 MiB)** (`-d:release -d:shapeshifterGui --passL:-s`, `platform_native`, formatted table + form controls + 2D/3D viewport) |
-| `build/bin/shapeshifter_desk` | **3,948,728 B (3.77 MiB)** (`-d:release -d:shapeshifterGui --passL:-s`, `platform_native`, Quant Workbench + `ClassDeltas` + split-docking) |
-| `build/bin/audit_showcase` | **4,376,056 B (4.17 MiB)** (`scripts/showcase.nim`: release + `--opt:size` + section-GC + `--passL:-s`) |
-| `build/bin/audit_showcase_tiny` | **1,754,232 B (1.67 MiB / 1.75 MB)** (`scripts/showcase.nim --tiny`: adds `-d:shapeshifterTiny`) |
-| `build/bin/shapeshifter` | **860,184 B (0.82 MiB)** release (`-d:release --passL:-s`; Unified CLI + Chrome CDP extractor + IR validator; debug builds are larger) |
+| `build/bin/shapeshifter_app` | **~3.63 MiB (~3.80 MB)** (`-d:release -d:shapeshifterGui --passL:-s`; all four Inter weights embedded; legacy `platform_sdl` path dynamically loads `libSDL2-2.0.so.0` at runtime; `<= 4,194,304 B` guard via `nimble release`) |
+| `build/bin/shapeshifter_app_tiny` | **~1.22 MiB (~1.28 MB)** (`-d:release -d:shapeshifterGui -d:shapeshifterTiny --opt:size` + per-OS section-GC/dead-strip + `--passL:-s`; embeds only `Inter-Regular.ttf`; `<= 2,000,000 B` guard via `nimble check_size` / `release_tiny`) |
+| `build/bin/shapeshifter_hybrid` | **~4.16 MiB (~4.37 MB)** (`-d:release -d:shapeshifterGui --passL:-s`, `platform_native`, zero SDL2, HTML shell + Flutter widgets + forms/wrap panel + 2D/3D) |
+| `build/bin/shapeshifter_studio` | **~3.68 MiB (~3.86 MB)** (`-d:release -d:shapeshifterGui --passL:-s`, `platform_native`, formatted table + form controls + 2D/3D viewport) |
+| `build/bin/shapeshifter_desk` | **~3.77 MiB (~3.95 MB)** (`-d:release -d:shapeshifterGui --passL:-s`, `platform_native`, Quant Workbench + `ClassDeltas` + split-docking) |
+| `build/bin/audit_showcase` | **~4.17 MiB (~4.38 MB)** (`scripts/showcase.nim`: `-d:release -d:shapeshifterGui --opt:size` + per-OS section-GC/dead-strip + `--passL:-s`) |
+| `build/bin/audit_showcase_tiny` | **~1.67 MiB (~1.75 MB)** (`scripts/showcase.nim --tiny`: adds `-d:shapeshifterTiny`) |
+| `build/bin/shapeshifter` | **~860 KB (~0.82 MiB)** release (`-d:release --passL:-s`; Unified CLI + Chrome CDP extractor + IR validator; debug builds are larger) |
 
-Stripping note: `nim.cfg` defines the symbol `strip` (`--define:strip`) but does **not** pass a linker strip flag. Explicit linker strip (`--passL:-s`, i.e. `-Wl,-s`/`-s`) is applied by `nimble release`, `nimble release_tiny`, `nimble check_size`, `scripts/showcase.nim`, and `shapeshifter build --tiny`. `--gc-sections` and `-flto=auto` are GNU-ld/GCC assumptions for non-macOS (macOS uses `-Wl,-dead_strip`); `scripts/showcase.nim`, `nimble check_size`, and `release_tiny` pick flags per host OS. Budgets are enforced by `tools/check_size.nim`; see `AUDIT.md` CI-03/DOC-12.
+Stripping and release-flag note: `nim.cfg` defines the symbol `strip` (`--define:strip`) in its release profile, but that project-config define is symbol-only — Nim's toolchain config evaluates its linker `strip` hook before the project `nim.cfg` is read, so it does **not** strip the binary. Explicit linker strip (`--passL:-s`, i.e. `-Wl,-s`/`-s`) is applied by `nimble release`, `nimble release_tiny`, `nimble check_size`, `scripts/showcase.nim`, and `shapeshifter build --tiny`. `nim.cfg` selects size flags per OS: macOS uses Apple-clang-safe `-ffunction-sections -fdata-sections` + `-Wl,-dead_strip` (no `-flto=auto`), while non-macOS keeps GCC `-flto=auto -ffunction-sections -fdata-sections` + `-Wl,--gc-sections`; `scripts/showcase.nim`, `nimble check_size`, and `shapeshifter build --tiny` also pass per-OS section-GC/dead-strip flags. `-flto=auto` requires GCC 10+ (GNU ld/GCC assumption on Linux/BSD/MinGW; older MinGW-w64 GCC toolchains may reject it). Budgets are enforced by `tools/check_size.nim`; see `AUDIT.md` CI-03/DOC-12.
 
 ---
 
@@ -113,14 +113,17 @@ nimble check_size
 SHAPESHIFTER_BACKEND=vulkan ./scripts/showcase.nim
 ./scripts/showcase.nim --tiny
 
-# 5. Build & launch showcase binaries directly
-nim c -d:release -o:build/bin/shapeshifter_hybrid src/app/hybrid_main.nim && ./build/bin/shapeshifter_hybrid
-nim c -d:release -o:build/bin/shapeshifter_studio src/app/studio_main.nim && ./build/bin/shapeshifter_studio
-nim c -d:release -o:build/bin/shapeshifter_desk   src/app/desk_main.nim   && ./build/bin/shapeshifter_desk
-nim c -d:release -o:build/bin/shapeshifter_pipeline src/app/pipeline_main.nim && ./build/bin/shapeshifter_pipeline
-nim c -d:release -o:build/bin/shapeshifter_showcase src/app/showcase_main.nim && ./build/bin/shapeshifter_showcase
-nim c -d:release -o:build/bin/shapeshifter_vault    src/app/vault_main.nim    && ./build/bin/shapeshifter_vault
-nim c -d:release -o:build/bin/shapeshifter_main    src/app/main.nim          && ./build/bin/shapeshifter_main
+# 5. Build & launch showcase binaries directly (all seven apps are GUI: the
+#    same release flags as `nimble release` — -d:shapeshifterGui selects
+#    --app:gui on Windows, --passL:-s strips, and nim.cfg supplies per-OS
+#    release section-GC/dead-strip flags):
+nim c -d:release -d:shapeshifterGui --passL:-s -o:build/bin/shapeshifter_hybrid src/app/hybrid_main.nim && ./build/bin/shapeshifter_hybrid
+nim c -d:release -d:shapeshifterGui --passL:-s -o:build/bin/shapeshifter_studio src/app/studio_main.nim && ./build/bin/shapeshifter_studio
+nim c -d:release -d:shapeshifterGui --passL:-s -o:build/bin/shapeshifter_desk   src/app/desk_main.nim   && ./build/bin/shapeshifter_desk
+nim c -d:release -d:shapeshifterGui --passL:-s -o:build/bin/shapeshifter_pipeline src/app/pipeline_main.nim && ./build/bin/shapeshifter_pipeline
+nim c -d:release -d:shapeshifterGui --passL:-s -o:build/bin/shapeshifter_showcase src/app/showcase_main.nim && ./build/bin/shapeshifter_showcase
+nim c -d:release -d:shapeshifterGui --passL:-s -o:build/bin/shapeshifter_vault    src/app/vault_main.nim    && ./build/bin/shapeshifter_vault
+nim c -d:release -d:shapeshifterGui --passL:-s -o:build/bin/shapeshifter_main    src/app/main.nim          && ./build/bin/shapeshifter_main
 ```
 
 ### Nim-Only CLI (ADR-007)

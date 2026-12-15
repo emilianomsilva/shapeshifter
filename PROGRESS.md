@@ -23,7 +23,7 @@
 - [x] `nimble gate` — exit 0 (audit + unit + conformance + native WASM ABI + templates/showcase `nim check` + 8 app type-checks + WASM host tests + `test_serve`)
 - [x] `nimble cross_check` — exit 0 (Win32/macOS backend compile checks)
 - [x] Live suites — `nimble test_live` (Chrome CDP, all 7 screens), `test_native_gl_smoke` (X11/GLX + Wayland/EGL, 4K, 120Hz), `test_gpu_smoke`, `nimble test_vulkan` (live Vulkan 2D/3D + lifecycle), `nimble test_install` (isolated `NIMBLE_DIR` + consumer), WASM (`nimble wasm_spike`, `wasm_test`, `wasm_host_test`) all pass
-- [x] Release sizes measured 2026-12-15: `shapeshifter_app` 3,805,240 B (3.63 MiB; `<= 4 MiB` guard), `shapeshifter_app_tiny` 1,282,104 B (1.22 MiB / 1.28 MB; `<= 2.0 MB` guard); CLI 860,184 B; `audit_showcase` 4,376,056 B / tiny 1,754,232 B; `nimble check_size` exit 0
+- [x] Release sizes (approximate; build-dependent within ~4 KiB / one linker page, measured 2026-12-15 on Linux x86_64): `shapeshifter_app` ~3.63 MiB (~3.80 MB; exact `<= 4,194,304 B` guard), `shapeshifter_app_tiny` ~1.22 MiB (~1.28 MB; exact `<= 2,000,000 B` guard); CLI ~860 KB (~0.82 MiB); `audit_showcase` ~4.17 MiB (~4.38 MB) / tiny ~1.67 MiB (~1.75 MB); `nimble check_size` exit 0
 
 ## Active Blockers & Deferred Items
 
