@@ -101,14 +101,14 @@ proc wlContentTypeFor*(node: InteractiveNode): tuple[hint, purpose: uint32] =
   var hint = 0'u32
   if node.kind == nkTextArea: hint = hint or TiHintMultiline
   var purpose = TiPurposeNormal
-  case node.a11yRole.toLowerAscii()
-  of "password": hint = hint or TiHintSensitiveData; purpose = TiPurposePassword
-  of "email": purpose = TiPurposeEmail
-  of "url": purpose = TiPurposeUrl
-  of "tel", "phone": purpose = TiPurposePhone
-  of "number", "numeric": purpose = TiPurposeNumber
-  of "search": hint = hint or TiHintCompletion
-  else: discard
+  let role = node.a11yRole.toLowerAscii()
+  if role == "password":
+    hint = hint or TiHintSensitiveData; purpose = TiPurposePassword
+  elif role == "email": purpose = TiPurposeEmail
+  elif role == "url": purpose = TiPurposeUrl
+  elif role in ["tel", "phone"]: purpose = TiPurposePhone
+  elif role in ["number", "numeric"]: purpose = TiPurposeNumber
+  elif role == "search": hint = hint or TiHintCompletion
   result = (hint, purpose)
 
 proc initWlTextInputDescriptors*(libs: WaylandLibs) =
