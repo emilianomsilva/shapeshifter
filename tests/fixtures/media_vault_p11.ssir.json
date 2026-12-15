@@ -433,7 +433,15 @@
           "bottom": 0,
           "left": 11
         },
-        "textAlign": "center"
+        "textAlign": "center",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 0
       },
       "anchor": {
         "ax": 0.0,
@@ -639,7 +647,15 @@
           "bottom": 0,
           "left": 11
         },
-        "textAlign": "center"
+        "textAlign": "center",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 0
       },
       "anchor": {
         "ax": 0.0,
@@ -851,7 +867,15 @@
           "bottom": 0,
           "left": 11
         },
-        "textAlign": "center"
+        "textAlign": "center",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 0
       },
       "anchor": {
         "ax": 0.0,
@@ -1021,7 +1045,15 @@
           "bottom": 6,
           "left": 12
         },
-        "textAlign": "left"
+        "textAlign": "left",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 0
       },
       "anchor": {
         "ax": 0.0,
@@ -1227,7 +1259,15 @@
           "bottom": 0,
           "left": 11
         },
-        "textAlign": "center"
+        "textAlign": "center",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 0
       },
       "anchor": {
         "ax": 1.0,
@@ -2190,6 +2230,7 @@
       "visible": true,
       "svgPaths": [
         {
+          "opKind": "polyline",
           "points": [
             0.225,
             0.225,
@@ -2255,9 +2296,12 @@
             "b": 250,
             "a": 255
           },
-          "strokeWidth": 2
+          "strokeWidth": 2,
+          "strokeCap": "butt",
+          "strokeJoin": "miter"
         },
         {
+          "opKind": "polyline",
           "points": [
             0.525,
             0.325,
@@ -2303,7 +2347,9 @@
             "b": 129,
             "a": 255
           },
-          "strokeWidth": 1
+          "strokeWidth": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter"
         }
       ],
       "parentId": "dropZoneCard",
@@ -2659,7 +2705,15 @@
           "bottom": 0,
           "left": 0
         },
-        "textAlign": "center"
+        "textAlign": "center",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 0
       },
       "anchor": {
         "ax": 1.0,

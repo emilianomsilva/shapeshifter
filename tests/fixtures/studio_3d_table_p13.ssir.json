@@ -497,7 +497,15 @@
           "bottom": 0,
           "left": 0
         },
-        "textAlign": "center"
+        "textAlign": "center",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 0
       },
       "anchor": {
         "ax": 1.0,
@@ -788,6 +796,131 @@
         "colSpan": 1,
         "rowSpan": 1
       },
+      "styleHover": {
+        "bgColor": {
+          "r": 20,
+          "g": 27,
+          "b": 39,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "textColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 0,
+        "radius": 0,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left"
+      },
+      "styleActive": {
+        "bgColor": {
+          "r": 20,
+          "g": 27,
+          "b": 39,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "textColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 0,
+        "radius": 0,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left"
+      },
+      "styleFocus": {
+        "bgColor": {
+          "r": 20,
+          "g": 27,
+          "b": 39,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "textColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 0,
+        "radius": 0,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 2
+      },
       "anchor": {
         "ax": 0.0,
         "ay": 0.0,
@@ -885,6 +1018,131 @@
         "order": 0,
         "colSpan": 1,
         "rowSpan": 1
+      },
+      "styleHover": {
+        "bgColor": {
+          "r": 20,
+          "g": 27,
+          "b": 39,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "textColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 0,
+        "radius": 0,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left"
+      },
+      "styleActive": {
+        "bgColor": {
+          "r": 20,
+          "g": 27,
+          "b": 39,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "textColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 0,
+        "radius": 0,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left"
+      },
+      "styleFocus": {
+        "bgColor": {
+          "r": 20,
+          "g": 27,
+          "b": 39,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "textColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 0,
+        "radius": 0,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 2
       },
       "anchor": {
         "ax": 0.0,
@@ -984,6 +1242,131 @@
         "colSpan": 1,
         "rowSpan": 1
       },
+      "styleHover": {
+        "bgColor": {
+          "r": 20,
+          "g": 27,
+          "b": 39,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "textColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 0,
+        "radius": 50,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left"
+      },
+      "styleActive": {
+        "bgColor": {
+          "r": 20,
+          "g": 27,
+          "b": 39,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "textColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 0,
+        "radius": 50,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left"
+      },
+      "styleFocus": {
+        "bgColor": {
+          "r": 20,
+          "g": 27,
+          "b": 39,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "textColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 0,
+        "radius": 50,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 2
+      },
       "anchor": {
         "ax": 0.0,
         "ay": 0.0,
@@ -1081,6 +1464,131 @@
         "order": 0,
         "colSpan": 1,
         "rowSpan": 1
+      },
+      "styleHover": {
+        "bgColor": {
+          "r": 20,
+          "g": 27,
+          "b": 39,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "textColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 0,
+        "radius": 50,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left"
+      },
+      "styleActive": {
+        "bgColor": {
+          "r": 20,
+          "g": 27,
+          "b": 39,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "textColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 0,
+        "radius": 50,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left"
+      },
+      "styleFocus": {
+        "bgColor": {
+          "r": 20,
+          "g": 27,
+          "b": 39,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "textColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 0,
+        "radius": 50,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 2
       },
       "anchor": {
         "ax": 0.0,
@@ -1183,6 +1691,131 @@
         "order": 0,
         "colSpan": 1,
         "rowSpan": 1
+      },
+      "styleHover": {
+        "bgColor": {
+          "r": 20,
+          "g": 27,
+          "b": 39,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 52,
+          "g": 66,
+          "b": 88,
+          "a": 255
+        },
+        "textColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 12,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 6,
+          "right": 10,
+          "bottom": 6,
+          "left": 10
+        },
+        "textAlign": "left"
+      },
+      "styleActive": {
+        "bgColor": {
+          "r": 20,
+          "g": 27,
+          "b": 39,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 52,
+          "g": 66,
+          "b": 88,
+          "a": 255
+        },
+        "textColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 12,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 6,
+          "right": 10,
+          "bottom": 6,
+          "left": 10
+        },
+        "textAlign": "left"
+      },
+      "styleFocus": {
+        "bgColor": {
+          "r": 20,
+          "g": 27,
+          "b": 39,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 52,
+          "g": 66,
+          "b": 88,
+          "a": 255
+        },
+        "textColor": {
+          "r": 237,
+          "g": 242,
+          "b": 247,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 12,
+        "fontSize": 13,
+        "lineHeight": 15.6,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 6,
+          "right": 10,
+          "bottom": 6,
+          "left": 10
+        },
+        "textAlign": "left",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 0
       },
       "anchor": {
         "ax": 0.0,
@@ -1373,6 +2006,131 @@
         "order": 0,
         "colSpan": 1,
         "rowSpan": 1
+      },
+      "styleHover": {
+        "bgColor": {
+          "r": 30,
+          "g": 40,
+          "b": 56,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 52,
+          "g": 66,
+          "b": 88,
+          "a": 255
+        },
+        "textColor": {
+          "r": 157,
+          "g": 150,
+          "b": 142,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 12,
+        "fontSize": 13.3333,
+        "lineHeight": 15.999959999999998,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left"
+      },
+      "styleActive": {
+        "bgColor": {
+          "r": 30,
+          "g": 40,
+          "b": 56,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 52,
+          "g": 66,
+          "b": 88,
+          "a": 255
+        },
+        "textColor": {
+          "r": 157,
+          "g": 150,
+          "b": 142,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 12,
+        "fontSize": 13.3333,
+        "lineHeight": 15.999959999999998,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left"
+      },
+      "styleFocus": {
+        "bgColor": {
+          "r": 30,
+          "g": 40,
+          "b": 56,
+          "a": 255
+        },
+        "borderColor": {
+          "r": 52,
+          "g": 66,
+          "b": 88,
+          "a": 255
+        },
+        "textColor": {
+          "r": 157,
+          "g": 150,
+          "b": 142,
+          "a": 255
+        },
+        "selectionColor": {
+          "r": 51,
+          "g": 122,
+          "b": 255,
+          "a": 110
+        },
+        "borderWidth": 1,
+        "radius": 12,
+        "fontSize": 13.3333,
+        "lineHeight": 15.999959999999998,
+        "fontWeight": 400,
+        "opacity": 1,
+        "padding": {
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "left": 0
+        },
+        "textAlign": "left",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 0
       },
       "anchor": {
         "ax": 0.0,

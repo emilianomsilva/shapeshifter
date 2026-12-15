@@ -495,7 +495,15 @@
           "bottom": 0,
           "left": 0
         },
-        "textAlign": "center"
+        "textAlign": "center",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 0
       },
       "anchor": {
         "ax": 1.0,
@@ -701,7 +709,15 @@
           "bottom": 0,
           "left": 0
         },
-        "textAlign": "center"
+        "textAlign": "center",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 0
       },
       "anchor": {
         "ax": 1.0,

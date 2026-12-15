@@ -435,7 +435,15 @@
           "bottom": 0,
           "left": 0
         },
-        "textAlign": "center"
+        "textAlign": "center",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 0
       },
       "anchor": {
         "ax": 0.0,
@@ -665,7 +673,15 @@
           "bottom": 0,
           "left": 0
         },
-        "textAlign": "center"
+        "textAlign": "center",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 0
       },
       "anchor": {
         "ax": 0.0,
@@ -895,7 +911,15 @@
           "bottom": 0,
           "left": 0
         },
-        "textAlign": "center"
+        "textAlign": "center",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 0
       },
       "anchor": {
         "ax": 0.0,
@@ -1244,7 +1268,15 @@
           "bottom": 0,
           "left": 11
         },
-        "textAlign": "center"
+        "textAlign": "center",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 0
       },
       "anchor": {
         "ax": 1.0,
@@ -1451,7 +1483,15 @@
           "bottom": 0,
           "left": 11
         },
-        "textAlign": "center"
+        "textAlign": "center",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 0
       },
       "anchor": {
         "ax": 1.0,
@@ -1669,7 +1709,15 @@
           "bottom": 0,
           "left": 11
         },
-        "textAlign": "center"
+        "textAlign": "center",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 0
       },
       "anchor": {
         "ax": 1.0,
@@ -1893,7 +1941,15 @@
           "bottom": 0,
           "left": 11
         },
-        "textAlign": "center"
+        "textAlign": "center",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 0
       },
       "anchor": {
         "ax": 1.0,
@@ -2254,7 +2310,15 @@
           "bottom": 7,
           "left": 10
         },
-        "textAlign": "left"
+        "textAlign": "left",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 0
       },
       "anchor": {
         "ax": 0.0,
@@ -2761,7 +2825,15 @@
           "bottom": 8,
           "left": 10
         },
-        "textAlign": "left"
+        "textAlign": "left",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 0
       },
       "anchor": {
         "ax": 0.0,
@@ -2991,7 +3063,15 @@
           "bottom": 8,
           "left": 10
         },
-        "textAlign": "left"
+        "textAlign": "left",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 0
       },
       "anchor": {
         "ax": 0.0,
@@ -3221,7 +3301,15 @@
           "bottom": 8,
           "left": 10
         },
-        "textAlign": "left"
+        "textAlign": "left",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 0
       },
       "anchor": {
         "ax": 0.0,
@@ -3499,6 +3587,7 @@
       "visible": true,
       "svgPaths": [
         {
+          "opKind": "polyline",
           "points": [
             0.018367346938775512,
             0.27205882352941174,
@@ -3612,9 +3701,12 @@
             "b": 59,
             "a": 255
           },
-          "strokeWidth": 1
+          "strokeWidth": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter"
         },
         {
+          "opKind": "polyline",
           "points": [
             0.018367346938775512,
             0.49264705882352944,
@@ -3728,9 +3820,12 @@
             "b": 59,
             "a": 255
           },
-          "strokeWidth": 1
+          "strokeWidth": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter"
         },
         {
+          "opKind": "polyline",
           "points": [
             0.018367346938775512,
             0.7132352941176471,
@@ -3844,9 +3939,12 @@
             "b": 59,
             "a": 255
           },
-          "strokeWidth": 1
+          "strokeWidth": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter"
         },
         {
+          "opKind": "polyline",
           "points": [
             0.03469387755102041,
             0.7426470588235294,
@@ -3960,9 +4058,12 @@
             "b": 129,
             "a": 255
           },
-          "strokeWidth": 2.5
+          "strokeWidth": 2.5,
+          "strokeCap": "butt",
+          "strokeJoin": "miter"
         },
         {
+          "opKind": "polyline",
           "points": [
             1.030612244897959,
             0.18382352941176472,
@@ -3996,7 +4097,9 @@
             "b": 245,
             "a": 255
           },
-          "strokeWidth": 1.5
+          "strokeWidth": 1.5,
+          "strokeCap": "butt",
+          "strokeJoin": "miter"
         }
       ],
       "parentId": "centerPane",
@@ -5042,7 +5145,15 @@
           "bottom": 0,
           "left": 0
         },
-        "textAlign": "center"
+        "textAlign": "center",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 0
       },
       "anchor": {
         "ax": 1.0,
@@ -5251,7 +5362,15 @@
           "bottom": 0,
           "left": 0
         },
-        "textAlign": "center"
+        "textAlign": "center",
+        "outlineWidth": 1,
+        "outlineColor": {
+          "r": 16,
+          "g": 16,
+          "b": 16,
+          "a": 255
+        },
+        "outlineOffset": 0
       },
       "anchor": {
         "ax": 1.0,
