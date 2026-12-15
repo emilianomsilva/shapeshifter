@@ -143,6 +143,10 @@ const
   ExtractorForbiddenPrefixes* = ["src/backends/", "src/core/", "src/widgets/", "src/app/", "src/cli/"]
   BackendForbiddenPrefixes* = ["core/", "widgets/", "app/", "cli/", "tools/"]
   UmbrellaForbiddenPrefixes* = ["src/backends/", "src/app/", "src/cli/", "tools/"]
+  ShowcaseScreens* = [
+    "main", "showcase_phase9", "cloud_pipeline_p10", "media_vault_p11",
+    "quant_desk_p12", "studio_3d_table_p13", "hybrid_widgets_p14"
+  ]
 
 
 func stripCommentAndStrings*(line: string; inBlockComment: var bool;
@@ -189,23 +193,16 @@ func tokenizeIdents*(code: string): seq[string] =
   if cur.len > 0: result.add(cur)
 
 
-func fracPairs(line: string): seq[tuple[a, b: int]] =
-  var i = 0
-  while i < line.len:
-    if line[i] in Digits:
-      var j = i
-      var a = 0
-      while j < line.len and line[j] in Digits:
-        a = a * 10 + (ord(line[j]) - ord('0')); inc j
-      if j + 1 < line.len and line[j] == '/' and line[j + 1] in Digits:
-        var k = j + 1
-        var b = 0
-        while k < line.len and line[k] in Digits:
-          b = b * 10 + (ord(line[k]) - ord('0')); inc k
-        result.add((a, b)); i = k; continue
-      i = j
-    else:
-      inc i
+func fnv1a64Str*(data: string): string =
+  var h = 14695981039346656037'u64
+  for ch in data:
+    h = h xor uint64(ord(ch))
+    h *= 1099511628211'u64
+  result = ""
+  var shift = 60
+  while shift >= 0:
+    result.add("0123456789abcdef"[int((h shr shift) and 0xf'u64)])
+    shift -= 4
 
 proc auditDriftChecks*(rootDir: string; confCount: int; widgetKinds: HashSet[string];
                        errors: var seq[string]) =
@@ -220,113 +217,82 @@ proc auditDriftChecks*(rootDir: string; confCount: int; widgetKinds: HashSet[str
       for v in sortedKinds:
         if v notin docToks:
           errors.add(docRel & ": anti-drift: missing widget kind `" & v & "`")
-  let readme = rootDir / "README.md"
-  if fileExists(readme):
-    for line in readFile(readme).splitLines():
-      let low = line.toLowerAscii().replace("%2f", "/")
-      if "conformance" notin low and not ("suite" in low and "unit" notin low): continue
-      for (a, b) in fracPairs(low):
-        if a != confCount or b != confCount:
-          errors.add("README.md: anti-drift: conformance fraction " & $a & "/" & $b &
-            " != " & $confCount & " spec/conformance/*.json suites")
   # Fixture/build drift: committed clean-checkout fixtures must byte-match
-  # fresh extractor output whenever build/ exists (auditor E-M4), AND
-  # must match tests/fixtures/MANIFEST.txt alongside ui/*.html (IMP-17).
-  proc fnv1a64Str(data: string): string =
-    var h = 14695981039346656037'u64
-    for ch in data:
-      h = h xor uint64(ord(ch))
-      h *= 1099511628211'u64
-    result = ""
-    var shift = 60
-    while shift >= 0:
-      result.add("0123456789abcdef"[int((h shr shift) and 0xf'u64)])
-      shift -= 4
-
+  # fresh extractor output whenever build/ exists (auditor E-M4), AND every
+  # committed file under tests/fixtures/ + ui/ must match MANIFEST.txt.
   let fixturesDir = rootDir / "tests" / "fixtures"
   let manifestPath = fixturesDir / "MANIFEST.txt"
   if dirExists(fixturesDir):
     if not fileExists(manifestPath):
       errors.add("tests/fixtures/MANIFEST.txt: missing fixture hash manifest")
     else:
+      var seenPaths = initHashSet[string]()
       var seenScreens: seq[string] = @[]
       for rawLine in readFile(manifestPath).splitLines():
         let line = rawLine.strip()
         if line.len == 0 or line.startsWith("#"): continue
         let parts = line.splitWhitespace()
-        if parts.len != 3:
-          errors.add("tests/fixtures/MANIFEST.txt: malformed entry `" & line & "`")
-          continue
-        let sName = parts[0]
-        seenScreens.add(sName)
-        let htmlPath = rootDir / "ui" / (sName & ".html")
-        let fixPath = fixturesDir / (sName & ".ssir.json")
-        if not fileExists(htmlPath) or not fileExists(fixPath):
-          errors.add("tests/fixtures/MANIFEST.txt: missing ui/ or fixture for `" & sName & "`")
-          continue
-        if fnv1a64Str(readFile(htmlPath)) != parts[1]:
-          errors.add("ui/" & sName & ".html: changed vs tests/fixtures/MANIFEST.txt (re-extract and update fixture + manifest)")
-        if fnv1a64Str(readFile(fixPath)) != parts[2]:
-          errors.add("tests/fixtures/" & sName & ".ssir.json: stale or modified vs MANIFEST.txt")
-      for sName in ["main", "showcase_phase9", "cloud_pipeline_p10", "media_vault_p11",
-                    "quant_desk_p12", "studio_3d_table_p13", "hybrid_widgets_p14"]:
+        if parts.len == 0: continue
+        if parts[0] == "screen":
+          if parts.len != 4:
+            errors.add("tests/fixtures/MANIFEST.txt: malformed screen entry `" & line & "`")
+            continue
+          let sName = parts[1]
+          if sName in seenScreens:
+            errors.add("tests/fixtures/MANIFEST.txt: duplicate screen `" & sName & "`")
+          seenScreens.add(sName)
+          let htmlRel = "ui/" & sName & ".html"
+          let fixRel = "tests/fixtures/" & sName & ".ssir.json"
+          let htmlPath = rootDir / htmlRel
+          let fixPath = rootDir / fixRel
+          if not fileExists(htmlPath) or not fileExists(fixPath):
+            errors.add("tests/fixtures/MANIFEST.txt: missing ui/ or fixture for `" & sName & "`")
+            continue
+          seenPaths.incl(htmlRel)
+          seenPaths.incl(fixRel)
+          if fnv1a64Str(readFile(htmlPath)) != parts[2]:
+            errors.add(htmlRel & ": changed vs tests/fixtures/MANIFEST.txt (re-extract and update fixture + manifest)")
+          if fnv1a64Str(readFile(fixPath)) != parts[3]:
+            errors.add(fixRel & ": stale or modified vs MANIFEST.txt")
+        elif parts[0] == "file":
+          if parts.len != 3:
+            errors.add("tests/fixtures/MANIFEST.txt: malformed file entry `" & line & "`")
+            continue
+          let rel = parts[1].replace("\\", "/")
+          if rel.startsWith("/") or ".." in rel or
+             not (rel.startsWith("tests/fixtures/") or rel.startsWith("ui/")):
+            errors.add("tests/fixtures/MANIFEST.txt: invalid file path `" & rel & "`")
+            continue
+          if rel in seenPaths:
+            errors.add("tests/fixtures/MANIFEST.txt: duplicate entry `" & rel & "`")
+          seenPaths.incl(rel)
+          let full = rootDir / rel
+          if not fileExists(full):
+            errors.add("tests/fixtures/MANIFEST.txt: missing file `" & rel & "`")
+            continue
+          if fnv1a64Str(readFile(full)) != parts[2]:
+            errors.add(rel & ": stale or modified vs tests/fixtures/MANIFEST.txt")
+        else:
+          errors.add("tests/fixtures/MANIFEST.txt: malformed entry `" & line &
+            "` (expected `screen ...` or `file ...`)")
+      for sName in ShowcaseScreens:
         if sName notin seenScreens:
           errors.add("tests/fixtures/MANIFEST.txt: missing required screen `" & sName & "`")
+      for coverDir in ["tests/fixtures", "ui"]:
+        let absDir = rootDir / coverDir
+        if not dirExists(absDir): continue
+        for full in walkDirRec(absDir, yieldFilter = {pcFile}):
+          let rel = relativePath(full, rootDir).replace("\\", "/")
+          if rel == "tests/fixtures/MANIFEST.txt": continue
+          if rel notin seenPaths:
+            errors.add("tests/fixtures/MANIFEST.txt: missing hash entry for `" & rel & "`")
 
-  for screenName in ["main", "showcase_phase9", "cloud_pipeline_p10", "media_vault_p11",
-                     "quant_desk_p12", "studio_3d_table_p13", "hybrid_widgets_p14"]:
+  for screenName in ShowcaseScreens:
     let built = rootDir / "build" / (screenName & ".ssir.json")
     let committed = rootDir / "tests" / "fixtures" / (screenName & ".ssir.json")
     if fileExists(built) and fileExists(committed) and readFile(built) != readFile(committed):
       errors.add("tests/fixtures/" & screenName &
         ".ssir.json: fixture drift vs build/ (re-run nimble extract and copy build/*.ssir.json into tests/fixtures/)")
-  # ADR range guard: README/AGENTS must name the actual ADR count.
-  block:
-    var adrCount = 0
-    let adrDir = rootDir / "adr"
-    if dirExists(adrDir):
-      for kind, path in walkDir(adrDir):
-        if kind == pcFile and extractFilename(path).startsWith("ADR-"):
-          inc adrCount
-    if adrCount > 0:
-      let wantLong = "ADR-001..ADR-" & align($adrCount, 3, '0')
-      let wantShort = "ADR-001.." & align($adrCount, 3, '0')
-      for docName in ["README.md", "AGENTS.md"]:
-        let docPath = rootDir / docName
-        if fileExists(docPath):
-          let docText = readFile(docPath)
-          if "ADR-001.." in docText and wantLong notin docText and wantShort notin docText:
-            errors.add(docName & ": anti-drift: ADR range must be " & wantLong)
-  # AGENTS src/core file-count guard.
-  block:
-    let agentsPath = rootDir / "AGENTS.md"
-    let coreDir = rootDir / "src" / "core"
-    if fileExists(agentsPath) and dirExists(coreDir):
-      var coreCount = 0
-      for kind, path in walkDir(coreDir):
-        if kind == pcFile and path.endsWith(".nim"):
-          inc coreCount
-      for line in readFile(agentsPath).splitLines():
-        if "Layer 2:" in line and " files" in line:
-          var numStr = ""
-          var j = line.find(" files") - 1
-          while j >= 0 and line[j] in Digits:
-            numStr = $line[j] & numStr
-            dec j
-          if numStr.len > 0 and parseInt(numStr) != coreCount:
-            errors.add("AGENTS.md: anti-drift: src/core count " & numStr & " != actual " & $coreCount)
-  # Docs suite-count guard: "<n> suites" must equal the derived count.
-  for docName in ["docs/03_STRICT_COMPILATION_AND_QUALITY.md", "CONTRIBUTING_LLM.md"]:
-    let docPath = rootDir / docName
-    if fileExists(docPath) and confCount > 0:
-      for line in readFile(docPath).splitLines():
-        let words = line.replace("(", " ").replace(")", " ").splitWhitespace()
-        for wi in 0 ..< words.high:
-          var allDigits = words[wi].len > 0
-          for ch in words[wi]:
-            if ch notin Digits: allDigits = false
-          if allDigits and words[wi + 1].startsWith("suites") and parseInt(words[wi]) != confCount:
-            errors.add(docName & ": anti-drift: suite count " & words[wi] & " != " & $confCount)
   # nim_wasm.cfg must mirror the load-bearing builder flags (auditor E-M9).
   block:
     let cfgPath = rootDir / "tools" / "wasm" / "nim_wasm.cfg"

@@ -56,7 +56,7 @@ proc testFontStbHeadless() =
   doAssert clears >= 1, "Expected atlas reset on shelf overflow"
 
 proc testFontMonoMeasurerFallback() =
-  ## Mono plumbing (ADR-013): with no mono bytes loaded, mono=true measures
+  ## Mono plumbing (ADR-018): with no mono bytes loaded, mono=true measures
   ## through the regular face (graceful fallback) and never adds the
   ## synthetic-bold extra, mirroring ensureGlyph's mono synth-bold suppression.
   let engNoMono = initFontEngine(EmbeddedInterRegular, "", nil, nil)

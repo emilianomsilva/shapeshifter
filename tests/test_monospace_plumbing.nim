@@ -1,4 +1,4 @@
-## Monospace plumbing tests (ADR-013): style flag -> measurer -> wrap cache,
+## Monospace plumbing tests (ADR-018): style flag -> measurer -> wrap cache,
 ## caret math, and cmdText emission for text areas, plus the widget
 ## constructor pass-through. Uses a mono-aware fake measurer (mono advance
 ## 1.0*size/rune vs proportional 0.5*size/rune) so flag threading is observable.

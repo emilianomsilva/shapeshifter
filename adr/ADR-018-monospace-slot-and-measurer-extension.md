@@ -1,4 +1,4 @@
-# ADR-013: Monospace Slot, Measurer Extension, and Style Flag
+# ADR-018: Monospace Slot, Measurer Extension, and Style Flag
 
 - **Status**: Accepted
 - **Date**: 2026-12-12

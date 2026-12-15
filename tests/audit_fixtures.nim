@@ -4,6 +4,7 @@
 import std/[os, strutils, times]
 import audit/audit
 import audit/cfg_checks
+import ./audit_guard_fixtures
 
 proc writeStrictCfg(dir: string) =
   ## Minimal nim.cfg carrying every token the strictness guard requires.
@@ -87,7 +88,7 @@ proc runAuditGateFixtures*() =
     "wkTable wkTextArea wkRichText wkRadio wkSelect wkSlider wkWrap wkPositioned wkConstrainedBox wkAspectRatio wkFittedBox wkFractionallySized wkOverflowBox wkIntrinsicWidth wkIntrinsicHeight wkOffstage wkBaseline wkListView wkGridView wkPageView wkSingleChildScroll wkGestureDetector wkAbsorbPointer wkIgnorePointer wkMouseRegion wkFocusScope wkAnimatedBuilder wkAnimatedContainer wkAnimatedOpacity wkAnimatedSwitcher wkNavigator wkDialog wkBottomSheet wkPopupMenu wkTooltip wkAppBar wkNavigationBar wkNavigationRail wkTabBar wkTabView wkSwitch wkChip wkProgress wkListTile wkCard wkExpansionTile wkAvatar wkSearchBar wkSegmented wkRangeSlider wkBadge wkStepper wkCarousel wkDatePicker wkTimePicker wkSelectableText wkTextField wkImage wkSemantics wkSnapshot bfFill bfContain bfCover bfFitWidth bfFitHeight bfNoneFit bfScaleDown spClamping spBouncing spNeverScroll axVertical axHorizontal arSlider arSwitch arProgress arTab arImage caaBaseline evTap evDoubleTap evLongPress evPanStart evPanUpdate evPanEnd evScaleUpdate evPointerMove evPointerCancel nkSwitch nkProgress nkDocument wkDocument wkIcon wkIconButton nkIcon ikSettings ikSearch ikHome ikArrowLeft ikCheck ikClose ikAdd ikDelete ikEdit ikMenu ikStar ikPerson ikWarning ikInfo iksVector iksGlyph iksImage\n")
   writeFile(driftRoot / "README.md", "| `nimble conformance` | **1/1** suites |\n")
   writeFile(driftRoot / "tests" / "test_conformance.nim",
-    "proc main() =\n  runFooSuite()\n")
+    "proc main() =\n  var suiteCount = 0\n  inc suiteCount; runFooSuite()\n")
   let driftClean = auditRepo(driftRoot)
   doAssert driftClean.errors.len == 0, "Expected drift-clean fixture to pass: " & driftClean.errors.join("; ")
 
@@ -263,4 +264,6 @@ proc runAuditGateFixtures*() =
     miscJoined, miscJoined
   doAssert "scripts/bad_include_script.nim:1: unresolved module include: ./missing_script_inc" in
     miscJoined, miscJoined
+
+  runAuditGuardFixtures()
 
