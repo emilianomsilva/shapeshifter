@@ -134,12 +134,21 @@ proc renderFrame*(rb: RenderBackend; plat: NativePlatform;
       discard
   of gbOpenGl, gbAuto:
     if rb.gl != nil:
-      rb.gl.renderFrame(logicalW, logicalH, drawableW, drawableH, clearColor, cmds)
-    when Has3DBackend:
-      if rb.gl3d != nil:
-        for s in scenes3d:
-          if s.clipRect.w > 2.0'f32 and s.clipRect.h > 2.0'f32:
-            rb.gl3d.renderScene3D(s.frame, logicalW, logicalH, drawableW, drawableH, s.clipRect)
+      ## GL render-order contract (BE-05/BE-06): 2D main pass -> 3D scenes ->
+      ## 2D overlay pass -> single final encode blit (finishFrame). 3D targets
+      ## the shared frame FBO and linear pipeline so encodeFinal never erases it.
+      rb.gl.beginFrame(logicalW, logicalH, drawableW, drawableH, clearColor)
+      rb.gl.submitFrameCmds(cmds)
+      when Has3DBackend:
+        if rb.gl3d != nil:
+          let targetFbo = rb.gl.renderTargetFbo()
+          for s in scenes3d:
+            if s.clipRect.w > 2.0'f32 and s.clipRect.h > 2.0'f32:
+              rb.gl3d.renderScene3D(s.frame, logicalW, logicalH, drawableW, drawableH,
+                                    s.clipRect, targetFbo, rb.gl.linearOn)
+      else:
+        discard scenes3d
+      rb.gl.finishFrame()
     else:
       discard scenes3d
     if plat != nil: plat.swapBuffers()

@@ -335,6 +335,8 @@ proc drawEncodeBlit*(r: GlRenderer) =
   ## Phase 3 final pass: copies the sRGB surface FBO to the default
   ## framebuffer, encoding linear->sRGB in the copy shader (the surface
   ## texture samples back as linear; the default FB stores encoded bytes).
+  ## Contract: called once by finishFrame AFTER 2D main, 3D, and 2D overlays
+  ## have all rendered into surfaceFbo; never between those passes.
   if not r.encodeFinal or r.surfaceFbo.fbo == 0'u32: return
   r.flushAll()
   if r.dumpFrameCount < 2 and getEnv("SHAPESHIFTER_DUMP_FRAME").len > 0:

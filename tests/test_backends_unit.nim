@@ -2,8 +2,8 @@
 ## Requires zero GPU or SDL2 window.
 
 import std/[unicode]
-import contracts/geometry
-import backends/[font_stb, gl_loader, render_gl]
+import contracts/[draw_cmd, geometry]
+import backends/[font_stb, gl_loader, render_gl, render_gl_types, visual_math]
 
 const
   EmbeddedInterRegular = staticRead("../src/vendor/fonts/Inter-Regular.ttf")
@@ -144,12 +144,127 @@ proc testLinkProgramsCleanupOnFailure() =
   doAssert gFakeGl.deletedProgs.len == 1 and gFakeGl.deletedProgs[0] == 101'u32,
     "first linked program must be deleted on partial failure, deleted=" & $gFakeGl.deletedProgs
 
+proc testSrgbLinearHelpers() =
+  doAssert srgbToLinear(0.0'f32) == 0.0'f32
+  doAssert abs(srgbToLinear(1.0'f32) - 1.0'f32) < 0.0001'f32
+  doAssert abs(srgbToLinear(0.5'f32) - 0.214041'f32) < 0.001'f32
+  doAssert srgbToLinear(64.0'f32 / 255.0'f32) < 0.06'f32
+  let lc = linearColorF4(Color(r: 255'u8, g: 0'u8, b: 0'u8, a: 128'u8))
+  doAssert lc[0] == 1.0'f32 and lc[1] == 0.0'f32 and lc[2] == 0.0'f32
+  doAssert abs(lc[3] - 128.0'f32 / 255.0'f32) < 0.0001'f32
+
+# --- BE-05/BE-06 mock-GL ordering pin: 2D main -> 3D target -> overlay ->
+# --- one final encode blit (no blit from overlay that can erase 3D).
+type GlCallLog = ref object
+  binds: seq[GlUint]
+  draws: int
+  lastProg: GlUint
+  lastClear: array[4, float32]
+  encode: float32
+var gGlLog {.threadvar.}: GlCallLog
+
+proc mockBindFramebuffer(target: GlEnum; framebuffer: GlUint) {.cdecl, gcsafe, raises: [].} =
+  discard target
+  gGlLog.binds.add(framebuffer)
+proc mockViewport(x, y: GlInt; w, h: GlSizei) {.cdecl, gcsafe, raises: [].} =
+  discard (x, y, w, h)
+proc mockEnableOrDisable(cap: GlEnum) {.cdecl, gcsafe, raises: [].} = discard cap
+proc mockBlendFunc(sfactor, dfactor: GlEnum) {.cdecl, gcsafe, raises: [].} =
+  discard (sfactor, dfactor)
+proc mockClearColor(r, g, b, a: GlFloat) {.cdecl, gcsafe, raises: [].} =
+  gGlLog.lastClear = [r, g, b, a]
+proc mockClear(mask: GlBitfield) {.cdecl, gcsafe, raises: [].} = discard mask
+proc mockScissor(x, y: GlInt; w, h: GlSizei) {.cdecl, gcsafe, raises: [].} =
+  discard (x, y, w, h)
+proc mockUseProgram(prog: GlUint) {.cdecl, gcsafe, raises: [].} =
+  gGlLog.lastProg = prog
+proc mockUniform1f(loc: GlInt; v0: GlFloat) {.cdecl, gcsafe, raises: [].} =
+  if loc == 7'i32: gGlLog.encode = v0
+proc mockUniform1i(loc: GlInt; v0: GlInt) {.cdecl, gcsafe, raises: [].} =
+  discard (loc, v0)
+proc mockUniform2f(loc: GlInt; v0, v1: GlFloat) {.cdecl, gcsafe, raises: [].} =
+  discard (loc, v0, v1)
+proc mockActiveTexture(texture: GlEnum) {.cdecl, gcsafe, raises: [].} = discard texture
+proc mockBindTexture(target: GlEnum; texture: GlUint) {.cdecl, gcsafe, raises: [].} =
+  discard (target, texture)
+proc mockBindVertexArray(arr: GlUint) {.cdecl, gcsafe, raises: [].} = discard arr
+proc mockBindBuffer(target: GlEnum; buffer: GlUint) {.cdecl, gcsafe, raises: [].} =
+  discard (target, buffer)
+proc mockBufferData(target: GlEnum; size: GlSizeiPtr; data: pointer;
+                    usage: GlEnum) {.cdecl, gcsafe, raises: [].} =
+  discard (target, size, data, usage)
+proc mockDrawArrays(mode: GlEnum; first: GlInt; count: GlSizei) {.cdecl, gcsafe, raises: [].} =
+  discard (mode, first, count)
+  inc gGlLog.draws
+
+proc makeMockGlProcs(): GlProcs =
+  GlProcs(
+    bindFramebuffer: mockBindFramebuffer, viewport: mockViewport,
+    enable: mockEnableOrDisable, disable: mockEnableOrDisable,
+    blendFunc: mockBlendFunc, clearColor: mockClearColor, clear: mockClear,
+    scissor: mockScissor, useProgram: mockUseProgram, uniform1f: mockUniform1f,
+    uniform1i: mockUniform1i, uniform2f: mockUniform2f,
+    activeTexture: mockActiveTexture, bindTexture: mockBindTexture,
+    bindVertexArray: mockBindVertexArray, bindBuffer: mockBindBuffer,
+    bufferData: mockBufferData, drawArrays: mockDrawArrays)
+
+proc testGlFrameOrderingAndEncodeOnce() =
+  let gl = makeMockGlProcs()
+  let bg = Color(r: 188'u8, g: 128'u8, b: 64'u8, a: 255'u8)
+  let emptyCmds: seq[DrawCmd] = @[]
+  ## encodeFinal (non-sRGB default FB): clears linear in surface FBO; 3D would
+  ## target the same FBO via renderTargetFbo; overlay does not blit; finishFrame
+  ## performs exactly one encode blit to FB0.
+  gGlLog = GlCallLog(binds: @[], draws: 0, lastProg: 0'u32,
+                     lastClear: [0.0'f32, 0.0'f32, 0.0'f32, 0.0'f32], encode: 0.0'f32)
+  let log = gGlLog
+  let r = GlRenderer(gl: gl, copyProg: 77'u32, encodeFinal: true, linearOn: true,
+                     srgbProbed: true,
+                     surfaceFbo: GlFbo(fbo: 9'u32, tex: 10'u32, w: 64'i32, h: 48'i32),
+                     uCopyVp: 5'i32, uCopyTex: 6'i32, uCopyEncode: 7'i32,
+                     drawableW: 64'i32, drawableH: 48'i32,
+                     logicalW: 64.0'f32, logicalH: 48.0'f32)
+  r.beginFrame(64'i32, 48'i32, 64'i32, 48'i32, bg)
+  doAssert r.renderTargetFbo() == 9'u32, "3D must target the shared surface FBO"
+  doAssert log.binds.len > 0 and log.binds[^1] == 9'u32
+  doAssert log.draws == 0, "no encode blit before 3D/overlay passes finish"
+  let expected = linearColorF4(bg)
+  for i in 0 .. 3:
+    doAssert abs(log.lastClear[i] - expected[i]) < 0.0001'f32
+  r.submitFrameCmds(emptyCmds)
+  let overlay = @[DrawCmd(kind: cmdClipPush, clipRect: Rect(x: 0.0'f32, y: 0.0'f32, w: 64.0'f32, h: 48.0'f32))]
+  r.renderOverlayPass(64'i32, 48'i32, 64'i32, 48'i32, overlay)
+  doAssert log.binds[^1] == 9'u32, "overlay stays in surface FBO"
+  doAssert log.draws == 0, "overlay pass must not encode-blit over 3D"
+  r.finishFrame()
+  doAssert log.draws == 1, "exactly one final encode blit"
+  doAssert log.lastProg == 77'u32 and log.encode == 1.0'f32
+  doAssert log.binds[^1] == 0'u32
+  ## Legacy encoded pipeline: no surface FBO, raw sRGB clear, no encode blit.
+  gGlLog = GlCallLog(binds: @[], draws: 0, lastProg: 0'u32,
+                     lastClear: [0.0'f32, 0.0'f32, 0.0'f32, 0.0'f32], encode: 0.0'f32)
+  let logLegacy = gGlLog
+  let rLegacy = GlRenderer(gl: gl, copyProg: 77'u32, encodeFinal: false, linearOn: false,
+                           srgbProbed: true, drawableW: 64'i32, drawableH: 48'i32,
+                           logicalW: 64.0'f32, logicalH: 48.0'f32)
+  rLegacy.beginFrame(64'i32, 48'i32, 64'i32, 48'i32, bg)
+  doAssert rLegacy.renderTargetFbo() == 0'u32
+  doAssert logLegacy.binds[^1] == 0'u32
+  let raw = colorF4(bg)
+  for i in 0 .. 3:
+    doAssert abs(logLegacy.lastClear[i] - raw[i]) < 0.0001'f32
+  rLegacy.submitFrameCmds(emptyCmds)
+  rLegacy.finishFrame()
+  doAssert logLegacy.draws == 0
+
 proc runBackendsUnitTests*() =
   testFontStbHeadless()
   testFontMonoMeasurerFallback()
   testIntersectRect()
   testLinkProgramsCleanupOnFailure()
-  echo "test_backends_unit.nim passed (font_stb UTF-8 + atlas eviction + intersectRect)."
+  testSrgbLinearHelpers()
+  testGlFrameOrderingAndEncodeOnce()
+  echo "test_backends_unit.nim passed (font_stb UTF-8 + atlas eviction + intersectRect + GL frame ordering)."
 
 when isMainModule:
   runBackendsUnitTests()

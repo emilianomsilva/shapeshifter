@@ -48,11 +48,17 @@ proc runHybridApp() =
 
     if needsRedraw:
       app.buildHybridDrawCmds(measure)
-      ren.renderFrame(sz.logicalW, sz.logicalH, sz.drawableW, sz.drawableH, app.activeTheme().bgApp, app.cmds)
+      ## Frame contract: 2D main -> 3D scenes -> 2D overlay -> final encode blit
+      ## (finishFrame). On encodeFinal all passes land in the same sRGB surface FBO.
+      ren.beginFrame(sz.logicalW, sz.logicalH, sz.drawableW, sz.drawableH, app.activeTheme().bgApp)
+      ren.submitFrameCmds(app.cmds)
+      let targetFbo = ren.renderTargetFbo()
       for vp in collectScene3DViewports(app.screen.nodes):
-        ren3d.renderScene3D(vp.frame, sz.logicalW, sz.logicalH, sz.drawableW, sz.drawableH, vp.rect)
+        ren3d.renderScene3D(vp.frame, sz.logicalW, sz.logicalH, sz.drawableW, sz.drawableH,
+                            vp.rect, targetFbo, ren.linearOn)
       if app.overlayCmds.len > 0:
         ren.renderOverlayPass(sz.logicalW, sz.logicalH, sz.drawableW, sz.drawableH, app.overlayCmds)
+      ren.finishFrame()
       plat.swapBuffers()
       needsRedraw = false
 

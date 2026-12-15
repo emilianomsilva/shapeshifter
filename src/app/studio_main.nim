@@ -47,12 +47,18 @@ proc runStudioApp() =
     if needsRedraw or app.autoOrbit or app.particles.len > 0:
       let t0 = epochTime()
       app.buildStudioDrawPasses(measure)
-      ren2d.renderFrame(sz.logicalW, sz.logicalH, sz.drawableW, sz.drawableH, app.screen.backgroundColor, app.cmds)
+      ## Frame contract: 2D main -> 3D scene -> 2D overlay (Pixi stage +
+      ## inspector) -> final encode blit (finishFrame). On encodeFinal all
+      ## passes render into the same sRGB surface FBO before the single blit.
+      ren2d.beginFrame(sz.logicalW, sz.logicalH, sz.drawableW, sz.drawableH, app.screen.backgroundColor)
+      ren2d.submitFrameCmds(app.cmds)
       let vp = app.viewportRect()
       let vpIn = Rect(x: vp.x + 2.0'f32, y: vp.y + 2.0'f32, w: max(1.0'f32, vp.w - 4.0'f32), h: max(1.0'f32, vp.h - 4.0'f32))
       let f3d = app.compileStudio3DFrame()
-      ren3d.renderScene3D(f3d, sz.logicalW, sz.logicalH, sz.drawableW, sz.drawableH, vpIn)
+      ren3d.renderScene3D(f3d, sz.logicalW, sz.logicalH, sz.drawableW, sz.drawableH,
+                          vpIn, ren2d.renderTargetFbo(), ren2d.linearOn)
       ren2d.renderOverlayPass(sz.logicalW, sz.logicalH, sz.drawableW, sz.drawableH, app.overlayCmds)
+      ren2d.finishFrame()
       plat.swapBuffers()
       let ms = float32((epochTime() - t0) * 1000.0)
       app.inspector.frameTimeMs = ms
