@@ -81,7 +81,7 @@ shapeshifter/
 │   ├── vendor/                    # Pinned single-header C files inside srcDir so Nimble installs carry them (stb_truetype.h, stb_image.h + LICENSE)
 │   ├── contracts/                 # Layer 1: pure value types (15 files, ZERO OS/C imports)
 │   ├── core/                      # Layer 2: pure deterministic headless engine (46 files, ZERO OS/GPU/C)
-│   ├── widgets/                   # Layer 2.5: declarative widgets (27 files: constraints, widget_types, theme/theme_ext,
+│   ├── widgets/                   # Layer 2.5: declarative widgets (28 files: constraints, widget_types, theme/theme_ext,
 │   │                              # flex_layout/flex_leaf/flex_layout_ext, reconciler*/event_router/scope, catalog*/catalog_{chrome,media,icons,surfaces},
 │   │                              # scroll_widgets/gesture_dispatch/animation/navigator/notifier/semantics_widgets/document_widget/ir_hydrate, widgets*)
 │   ├── backends/                  # Layer 3: swappable OS/GPU adapters (ONLY C FFI layer; 74 files:
