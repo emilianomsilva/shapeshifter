@@ -38,7 +38,7 @@ The widget library sits as **Layer 2.5 (`src/widgets/`)** strictly inside the pu
                     │                                    │
                     ▼                                    ▼
 ┌────────────────────────────────────────────────────────────────────────────┐
-│  Layer 2.5: Widget Engine (`src/widgets/`, 28 modules — PURE, HEADLESS)    │
+│  Layer 2.5: Widget Engine (`src/widgets/`, 34 modules — PURE, HEADLESS)    │
 │  ├── widget_types.nim   (Immutable Widget description tree + Key/ID)       │
 │  ├── constraints.nim    (Flutter BoxConstraints: minW/maxW/minH/maxH)      │
 │  ├── flex_leaf.nim / flex_layout.nim / flex_layout_ext.nim (3-pass solver) │
@@ -52,13 +52,13 @@ The widget library sits as **Layer 2.5 (`src/widgets/`)** strictly inside the pu
                                      │ Emits flat `seq[InteractiveNode]`
                                      ▼
 ┌────────────────────────────────────────────────────────────────────────────┐
-│  Layer 2: Pure Core (`src/core/`, 46 modules)                              │
+│  Layer 2: Pure Core (`src/core/`, 50 modules)                              │
 │  anchor_solver | i18n | interaction | text_input | virtual_list | draw_builder │
 └────────────────────────────────────┬───────────────────────────────────────┘
                                      │ Emits flat `seq[DrawCmd]`
                                      ▼
 ┌────────────────────────────────────────────────────────────────────────────┐
-│  Layer 3: Swappable Backends (`src/backends/`, 74 modules)                 │
+│  Layer 3: Swappable Backends (`src/backends/`, 97 modules)                 │
 │  platform_native (X11/Wayland/Win32/Cocoa) | platform_sdl (legacy) |       │
 │  render_gl SDF/3D | render_software | render_backend + optional Vulkan 1.x |│
 │  font_stb / FreeType / HarfBuzz (wired default)                            │
@@ -267,7 +267,7 @@ Every widget is exposed as a clean, ergonomic constructor function (with sensibl
 
 ### 5.1 Phase 16 Leaf Intrinsic-Size Formulas (Normative)
 
-All sizes are then clamped by the incoming `BoxConstraints` via `constrain(...)`; `pad = styleNormal.padding`, `fs = styleNormal.fontSize or 13`, `lh = styleNormal.lineHeight or fs * 1.25`, text widths via the injected `TextMeasurer`:
+All sizes are then clamped by the incoming `BoxConstraints` via `constrain(...)`; `pad = styleNormal.padding`, `fs = styleNormal.fontSize or 14`, `lh = styleNormal.lineHeight or fs * 1.25`, text widths via the injected `TextMeasurer`:
 
 - `wkRadio`: identical to `wkCheckbox` — `w = 28 + measure(label) + pad.left + pad.right`, `h = max(24, lh + pad.top + pad.bottom)`.
 - `wkSelect`: `w = max(120, maxOptionMeasure + pad.left + pad.right + 28)`, `h = fixedH if explicit else 34`. Emitted `node.text`/`displayText` = `options[selectedIndex]` when in range, else the widget `text`.

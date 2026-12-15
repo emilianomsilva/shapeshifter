@@ -117,7 +117,7 @@ Maintain `clipStack: seq[Rect]` in logical CSS pixels:
 ### 3.1 Vendored Dependencies (Zero External Font DLLs)
 - Pin single-header `src/vendor/stb_truetype.h` (v1.28, Public Domain / MIT, commit `9f755b604db3492df2cbeb39bf84b81e3e3932e3` from `nothings/stb`) + `src/vendor/stb_truetype.LICENSE` (and `src/vendor/stb_image.h` + `stb_image.LICENSE` for images; `src/vendor/MANIFEST` pins hashes). Compile directly into the Nim binary (`{.emit.}`/includes inside `src/backends/font_stb.nim`, `image_stb.nim`).
 - Embed open-source fonts in `src/vendor/fonts/` via `staticRead` (Inter Regular TTF + Medium/SemiBold/Bold OTF + `Inter-OFL.txt`; `-d:shapeshifterMinimalFonts`/`-d:shapeshifterTiny` embeds only Regular). System UI/script/icon faces are registered at runtime via `font_system.nim`; deterministic tests/goldens stay pinned to embedded Inter.
-- FreeType hinter (`font_ft_hinter.nim`) + HarfBuzz shaping (`font_harfbuzz.nim`) are wired through `font_metrics_inc.nim` and `app/bootstrap.nim` (enabled by default unless `SHAPESHIFTER_HARFBUZZ=0`). ADR-016 uses unified EM scaling, light hinting, color emoji (`FT_LOAD_COLOR`), variable-font axes, and true italic face selection; `font_stb.nim` provides the no-FreeType fallback.
+- FreeType hinter (`font_ft_hinter.nim`) + HarfBuzz shaping (`font_harfbuzz.nim`) are wired through `font_metrics.nim` / `font_shape_cache.nim` (loaded via `font_stb.nim`) and `app/bootstrap.nim` (enabled by default unless `SHAPESHIFTER_HARFBUZZ=0`). ADR-016 uses unified EM scaling, light hinting, color emoji (`FT_LOAD_COLOR`), variable-font axes, and true italic face selection; `font_stb.nim` provides the no-FreeType fallback.
 
 ### 3.2 Lazy Shelf-Packed `GL_R8` Banded Atlas
 - Texture size: `2048 x 2048` single-channel `GL_R8` (`GL_UNPACK_ALIGNMENT = 1`, `GL_LINEAR` filtering, `GL_CLAMP_TO_EDGE`) with banded shelf rows.
@@ -176,7 +176,7 @@ Because `src/core/` and `src/widgets/` have zero references to SDL2, OpenGL, or 
 | Backend Module(s) | Current Status | Core Changes Required |
 |---|---|---|
 | `render_software.nim`, `render_software_layer.nim` | CPU RGBA framebuffer renderer for headless golden-pixel tests and VMs without GL 3.3 | **0 lines** |
-| `font_harfbuzz.nim`, `font_ft_hinter.nim`, `font_ft_color.nim`, `font_config.nim` | FreeType/HarfBuzz shaping wired via `font_metrics_inc.nim` + `bootstrap.nim` (kill-switch `SHAPESHIFTER_HARFBUZZ=0`); LCD subpixel, emoji, variable axes, true italic; config/OS overrides | **0 lines** (`TextMeasurer` contract unchanged) |
+| `font_harfbuzz.nim`, `font_ft_hinter.nim`, `font_ft_color.nim`, `font_config.nim` | FreeType/HarfBuzz shaping wired via `font_metrics.nim` / `font_shape_cache.nim` + `bootstrap.nim` (kill-switch `SHAPESHIFTER_HARFBUZZ=0`); LCD subpixel, emoji, variable axes, true italic; config/OS overrides | **0 lines** (`TextMeasurer` contract unchanged) |
 | `platform_native.nim` + `platform_{wayland,x11,win32,cocoa}.nim` + `wayland_*`/`x11_*`/`*_popup` | Linux Wayland/EGL + X11/GLX live-tested; Win32/Cocoa ABI-checked on Linux only and unverified on physical hardware (ADR-007 D2); native popups implemented; Wayland text-input-v3 (`set_surrounding_text`/change-cause/content-type/delete) + key-repeat + async clipboard implemented; X11 reports `canImeSync=false` (XIM preedit/spot unsupported); `a11y_linux.nim` is a D-Bus announcement bridge, not an AT-SPI2 accessible tree | **0 lines** |
 | `render_vulkan.nim` + `vulkan_*.nim` | Optional partial **Vulkan 1.x** subset (not feature parity; see §7); no D3D11/Metal backends exist | **0 lines** |
 

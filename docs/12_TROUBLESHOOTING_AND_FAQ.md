@@ -25,8 +25,8 @@ Direct answers to the most common build, compiler, extractor, rendering, and UTF
 ### Q: My binary is larger than 2.0 MB!
 - **Check**:
   1. Did you run `nimble release` / `nimble release_tiny` (not debug `nim c`)? Debug binaries include full debug symbols and stack traces (typically 4-10 MB) — that is expected for debug builds.
-  2. Note `nim.cfg`'s `--define:strip` only defines a symbol and does not invoke linker stripping; use `nimble release_tiny` or `shapeshifter build -nim --tiny` (passes `-Wl,--gc-sections` and `-Wl,-s`) for explicit linker strip. Those GNU ld flags assume Linux/GCC (macOS uses `-Wl,-dead_strip`; see AUDIT CI-03).
-  3. Did you embed multiple full multi-megabyte font files via `staticRead`? Use `-d:shapeshifterMinimalFonts` / `-d:shapeshifterTiny` (embeds only `Inter-Regular.ttf`, ~411 KB) or a subsetted Latin + Latin Extended face.
+  2. Note `nim.cfg`'s `--define:strip` only defines a symbol and does not invoke linker stripping; use `nimble release_tiny` or `shapeshifter build -nim --tiny` for explicit linker strip. GNU-ld/section-GC flags are now selected per host OS by the release/`check_size` tasks and `scripts/showcase.nim` (macOS uses `-Wl,-dead_strip`; Linux/MinGW use section GC), so no manual Linux/GCC assumption is needed. Run `nimble check_size` to build the tiny variant and assert the <= 2.0 MB (2,000,000-byte decimal) budget.
+  3. Full `nimble release` intentionally embeds all four Inter weights (Regular/Medium/SemiBold/Bold, ~2.3 MB of fonts), producing a ~3.6 MiB binary guarded by the 4 MiB (4,194,304-byte) regression budget. Use `-d:shapeshifterMinimalFonts` / `-d:shapeshifterTiny` (embeds only `Inter-Regular.ttf`, ~411 KB), `nimble release_tiny` (~1.2 MB), or a subsetted Latin + Latin Extended face when shipping size matters.
 
 ---
 

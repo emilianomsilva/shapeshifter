@@ -5,7 +5,7 @@ Welcome to **shapeshifter**. You do **not** need a computer science degree or de
 Think of `shapeshifter` as a **factory assembly line** powered by your AI coding agent:
 1. You design (or ask your AI to design) your app window as a normal webpage (`ui/main.html`), so you can preview it right inside Google Chrome.
 2. When you run one command (`nimble extract`), `shapeshifter` opens Chrome invisibly in the background, measures every box, color, button hover state, and resize rule, and saves a small blueprint (`build/main.ssir.json`).
-3. When you run `nimble release`, `shapeshifter` compiles that blueprint into a tiny (~1-2 MB) standalone desktop program that opens in under 40 milliseconds and **does not include Chrome or any browser at runtime**.
+3. When you run `nimble release`, `shapeshifter` compiles that blueprint into a standalone desktop program (full-font `nimble release` is ~3.6 MiB with all four Inter weights; `nimble release_tiny` is ~1.2 MB) that opens in under 40 milliseconds and **does not include Chrome or any browser at runtime**.
 
 ---
 
@@ -33,7 +33,7 @@ Every command runs from inside the `shapeshifter/` project folder:
 | `nimble extract` | Reads `ui/main.html` in invisible Chrome and generates `build/main.ssir.json`. | Whenever you edit `ui/main.html`. |
 | `nimble gate` | Runs the static audit, all 37 unit test suites, all 18 conformance suites, WASM ABI tests, template checks, and app compile checks. | After every change (your AI agent runs this automatically). |
 | `nimble dev` | Extracts the UI, runs all tests, and opens your live native app window. | Day-to-day testing while building features. |
-| `nimble release` / `nimble release_tiny` | Builds your ~1-2 MB executable at `build/bin/shapeshifter_app` (release_tiny adds explicit linker stripping `-Wl,-s` and size flags). | When you are ready to share or ship your app. |
+| `nimble release` / `nimble release_tiny` | Builds your executable at `build/bin/shapeshifter_app`: full-font `release` is ~3.6 MiB (all four Inter weights); `release_tiny` is ~1.2 MB (explicit linker stripping and size flags). `nimble check_size` builds the tiny variant and asserts the 2.0 MB (2,000,000-byte) budget. | When you are ready to share or ship your app. |
 | `git status` | Shows which files changed so you can save a clean snapshot (`git commit`). | After each finished phase or feature. |
 
 ---
