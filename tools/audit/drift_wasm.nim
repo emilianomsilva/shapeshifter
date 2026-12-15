@@ -22,7 +22,7 @@ proc parseExportcNames(path: string): seq[string] =
       pending.add(" " & line)
     else:
       continue
-    if "{.exportc.}" in pending:
+    if "{.exportc" in pending:
       let after = pending[5 .. ^1]
       var name = ""
       for ch in after:

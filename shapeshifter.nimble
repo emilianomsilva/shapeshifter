@@ -32,6 +32,14 @@ proc hostBinPath(name: string): string =
   else:
     result = "build/bin/" & name
 
+proc hostLibPath(): string =
+  if hostOS == "windows":
+    result = "build\\lib\\shapeshifter.dll"
+  elif hostOS == "macosx":
+    result = "build/lib/libshapeshifter.dylib"
+  else:
+    result = "build/lib/libshapeshifter.so"
+
 proc runBuiltCli(args: string) =
   exec hostBinPath("shapeshifter") & " " & args
 
@@ -90,6 +98,15 @@ task wasm_test, "Phase C (ADR-010): wasm build + Node determinism harness agains
   exec "node tools/wasm/test_wasm.js build/wasm/shapeshifter.wasm tests/fixtures/main.ssir.json"
   exec "node tools/wasm/test_wasm.js build/wasm/shapeshifter.wasm tests/fixtures/wasm_coverage.ssir.json - 800 600 rows"
 
+task build_so, "Build native shared library exposing the flat engine C ABI v2 for ctypes/FFI callers":
+  mkDir("build/lib")
+  exec "nim c -d:release --app:lib --noMain -o:" & hostLibPath() & " tools/wasm/shapeshifter_wasm.nim"
+
+task test_so, "Build native shared library and exercise the C ABI via std/dynlib (tools/so_smoke.nim)":
+  exec "nimble build_so"
+  mkDir("build/bin")
+  exec "nim c -r -o:" & hostBinPath("so_smoke") & " tools/so_smoke.nim"
+
 task golden_update, "Dry-run golden-pixel hash diff (pass -- --confirm on a clean tree to write)":
   exec "nim c -r tools/golden_update.nim"
 
@@ -144,11 +161,12 @@ task wasm_demo, "Phase D (ADR-010): stage and serve the browser demo (blocks; Ct
   cpFile("tests/fixtures/main.ssir.json", "build/wasm-demo/main.ssir.json")
   exec "nim c -r tools/wasm/serve.nim 8080 build/wasm-demo"
 
-task gate, "Run full toolchain-free quality gate (audit + unit/conformance + native WASM ABI + host/server tests + templates/showcase checks + app type-check)":
+task gate, "Run full toolchain-free quality gate (audit + unit/conformance + native WASM ABI + native shared-library smoke + host/server tests + templates/showcase checks + app type-check)":
   exec "nimble audit"
   exec "nimble test"
   exec "nimble conformance"
   exec "nim c -r tests/test_wasm_api.nim"
+  exec "nimble test_so"
   exec "nim check templates/contracts_reference.nim"
   exec "nim check templates/cdp_extractor_skeleton.nim"
   exec "nim check scripts/showcase.nim"

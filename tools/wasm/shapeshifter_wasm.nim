@@ -4,7 +4,8 @@
 ## fontSize * 0.5, ignores weight/mono); clipboard is an in-engine UTF-8
 ## buffer (ss_clipboard_set/get, used by copy/cut/paste keys).
 ##
-## Full ABI v2 reference: tools/wasm/ABI_V2.md.
+## Full ABI v2 reference: tools/wasm/ABI_V2.md. `dynlib` keeps the exports
+## visible when compiled natively (`--app:lib`) for ctypes/FFI callers.
 
 import std/[math, strutils, tables, unicode]
 import contracts/[draw_cmd, events, geometry, i18n_types, nodes, os_types, style]
@@ -50,10 +51,10 @@ proc refreshA11y() =
   else: gA11y = A11yTree()
 
 
-proc ss_abi_version*(): int32 {.exportc.} =
+proc ss_abi_version*(): int32 {.exportc, dynlib.} =
   SsAbiVersion
 
-proc ss_load_ir*(data: ptr uint8; len: int32): int32 {.exportc.} =
+proc ss_load_ir*(data: ptr uint8; len: int32): int32 {.exportc, dynlib.} =
   if data == nil or len <= 0:
     return SsErrBadArg
   try:
@@ -71,7 +72,7 @@ proc ss_load_ir*(data: ptr uint8; len: int32): int32 {.exportc.} =
   except CatchableError:
     result = SsErrEngine
 
-proc ss_reset*(): int32 {.exportc.} =
+proc ss_reset*(): int32 {.exportc, dynlib.} =
   gScreen = ScreenIR()
   gHasScreen = false
   gWinW = 0.0'f32
@@ -84,14 +85,14 @@ proc ss_reset*(): int32 {.exportc.} =
 proc finite32(v: float32): bool {.inline.} =
   v == v and v != Inf and v != NegInf
 
-proc ss_resize*(w: float32; h: float32): int32 {.exportc.} =
+proc ss_resize*(w: float32; h: float32): int32 {.exportc, dynlib.} =
   if not finite32(w) or not finite32(h):
     return SsErrBadArg
   gWinW = w
   gWinH = h
   result = 0
 
-proc ss_pointer*(x: float32; y: float32; down: int32): int32 {.exportc.} =
+proc ss_pointer*(x: float32; y: float32; down: int32): int32 {.exportc, dynlib.} =
   if not finite32(x) or not finite32(y):
     return SsErrBadArg
   let wasDown = gInput.mouseDown
@@ -104,31 +105,31 @@ proc ss_pointer*(x: float32; y: float32; down: int32): int32 {.exportc.} =
     gInput.mouseJustReleased = true
   result = 0
 
-proc ss_wheel*(dy: float32): int32 {.exportc.} =
+proc ss_wheel*(dy: float32): int32 {.exportc, dynlib.} =
   if not finite32(dy):
     return SsErrBadArg
   gInput.wheelDeltaY += dy
   result = 0
 
-proc ss_text*(data: ptr uint8; len: int32): int32 {.exportc.} =
+proc ss_text*(data: ptr uint8; len: int32): int32 {.exportc, dynlib.} =
   if data == nil or len < 0:
     return SsErrBadArg
   gKeys.add(TextInputEvent(textInput: copyBytes(data, len), keyAction: kaNone,
                            shiftDown: false, ctrlDown: false))
   result = 0
 
-proc ss_clipboard_set*(data: ptr uint8; len: int32): int32 {.exportc.} =
+proc ss_clipboard_set*(data: ptr uint8; len: int32): int32 {.exportc, dynlib.} =
   if len < 0 or (len > 0 and data == nil):
     return SsErrBadArg
   gClipboardText = if len > 0: copyBytes(data, len) else: ""
   result = 0
 
-proc ss_clipboard_get*(buf: ptr uint8; cap: int32): int32 {.exportc.} =
+proc ss_clipboard_get*(buf: ptr uint8; cap: int32): int32 {.exportc, dynlib.} =
   if cap < 0:
     return SsErrBadArg
   writeBytes(buf, cap, gClipboardText)
 
-proc ss_load_locale*(data: ptr uint8; len: int32): int32 {.exportc.} =
+proc ss_load_locale*(data: ptr uint8; len: int32): int32 {.exportc, dynlib.} =
   if data == nil or len <= 0:
     return SsErrBadArg
   try:
@@ -142,7 +143,7 @@ proc ss_load_locale*(data: ptr uint8; len: int32): int32 {.exportc.} =
   except CatchableError:
     result = SsErrEngine
 
-proc ss_set_locale*(data: ptr uint8; len: int32): int32 {.exportc.} =
+proc ss_set_locale*(data: ptr uint8; len: int32): int32 {.exportc, dynlib.} =
   if data == nil or len <= 0:
     return SsErrBadArg
   let name = copyBytes(data, len)
@@ -154,7 +155,7 @@ proc ss_set_locale*(data: ptr uint8; len: int32): int32 {.exportc.} =
     refreshA11y()
   result = 0
 
-proc ss_key*(action: int32; shiftDown: int32; ctrlDown: int32): int32 {.exportc.} =
+proc ss_key*(action: int32; shiftDown: int32; ctrlDown: int32): int32 {.exportc, dynlib.} =
   if action < int32(ord(KeyAction.low)) or action > int32(ord(KeyAction.high)):
     return SsErrBadArg
   gKeys.add(TextInputEvent(textInput: "", keyAction: keyActionFromCode(action),
@@ -163,7 +164,7 @@ proc ss_key*(action: int32; shiftDown: int32; ctrlDown: int32): int32 {.exportc.
   result = 0
 
 proc ss_set_rows*(idData: ptr uint8; idLen: int32;
-                  data: ptr uint8; len: int32): int32 {.exportc.} =
+                  data: ptr uint8; len: int32): int32 {.exportc, dynlib.} =
   if not gHasScreen:
     return SsErrNoScreen
   if idData == nil or data == nil or idLen <= 0 or len < 0:
@@ -178,7 +179,7 @@ proc ss_set_rows*(idData: ptr uint8; idLen: int32;
     gScreen.nodes[idx].list.itemCount = int32(rows.len)
   result = int32(rows.len)
 
-proc ss_frame*(dtMs: float32): int32 {.exportc.} =
+proc ss_frame*(dtMs: float32): int32 {.exportc, dynlib.} =
   if not gHasScreen:
     return SsErrNoScreen
   try:
@@ -215,10 +216,10 @@ proc ss_frame*(dtMs: float32): int32 {.exportc.} =
     gInput.wheelDeltaY = 0.0'f32
     result = SsErrEngine
 
-proc ss_drawcmd_count*(): int32 {.exportc.} =
+proc ss_drawcmd_count*(): int32 {.exportc, dynlib.} =
   int32(gCmds.len)
 
-proc ss_drawcmd_at*(idx: int32; buf: ptr float32; cap: int32): int32 {.exportc.} =
+proc ss_drawcmd_at*(idx: int32; buf: ptr float32; cap: int32): int32 {.exportc, dynlib.} =
   if idx < 0'i32 or idx >= int32(gCmds.len):
     return SsErrBadArg
   var vals: array[SsCmdFloats.int, float32]
@@ -230,12 +231,12 @@ proc ss_drawcmd_at*(idx: int32; buf: ptr float32; cap: int32): int32 {.exportc.}
       arr[i] = vals[i]
   result = SsCmdFloats
 
-proc ss_drawcmd_text*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc.} =
+proc ss_drawcmd_text*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc, dynlib.} =
   if idx < 0'i32 or idx >= int32(gCmds.len):
     return SsErrBadArg
   writeBytes(buf, cap, cmdTextPayload(gCmds[idx.int]))
 
-proc ss_drawcmd_path*(idx: int32; buf: ptr float32; cap: int32): int32 {.exportc.} =
+proc ss_drawcmd_path*(idx: int32; buf: ptr float32; cap: int32): int32 {.exportc, dynlib.} =
   if idx < 0'i32 or idx >= int32(gCmds.len):
     return SsErrBadArg
   let pathCmd = gCmds[idx.int]
@@ -251,7 +252,7 @@ proc ss_drawcmd_path*(idx: int32; buf: ptr float32; cap: int32): int32 {.exportc
   of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdLayerPush, cmdLayerPop:
     result = SsErrBadArg
 
-proc ss_drawcmd_grad*(idx: int32; buf: ptr float32; cap: int32): int32 {.exportc.} =
+proc ss_drawcmd_grad*(idx: int32; buf: ptr float32; cap: int32): int32 {.exportc, dynlib.} =
   if idx < 0'i32 or idx >= int32(gCmds.len):
     return SsErrBadArg
   let gradCmd = gCmds[idx.int]
@@ -275,22 +276,22 @@ proc ss_drawcmd_grad*(idx: int32; buf: ptr float32; cap: int32): int32 {.exportc
   of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdImage, cmdPath, cmdLayerPush, cmdLayerPop:
     result = SsErrBadArg
 
-proc ss_asset_count*(): int32 {.exportc.} =
+proc ss_asset_count*(): int32 {.exportc, dynlib.} =
   if gHasScreen: int32(gScreen.images.len) else: 0'i32
 
-proc ss_asset_id*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc.} =
+proc ss_asset_id*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc, dynlib.} =
   assetText(gScreen.images, idx, 0'i32, buf, cap)
 
-proc ss_asset_mime*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc.} =
+proc ss_asset_mime*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc, dynlib.} =
   assetText(gScreen.images, idx, 1'i32, buf, cap)
 
-proc ss_asset_b64*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc.} =
+proc ss_asset_b64*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc, dynlib.} =
   assetText(gScreen.images, idx, 2'i32, buf, cap)
 
-proc ss_event_count*(): int32 {.exportc.} =
+proc ss_event_count*(): int32 {.exportc, dynlib.} =
   int32(gEvents.len)
 
-proc ss_event_at*(idx: int32; buf: ptr float32; cap: int32): int32 {.exportc.} =
+proc ss_event_at*(idx: int32; buf: ptr float32; cap: int32): int32 {.exportc, dynlib.} =
   if idx < 0'i32 or idx >= int32(gEvents.len):
     return SsErrBadArg
   var vals: array[SsEventFloats.int, float32]
@@ -302,20 +303,20 @@ proc ss_event_at*(idx: int32; buf: ptr float32; cap: int32): int32 {.exportc.} =
       arr[i] = vals[i]
   result = SsEventFloats
 
-proc ss_event_target*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc.} =
+proc ss_event_target*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc, dynlib.} =
   if idx < 0'i32 or idx >= int32(gEvents.len):
     return SsErrBadArg
   writeBytes(buf, cap, gEvents[idx.int].targetId)
 
-proc ss_event_payload*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc.} =
+proc ss_event_payload*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc, dynlib.} =
   if idx < 0'i32 or idx >= int32(gEvents.len):
     return SsErrBadArg
   writeBytes(buf, cap, gEvents[idx.int].payload)
 
-proc ss_a11y_count*(): int32 {.exportc.} =
+proc ss_a11y_count*(): int32 {.exportc, dynlib.} =
   int32(gA11y.nodes.len)
 
-proc ss_a11y_at*(idx: int32; buf: ptr float32; cap: int32): int32 {.exportc.} =
+proc ss_a11y_at*(idx: int32; buf: ptr float32; cap: int32): int32 {.exportc, dynlib.} =
   if idx < 0'i32 or idx >= int32(gA11y.nodes.len):
     return SsErrBadArg
   let node = gA11y.nodes[idx.int]
@@ -330,17 +331,17 @@ proc ss_a11y_at*(idx: int32; buf: ptr float32; cap: int32): int32 {.exportc.} =
       arr[i] = vals[i]
   result = SsA11yFloats
 
-proc ss_a11y_id*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc.} =
+proc ss_a11y_id*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc, dynlib.} =
   a11yText(gA11y.nodes, idx, 0'i32, buf, cap)
 
-proc ss_a11y_parent*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc.} =
+proc ss_a11y_parent*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc, dynlib.} =
   a11yText(gA11y.nodes, idx, 1'i32, buf, cap)
 
-proc ss_a11y_name*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc.} =
+proc ss_a11y_name*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc, dynlib.} =
   a11yText(gA11y.nodes, idx, 2'i32, buf, cap)
 
-proc ss_a11y_value*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc.} =
+proc ss_a11y_value*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc, dynlib.} =
   a11yText(gA11y.nodes, idx, 3'i32, buf, cap)
 
-proc ss_a11y_hint*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc.} =
+proc ss_a11y_hint*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc, dynlib.} =
   a11yText(gA11y.nodes, idx, 4'i32, buf, cap)
