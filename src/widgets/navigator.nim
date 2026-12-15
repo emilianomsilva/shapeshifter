@@ -3,6 +3,7 @@
 ## Navigator page route id == page widget id; the reconciler keeps only
 ## the top-of-stack page in the emitted node stream.
 
+import std/tables
 import ./[catalog, theme, widget_types]
 
 proc initRouteStack*(initial: string): seq[string] =
@@ -20,6 +21,18 @@ proc popRoute*(stack: var seq[string]): string =
 
 proc routeTop*(stack: seq[string]): string =
   if stack.len == 0: "" else: stack[^1]
+
+proc popRoute*(retained: var RetainedStateStore; id: string;
+               resultPayload = ""): string =
+  ## Pops the top route of a retained navigator and records the popped route
+  ## result payload in `routeResult` (separate from AnimatedSwitcher state,
+  ## WF-08). Returns the popped route id ("" when absent/empty).
+  if id.len == 0 or id notin retained:
+    return ""
+  var st = retained[id]
+  result = popRoute(st.routeStack)
+  st.routeResult = resultPayload
+  retained[id] = st
 
 proc replaceRoute*(stack: var seq[string]; routeId: string) =
   if stack.len == 0:

@@ -58,8 +58,9 @@ proc adoptDocumentProps*(retained: var RetainedStateStore; id, ownerScope: strin
            else: retained[id]
   st.ownerScope = ownerScope
   st.seenInFrame = true
-  let changed = not st.hasDocInit or w.docBlocks != st.docHost.blocks or
-                w.docBlocksVersion != st.docHost.blocksVersion or
+  ## Version/style keys are the cache contract (no deep seq compare per
+  ## reconcile, WF-13): callers bump blocksVersion/styleKey on changes.
+  let changed = not st.hasDocInit or w.docBlocksVersion != st.docHost.blocksVersion or
                 w.docStyleKey != st.docHost.styleKey
   if changed:
     st.docHost = DocViewHost(view: st.docHost.view, blocks: w.docBlocks,
@@ -161,3 +162,14 @@ proc updateDocumentWidget*(nodes: var openArray[InteractiveNode];
         discard
     st.scrollY = st.docHost.scrollY
     retained[nodes[i].id] = st
+
+proc stepDocumentWidgets*(nodes: var seq[InteractiveNode]; retained: var RetainedStateStore;
+                          state: UiInputState; events: var seq[UiEvent];
+                          measure: TextMeasurer; dir: LayoutDirection = ldLtr;
+                          keyEv: TextInputEvent = TextInputEvent()):
+                          Table[string, DocViewHost] =
+  ## Shared per-frame widget-document step: input handling (wheel/hover/click/
+  ## keys) + retained layout/host snapshot for draw_builder. Returns an
+  ## initialized side table (empty when the screen has no nkDocument nodes).
+  updateDocumentWidget(nodes, retained, state, events, measure, dir, keyEv)
+  result = collectDocumentHosts(nodes, retained, measure, dir)

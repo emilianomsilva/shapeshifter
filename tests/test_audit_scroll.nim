@@ -7,6 +7,7 @@ import contracts/[draw_cmd, events, geometry, i18n_types, nodes, style, widget_t
 import core/[draw_builder, frame_step, virtual_list]
 import widgets/widgets
 import ./mocks/mock_backends
+import ./widget_tester
 
 const
   InkCol = Color(r: 15'u8, g: 23'u8, b: 42'u8, a: 255'u8)
@@ -233,11 +234,69 @@ proc testScrollPhysicsGridAndPickers() =
   doAssert dpEvs.len == 1 and dpEvs[0].kind == evChange and dpEvs[0].targetId == "dp1"
   doAssert tpEvs.len == 1 and tpEvs[0].kind == evChange and tpEvs[0].targetId == "tp1"
 
+proc testRetainedTabNavSelection() =
+  let meas = makeMockTextMeasurer()
+  let th = defaultDarkTheme()
+  var t = initWidgetTester(500.0'f32, 400.0'f32, th)
+  var changes = 0
+  let cb = proc (ev: UiEvent) {.closure.} =
+    if ev.kind == evChange: inc changes
+  proc buildTabs(): Widget =
+    column(id = "tabRootA", crossAlign = caaStart, children = @[
+      tabBar(id = "tbA", labels = @["A", "B", "C"], selectedIndex = 0'i32,
+             onEvent = cb, theme = th),
+      navigationBar(id = "nbA", labels = @["Home", "Search"], selectedIndex = 1'i32,
+                    theme = th, onEvent = cb),
+      navigationRail(id = "nrA", labels = @["One", "Two"], selectedIndex = 0'i32,
+                     theme = th, onEvent = cb),
+      segmented(id = "sgA", options = @["Day", "Week"], selectedIndex = 1'i32,
+                onEvent = cb, theme = th),
+      tabView(id = "tvA", selectedIndex = 0'i32, onEvent = cb,
+              pages = @[text(id = "tvA0", text = "P0", theme = th),
+                        text(id = "tvA1", text = "P1", theme = th)])])
+  t.pumpWidget(buildTabs(), meas)
+  doAssert t.findNode("tvA0") >= 0 and t.findNode("tvA1") < 0
+  doAssert t.nodes[t.findNode("tbA:tab:0")].styleNormal.bgColor == th.accent
+  doAssert t.nodes[t.findNode("nbA:tab:1")].styleNormal.bgColor == th.accent
+  doAssert t.nodes[t.findNode("sgA:opt:1")].styleNormal.bgColor == th.accent
+  var router = initWidgetEventRouter()
+  collectWidgetClosures(buildTabs(), router)
+  doAssert t.tapId("tbA:tab:1")
+  discard dispatchEvents(router, t.events)
+  doAssert t.retained["tbA"].tabIndex == 1'i32 and changes == 1
+  t.pumpWidget(buildTabs(), meas)
+  doAssert t.nodes[t.findNode("tbA:tab:1")].styleNormal.bgColor == th.accent
+  doAssert t.nodes[t.findNode("tbA:tab:0")].styleNormal.bgColor == th.bgElevated
+  doAssert t.tapId("nbA:tab:0")
+  doAssert t.retained["nbA"].tabIndex == 0'i32
+  t.pumpWidget(buildTabs(), meas)
+  doAssert t.nodes[t.findNode("nbA:tab:0")].styleNormal.bgColor == th.accent
+  doAssert t.tapId("nrA:tab:1")
+  doAssert t.retained["nrA"].tabIndex == 1'i32
+  t.pumpWidget(buildTabs(), meas)
+  doAssert t.nodes[t.findNode("nrA:tab:1")].styleNormal.bgColor == th.accent
+  doAssert t.nodes[t.findNode("nrA:tab:0")].styleNormal.bgColor.a == 0'u8
+  doAssert t.tapId("sgA:opt:0")
+  doAssert t.retained["sgA"].tabIndex == 0'i32
+  t.pumpWidget(buildTabs(), meas)
+  doAssert t.nodes[t.findNode("sgA:opt:0")].styleNormal.bgColor == th.accent
+  doAssert t.nodes[t.findNode("sgA:opt:1")].styleNormal.bgColor == th.bgElevated
+  ## TabView reads/writes retained tabIndex; direct retained write emits no event.
+  let before = changes
+  t.retained["tvA"].tabIndex = 1'i32
+  t.pumpWidget(buildTabs(), meas)
+  doAssert t.findNode("tvA1") >= 0 and t.findNode("tvA0") < 0
+  doAssert changes == before
+  doAssert t.tapId("tbA:tab:2")
+  t.pumpWidget(buildTabs(), meas)
+  doAssert t.retained["tbA"].tabIndex == 2'i32
+
 proc runAuditScrollTests*() =
   testScrollShiftsSubtree()
   testScrollAndSelectPersistence()
   testScrollPhysicsGridAndPickers()
-  echo "test_audit_scroll.nim passed (ancestor wheel routing, subtree shift, scroll range, select persistence, IMP-24)."
+  testRetainedTabNavSelection()
+  echo "test_audit_scroll.nim passed (ancestor wheel routing, subtree shift, scroll range, select persistence, IMP-24, retained tabs/nav)."
 
 when isMainModule:
   runAuditScrollTests()

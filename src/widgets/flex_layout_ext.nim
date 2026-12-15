@@ -1,13 +1,13 @@
 ## Parity layout branches extracted from flex_layout.nim (Phase 2/21) to keep
 ## every file under the 350-line soft cap. Layer 2.5 (widgets): pure only.
-## Notes: baseline alignment (`caaBaseline` / `wkBaseline`) falls back to a
-## top offset because `TextMeasurer` is width-only (no baseline metric) —
-## deferred, see the parity matrix in docs/13; `wkFittedBox` scaling by
+## Baseline alignment (`caaBaseline` / `wkBaseline`) uses ADR-016
+## `TextMetricsMeasurer` when supplied and EM proportions otherwise; `wkBaseline`
+## applies its padding consistently with `baselineOf`. `wkFittedBox` scaling by
 ## `BoxFit` is a draw-time concern, layout keeps the child's natural size.
 
 import std/[math, tables]
 import contracts/[geometry, i18n_types, nodes, style]
-import core/[document_view, i18n]
+import core/i18n
 import ./[constraints, flex_leaf, theme, widget_types]
 
 type
@@ -123,11 +123,9 @@ proc intrinsicSize(w: Widget; measure: TextMeasurer; store: I18nStore): Size =
                 h: if w.hasExplicitHeight(): w.fixedH else: 120.0'f32)
   of wkDocument:
     if w.hasExplicitHeight(): return Size(w: 320.0'f32, h: w.fixedH)
-    var tmp = DocViewState()
     let availW = max(16.0'f32, 320.0'f32 - st.padding.left - st.padding.right)
-    discard ensureDocLayout(tmp, w.docBlocks, availW, w.docStyles, ldLtr,
-                            w.docBlocksVersion, w.docStyleKey, measure)
-    let natH = tmp.totalHeight + st.padding.top + st.padding.bottom
+    let contentH = docContentHeight(w, availW, measure)
+    let natH = contentH + st.padding.top + st.padding.bottom
     return Size(w: 320.0'f32, h: if natH > 0.0'f32: natH else: 120.0'f32)
   of wkVirtualList:
     let rh = max(16.0'f32, w.listRowHeight)
@@ -310,14 +308,16 @@ proc layoutParityKind*(w: Widget; path: string; aid: string; ec: BoxConstraints;
     let sz = constrain(ec, Size())
     return (true, LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h)))
   of wkBaseline:
-    # wkBaseline passthrough: top-aligned fallback (width-only measurer).
+    # Baseline-aligned wrapper: applies padding to the child (matching baselineOf).
     if w.children.len > 0 and w.children[0].visible:
       var ch = recurse(w.children[0], path & "_0", loose(Unbounded, Unbounded),
                          measure, store, bakedScreens)
-      ch.rect.x = 0.0'f32; ch.rect.y = 0.0'f32
-      let sz = constrain(ec, Size(w: ch.rect.w, h: ch.rect.h))
+      ch.rect.x = w.padding.left; ch.rect.y = w.padding.top
+      let sz = constrain(ec, Size(w: ch.rect.w + w.padding.left + w.padding.right,
+                                  h: ch.rect.h + w.padding.top + w.padding.bottom))
       return (true, LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h), children: @[ch]))
-    let sz = constrain(ec, Size())
+    let sz = constrain(ec, Size(w: w.padding.left + w.padding.right,
+                                h: w.padding.top + w.padding.bottom))
     return (true, LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h)))
   of wkOffstage:
     if w.offstage:

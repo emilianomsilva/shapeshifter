@@ -25,7 +25,7 @@ proc clampVirtualListState(n: var InteractiveNode; hostH: float32) =
   let rh = max(16.0'f32, n.viewport.rowHeight)
   let m = computeVirtualListMetrics(Rect(w: n.rect.w, h: hostH), rh, n.list.itemCount, n.list.scrollY,
                                     if n.viewport.scrollbarWidth > 0.0'f32: n.viewport.scrollbarWidth else: ScrollbarWidth)
-  n.list.scrollY = clamp(n.list.scrollY, 0.0'f32, m.maxScroll)
+  n.list.scrollY = clampScrollOffset(n.list.scrollY, m.maxScroll, n.list.physics)
   if n.list.selectedIndex >= n.list.itemCount: n.list.selectedIndex = NoRow
   if n.list.hoveredIndex >= n.list.itemCount: n.list.hoveredIndex = NoRow
 
@@ -115,6 +115,18 @@ proc reconcileTextAndCheckProps*(n: var InteractiveNode; id, propText: string; p
       n.list.scrollTargetY = st.listScrollTargetY
       n.list.scrollTargetX = st.listScrollTargetX
       n.list.hasScrollTarget = st.listHasScrollTarget
+      if n.list.isPageView:
+        let pageW = max(1.0'f32, n.rect.w)
+        let maxPage = max(0'i32, n.list.itemCount - 1'i32)
+        var pIdx = if st.hasPageCtrlInit: st.pageIdx else: n.list.pageIndex
+        pIdx = clamp(pIdx, 0'i32, maxPage)
+        n.list.pageIndex = pIdx
+        n.list.scrollX = float32(pIdx) * pageW
+        n.list.scrollTargetX = n.list.scrollX
+        n.list.hasScrollTarget = false
+        n.list.draggingPage = false
+      else:
+        n.list.scrollX = st.scrollX
       if n.list.itemCount > 0:
         clampVirtualListState(n, n.rect.h)
     st.unmountHook = unmountHook # latest closure wins; mount fired at creation
@@ -185,10 +197,11 @@ proc syncRetainedState*(nodes: openArray[InteractiveNode]; retained: var Retaine
   ## and nkPanel animated-opacity entries) by explicit `dt` seconds.
   var animKeys: seq[string] = @[]
   for k, v in retained.pairs:
-    if v.animActive: animKeys.add(k)
+    if v.animActive or (v.hasCtrlInit and v.ctrlPlaying): animKeys.add(k)
   for k in animKeys:
     var stA = retained[k]
     stepAnimState(stA, dt)
+    stepRetainedController(stA, dt)
     retained[k] = stA
   for n in nodes:
     if n.kind in {nkButton, nkTextInput, nkTextArea, nkViewport, nkTable, nkCheckbox, nkRadio, nkSelect, nkSlider, nkSwitch, nkDocument} and
@@ -212,6 +225,10 @@ proc syncRetainedState*(nodes: openArray[InteractiveNode]; retained: var Retaine
         st.listScrollTargetY = n.list.scrollTargetY
         st.listScrollTargetX = n.list.scrollTargetX
         st.listHasScrollTarget = n.list.hasScrollTarget
+        st.scrollX = n.list.scrollX
+        if n.list.isPageView:
+          st.pageIdx = n.list.pageIndex
+          st.hasPageCtrlInit = true
       if n.kind == nkTable:
         st.tableRows = n.tableState.rows
         st.hasTableInit = true
@@ -308,29 +325,27 @@ proc emitPostChildChrome*(w: Widget; ln: LaidOutNode; theme: ThemeData;
                             outNodes: var seq[InteractiveNode]) =
   ## --- Post-child chrome nodes (drawn on top, parented to this widget) ---
   if w.kind == wkExpansionTile and ln.children.len > 0:
-    ## AUDIT §5.2: disclosure chevron at the header's right edge; retained
-    ## `expanded` mirrors the laid-out body presence (apps flip the
-    ## initiallyExpanded prop on rebuild, Flutter-style).
+    ## Retained `expanded` drives body layout (WF-06); chevron is a clickable
+    ## button toggling the retained state via applyRetainedWidgetEvents.
     let hdr = ln.children[0]
-    let expandedNow = ln.children.len > 1
+    let expandedNow = w.expandedInit and ln.children.len > 1
     let chevRect = Rect(x: ln.rect.x + ln.rect.w - 28.0'f32, y: hdr.rect.y,
                         w: 24.0'f32, h: min(24.0'f32, hdr.rect.h))
     var chev = InteractiveNode(
-      id: ln.autoId & ":chevron", kind: nkPanel, zOrder: int32(outNodes.len),
+      id: ln.autoId & ":chevron", kind: nkButton, zOrder: int32(outNodes.len),
       parentClipId: nextClip, parentId: ln.autoId, baseRect: chevRect, rect: chevRect,
       visible: true, baseVisible: true, text: (if expandedNow: "▾" else: "▸"),
       displayText: (if expandedNow: "▾" else: "▸"), textVAlign: tvCenter,
+      cursor: ckPointer, excludeSemantics: true,
       styleNormal: baseVisualStyle(theme, Color(), Color(), theme.textMain, 400'i32,
                                    14.0'f32, 0.0'f32, 0.0'f32, EdgeInsets(), taCenter))
     chev.icon = emptyIconSpec()
     outNodes.add(chev)
-    if ln.autoId in retained:
-      var stE = retained[ln.autoId]
-      stE.expanded = expandedNow; stE.seenInFrame = true
-      retained[ln.autoId] = stE
-    else:
-      retained[ln.autoId] = RetainedWidgetState(ownerScope: ownerScope, expanded: expandedNow,
-                                                seenInFrame: true)
+    var stE = if ln.autoId in retained: retained[ln.autoId]
+              else: RetainedWidgetState(ownerScope: ownerScope)
+    stE.ownerScope = ownerScope
+    stE.expanded = expandedNow; stE.hasExpandedInitR = true; stE.seenInFrame = true
+    retained[ln.autoId] = stE
   if w.kind == wkTabBar and ln.children.len > 0:
     ## AUDIT §5.2: sliding-style active underline under the selected tab
     ## (drawn at the selected tab's final rect; transitions animate it via
@@ -387,7 +402,10 @@ proc emitPostChildChrome*(w: Widget; ln: LaidOutNode; theme: ThemeData;
                            closedTransform: Transform2D(translateX: 0.0'f32, translateY: 4.0'f32,
                                                         scaleX: 0.95'f32, scaleY: 0.95'f32,
                                                         rotationRad: 0.0'f32, originX: 0.0'f32, originY: 0.0'f32)),
-      overlayInitialOpen: (if w.hasOverlayOpen: w.overlayOpen else: false),
+      overlayInitialOpen: (if ln.autoId in retained and retained[ln.autoId].hasOverlayInit:
+                             retained[ln.autoId].overlayOpenR
+                           elif w.hasOverlayOpen: w.overlayOpen
+                           else: false),
       styleNormal: baseVisualStyle(theme, theme.bgElevated, theme.border, theme.textMain,
                                    500'i32, 12.0'f32, 0.0'f32, theme.radiusSm,
                                    EdgeInsets(top: 2.0'f32, right: 8.0'f32, bottom: 2.0'f32, left: 8.0'f32),

@@ -20,7 +20,8 @@ proc mountWidgetsInViewport*(screen: var ScreenIR; viewportId: string; root: Wid
                                retained: var RetainedStateStore; inputState: var UiInputState;
                                events: var seq[UiEvent]; measure: TextMeasurer;
                                store = initI18nStore(); theme = defaultDarkTheme();
-                               bakedScreens = initTable[string, ScreenIR]()) =
+                               bakedScreens = initTable[string, ScreenIR]();
+                               metrics: TextMetricsMeasurer = nil) =
   ## Mounts a declarative Flutter-style widget subtree inside a baked HTML data-viewport box.
   var kept: seq[InteractiveNode] = @[]
   for i in 0 .. screen.nodes.high:
@@ -40,7 +41,8 @@ proc mountWidgetsInViewport*(screen: var ScreenIR; viewportId: string; root: Wid
   )
   var mounted: seq[InteractiveNode] = @[]
   reconcileAndLayout(root, vpRect.w, vpRect.h, retained, mounted, mountInput, events,
-                     measure, store, theme, bakedScreens, ownerScope = viewportId, rootPath = "__w_" & viewportId)
+                     measure, store, theme, bakedScreens, ownerScope = viewportId,
+                     rootPath = "__w_" & viewportId, metrics = metrics)
   if not focOut: inputState.focusedId = mountInput.focusedId
   if not actOut: inputState.activeId = mountInput.activeId
   if not hovOut: inputState.hoveredId = mountInput.hoveredId

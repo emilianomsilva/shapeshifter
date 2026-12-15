@@ -10,7 +10,6 @@ import core/[animator, draw_builder, frame_step, gesture_recognizers, icon_fallb
 import backends/[font_config, font_stb, platform_native, render_backend, render_gl]
 import widgets/widgets
 import ./[bootstrap, icon_setup, native_popup_host, showcase_3d_ext]
-
 type
   ShowcaseApp = ref object
     screen: ScreenIR
@@ -23,6 +22,7 @@ type
     router: WidgetEventRouter
     tracker: GestureTracker
     layoutRects: Table[string, Rect]
+    docHosts: Table[string, DocViewHost]
     currentTree: Widget
     useLight: bool
     prevLight: bool
@@ -46,13 +46,10 @@ type
     fpsSmooth: float32
     nativePop: NativePopup
     popupHost: NativePopupHost
-
 proc themeOf(app: ShowcaseApp): ThemeData =
   result = if app.useLight: defaultLightTheme() else: defaultDarkTheme()
-
 proc section(app: ShowcaseApp; id, title: string; body: seq[Widget]): Widget =
   showcaseSection(id, title, app.themeOf(), body)
-
 proc buildTree(app: ShowcaseApp): Widget =
   let th = app.themeOf()
   let stext = proc (id, t: string): Widget = text(id = id, text = t, theme = th)
@@ -288,6 +285,8 @@ proc stepShowcaseFrame(app: var ShowcaseApp; keyEv: TextInputEvent; clip: Clipbo
   let stepped = stepCoreFrameWithOverlays(app.screen, app.overlays, app.animator,
                                           app.input, keyEv, clip, dt, measure, winH, app.events)
   result = stepped.navHandled or stepped.formsChanged or stepped.viewportsChanged or stepped.consumedOverlay
+  app.docHosts = stepDocumentWidgets(app.screen.nodes, app.retained, app.input, app.events, measure, keyEv = keyEv)
+  applyRetainedWidgetEvents(app.screen.nodes, app.retained, app.events)
   syncRetainedState(app.screen.nodes, app.retained, app.input.hoveredId, dt)
   stepAnimations(app.animator, app.screen, app.input, app.overlays.openIds, dt)
   if hasActiveAnimations(app.animator):
@@ -328,8 +327,13 @@ proc stepShowcaseFrame(app: var ShowcaseApp; keyEv: TextInputEvent; clip: Clipbo
         app.statusText = "Popup item: " & tid[10 .. ^1]
         app.showPopup = false
         result = true
+    of evOverlayClose:
+      if ev.targetId == "dlg": app.showDialog = false
+      elif ev.targetId == "sheet": app.showSheet = false
+      elif ev.targetId == "popm": app.showPopup = false
+      result = true
     of evChange, evMouseEnter, evMouseLeave, evFocus, evBlur, evSubmit, evListSelect,
-       evOverlayOpen, evOverlayClose, evLinkClick, evTap, evDoubleTap, evLongPress,
+       evOverlayOpen, evLinkClick, evTap, evDoubleTap, evLongPress,
        evPanStart, evPanUpdate, evPanEnd, evScaleUpdate, evPointerMove, evPointerCancel:
       discard
   if app.events.len > 0:
@@ -357,7 +361,7 @@ proc runShowcaseApp() =
     retained: initRetainedStore(), input: UiInputState(caretVisible: true),
     events: newSeqOfCap[UiEvent](32), cmds: newSeqOfCap[DrawCmd](512),
     router: initWidgetEventRouter(), tracker: initGestureTracker(),
-    layoutRects: initTable[string, Rect](), statusText: "Ready — scroll, type, Tab through controls, try the overlays",
+    layoutRects: initTable[string, Rect](), docHosts: initTable[string, DocViewHost](), statusText: "Ready — scroll, type, Tab through controls, try the overlays",
     animCtrl: initAnimationController(2.4'f32), anim3d: true, waveMesh: buildWaveTerrainMesh(18'i32, 0.25'f32))
   app.animator.reducedMotion = boot.appearance.reducedMotion
   registerAppIcons(app.screen)
@@ -373,7 +377,6 @@ proc runShowcaseApp() =
   echo "[gpu] active backend=", app.backendName
   defer: rb.destroy(); closePopup(app.nativePop); closeNativePopupHost(app.popupHost)
   rb.registerImages(app.screen.images)
-
   var keyEv = TextInputEvent()
   var dt = 0.016'f32
   var hadInput = false
@@ -381,14 +384,12 @@ proc runShowcaseApp() =
   var needsRedraw = true
   var nodes: seq[InteractiveNode] = @[]
   var scratch: seq[UiEvent] = @[]
-
   while true:
     let sz = plat.getSizes()
     let resized = sz.logicalW != prevW or sz.logicalH != prevH
     if resized:
       prevW = sz.logicalW; prevH = sz.logicalH
       needsRedraw = true
-
     if needsRedraw:
       var th = app.themeOf()
       applyOsAppearance(th, app.animator, boot.appearance)
@@ -400,6 +401,7 @@ proc runShowcaseApp() =
                          app.retained, nodes, app.input, scratch, measure,
                          theme = th, layoutRects = addr app.layoutRects, metrics = metrics)
       app.screen.nodes = nodes
+      app.docHosts = collectDocumentHosts(app.screen.nodes, app.retained, measure, ldLtr)
       app.screen.backgroundColor = th.bgApp
       app.screen.refW1 = float32(sz.logicalW)
       app.screen.refH1 = float32(sz.logicalH)
@@ -410,7 +412,7 @@ proc runShowcaseApp() =
         app.prevLight = app.useLight
       buildFrameDrawCmds(app.screen, app.input, initTable[string, seq[string]](),
                          app.animator, app.overlays, measure, app.cmds,
-                         float32(sz.logicalW), float32(sz.logicalH))
+                         float32(sz.logicalW), float32(sz.logicalH), docHosts = app.docHosts)
       var sc3d: seq[tuple[frame: Scene3DFrame, clipRect: Rect]] = @[]
       for vp in collectScene3DViewports(app.screen.nodes):
         let clipR = if "pageScrollF" in app.layoutRects: intersectRect(vp.rect, app.layoutRects["pageScrollF"]) else: vp.rect
@@ -418,7 +420,6 @@ proc runShowcaseApp() =
           sc3d.add((frame: vp.frame, clipRect: clipR))
       rb.renderFrame(plat, sz.logicalW, sz.logicalH, sz.drawableW, sz.drawableH, th.bgApp, app.cmds, sc3d)
       needsRedraw = false
-
     let timeoutMs = if app.anim3d or hasActiveAnimations(app.animator) or app.animCtrl.playing or
                        app.input.focusedId.len > 0: 16'i32
                     else: 100'i32
@@ -440,6 +441,5 @@ proc runShowcaseApp() =
     if app.wantClose: break
     plat.syncCursor(app.input.hoveredId, app.screen.nodes)
     plat.syncIme(app.input.focusedId, app.screen.nodes)
-
 when isMainModule:
   runShowcaseApp()

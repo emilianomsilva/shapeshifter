@@ -182,6 +182,13 @@ type
     semExcluded*: bool        ## excludeSemantics: layout stays, a11y tree skips
     imgId*: string            ## wkImage baked asset id
     initialRoute*: string     ## wkNavigator initial route id
+    pages*: seq[Widget]       ## wkPageView/wkCarousel/wkTabView full page list
+    pageIndex*: int32         ## wkPageView/wkCarousel initial page prop
+    animBuilder*: proc (v: float32): Widget {.closure.} ## wkAnimatedBuilder live builder
+    ctrlValue*: float32       ## controller snapshot at construction
+    ctrlElapsed*: float32
+    ctrlPlaying*: bool
+    ctrlCurve*: int32
     hasTabSel*: bool          ## wkTabBar/TabView selected index present
     tabSel*: int32            ## selected tab index prop
     expandedInit*: bool       ## wkExpansionTile initial expansion
@@ -191,11 +198,6 @@ type
     rangeLo*: float32         ## wkRangeSlider low thumb value
     rangeHi*: float32         ## wkRangeSlider high thumb value
     circular*: bool           ## wkProgress circular arc mode
-    dateY*: int32             ## wkDatePicker selected year
-    dateM*: int32             ## wkDatePicker selected month 1..12
-    dateD*: int32             ## wkDatePicker selected day 1..31
-    hour*: int32              ## wkTimePicker hour 0..23
-    minute*: int32            ## wkTimePicker minute 0..59
     snapKind*: int32          ## wkSnapshot: 0 loading, 1 data, 2 error
     skipFocus*: bool          ## focus traversal opt-out
     focusGroup*: string       ## wkFocusScope group id
@@ -254,6 +256,24 @@ type
     pageIdx*: int32           ## wkPageView / wkCarousel current page
     tabIndex*: int32          ## wkTabBar/wkTabView selected index (-1 = none)
     expanded*: bool           ## wkExpansionTile expansion state
+    hasPageCtrlInit*: bool    ## pageIdx initialized from widget prop
+    hasTabInit*: bool         ## tabIndex initialized from widget prop
+    hasExpandedInitR*: bool   ## expanded initialized from widget prop
+    switcherChildId*: string  ## wkAnimatedSwitcher current child key (was routeResult)
+    overlayOpenR*: bool       ## overlay open state owned by retained reconciler
+    hasOverlayInit*: bool     ## overlayOpenR initialized from prop
+    # ---- wkAnimatedBuilder retained controller (WF-05) ----
+    ctrlValue*: float32
+    ctrlElapsed*: float32
+    ctrlDuration*: float32
+    ctrlPlaying*: bool
+    ctrlCurve*: int32
+    hasCtrlInit*: bool
+    ctrlPropValue*: float32
+    ctrlPropElapsed*: float32
+    ctrlPropDuration*: float32
+    ctrlPropPlaying*: bool
+    ctrlPropCurve*: int32
     rangeLo*: float32         ## wkRangeSlider low thumb (retained across rebuilds)
     rangeHi*: float32         ## wkRangeSlider high thumb
     animWFrom*, animWTo*: float32   ## wkAnimatedContainer size channels

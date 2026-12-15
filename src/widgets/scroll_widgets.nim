@@ -42,7 +42,7 @@ proc pageView*(id: string; pageIndex: int32; pages: seq[Widget];
   let sn = baseVisualStyle(theme, theme.bgSurface, theme.border, theme.textMain,
                            400'i32, 0.0'f32, 1.0'f32, theme.radiusMd)
   Widget(id: id, kind: wkPageView, fixedW: fixedW, fixedH: fixedH,
-         styleNormal: sn, hasExplicitStyle: true,
+         styleNormal: sn, hasExplicitStyle: true, pages: pages, pageIndex: pageIndex,
          listItemCount: int32(pages.len), scrollPhys: spClamping, axis: axis,
          accentColor: theme.accent, visible: true, children: ch)
 

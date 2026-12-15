@@ -2,7 +2,7 @@
 ## Layer 2.5 (widgets): imports contracts/*, ./widget_types, std/[json, strutils] ONLY.
 
 import std/[json, math, strutils]
-import contracts/[geometry, nodes, style]
+import contracts/[geometry, nodes, style, typography_types]
 import ./widget_types
 
 type
@@ -302,6 +302,64 @@ proc remapStyleForTheme(st: var VisualStyle; th: ThemeData; hoverShift, activeSh
     st.gradient.stops[0].color = th.bgSurface
     st.gradient.stops[^1].color = th.bgElevated
 
+proc remapThemeForeground(c: Color; th: ThemeData): Color =
+  ## Maps baked/theme-colored span text toward the active ThemeData palette.
+  if c.a < 16'u8: return th.textMain
+  if isDangerRedFill(c): return th.danger
+  if isSaturatedBrandFill(c):
+    if int(c.g) > int(c.r) + 24 and int(c.g) > int(c.b) + 8: return th.success
+    return th.accent
+  if int(c.r) > int(c.b) + 48 and int(c.g) > int(c.b) + 24: return th.warning
+  result = th.textMain
+
+proc reskinSpans*(spans: var seq[RichSpan]; th: ThemeData) =
+  ## Reskins rich-text span colors and code/explicit pills to theme tokens.
+  for i in 0 ..< spans.len:
+    if spans[i].hasColor:
+      spans[i].color = remapThemeForeground(spans[i].color, th)
+    if spans[i].code:
+      spans[i].hasBgColor = true
+      spans[i].bgColor = th.bgElevated
+    elif spans[i].hasBgColor:
+      if isDangerRedFill(spans[i].bgColor): spans[i].bgColor = th.danger
+      elif isSaturatedBrandFill(spans[i].bgColor): spans[i].bgColor = th.accent
+      else: spans[i].bgColor = th.bgElevated
+
+proc reskinDocStyle(st: VisualStyle; th: ThemeData; bg: Color): VisualStyle =
+  result = st
+  result.selectionColor = th.selectionColor
+  result.textColor = if st.textColor.a > 0'u8: remapThemeForeground(st.textColor, th)
+                     else: th.textMain
+  if st.bgColor.a > 0'u8: result.bgColor = bg
+  if st.borderColor.a > 0'u8: result.borderColor = th.border
+  if st.hasEdgeBorders:
+    if st.edgeColors.top.a > 0'u8: result.edgeColors.top = th.border
+    if st.edgeColors.right.a > 0'u8: result.edgeColors.right = th.border
+    if st.edgeColors.bottom.a > 0'u8: result.edgeColors.bottom = th.border
+    if st.edgeColors.left.a > 0'u8: result.edgeColors.left = th.border
+
+proc reskinDocStyles*(styles: DocStyles; th: ThemeData): DocStyles =
+  ## Reskins a document style policy (body/heading/code/quote + table/rule).
+  result = styles
+  result.body = reskinDocStyle(styles.body, th, th.bgSurface)
+  result.heading = reskinDocStyle(styles.heading, th, th.bgSurface)
+  result.code = reskinDocStyle(styles.code, th, th.bgElevated)
+  result.quote = reskinDocStyle(styles.quote, th, th.bgSurface)
+  if styles.hasBorderColor: result.borderColor = th.border
+  if styles.hasTableHeaderBg: result.tableHeaderBg = th.bgElevated
+  if styles.hasRuleColor: result.ruleColor = th.border
+
+proc reskinDocBlocks*(blocks: seq[DocBlock]; th: ThemeData): seq[DocBlock] =
+  ## Reskins inline span colors across document blocks and table cells.
+  result = @[]
+  for blk in blocks:
+    var b = blk
+    reskinSpans(b.spans, th)
+    for ri in 0 ..< b.rows.len:
+      for ci in 0 ..< b.rows[ri].cells.len:
+        reskinSpans(b.rows[ri].cells[ci], th)
+    result.add(b)
+
 proc applyThemeToScreen*(screen: var ScreenIR; theme: ThemeData) =
   ## Re-skins baked HTML/CSS ScreenIR nodes consistently with Light or Dark ThemeData.
   screen.backgroundColor = theme.bgApp
@@ -320,8 +378,10 @@ proc applyThemeToScreen*(screen: var ScreenIR; theme: ThemeData) =
     elif screen.nodes[i].kind == nkTextArea:
       screen.nodes[i].textArea.lineNumberBgColor = theme.bgElevated
       screen.nodes[i].textArea.lineNumberColor = theme.textMuted
-    elif screen.nodes[i].kind in {nkCheckbox, nkRadio, nkSelect, nkSlider}:
+    elif screen.nodes[i].kind in {nkCheckbox, nkRadio, nkSelect, nkSlider, nkSwitch, nkProgress}:
       screen.nodes[i].form.accentColor = theme.accent
+    elif screen.nodes[i].kind in {nkRichText, nkDocument}:
+      reskinSpans(screen.nodes[i].spans, theme)
     elif screen.nodes[i].kind == nkTable:
       screen.nodes[i].table.headerBgColor = theme.bgElevated
       screen.nodes[i].table.headerTextColor = theme.textMain

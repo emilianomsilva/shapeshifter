@@ -390,11 +390,22 @@ proc layoutWidgetTree*(root: Widget; rootConstraints: BoxConstraints; measure: T
                        store = initI18nStore();
                        bakedScreens = initTable[string, ScreenIR]();
                        rootPath = "__w";
-                       metrics: TextMetricsMeasurer = nil): LaidOutNode =
+                       metrics: TextMetricsMeasurer = nil;
+                       retained: ptr RetainedStateStore = nil;
+                       direction: LayoutDirection = ldLtr): LaidOutNode =
   ## Runs Flutter 3-pass layout from rootConstraints and resolves window-space Rects.
-  ## `metrics` (ADR-016) enables true caaBaseline alignment; nil => estimated.
+  ## `metrics` (ADR-016) enables true caaBaseline alignment; nil uses the EM
+  ## fallback. `retained`/`direction` let `wkDocument` reuse its retained host
+  ## layout during intrinsic sizing (WF-13).
   let prevMetrics = currentTextMetrics
+  let prevRetained = currentRetainedStore
+  let prevDir = currentDocDirection
   currentTextMetrics = metrics
-  defer: currentTextMetrics = prevMetrics
+  currentRetainedStore = retained
+  currentDocDirection = direction
+  defer:
+    currentTextMetrics = prevMetrics
+    currentRetainedStore = prevRetained
+    currentDocDirection = prevDir
   result = layoutRel(root, rootPath, rootConstraints, measure, store, bakedScreens)
   shiftAbsoluteRects(result, 0.0'f32, 0.0'f32)

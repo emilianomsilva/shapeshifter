@@ -63,12 +63,13 @@ proc card*(id: string; child: Widget; theme = defaultDarkTheme()): Widget =
          children: @[padding(padAll(16.0'f32), child)])
 
 proc expansionTile*(id: string; header: Widget; body: Widget; initiallyExpanded = false;
-                    theme = defaultDarkTheme()): Widget =
+                    theme = defaultDarkTheme();
+                    onEvent: proc (ev: UiEvent) {.closure.} = nil): Widget =
   requireWidgetId(id, "expansionTile")
   let sty = baseVisualStyle(theme, theme.bgElevated, theme.border, theme.textMain,
                             400'i32, 0.0'f32, 1.0'f32, theme.radiusMd)
   Widget(id: id, kind: wkExpansionTile, fixedW: -1.0'f32, fixedH: -1.0'f32,
-         styleNormal: sty, hasExplicitStyle: true,
+         styleNormal: sty, hasExplicitStyle: true, onEvent: onEvent,
          expandedInit: initiallyExpanded, hasExpandedInit: true, visible: true,
          children: @[header, body])
 
@@ -97,7 +98,9 @@ proc carousel*(id: string; pageIndex: int32; pages: seq[Widget];
   if pageIndex >= 0'i32 and int(pageIndex) < pages.len:
     ch = @[pages[int(pageIndex)]]
   Widget(id: id, kind: wkCarousel, fixedW: fixedW, fixedH: fixedH,
-         listItemCount: int32(pages.len), visible: true, children: ch)
+         listItemCount: int32(pages.len), pages: pages,
+         pageIndex: pageIndex, axis: axHorizontal, scrollPhys: spClamping,
+         visible: true, children: ch)
 
 func isLeapYear(y: int32): bool {.inline.} =
   (y mod 4'i32 == 0'i32) and ((y mod 100'i32 != 0'i32) or (y mod 400'i32 == 0'i32))
@@ -178,7 +181,7 @@ proc datePicker*(id: string; year: int32; month: int32; day: int32;
                             400'i32, 0.0'f32, 1.0'f32, theme.radiusMd)
   Widget(id: id, kind: wkDatePicker, fixedW: -1.0'f32, fixedH: -1.0'f32,
          styleNormal: sty, hasExplicitStyle: true,
-         dateY: y, dateM: mo, dateD: dSel, accentColor: theme.accent, visible: true,
+         accentColor: theme.accent, visible: true,
          children: @[column(id = id & ":col", gap = 4.0'f32, padding = padAll(8.0'f32), children = colCh)])
 
 func twoDigit(v: int32): string {.inline.} =
@@ -233,5 +236,5 @@ proc timePicker*(id: string; hour: int32; minute: int32;
                             400'i32, 0.0'f32, 1.0'f32, theme.radiusMd)
   Widget(id: id, kind: wkTimePicker, fixedW: -1.0'f32, fixedH: -1.0'f32,
          styleNormal: sty, hasExplicitStyle: true,
-         hour: hSel, minute: mSel, accentColor: theme.accent, visible: true,
+         accentColor: theme.accent, visible: true,
          children: @[column(id = id & ":col", gap = 6.0'f32, padding = padAll(8.0'f32), children = colCh)])

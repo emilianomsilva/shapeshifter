@@ -16,7 +16,7 @@ proc runHybridApp() =
   let boot = initAppBootstrap()
   let font = boot.font
   let measure = boot.measure
-  var app = initHybridApp(HybridIr, MainCardIr, EnCat, PtCat, measure)
+  var app = initHybridApp(HybridIr, MainCardIr, EnCat, PtCat, measure, boot.metrics)
   app.animator.reducedMotion = boot.appearance.reducedMotion
   registerAppIcons(app.screen)
 

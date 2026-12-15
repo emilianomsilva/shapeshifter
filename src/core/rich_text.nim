@@ -77,7 +77,7 @@ proc pushRichChunk(tk: Token; chunk: string; chunkW, maxW: float32;
   lineWidths[^1] += chunkW
 
 proc appendTokenOrSplit(tk: Token; maxW: float32; style: VisualStyle;
-                              measure: TextMeasurer;
+                              dir: LayoutDirection; measure: TextMeasurer;
                               lines: var seq[seq[RichFragment]];
                               lineWidths: var seq[float32]) =
   let fw = if tk.span.bold: max(700'i32, style.fontWeight) else: style.fontWeight
@@ -90,7 +90,7 @@ proc appendTokenOrSplit(tk: Token; maxW: float32; style: VisualStyle;
 
   let w = measure(tk.text, style.fontSize, fw, tk.span.code) + padCode
   if tk.isSpace or w <= maxW:
-    pushRichChunk(tk, tk.text, w, maxW, style, ldLtr, col, defCodeBg, lines, lineWidths)
+    pushRichChunk(tk, tk.text, w, maxW, style, dir, col, defCodeBg, lines, lineWidths)
     return
   # Grapheme-break oversized non-space token so long URLs/words wrap cleanly.
   let totalRunes = int32(tk.text.runeLen)
@@ -103,14 +103,14 @@ proc appendTokenOrSplit(tk: Token; maxW: float32; style: VisualStyle;
     if cw > maxW and cur.byteIdx > chunkStart:
       let piece = tk.text[chunkStart ..< cur.byteIdx]
       pushRichChunk(tk, piece, measure(piece, style.fontSize, fw, tk.span.code) + padCode,
-                    maxW, style, ldLtr, col, defCodeBg, lines, lineWidths)
+                    maxW, style, dir, col, defCodeBg, lines, lineWidths)
       chunkStart = cur.byteIdx
     else:
       cur = nextStep.cursor
   if chunkStart < tk.text.len:
     let piece = tk.text[chunkStart .. ^1]
     pushRichChunk(tk, piece, measure(piece, style.fontSize, fw, tk.span.code) + padCode,
-                  maxW, style, ldLtr, col, defCodeBg, lines, lineWidths)
+                  maxW, style, dir, col, defCodeBg, lines, lineWidths)
 
 type
   RichCacheKey = object
@@ -168,7 +168,7 @@ proc layoutRichSpans*(spans: openArray[RichSpan]; box: Rect; style: VisualStyle;
     let padCode = if tk.span.code: 6.0'f32 else: 0.0'f32
     let w = measure(tk.text, style.fontSize, fw, tk.span.code) + padCode
     if not tk.isSpace and w > maxW:
-      appendTokenOrSplit(tk, maxW, style, measure, lines, lineWidths)
+      appendTokenOrSplit(tk, maxW, style, dir, measure, lines, lineWidths)
       continue
     if lines[^1].len > 0 and not tk.isSpace and lineWidths[^1] + w > maxW:
       lines.add(@[])

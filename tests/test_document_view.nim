@@ -3,9 +3,9 @@
 ## Headless: deterministic mock measurer (runeLen * fontSize * 0.5), so at
 ## body 16pt/20pt one rune is 8px and one line is 20px high exactly.
 
-import std/math
+import std/[math, unicode]
 import contracts/[draw_cmd, geometry, nodes, style, typography_types]
-import core/document_view
+import core/[document_view, rich_text]
 import ./mocks/mock_backends
 
 const
@@ -388,6 +388,31 @@ proc testEmptyDocAndScrollSync() =
   doAssert near(syncDocScroll(50.0'f32, 100.0'f32, 100.0'f32, 50.0'f32,
                               150.0'f32), 0.0'f32)
 
+proc testRichRtlSplitDirection() =
+  ## WF-18: oversized-token split must reorder with the enclosing direction,
+  ## not hardcoded ldLtr.
+  let meas = makeMockTextMeasurer()
+  let tok = "abcالعربيةxyz"
+  let spans = @[RichSpan(text: tok)]
+  var style = VisualStyle(fontSize: 10.0'f32, lineHeight: 12.5'f32,
+                          fontWeight: 400'i32, textColor: Black)
+  style.padding = EdgeInsets()
+  let box = Rect(x: 0.0'f32, y: 0.0'f32, w: 35.0'f32, h: 100.0'f32)
+  let fr = layoutRichSpans(spans, box, style, ldRtl, meas)
+  let fl = layoutRichSpans(spans, box, style, ldLtr, meas)
+  doAssert fr.len >= 2 and fl.len >= 2
+  var sR = ""
+  var sL = ""
+  for f in fr: sR.add(f.text)
+  for f in fl: sL.add(f.text)
+  doAssert sR != sL, "RTL split path must reorder with RTL base direction"
+  let arabic = "العربيةالعربيةالعربية"
+  let frA = layoutRichSpans(@[RichSpan(text: arabic)], box, style, ldRtl, meas)
+  doAssert frA.len >= 2
+  var aTxt = ""
+  for f in frA: aTxt.add(f.text)
+  doAssert aTxt.runeLen == arabic.runeLen
+
 proc runDocumentViewTests*() =
   testCacheReuseAndInvalidation()
   testBlockHeightsSum()
@@ -399,7 +424,8 @@ proc runDocumentViewTests*() =
   testCodeWrapFlagAndUtf8()
   testImageTableEmission()
   testEmptyDocAndScrollSync()
-  echo "test_document_view.nim passed (cache, heights, virtualization, anchors, links, RTL, code wrap)."
+  testRichRtlSplitDirection()
+  echo "test_document_view.nim passed (cache, heights, virtualization, anchors, links, RTL, code wrap, rich RTL split)."
 
 when isMainModule:
   runDocumentViewTests()

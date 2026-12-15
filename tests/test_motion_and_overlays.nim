@@ -197,11 +197,74 @@ proc testGestureArena() =
   gt.updateGestures(gi, 0.016'f32, "card1", gEvs)
   doAssert gt.arenaWinner == "tap"
 
+proc testMultiPointerAndExternalArena() =
+  ## External member registration survives press reset and participates in
+  ## arbitration (WF-14).
+  var tracker = initGestureTracker()
+  var rejected = 0
+  let ext = GestureArenaMember(id: "externalDrag",
+    onAccept: proc (p: int32) = discard p,
+    onReject: proc (p: int32) = (discard p; inc rejected))
+  let entry = tracker.registerArenaMember(0'i32, ext)
+  discard entry
+  var evs: seq[UiEvent] = @[]
+  updateGestures(tracker, UiInputState(mouseX: 50.0'f32, mouseY: 50.0'f32,
+    prevMouseX: 50.0'f32, prevMouseY: 50.0'f32, mouseDown: true,
+    mouseJustPressed: true), 0.016'f32, "cardX", evs)
+  doAssert tracker.arena != nil and 0'i32 in tracker.arena.arenas
+  var foundExt = false
+  for m in tracker.arena.arenas[0'i32].members:
+    if m.id == "externalDrag": foundExt = true
+  doAssert foundExt, "external arena member lost on press reset"
+  updateGestures(tracker, UiInputState(mouseX: 50.0'f32, mouseY: 50.0'f32,
+    prevMouseX: 50.0'f32, prevMouseY: 50.0'f32, mouseDown: false,
+    mouseJustReleased: true), 0.016'f32, "cardX", evs)
+  doAssert rejected == 1 and tracker.arenaWinner == "tap"
+  ## Registration persists across the next press too.
+  tracker.resetGestureTracker()
+  let ext2 = GestureArenaMember(id: "ext2", onReject: proc (p: int32) = discard p)
+  discard tracker.registerArenaMember(0'i32, ext2)
+  updateGestures(tracker, UiInputState(mouseX: 50.0'f32, mouseY: 50.0'f32,
+    prevMouseX: 50.0'f32, prevMouseY: 50.0'f32, mouseDown: true,
+    mouseJustPressed: true), 0.016'f32, "cardX", evs)
+  var found2 = false
+  for m in tracker.arena.arenas[0'i32].members:
+    if m.id == "ext2": found2 = true
+  doAssert found2
+  ## Multi-pointer: pinch events identify secondary pointerId 1, and cancel
+  ## reports both active pointers.
+  var mt = initGestureTracker()
+  var mevs: seq[UiEvent] = @[]
+  updateGestures(mt, UiInputState(mouseX: 0.0'f32, mouseY: 0.0'f32,
+    prevMouseX: 0.0'f32, prevMouseY: 0.0'f32, mouseDown: true,
+    mouseJustPressed: true), 0.016'f32, "pinchT", mevs)
+  updateGestures(mt, UiInputState(mouseX: 0.0'f32, mouseY: 0.0'f32,
+    prevMouseX: 0.0'f32, prevMouseY: 0.0'f32, mouseDown: true, pointerCount: 2'i32,
+    secondX: 100.0'f32), 0.016'f32, "pinchT", mevs)
+  mevs.setLen(0)
+  updateGestures(mt, UiInputState(mouseX: 0.0'f32, mouseY: 0.0'f32,
+    prevMouseX: 0.0'f32, prevMouseY: 0.0'f32, mouseDown: true, pointerCount: 2'i32,
+    secondX: 150.0'f32), 0.016'f32, "pinchT", mevs)
+  var scaleEv: UiEvent
+  var sawScale = false
+  for ev in mevs:
+    if ev.kind == evScaleUpdate: scaleEv = ev; sawScale = true
+  doAssert sawScale and scaleEv.pointerId == 1'i32
+  mevs.setLen(0)
+  updateGestures(mt, UiInputState(mouseX: 0.0'f32, mouseY: 0.0'f32,
+    prevMouseX: 0.0'f32, prevMouseY: 0.0'f32, pointerCount: 2'i32,
+    pointerCancelled: true), 0.016'f32, "pinchT", mevs)
+  var cancelIds: seq[int32] = @[]
+  for ev in mevs:
+    if ev.kind == evPointerCancel: cancelIds.add(ev.pointerId)
+  doAssert cancelIds == @[0'i32, 1'i32]
+
 proc runMotionAndOverlayTests*() =
   testBezierTransitionsAndKeyframes()
   testOverlayTriggerTooltipEscAndRender()
   testGestureArena()
-  echo "test_motion_and_overlays.nim passed (bezier, retarget, keyframes, drawer/tooltip/Esc, CPU render)."
+  testMultiPointerAndExternalArena()
+  echo "test_motion_and_overlays.nim passed (bezier, retarget, keyframes, drawer/tooltip/Esc, gesture arena multi-pointer/external, CPU render)."
 
 when isMainModule:
   runMotionAndOverlayTests()

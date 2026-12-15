@@ -4,9 +4,11 @@
 
 import std/[json, strutils, tables, unicode]
 import contracts/[draw_cmd, events, geometry, i18n_types, nodes, reactive_types, style]
-import core/[class_deltas, interaction, ir_loader, reactive, split_dock]
+import core/[class_deltas, i18n, interaction, ir_loader, reactive, split_dock]
 import backends/[font_stb, render_software]
+import widgets/widgets
 import app/desk_state
+import ./mocks/mock_backends
 
 const
   QuantIr = staticRead("./fixtures/quant_desk_p12.ssir.json")
@@ -179,11 +181,47 @@ proc testDeskAppAndFramebufferParity() =
                              app.detachedCmds, font, app.detachedScreen.images)
   doAssert detSurf.countNonBg(app.detachedScreen.backgroundColor) > 600
 
+proc testSnapshotNotifierDirtyAndI18n() =
+  var n = newValueNotifier("initial")
+  doAssert not n.dirty and n.generation == 0'i32 and not n.consumeDirty()
+  n.setValue("ação")
+  doAssert n.dirty and n.generation == 1'i32 and n.consumeDirty()
+  doAssert not n.consumeDirty()
+  var b = newSnapshotBinding(n)
+  doAssert b.takeDirty() # initial loading snapshot pending
+  doAssert b.bindingSnapshot().kind == skLoading
+  n.setValue("€100 日本語")
+  doAssert b.takeDirty() and not b.takeDirty()
+  let snap = b.bindingSnapshot()
+  doAssert snap.kind == skData and snap.data == "€100 日本語"
+  doAssert b.generation == 1'i32
+  b.setBindingError("falhou")
+  doAssert b.takeDirty() and b.bindingSnapshot().kind == skError
+  doAssert b.bindingSnapshot().error == "falhou"
+  var nilB: SnapshotBinding[string]
+  doAssert not nilB.takeDirty() and nilB.bindingSnapshot().kind == skLoading
+  ## Snapshot loading label is i18n-first (state.loading).
+  let th = defaultDarkTheme()
+  let sl = snapshotString("snapI18n", loadingSnapshot[string](), th)
+  doAssert sl.children[0].children[1].i18nKey == "state.loading"
+  doAssert sl.children[0].children[1].text == "Loading..."
+  var store = initI18nStore("pt-BR", "pt-BR")
+  store.registerCatalog(parseLocaleCatalog(readFile("locales/pt-BR.json")))
+  var retained = initRetainedStore()
+  var nodes: seq[InteractiveNode] = @[]
+  var input = UiInputState()
+  var evs: seq[UiEvent] = @[]
+  reconcileAndLayout(sl, 300.0'f32, 100.0'f32, retained, nodes, input, evs,
+                     makeMockTextMeasurer(), store = store, theme = th)
+  let idx = findNodeIndex(nodes, "snapI18n:loading")
+  doAssert idx >= 0 and nodes[idx].displayText == "Carregando..."
+
 proc runPhase12ReactiveTests*() =
   testReactiveStoreUtf8AndKinds()
   testCompiledClassDeltasAndDockRatio()
+  testSnapshotNotifierDirtyAndI18n()
   testDeskAppAndFramebufferParity()
-  echo "test_phase12_reactive.nim passed (ReactiveStore UTF-8, ClassDeltas, SplitDock, Inspector, CPU render)."
+  echo "test_phase12_reactive.nim passed (ReactiveStore UTF-8, ClassDeltas, SplitDock, snapshot notifier dirty/i18n, Inspector, CPU render)."
 
 when isMainModule:
   runPhase12ReactiveTests()

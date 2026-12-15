@@ -33,6 +33,32 @@ proc resolveWidgetPlaceholder*(w: Widget; store: I18nStore): string =
 var currentTextMetrics*: TextMetricsMeasurer = nil
   ## Set by layoutWidgetTree for the duration of one layout pass (ADR-016);
   ## nil => baselineOf falls back to Inter-like EM proportions.
+var currentRetainedStore*: ptr RetainedStateStore = nil
+  ## Optional retained store during layout so `wkDocument` reuses its cached
+  ## host layout instead of recomputing a throwaway DocViewState (WF-13).
+var currentDocDirection*: LayoutDirection = ldLtr
+  ## Active scope direction for retained document layout during one pass.
+
+proc docContentHeight*(w: Widget; contentWidth: float32; measure: TextMeasurer): float32 =
+  ## Natural document content height, reusing the retained DocViewHost view
+  ## when available (version/style/width/dir cache keys still govern recompute).
+  let cw = max(16.0'f32, contentWidth)
+  if currentRetainedStore != nil and w.id.len > 0 and w.id in currentRetainedStore[]:
+    let tbl = currentRetainedStore
+    let host = addr tbl[][w.id].docHost
+    if host[].blocks.len == 0 and w.docBlocks.len > 0:
+      host[].blocks = w.docBlocks
+      host[].styles = w.docStyles
+      host[].blocksVersion = w.docBlocksVersion
+      host[].styleKey = w.docStyleKey
+    discard ensureDocLayout(host[].view, host[].blocks, cw, host[].styles,
+                            currentDocDirection, host[].blocksVersion,
+                            host[].styleKey, measure)
+    return host[].view.totalHeight
+  var tmp = DocViewState()
+  discard ensureDocLayout(tmp, w.docBlocks, cw, w.docStyles, currentDocDirection,
+                          w.docBlocksVersion, w.docStyleKey, measure)
+  result = tmp.totalHeight
 
 proc baselineOf*(w: Widget; childH: float32; store: I18nStore): float32 =
   ## Distance from the child's top edge to its text baseline (AUDIT §7:
@@ -142,17 +168,13 @@ proc layoutLeaf*(w: Widget; path: string; aid: string; ec: BoxConstraints; measu
                                 h: if w.hasExplicitHeight(): w.fixedH else: 120.0'f32))
     return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h), resolvedText: w.text, resolvedPlaceholder: ph)
   of wkDocument:
-    # Natural height from a throwaway layout at the natural width (dir has no
-    # retained host at layout time; ldLtr heights match for the block model).
+    # Natural height reuses the retained host layout when present (WF-13).
     let stD = if w.hasExplicitStyle: w.styleNormal else: defaultFallbackVisualStyle()
     let natW = if ec.isBoundedW(): ec.maxW else: 320.0'f32
     var natH = if w.hasExplicitHeight(): w.fixedH elif ec.isBoundedH(): ec.maxH else: 0.0'f32
     if natH <= 0.0'f32 and w.docBlocks.len > 0:
-      var tmp = DocViewState()
       let availW = max(16.0'f32, natW - stD.padding.left - stD.padding.right)
-      discard ensureDocLayout(tmp, w.docBlocks, availW, w.docStyles, ldLtr,
-                              w.docBlocksVersion, w.docStyleKey, measure)
-      natH = tmp.totalHeight + stD.padding.top + stD.padding.bottom
+      natH = docContentHeight(w, availW, measure) + stD.padding.top + stD.padding.bottom
     if natH <= 0.0'f32: natH = 120.0'f32
     let sz = constrain(ec, Size(w: natW, h: natH))
     return LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h))
