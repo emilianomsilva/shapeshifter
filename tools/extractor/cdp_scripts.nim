@@ -156,46 +156,13 @@ function ssReadVisualStyle(el, probe) {
   }
   return styleOut;
 }
-""" & V2JsHelpers & P8JsHelpers & P10JsHelpers & P12JsHelpers & WidgetJsHelpers & SceneJsHelpers
 
-  ExtractMotionJs* = "(() => {\n" & SharedJsHelpers & """
-  const SEL = "[data-panel],[data-id],[data-input],[data-viewport],[data-scene2d],[data-scene3d],[data-textarea],[data-rich],[data-table],[data-checkbox],[data-radio],[data-select],[data-slider]";
-  const probe = ssEnsureProbe();
-  const rawEls = Array.from(document.querySelectorAll(SEL));
-  const items = [];
-  for (let i = 0; i < rawEls.length; i++) {
-    const zRaw = parseInt(getComputedStyle(rawEls[i]).zIndex, 10);
-    items.push({ el: rawEls[i], domIdx: i, z: Number.isNaN(zRaw) ? 0 : zRaw });
-  }
-  items.sort((a, b) => (a.z !== b.z) ? (a.z - b.z) : (a.domIdx - b.domIdx));
-  const animations = ssCollectKeyframes(probe);
-  const byIdx = items.map((it) => {
-    const el = it.el;
-    const cs = getComputedStyle(el);
-    const r = el.getBoundingClientRect();
-    const m = {};
-    const trs = ssReadTransitions(cs);
-    if (trs.length > 0) m.transitions = trs;
-    const anim = ssReadAnimationSpec(cs);
-    if (anim) m.animation = anim;
-    const ov = ssExtractOverlay(el, cs, r, probe);
-    if (ov) {
-      m.overlay = ov;
-      m.overlayInitialOpen = el.getAttribute("data-overlay-open") !== "false";
-    }
-    return m;
-  });
-  return JSON.stringify({ animations, byIdx });
-})()
-"""
+const SS_R1_SEL = "[data-panel],[data-id],[data-input],[data-viewport],[data-scene2d],[data-scene3d],[data-textarea],[data-rich],[data-table],[data-checkbox],[data-radio],[data-select],[data-slider]";
 
-  DiscoverR1Js* = "(() => {\n" & SharedJsHelpers & """
-  const SEL = "[data-panel],[data-id],[data-input],[data-viewport],[data-scene2d],[data-scene3d],[data-textarea],[data-rich],[data-table],[data-checkbox],[data-radio],[data-select],[data-slider]";
-  const probe = ssEnsureProbe();
-  const rawEls = Array.from(document.querySelectorAll(SEL));
+function ssR1Candidates(warnings) {
+  const rawEls = Array.from(document.querySelectorAll(SS_R1_SEL));
   const items = [];
   const seenIds = new Set();
-  const warnings = ssCollectExtractionWarnings();
   for (let i = 0; i < rawEls.length; i++) {
     const el = rawEls[i];
     const tags = [
@@ -213,13 +180,13 @@ function ssReadVisualStyle(el, probe) {
       el.hasAttribute("data-select") ? ["select", el.getAttribute("data-select")] : null,
       el.hasAttribute("data-slider") ? ["slider", el.getAttribute("data-slider")] : null
     ].filter(Boolean);
-    if (tags.length !== 1) return JSON.stringify({ error: "Element has multiple structural data-* tags at DOM index " + i });
+    if (tags.length !== 1) return { error: "Element has multiple structural data-* tags at DOM index " + i };
     let [kind, id] = tags[0];
-    if (kind === "panel" && !el.querySelector(SEL) && el.querySelector("b,strong,i,em,code,a")) {
+    if (kind === "panel" && !el.querySelector(SS_R1_SEL) && el.querySelector("b,strong,i,em,code,a")) {
       kind = "richText";
     }
-    if (!id || !/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(id)) return JSON.stringify({ error: "Invalid or empty node id: '" + id + "'" });
-    if (seenIds.has(id)) return JSON.stringify({ error: "Duplicate node id: '" + id + "'" });
+    if (!id || !/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(id)) return { error: "Invalid or empty node id: '" + id + "'" };
+    if (seenIds.has(id)) return { error: "Duplicate node id: '" + id + "'" };
     const elCs = getComputedStyle(el);
     if (ssIsInteractiveKind(kind) && (elCs.display === "none" || el.getClientRects().length === 0)) {
       warnings.push("Skipped display:none interactive node '" + id + "' (" + kind + ")");
@@ -230,6 +197,44 @@ function ssReadVisualStyle(el, probe) {
     items.push({ el, kind, id, domIdx: i, z: Number.isNaN(zRaw) ? 0 : zRaw });
   }
   items.sort((a, b) => (a.z !== b.z) ? (a.z - b.z) : (a.domIdx - b.domIdx));
+  return { items };
+}
+""" & V2JsHelpers & P8JsHelpers & P10JsHelpers & P12JsHelpers & WidgetJsHelpers & SceneJsHelpers
+
+  ExtractMotionJs* = "(() => {\n" & SharedJsHelpers & """
+  const probe = ssEnsureProbe();
+  const cand = ssR1Candidates([]);
+  if (cand.error) return JSON.stringify({ error: cand.error });
+  const items = cand.items;
+  const animations = ssCollectKeyframes(probe);
+  const ids = [];
+  const byIdx = items.map((it) => {
+    ids.push(it.id);
+    const el = it.el;
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    const m = {};
+    const trs = ssReadTransitions(cs);
+    if (trs.length > 0) m.transitions = trs;
+    const anim = ssReadAnimationSpec(cs);
+    if (anim) m.animation = anim;
+    const ov = ssExtractOverlay(el, cs, r, probe);
+    if (ov) {
+      m.overlay = ov;
+      m.overlayInitialOpen = el.getAttribute("data-overlay-open") !== "false";
+    }
+    return m;
+  });
+  return JSON.stringify({ animations, ids, byIdx });
+})()
+"""
+
+  DiscoverR1Js* = "(() => {\n" & SharedJsHelpers & """
+  const probe = ssEnsureProbe();
+  const warnings = ssCollectExtractionWarnings();
+  const cand = ssR1Candidates(warnings);
+  if (cand.error) return JSON.stringify({ error: cand.error });
+  const items = cand.items;
   const titleEl = document.querySelector("title");
   const bodyCs = getComputedStyle(document.body);
   const images = [];
@@ -260,7 +265,7 @@ function ssReadVisualStyle(el, probe) {
     const uRect = ssUntransformRect(r, cs);
     let text = "";
     if (kind === "button" || kind === "checkbox" || kind === "radio") text = (el.getAttribute("data-label") || el.textContent || "").replace(/\s+/g, " ").trim();
-    else if (kind === "panel" && !el.querySelector(SEL)) text = (el.textContent || "").replace(/\s+/g, " ").trim();
+    else if (kind === "panel" && !el.querySelector(SS_R1_SEL)) text = (el.textContent || "").replace(/\s+/g, " ").trim();
     else if (kind === "textInput" || kind === "textArea") text = el.value !== undefined ? el.value : (el.textContent || "");
     else if (kind === "select") { const opts = Array.from(el.querySelectorAll("option")); const sel = opts[el.selectedIndex >= 0 ? el.selectedIndex : 0]; text = sel ? (sel.textContent || "").trim() : ""; }
     const ovAttr = (el.getAttribute("data-overflow") || "").trim();
@@ -319,7 +324,7 @@ function ssReadVisualStyle(el, probe) {
         if (!seenImgMap.has(imgId)) { seenImgMap.set(imgId, true); images.push({ id: imgId, mimeType: "image/png", dataBase64: b64 }); }
         out.imageId = imgId;
       }
-      const svgOps = ssFlattenSvgShapes(el, r, SEL);
+      const svgOps = ssFlattenSvgShapes(el, r, SS_R1_SEL);
       if (svgOps.length > 0) out.svgPaths = svgOps;
     }
     if (parentId) out.parentId = parentId;

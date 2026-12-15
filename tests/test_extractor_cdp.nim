@@ -108,17 +108,19 @@ proc testStarterMainExtraction() =
       discard
   doAssert sawPtExport, "Expected localized 'Exportar' DrawCmd from extracted ui/main.html"
 
-proc testParentClipShrinkAndUtf8Fixture() =
-  let ir = extractHtmlToIr(defaultExtractOptions("tests/fixtures/clip_shrink_utf8.html", ""))
-  doAssert validateIrJson(ir).len == 0
-  let parent = findNode(ir["nodes"], "clipParent")
-  let child = findNode(ir["nodes"], "btnChild")
-  doAssert nearEq(parent["styleNormal"]["borderWidth"].getFloat(), 2.0)
-  doAssert child["parentClipId"].getStr() == "clipParent"
-  doAssert child["overflowPolicy"].getStr() == "shrinkToFit"
-  doAssert nearEq(child["minFontSize"].getFloat(), 11.0)
-  doAssert child["cursor"].getStr() == "pointer"
-  doAssert child["text"].getStr() == "Ação €100"
+proc testHiddenInteractiveNodeMotionRegression() =
+  var warnings: seq[string] = @[]
+  let ir = extractFixtureWithWarnings("tests/fixtures/hidden_motion_overlay.html", warnings)
+  doAssert not hasNode(ir["nodes"], "btnHidden"), "display:none interactive node was not skipped"
+  doAssert findNode(ir["nodes"], "btnVisible")["transitions"].len >= 1, "Visible transition lost"
+  doAssert findNode(ir["nodes"], "pulseBadge")["animation"]["name"].getStr() == "pulseDot"
+  doAssert findNode(ir["nodes"], "sideDrawer")["overlay"]["kind"].getStr() == "drawer"
+  doAssert ir.hasKey("animations") and ir["animations"].len >= 1
+  var sawSkippedWarning = false
+  for w in warnings:
+    if "btnHidden" in w and "Skipped display:none interactive node" in w:
+      sawSkippedWarning = true
+  doAssert sawSkippedWarning, "Expected hidden-node warning, got: " & $warnings
 
 proc testRichVisualsV2Fixture() =
   let outPath = "build/rich_visuals_v2.ssir.json"
@@ -407,6 +409,7 @@ proc runExtractorCdpTests*() =
   testBrowserDetectionLive()
   testStarterMainExtraction()
   testParentClipShrinkAndUtf8Fixture()
+  testHiddenInteractiveNodeMotionRegression()
   testRichVisualsV2Fixture()
   testPhase8MotionAndOverlaysFixture()
   testPhase9ShowcaseFixture()

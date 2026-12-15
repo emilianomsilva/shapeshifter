@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Hidden Interactive Motion Regression Fixture</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Inter", sans-serif; }
+    html, body {
+      width: 100%; height: 100%;
+      background-color: #0f131a; color: #e6ecf5;
+      overflow: hidden;
+    }
+    .btn {
+      width: 160px; height: 40px; margin: 20px;
+      border-radius: 6px; border: 1px solid #334155;
+      background-color: #1e293b; color: #f8fafc;
+      font-size: 14px; cursor: pointer;
+      transition: background-color 150ms ease, transform 180ms ease-out;
+    }
+    .hidden-btn { display: none; }
+    @keyframes pulseDot {
+      0% { transform: translateX(0px) scale(1); opacity: 1; background-color: #22c55e; }
+      100% { transform: translateX(6px) scale(1.15); opacity: 0.55; background-color: #3b82f6; }
+    }
+    .pulse-badge {
+      width: 96px; height: 32px; margin: 20px;
+      border-radius: 16px; background-color: #22c55e; color: #ffffff;
+      font-size: 12px; font-weight: 600; text-align: center; line-height: 32px;
+      animation: pulseDot 800ms ease-in-out 0ms infinite alternate;
+    }
+    .drawer {
+      position: fixed; left: 0; top: 120px; width: 220px; height: 360px;
+      background-color: #171d27; border: 1px solid #2c3649; padding: 16px;
+      transition: transform 220ms ease, opacity 220ms ease;
+    }
+    .drawer[data-overlay-state="closed"] { transform: translateX(-260px); }
+  </style>
+</head>
+<body data-screen="hidden_motion_overlay">
+  <button type="button" class="btn" data-id="btnVisible">Visible Action</button>
+  <button type="button" class="btn hidden-btn" data-id="btnHidden">Hidden Action</button>
+  <div class="pulse-badge" data-panel="pulseBadge">LIVE</div>
+  <aside class="drawer" data-panel="sideDrawer" data-overlay="drawer" data-overlay-open="false" data-overlay-trigger="btnVisible">
+    <button type="button" class="btn" data-id="btnDrawerAction">Drawer Action</button>
+  </aside>
+</body>
+</html>

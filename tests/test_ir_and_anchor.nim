@@ -5,7 +5,7 @@
 import std/[json, os, strutils, times]
 import contracts/[geometry, nodes, style]
 import core/ir_loader
-import extractor/[anchor_infer, browser_detect, ir_validator]
+import extractor/[anchor_infer, browser_detect, cdp_session, ir_validator]
 
 proc nearEq(a, b: float32; tol = 0.01'f32): bool =
   abs(a - b) <= tol
@@ -229,14 +229,48 @@ proc testAnchorResidualCheck() =
   let r3NonLinear = Rect(x: 10.0'f32, y: 20.0'f32, w: 215.0'f32, h: 40.0'f32)
   doAssert maxAnchorResidual(anc, r1, r3NonLinear, 1000.0'f32, 700.0'f32, 1100.0'f32, 750.0'f32) > 10.0'f32
 
+proc testMotionMergeValidation() =
+  let nodes = parseJson("""[{"id":"a"},{"id":"b"}]""")
+  let motion = parseJson("""{"animations":[],"ids":["b","a"],"byIdx":[
+    {"transitions":[{"property":"opacity","durationSec":0.1,"delaySec":0,"timing":{"x1":0,"y1":0,"x2":1,"y2":1}}]},
+    {"overlay":{"kind":"drawer"},"overlayInitialOpen":false}]}""")
+  mergeMotionData(nodes, motion)
+  doAssert nodes[0]["overlay"]["kind"].getStr() == "drawer"
+  doAssert nodes[0]["overlayInitialOpen"].kind == JBool
+  doAssert not nodes[0]["overlayInitialOpen"].getBool()
+  doAssert nodes[1]["transitions"].len == 1
+  doAssert not nodes[0].hasKey("transitions")
+
+  var countRaised = false
+  try:
+    mergeMotionData(nodes, parseJson("""{"ids":["a"],"byIdx":[{}]}"""))
+  except ValueError as e:
+    countRaised = "count mismatch" in e.msg
+  doAssert countRaised, "motion count mismatch must raise ValueError"
+
+  var idRaised = false
+  try:
+    mergeMotionData(nodes, parseJson("""{"ids":["a","x"],"byIdx":[{},{}]}"""))
+  except ValueError as e:
+    idRaised = "missing entry" in e.msg
+  doAssert idRaised, "motion id mismatch must raise ValueError"
+
+  var scriptErrRaised = false
+  try:
+    mergeMotionData(nodes, parseJson("""{"error":"Duplicate node id: 'a'"}"""))
+  except ValueError as e:
+    scriptErrRaised = "Duplicate node id" in e.msg
+  doAssert scriptErrRaised, "motion script error must raise ValueError"
+
 proc runIrAndAnchorTests*() =
   testAnchorInferenceConformance()
   testAnchorResidualCheck()
+  testMotionMergeValidation()
   testMalformedIrDoesNotCrash()
   testLoaderRoundTripV2Fields()
   testBrowserDetectGuards()
   testIrValidatorRules()
-  echo "test_ir_and_anchor.nim passed (anchor_infer, browser_detect, ir_validator, loader v2 fields)."
+  echo "test_ir_and_anchor.nim passed (anchor_infer, browser_detect, cdp motion merge, ir_validator, loader v2 fields)."
 
 when isMainModule:
   runIrAndAnchorTests()

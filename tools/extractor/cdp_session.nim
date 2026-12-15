@@ -1,7 +1,7 @@
 ## Pure-Nim Chrome DevTools Protocol (CDP) session & 2-resolution IR extraction.
 ## Zero Node.js, zero Python, zero Playwright. Uses ws_client + anchor_infer.
 
-import std/[base64, httpclient, json, os, strformat, strutils, times]
+import std/[base64, httpclient, json, os, strformat, strutils, tables, times]
 import contracts/geometry
 import ./[anchor_infer, browser_detect, cdp_scripts, ws_client]
 
@@ -12,6 +12,10 @@ type
 
 proc waitForPageWsUrl*(port: int; timeoutMs = 8000): string =
   ## Polls http://127.0.0.1:<port>/json/list for the first page target WS URL.
+  if port <= 0 or port > 65535:
+    raise newException(ValueError, fmt"Invalid Chrome DevTools port: {port} (expected 1..65535).")
+  if timeoutMs <= 0:
+    raise newException(ValueError, fmt"waitForPageWsUrl timeoutMs must be positive, got {timeoutMs}.")
   let client = newHttpClient(timeout = 1000)
   defer:
     client.close()
@@ -27,11 +31,57 @@ proc waitForPageWsUrl*(port: int; timeoutMs = 8000): string =
              tab.hasKey("webSocketDebuggerUrl"):
             return tab["webSocketDebuggerUrl"].getStr()
     except CatchableError:
-      sleep(50)
+      discard
+    sleep(50)
   raise newException(
     IOError,
     fmt"Timed out waiting for Chrome DevTools page target at {endpoint}."
   )
+
+proc reportWarning(warnings: var seq[string]; message: string) =
+  warnings.add(message)
+  stderr.writeLine("EXTRACT WARNING: " & message)
+
+proc mergeMotionData*(nodes: JsonNode; motionData: JsonNode) =
+  ## Merges motion/overlay data into nodes by stable node id. Fails loudly on
+  ## any count/id mismatch instead of silently dropping the whole screen's motion.
+  if motionData == nil or motionData.kind == JNull:
+    raise newException(ValueError, "ExtractMotionJs returned no motion/overlay data.")
+  if motionData.kind != JObject:
+    raise newException(ValueError, "ExtractMotionJs returned a non-object motion payload.")
+  if motionData.hasKey("error"):
+    raise newException(ValueError, motionData["error"].getStr())
+  if not motionData.hasKey("byIdx") or motionData["byIdx"].kind != JArray:
+    raise newException(ValueError, "ExtractMotionJs returned no byIdx motion array.")
+  if nodes.kind != JArray:
+    raise newException(ValueError, "Extracted nodes payload is not an array.")
+  let byIdx = motionData["byIdx"]
+  if byIdx.len != nodes.len:
+    raise newException(
+      ValueError,
+      fmt"Motion/overlay data count mismatch: {byIdx.len} motion entries vs {nodes.len} extracted nodes; refusing to drop motion data."
+    )
+  let ids = motionData.getOrDefault("ids")
+  if ids == nil or ids.kind != JArray or ids.len != byIdx.len:
+    raise newException(ValueError, "ExtractMotionJs returned missing or misaligned node ids.")
+  var byId = initTable[string, JsonNode]()
+  for i in 0 ..< ids.len:
+    if ids[i].kind != JString or ids[i].getStr().len == 0:
+      raise newException(ValueError, fmt"Invalid node id in motion/overlay payload at index {i}.")
+    let nodeId = ids[i].getStr()
+    if byId.hasKey(nodeId):
+      raise newException(ValueError, fmt"Duplicate node id '{nodeId}' in motion/overlay payload.")
+    if byIdx[i].kind != JObject:
+      raise newException(ValueError, fmt"Motion/overlay entry for node '{nodeId}' is not an object.")
+    byId[nodeId] = byIdx[i]
+  for i in 0 ..< nodes.len:
+    let nodeId = nodes[i]["id"].getStr()
+    if not byId.hasKey(nodeId):
+      raise newException(ValueError, fmt"Motion/overlay data missing entry for node '{nodeId}'.")
+    let m = byId[nodeId]
+    for k in ["transitions", "animation", "overlay", "overlayInitialOpen"]:
+      if m.hasKey(k):
+        nodes[i][k] = m[k]
 
 proc sendCdp(cdp: CdpClient; methodName: string; params: JsonNode): JsonNode =
   let reqId = cdp.nextId
@@ -190,7 +240,8 @@ proc inlineSpriteImageSrcs(node: JsonNode; htmlDir: string; images: var seq[Json
   of JNull, JBool, JInt, JFloat, JString:
     discard
 
-proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
+proc extractScreenIrImpl(cfg: BrowserConfig; htmlPath: string;
+                         warnings: var seq[string]): JsonNode =
   ## Launches headless browser, extracts R1 + pseudo-states + R2, infers anchors,
   ## and returns the complete ScreenIR JSON object matching spec/ir_schema_v1.json.
   let launched = launchHeadlessBrowser(cfg, htmlPath)
@@ -216,9 +267,9 @@ proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
   discard cdp.evalJs(WaitReadyJs, awaitPromise = true)
   cdp.setViewport(cfg.w1, cfg.h1)
   let motionVal = cdp.evalJs(ExtractMotionJs)
-  var motionData = newJNull()
-  if motionVal != nil and motionVal.kind == JString:
-    motionData = parseJson(motionVal.getStr())
+  if motionVal == nil or motionVal.kind != JString:
+    raise newException(IOError, "Failed to evaluate motion/overlay extraction script in browser.")
+  let motionData = parseJson(motionVal.getStr())
 
   discard cdp.evalJs(FreezeTransitionsJs)
   discard cdp.evalJs(WaitTwoFramesJs, awaitPromise = true)
@@ -236,18 +287,10 @@ proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
   if warnNode != nil and warnNode.kind == JArray:
     for w in warnNode:
       if w.kind == JString and w.getStr().len > 0:
-        stderr.writeLine("EXTRACT WARNING: " & w.getStr())
+        reportWarning(warnings, w.getStr())
   if nodes.len == 0:
-    stderr.writeLine("EXTRACT WARNING: no extractable nodes found in " & htmlPath & " (empty ScreenIR)")
-  if motionData.kind == JObject and motionData.hasKey("byIdx"):
-    let byIdx = motionData["byIdx"]
-    if byIdx.kind == JArray and byIdx.len == nodes.len:
-      for i in 0 ..< nodes.len:
-        let m = byIdx[i]
-        if m.kind == JObject:
-          for k in ["transitions", "animation", "overlay", "overlayInitialOpen"]:
-            if m.hasKey(k):
-              nodes[i][k] = m[k]
+    reportWarning(warnings, "no extractable nodes found in " & htmlPath & " (empty ScreenIR)")
+  mergeMotionData(nodes, motionData)
   cdp.extractPseudoStates(nodes)
 
   # 2. Reference Viewport R2
@@ -302,7 +345,7 @@ proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
           if errPx > 2.0'f32:
             let errStr = formatFloat(float64(errPx), ffDecimal, 1)
             let nodeId = nodes[i]["id"].getStr()
-            stderr.writeLine(fmt"EXTRACT WARNING: non-linear anchor residual {errStr}px for node '{nodeId}' at {w3}x{h3}")
+            reportWarning(warnings, fmt"non-linear anchor residual {errStr}px for node '{nodeId}' at {w3}x{h3}")
 
   # Phase 18.4: inline ss-sprite image sources into baked image assets.
   var spriteImages: seq[JsonNode] = @[]
@@ -354,3 +397,12 @@ proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
     result["themeTokens"] = themeTokNode
   if lightThemeTokNode != nil and lightThemeTokNode.kind == JObject:
     result["lightThemeTokens"] = lightThemeTokNode
+
+proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string;
+                      warnings: var seq[string]): JsonNode =
+  ## Same as extractScreenIr but also collects emitted extraction warnings.
+  result = extractScreenIrImpl(cfg, htmlPath, warnings)
+
+proc extractScreenIr*(cfg: BrowserConfig; htmlPath: string): JsonNode =
+  var warnings: seq[string] = @[]
+  result = extractScreenIrImpl(cfg, htmlPath, warnings)
