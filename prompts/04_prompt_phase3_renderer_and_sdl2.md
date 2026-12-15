@@ -10,7 +10,7 @@ Implement the isolated C FFI backend layer inside `src/backends/` (communicating
 
 1. Vendor required static assets:
    - `src/vendor/stb_truetype.h` (pinned upstream v1.28 from nothings/stb) + `src/vendor/stb_truetype.LICENSE`.
-   - Open-source fonts in `src/vendor/fonts/`: `Inter-Regular.ttf` plus Medium/SemiBold/Bold OTF weights and `Inter-OFL.txt` (keep embedded footprint compact with `-d:shapeshifterMinimalFonts` so release binaries stay < 2.0 MB).
+   - Open-source fonts in `src/vendor/fonts/`: `Inter-Regular.ttf` plus Medium/SemiBold/Bold OTF weights and `Inter-OFL.txt` (full release embeds all four weights under the 4 MiB budget; `-d:shapeshifterTiny`/`-d:shapeshifterMinimalFonts` embeds only Regular so tiny builds stay <= 2.0 MB).
 2. `src/backends/font_stb.nim`:
    - Compile `src/vendor/stb_truetype.h` directly into the binary with zero external font DLLs.
    - Maintain a lazy shelf-packed `2048x2048` `GL_R8` banded dynamic glyph atlas keyed by `(codepoint: int32, pixelHeightRounded: int32, isBold: bool, isMono: bool)` where `pixelHeightRounded = int32(round(fontSize * dpiScale))`.

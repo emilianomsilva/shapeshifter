@@ -1,7 +1,7 @@
 # PROGRESS.md — Session Handoff State
 
 - **Project**: `shapeshifter` (Nim 2.x only per ADR-007; package `v0.5.1`, post-v0.5.1 AUDIT closeout)
-- **Current Phase**: Post-v0.5.1 AUDIT closeout complete — STEP-01..28 implemented/verified; closure matrix in `AUDIT.md` §9 with post-`ecd466b` residual fixes merged (docs-residual, test-harness TA-03, perf-residual at `0608150`).
+- **Current Phase**: Post-v0.5.1 AUDIT closeout complete — STEP-01..28 implemented/verified; closure matrix in `AUDIT.md` §9 with post-`ecd466b` residual fixes merged (docs-residual, test-harness TA-03, perf-residual at `0608150`, Final Hardening at `010603b`: setup-nim composite action, Ubuntu 24.04 pin, two-way widget-kind/constructor drift guard).
 - **Last Verified Nim Version**: Nim 2.4.2 (Linux x86_64, strict `nim.cfg`, 0 warnings/errors)
 - **Last Updated**: 2026-12-15
 
@@ -29,8 +29,8 @@
 
 - **Hardware-only sign-off** (all checkboxes open per ADR-007 D2 + `docs/HARDWARE_VERIFICATION.md`): Windows/macOS physical runs, Wayland external inter-client clipboard/cursor-hover/IME/key-repeat, X11/GNOME probes, Vulkan long-session checklist, manual browser WASM demo. Windows/macOS CI legs stay experimental/non-blocking until signed off.
 - **Owner-gated deferrals**: WebP decode, animated GIF playback, glTF skeletal animation, spatial audio; full AT-SPI2/UIA/NSAccessibility accessible trees (announcement bridge only); ADR-015 headless layer/backdrop-blur/dash/fill-rule producers are contract-only.
-- **Residual P2/P3 hygiene**: TA-07 (single-process runners lack per-suite timeouts), CI-04 (choosenim install block duplicated across 4 CI jobs; download not checksum-pinned), CI-09 (unpinned runners/apt), TA-06 remaining one-way widget-kind/catalog-constructor drift; `AUDIT.md` §9 needs status refresh for post-`ecd466b` fixes (include-expanded fatal is live in code).
+- **Residual P2/P3 hygiene**: TA-07 (single-process runners lack per-suite timeouts); CI-04 residual (setup-nim composite action landed at `010603b`, but the choosenim `init.sh` download is not checksum-pinned because the optional `checksum` input is unset); CI-09 residual (Ubuntu 24.04 is pinned, while Windows/macOS `*-latest` runners and `apt-get` package versions remain unpinned); `AUDIT.md` §9 needs closure-lane reconciliation for the Final Hardening merge (TA-06/CI-04/CI-09 rows and the stale docs/03 note-only reference).
 
 ## Next Atomic Task
 
-Close **CI-04**: replace the four duplicated choosenim install/cache blocks in `.github/workflows/ci.yml` with one shared composite action (checksum-pinned download), then validate the workflow and run `nimble audit`.
+Reconcile `AUDIT.md` §9 with the Final Hardening merge (`010603b`) and close the remaining hygiene residuals (CI-04 checksum pin, CI-09 apt/runner pins, TA-07 per-suite timeouts), then run `nimble gate`.

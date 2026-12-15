@@ -86,8 +86,8 @@ shapeshifter/
 │   │                              # scroll_widgets/gesture_dispatch/animation/navigator/notifier/semantics_widgets/document_widget/ir_hydrate, widgets*)
 │   ├── backends/                  # Layer 3: swappable OS/GPU adapters (ONLY C FFI layer; 97 files:
 │   │                              # platform_{sdl,native,x11,wayland,win32,cocoa,wayland_win,x11_*,*_popup}, render_{gl,gl_3d,software,vulkan,backend},
-│   │                              # font_{stb,ft_hinter,harfbuzz (wired via bootstrap unless SHAPESHIFTER_HARFBUZZ=0),system,config,metrics/fac*}, wayland_{abi,load,descriptors,clipboard,probe,popup,text_input}, ...)
-│   ├── cli/                       # Unified CLI: shapeshifter_cli.nim (extract|validate|build|check -nim)
+│   │                              # font_{stb,ft_hinter,harfbuzz (wired via bootstrap unless SHAPESHIFTER_HARFBUZZ=0),system,config,metrics,faces}, wayland_{abi,load,descriptors,clipboard,probe,popup,text_input}, ...)
+│   ├── cli/                       # Unified CLI: shapeshifter_cli.nim (extract|validate|build|check|widgets)
 │   └── app/                       # Layer 4: demo apps (main/showcase/pipeline/vault/studio/desk/hybrid + states/scenes)
 └── tests/
     ├── test_all.nim               # Headless unit runner (42 suites)

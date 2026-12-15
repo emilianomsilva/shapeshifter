@@ -152,8 +152,8 @@ Because CDP listens on local loopback `ws://127.0.0.1:<port>` (plaintext TCP, no
   - Otherwise return `msg["result"]`.
 
 ### 4.2 Paint Order, `parentClipId`, and Text Rules
-1. Query all tagged elements in document order: `document.querySelectorAll('[data-panel],[data-id],[data-input],[data-viewport]')`.
-2. Verify each element has **at most one** of the four structural attributes; fail immediately if an element carries two.
+1. Query all tagged elements in document order: `document.querySelectorAll('[data-panel],[data-id],[data-input],[data-viewport],[data-scene2d],[data-scene3d],[data-textarea],[data-rich],[data-table],[data-checkbox],[data-radio],[data-select],[data-slider]')`.
+2. Verify each element has **at most one** structural tag; fail immediately if an element carries two or more.
 3. Compute effective paint order: sort stable by resolved stacking context / numeric `z-index` (treating `auto` as `0`) preserving DOM tree order for ties, and assign consecutive integer `zOrder = 0, 1, 2, ...` and temporary `data-ss-idx="<idx>"`.
 4. Compute `parentClipId`: walk `el.parentElement` upward to `document.body`; the first tagged ancestor whose computed `overflowX` or `overflowY` is in `{"hidden", "clip", "scroll", "auto"}` supplies `parentClipId` (otherwise `""`).
 5. Text extraction:
