@@ -13,6 +13,8 @@ const
 
 type
   WatchdogThreadArg = object
+  WatchdogSnapshot = tuple[running: bool; start: int64; limit: int64;
+                           name: string]
 
 var
   stateLock: Lock
@@ -55,8 +57,7 @@ proc emitTimeout(name: string; timeoutNs, elapsedNs: int64) {.noreturn.} =
   stderr.flushFile()
   quit(124)
 
-proc snapshotActive(): tuple[running: bool; start: int64; limit: int64;
-                              name: string] =
+proc snapshotActive(): WatchdogSnapshot =
   acquire(stateLock)
   if active and limitNs > 0:
     result.running = true
@@ -67,14 +68,24 @@ proc snapshotActive(): tuple[running: bool; start: int64; limit: int64;
       result.name[i] = nameBuf[i]
   release(stateLock)
 
-proc checkSnapshot(snap: tuple[running: bool; start: int64; limit: int64;
-                               name: string]) =
+proc snapshotIsCurrent(snap: WatchdogSnapshot): bool =
+  ## Caller must hold stateLock. Guards against timing out a new suite after
+  ## the snapshot was taken for the previous one.
+  if not active or limitNs <= 0 or startTick != snap.start or
+     limitNs != snap.limit or nameLen != snap.name.len:
+    return false
+  for i in 0 ..< nameLen:
+    if nameBuf[i] != snap.name[i]:
+      return false
+  result = true
+
+proc checkSnapshot(snap: WatchdogSnapshot) =
   if not snap.running:
     return
   let elapsed = ticks(getMonoTime()) - snap.start
   if elapsed > snap.limit:
     acquire(stateLock)
-    let stillActive = active
+    let stillActive = snapshotIsCurrent(snap)
     if stillActive:
       active = false
     release(stateLock)
@@ -209,6 +220,12 @@ when isMainModule:
     doAssert disabled.code == 0
     doAssert "disabled path ok" in disabled.output
 
+    let stale = runChild("--self-test-child-stale-snapshot", "")
+    echo "stale snapshot child: exit=", stale.code,
+         " output=", stale.output.strip()
+    doAssert stale.code == 0
+    doAssert "stale snapshot ignored" in stale.output
+
     echo "suite_watchdog self-test passed."
 
   proc main() =
@@ -246,6 +263,18 @@ when isMainModule:
         sleep(50)
       watchdogShutdown()
       echo "disabled path ok"
+    elif params[0] == "--self-test-child-stale-snapshot":
+      delEnv("SS_SUITE_TIMEOUT_MS")
+      watchdogInit(60000)
+      watchdogBegin("old_suite")
+      var stale = snapshotActive()
+      watchdogEnd()
+      watchdogBegin("new_suite")
+      stale.start = ticks(getMonoTime()) - 120_000_000_000'i64
+      checkSnapshot(stale)
+      watchdogEnd()
+      watchdogShutdown()
+      echo "stale snapshot ignored"
     else:
       stderr.writeLine("usage: suite_watchdog [--self-test]")
       quit(2)

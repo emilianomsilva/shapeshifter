@@ -84,9 +84,7 @@ proc needSym(lib: LibHandle; name: string): pointer =
   doAssert result != nil, "missing exported symbol: " & name
 
 proc bindApi(lib: LibHandle): SoApi =
-  let nimMain = cast[NimMainProc](needSym(lib, "NimMain"))
-  nimMain()
-  nimMain()  # safe before any stateful ss_* call (do not re-call after state)
+  cast[NimMainProc](needSym(lib, "NimMain"))()
   result.abiVersion = cast[AbiVersionProc](needSym(lib, "ss_abi_version"))
   result.loadIr = cast[LoadIrProc](needSym(lib, "ss_load_ir"))
   result.reset = cast[ResetProc](needSym(lib, "ss_reset"))
