@@ -1,46 +1,36 @@
-# PROGRESS.md - Session Handoff State
+# PROGRESS.md — Session Handoff State
 
-- **Project**: `shapeshifter` (Only target: `-nim` per ADR-007)
-- **Current Phase**: `v0.5.1` — `AUDIT.md` backlog (`IMP-01..34`) completed & retired, text phases 1-5, Wayland protocols, Native OS Popups, `GestureArena`, optional Vulkan 1.x backend, `--tiny` presets, `widgetHint`/`hydrateWidgetTree`, and AI-friendly `llms.txt`/`WIDGET_QUICKREF.md`/`shapeshifter widgets`.
-- **Last Verified Nim Version**: Nim 2.4.2 (Linux amd64)
-- **Last Updated**: 2026-12-14
+- **Project**: `shapeshifter` (Nim 2.x only per ADR-007; package `v0.5.1`, post-v0.5.1 AUDIT closeout)
+- **Current Phase**: Post-v0.5.1 AUDIT closeout complete — STEP-01..28 implemented/verified; closure matrix in `AUDIT.md` §9 with post-`ecd466b` residual fixes merged (docs-residual, test-harness TA-03, perf-residual at `0608150`).
+- **Last Verified Nim Version**: Nim 2.4.2 (Linux x86_64, strict `nim.cfg`, 0 warnings/errors)
+- **Last Updated**: 2026-12-15
 
-## Completed Milestones (EN-US)
+## Completed Milestones (Audit Waves 0–5)
 
-- **Audit Backlog (`IMP-01..34`) & Text Phases 1-5**:
-  - `.gitignore`, font dedup, `tools/audit/` allowlists, strict IR validator, retained state & sweep, HarfBuzz shaping + LCD subpixel rendering + linear-light sRGB pipeline + fontconfig/stem darkening, `bootstrap.nim`, WASM ABI v2, UAX #29/CLDR BiDi, `PlatformCapabilities`, and `src/vendor/MANIFEST`.
-- **Wayland Protocols (`wl_surface.frame`, DnD receive, `text-input-v3`)**:
-  - `platform_wayland_win.nim` + `platform_wayland.nim`: `wl_surface.frame` pacing with `eglSwapInterval(0)` to prevent occlusion stalls.
-  - `wayland_descriptors.nim` + `wayland_clipboard.nim`: `wl_data_device` drag-and-drop receive + RFC 2483 `parseUriList` (`popDroppedFiles`).
-  - `wayland_text_input.nim`: `zwp_text_input_manager_v3` / `zwp_text_input_v3` IME preedit/commit sync with UTF-8 byte-to-rune cursor mapping.
-- **Cross-Platform Native OS Popups (`NativePopupSpec`)**:
-  - `contracts/os_types.nim`, `popup_math.nim`, `native_popup.nim`, `wayland_popup.nim` (`xdg_popup`), `platform_x11_popup.nim` (`override_redirect`), `platform_win32_popup.nim` (`WS_POPUP`), `platform_cocoa_popup.nim` (`NSPanel`).
-- **Showcase & Widget Enhancements**:
-  - `audit_showcase_main.nim` + `showcase_3d_ext.nim`: `singleChildScroll` scrollbar (incl. `scrollHover` click-and-drag fix in `virtual_list.nim`), native window controls (min/max/close with `maximizeIconSpec`), 3-level hierarchical `Scene3D` + animated `Scene2D` + `pageView` + `carousel` + `documentView` + `Stack`, Native OS Popup button, live FPS + active GPU backend status bar, and DnD status reporting.
-  - `src/core/gesture_arena.nim` + `gesture_recognizers.nim`: deterministic Flutter-style pointer gesture arena integrated into `GestureTracker`.
-  - `src/app/native_popup_host.nim`: automatic native OS popup promotion for `select`, `popupMenu`, and `toolTip`.
-  - `font_ft_hinter.nim` + `font_stb.nim` + `render_gl_text_inc.nim` + `render_software.nim`: full HarfBuzz glyph-ID shaping, `FT_LOAD_COLOR` BGRA color emoji rendering, `FT_Set_Var_Design_Coordinates` variable-font axes, and true italic (`isItalic`) face selection.
-  - `scripts/showcase.nim`: executable shebang launcher (`--rebuild`, `--build-only`).
-- **Vulkan Backend (Stages 1-5 of 5 completed)**:
-  - Stage 1 DONE: `vulkan_abi.nim` + `vulkan_device.nim` + `render_vulkan.nim` (`VkInstance`, `VkDevice`, `VkQueue`, `VkCommandPool`, `VkBuffer`).
-  - Stage 2 DONE: `vulkan_abi_wsi.nim` + `vulkan_swapchain.nim` (Wayland/X11/Win32 `VkSurfaceKHR`, `VkSwapchainKHR`, `VkRenderPass`, sRGB-to-linear `colorToLinearF4`, double-buffered present).
-  - Stage 3 DONE: `vulkan_spirv.nim` (pure-Nim SPIR-V 1.0), `vulkan_abi_pipe.nim`, `vulkan_pipeline.nim`, `vulkan_renderer.nim` (`DrawCmd` 2D pipelines + stack-triangulated `CornerRadii` rounded rects + textures + clipping).
-  - Stage 4 DONE: `vulkan_3d.nim` (`Scene3DFrame` projection, lighting, depth sort) + `cmdLayerPush`/`cmdClipPush` + `preDrawCb` 3D hook in `render_backend.nim`.
-  - Stage 5 DONE: `render_backend.nim` (OpenGL 3.3 Core default via `gl|auto`; opt-in `SHAPESHIFTER_BACKEND=vulkan` with transparent GL fallback), `tests/test_vulkan_smoke.nim`, and `docs/06_RENDERER_AND_PLATFORM_SPEC.md`.
-- **Local Nimble Hygiene**:
-  - Pruned older `~/.nimble/pkgs2/shapeshifter-*` copies; single latest local build (`shapeshifter-0.4.0-8e84a091c5ba5ab805288d1d29b06fe1c78f0cf9`).
-- **Tiny-Binary Efficiency Patches (Patches 1-4)**:
-  - Patch 1: `nimble release_tiny`, `scripts/showcase.nim --tiny`, and `shapeshifter build --tiny` (`--opt:size --passC:-ffunction-sections --passC:-fdata-sections --passL:-Wl,--gc-sections --passL:-s`).
-  - Patch 2: `-d:shapeshifterMinimalFonts` / `-d:shapeshifterTiny` in `bootstrap.nim` & `font_system.nim` (embeds only `Inter-Regular.ttf`, saving ~1.85 MB).
-  - Patch 3: `-d:shapeshifterNoVulkan` / `-d:shapeshifterNo3D` / `-d:shapeshifterTiny` guards in `render_backend.nim`.
-  - Patch 4: `src/widgets/widgets_core.nim` lightweight core widget barrel (`widgets.nim` re-exports `widgets_core` + extended widgets).
-  - Measured results: `audit_showcase` `4.5 MB` -> `1.7 MB` (`--tiny`); `shapeshifter_app_tiny` (`main.nim`) = `1.2 MB`.
-- **HTML WidgetHint & `hydrateWidgetTree` (Phases A & B)**:
-  - `contracts/nodes.nim`, `spec/ir_schema_v2.json`, `ir_validator_strict*`, `ir_loader_v2.nim`, and `cdp_scripts_widgets.nim`: extracts `widgetHint` (`widgetKind`, `action`, `variant`, `gap`, `wrap`, `scrollY`, `flexGrow`, `crossAlign`, `mainAlign`, `docBlocks`).
-  - `src/widgets/ir_hydrate.nim`: `hydrateWidgetTree(screen, actions, theme)` converts baked `.ssir.json` directly into live `Widget` trees with `BoxConstraints` flex reflow, `DocumentView`, and `data-action` binding. Verified via `tests/test_ir_hydrate.nim` and `nimble test_live`.
+- **Wave 0 (P0 correctness/gate)**: headless gate without Chrome; extractor motion/overlay merge fix + loud lossy warnings; Win32 popup and macOS SF Symbol fixes; GL 3D compositing order/sRGB; Vulkan lifecycle/frame-sync fixes; audit loopholes closed (comment-stripped cfg, scripts/templates audited, `.codegraph` skipped, unresolved include errors); portable pure-Nim `test_install` helper.
+- **Wave 1 (docs/spec/guards)**: docs/spec truth + drift guards; IR/DrawCmd schema/validator/loader alignment; catalog constructors/quickref sync; deterministic embedded-text golden (stb rasterizer + pinned settings); ADR-018 renumber and template/prompt cleanup.
+- **Wave 2 (core/widget parity)**: BoxFit draw wiring; a11y roles/activation/focus/semantics; shared form/table/viewport/document/rich-text shadows + outlines; live AnimatedBuilder/ExpansionTile/PageView/Carousel; overlay/navigator/tabs/snapshot/gesture/scope behavior; DocumentView host pipeline; metrics threading; RTL rich split; theme reskinning.
+- **Wave 3 (performance)**: indexed core lookups + persistent app animator/overlay; text/rich/table/document caching; measured gains ~197x shaping, ~29x tessellation, ~1.7x software render; backend shape/atlas/VBO/platform hot-path caches; residual draw/widget allocation trims + hybrid theme memo.
+- **Wave 4 (Vulkan/platform/WASM)**: Vulkan explicit parity subset (CPU-grid 2D shadows/gradients, 1px AA, per-edge borders, `srcRect`, rounded polygon clips, per-vertex 3D; no depth buffer/shadow map/MSAA/offscreen layers) + emoji fallback; Wayland text-input-v3/key-repeat/async clipboard/fractional scaling, X11 `canImeSync=false`, Cocoa/Win32 ops, honest D-Bus a11y announcement bridge; WASM ABI v2 (i18n/a11y/clipboard/overlays/9-float events, builder/export/pin guards).
+- **Wave 5 (dedup/splits/CI)**: shared leaf sizing (CL-01) + dead-code/helper dedup; all `src/`/`tools/` files within 350 raw lines, 450-line hard cap and include-expanded `>450` now fatal; portable Nimble tasks/showcase/CLI per-OS flags; `check_size` 2.0 MB + `release` 4 MiB budget guards; CI caching/timeouts/`setup-node`/portable `test_serve`; repo-root CWD helper for runners/standalone tests (TA-03); 42 unit suites (5 direct-coverage modules inlined); 18/18 conformance vectors extended.
+- **Repository state**: local-only commits, no remote pushes; `v0.5.1` tag/history intact; local branches/worktrees retained as backups; all AUDIT waves merged on local `main`.
 
-## Quality Gate Status (2026-12-14)
+## Quality Gate Status (2026-12-15, verified with isolated cache)
 
-- [x] `nimble gate` exit 0 (audit 0 violations, 100% unit tests, 18/18 conformance suites, 8/8 apps compiled, templates checked)
-- [x] `nimble cross_check` exit 0 (Windows + macOS backend checks clean)
-- [x] Live Wayland/EGL smoke (`tests/test_native_gl_smoke.nim`) exit 0
+- [x] `nimble audit` — 0 violations (strict cfg, layers, enums, LOC/anti-drift/template/fixture guards)
+- [x] `nim c -r tests/test_all.nim` / `nimble test` — 42 unit test suites, 100% headless, 0 warnings/errors
+- [x] `nimble conformance` — 18/18 language-agnostic JSON conformance suites passing (100%)
+- [x] `nimble gate` — exit 0 (audit + unit + conformance + native WASM ABI + templates/showcase `nim check` + 8 app type-checks + WASM host tests + `test_serve`)
+- [x] `nimble cross_check` — exit 0 (Win32/macOS backend compile checks)
+- [x] Live suites — `nimble test_live` (Chrome CDP, all 7 screens), `test_native_gl_smoke` (X11/GLX + Wayland/EGL, 4K, 120Hz), `test_gpu_smoke`, `nimble test_vulkan` (live Vulkan 2D/3D + lifecycle), `nimble test_install` (isolated `NIMBLE_DIR` + consumer), WASM (`nimble wasm_spike`, `wasm_test`, `wasm_host_test`) all pass
+- [x] Release sizes measured 2026-12-15: `shapeshifter_app` 3,805,240 B (3.63 MiB; `<= 4 MiB` guard), `shapeshifter_app_tiny` 1,282,104 B (1.22 MiB / 1.28 MB; `<= 2.0 MB` guard); CLI 860,184 B; `audit_showcase` 4,376,056 B / tiny 1,754,232 B; `nimble check_size` exit 0
+
+## Active Blockers & Deferred Items
+
+- **Hardware-only sign-off** (all checkboxes open per ADR-007 D2 + `docs/HARDWARE_VERIFICATION.md`): Windows/macOS physical runs, Wayland external inter-client clipboard/cursor-hover/IME/key-repeat, X11/GNOME probes, Vulkan long-session checklist, manual browser WASM demo. Windows/macOS CI legs stay experimental/non-blocking until signed off.
+- **Owner-gated deferrals**: WebP decode, animated GIF playback, glTF skeletal animation, spatial audio; full AT-SPI2/UIA/NSAccessibility accessible trees (announcement bridge only); ADR-015 headless layer/backdrop-blur/dash/fill-rule producers are contract-only.
+- **Residual P2/P3 hygiene**: TA-07 (single-process runners lack per-suite timeouts), CI-04 (choosenim install block duplicated across 4 CI jobs; download not checksum-pinned), CI-09 (unpinned runners/apt), TA-06 remaining one-way widget-kind/catalog-constructor drift; `AUDIT.md` §9 and `docs/03` need status refresh for post-`ecd466b` fixes (include-expanded fatal is live in code).
+
+## Next Atomic Task
+
+Close **CI-04**: replace the four duplicated choosenim install/cache blocks in `.github/workflows/ci.yml` with one shared composite action (checksum-pinned download), then validate the workflow and run `nimble audit`.

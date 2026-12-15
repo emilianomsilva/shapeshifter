@@ -1,23 +1,32 @@
 # shapeshifter
 
-> Build-time HTML/CSS to native desktop UI compiler and pure-Nim 2D/3D engine (`v0.5.1`, Nim 2.x only per ADR-007). Zero runtime Chromium/WebView, OpenGL 3.3 Core default, optional Vulkan 1.x (`SHAPESHIFTER_BACKEND=vulkan`), and Flutter-style declarative widgets.
+> Build-time HTML/CSS to native desktop UI compiler and pure-Nim 2D/3D engine (`v0.5.1`, Nim 2.x only per ADR-007). Zero runtime Chromium/WebView, OpenGL 3.3 Core default, optional Vulkan 1.x subset (`SHAPESHIFTER_BACKEND=vulkan`), and Flutter-style declarative widgets.
 
 ## Quick Start for AI Agents
 
 - [AGENTS.md](AGENTS.md): Mandatory invariants, Nim 2.x rules, and `nimble gate` workflow.
+- [README.md](README.md): Overview, verified binaries/quality gate (re-measured 2026-12-15), quick-start commands, and limitations.
+- [AUDIT.md](AUDIT.md): Post-v0.5.1 audit findings, STEP-01..28 continuity playbook, and 2026-12-15 closure matrix (§9).
 - [docs/WIDGET_QUICKREF.md](docs/WIDGET_QUICKREF.md): 1-page cheat sheet for all 83 `WidgetKind`s, constructors, HTML/CDP attributes, and pitfalls.
 - [spec/widgets_catalog.json](spec/widgets_catalog.json): Machine-readable widget catalog (also printed via `shapeshifter widgets --json`).
+
+## Current Status (2026-12-15)
+
+- **Verification**: `nimble gate` exit 0 — audit 0 violations, 42 unit test suites (100% headless), 18/18 conformance suites, native WASM ABI v2 tests, template/showcase `nim check`, 8 demo app type-checks, WASM Canvas2D host tests, and static-server test. Separate live smokes pass: Chrome CDP (`nimble test_live`), GL X11/GLX + Wayland/EGL, Vulkan (`nimble test_vulkan`), WASM determinism (`nimble wasm_spike`/`wasm_test`), and clean-room `nimble test_install`.
+- **Binaries (Linux x86_64, Nim 2.4.2)**: `shapeshifter_app` full release 3,805,240 B (3.63 MiB; four Inter weights, <=4 MiB guard); `shapeshifter_app_tiny` 1,282,104 B (1.22 MiB / 1.28 MB; <=2.0 MB guard via `nimble check_size`/`release_tiny`); CLI release 860,184 B; `audit_showcase` 4,376,056 B / tiny 1,754,232 B.
+- **Known limits**: hardware-only checklists in [docs/HARDWARE_VERIFICATION.md](docs/HARDWARE_VERIFICATION.md) remain open (Win32/Cocoa physical, Wayland external clipboard/cursor/IME, Vulkan long-session); Windows/macOS CI legs stay experimental; owner-gated deferrals: WebP, animated GIF, glTF skeletal animation, spatial audio; a11y is a D-Bus announcement bridge, not a full native accessible tree; Vulkan is an explicit partial subset (no depth buffer/shadow map/MSAA/offscreen layers).
 
 ## Core Entry Points
 
 - [src/shapeshifter.nim](src/shapeshifter.nim): Public umbrella (`import shapeshifter`) exposing contracts, core engine, and widgets.
-- [src/widgets/widgets_core.nim](src/widgets/widgets_core.nim): Lightweight core widget barrel for minimal binaries (`nimble release_tiny`, `~1.2 MB`).
+- [src/widgets/widgets_core.nim](src/widgets/widgets_core.nim): Lightweight core widget barrel for minimal binaries (`nimble release_tiny` / `nimble check_size`, tiny app `~1.3 MB`, <=2.0 MB guard).
 - [src/widgets/ir_hydrate.nim](src/widgets/ir_hydrate.nim): `hydrateWidgetTree(screen, actions, theme)` — turns extracted `.ssir.json` directly into live `Widget` trees.
-- [src/backends/render_backend.nim](src/backends/render_backend.nim): Unified GPU backend (`OpenGL 3.3 Core` default, `Vulkan 1.x` optional).
+- [src/backends/render_backend.nim](src/backends/render_backend.nim): Unified GPU backend (`OpenGL 3.3 Core` default, `Vulkan 1.x` optional subset).
 
 ## Specifications & Architecture
 
-- [README.md](README.md): Overview, verified binaries, quick-start commands, and limitations.
-- [docs/06_RENDERER_AND_PLATFORM_SPEC.md](docs/06_RENDERER_AND_PLATFORM_SPEC.md): OpenGL 3.3 Core, Vulkan 1.x, Wayland/X11/Win32/Cocoa adapters, Native OS Popups.
+- [docs/03_STRICT_COMPILATION_AND_QUALITY.md](docs/03_STRICT_COMPILATION_AND_QUALITY.md): Strict `nim.cfg`, static audit rules, and quality gate/budget commands.
+- [docs/06_RENDERER_AND_PLATFORM_SPEC.md](docs/06_RENDERER_AND_PLATFORM_SPEC.md): OpenGL 3.3 Core, Vulkan 1.x subset, Wayland/X11/Win32/Cocoa adapters, Native OS Popups.
+- [docs/11_TESTING_AND_CONFORMANCE.md](docs/11_TESTING_AND_CONFORMANCE.md): Unit/conformance test matrix and deterministic headless mocks.
 - [docs/13_FLUTTER_STYLE_WIDGET_SPEC.md](docs/13_FLUTTER_STYLE_WIDGET_SPEC.md): Full Flutter-style widget specification and theme parity.
 - [spec/ir_schema_v2.json](spec/ir_schema_v2.json): JSON schema for baked `.ssir.json` screens (incl. `widgetHint`, `scene2d`, `scene3d`).
