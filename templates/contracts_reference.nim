@@ -5,7 +5,7 @@
 ## * Normative source of truth: spec/*.json (this file mirrors the frozen v1
 ##   baseline; live contracts have since grown to 15 modules in src/contracts/,
 ##   including v2 animation/layout/scene/os/typography/widget/layout_ext types,
-##   ADR-013 monospace + ADR-015 DrawCmd fields, and IconSpec).
+##   ADR-018 monospace + ADR-015 DrawCmd fields, and IconSpec).
 ## * Phase 0 split this reference into the original contract modules
 ##   {geometry,style,nodes,events,draw_cmd,i18n_types,target_types}.nim
 ##   WITHOUT changing any name or type; later phases added the remaining

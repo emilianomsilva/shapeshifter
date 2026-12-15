@@ -2,6 +2,7 @@
 # Linux is the blocking gate. Windows/macOS run non-blocking until the
 # Win32/Cocoa backends are verified on physical hardware (D2: kept
 # unverified for now) — flip continue-on-error to false after sign-off.
+# Weekly schedule runs only the `live` job; push/PR run the blocking jobs.
 name: ci
 
 on:
@@ -11,12 +12,18 @@ on:
   schedule:
     - cron: "0 6 * * 1"
 
+env:
+  # Single source of truth for the Nim compiler version (also pinned in
+  # shapeshifter.nimble `requires "nim >= 2.4.2"`).
+  NIM_VERSION: "2.4.2"
+
 jobs:
   gate:
     name: nimble gate (${{ matrix.os }})
+    if: github.event_name != 'schedule'
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ matrix.experimental }}
-    timeout-minutes: 25
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -30,85 +37,148 @@ jobs:
             experimental: true
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - name: Install Nim 2.4.2 (choosenim)
+        timeout-minutes: 5
+      - name: Cache Nim toolchain + nimble + nimcache
+        uses: actions/cache@v4
+        timeout-minutes: 5
+        with:
+          path: |
+            ~/.nimble
+            ~/.choosenim
+            ~/.cache/nim
+          key: ${{ runner.os }}-nim-${{ env.NIM_VERSION }}-v1
+          restore-keys: |
+            ${{ runner.os }}-nim-${{ env.NIM_VERSION }}-
+      - name: Install Nim ${{ env.NIM_VERSION }} (choosenim)
         shell: bash
+        timeout-minutes: 10
         run: |
-          curl -fsSL https://nim-lang.org/choosenim/init.sh -o /tmp/choosenim-init.sh
-          test -s /tmp/choosenim-init.sh
-          CHOOSENIM_NO_ANALYTICS=1 sh /tmp/choosenim-init.sh -y 2.4.2
-          rm -f /tmp/choosenim-init.sh
+          if [ -x "$HOME/.nimble/bin/nim" ] && "$HOME/.nimble/bin/nim" --version | grep -q "Nim Compiler Version $NIM_VERSION"; then
+            echo "Using cached Nim $NIM_VERSION"
+          else
+            curl -fsSL https://nim-lang.org/choosenim/init.sh -o /tmp/choosenim-init.sh
+            test -s /tmp/choosenim-init.sh
+            CHOOSENIM_NO_ANALYTICS=1 sh /tmp/choosenim-init.sh -y "$NIM_VERSION"
+            rm -f /tmp/choosenim-init.sh
+          fi
           echo "$HOME/.nimble/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.nimble/bin:$PATH"
+          nim --version
       - name: Nim version
         shell: bash
+        timeout-minutes: 3
         run: nim --version
-      - name: Quality gate (audit + unit tests + conformance, headless)
+      - name: Quality gate (audit + unit tests + conformance + host/server/template checks, headless)
         shell: bash
+        timeout-minutes: 20
         run: nimble gate
-      - name: Compile-check all demo apps (Linux only, after gate)
+      - name: Clean-room install smoke (Linux)
         if: matrix.os == 'ubuntu-latest'
         shell: bash
-        # Compile against the committed fixtures instead of extracting:
-        # the extractor needs a launchable Chrome, which the runner lacks
-        # (DevToolsActivePort timeouts); fixtures are byte-identical (audit
-        # drift guard) so this proves the same compile surface.
-        run: |
-          mkdir -p build
-          cp tests/fixtures/*.ssir.json build/
-          nimble check_apps_compile
+        timeout-minutes: 10
+        run: nimble test_install
 
-  # WASM engine (ADR-010): spike + native ABI logic + Node determinism
-  # harness + Canvas2D host translator tests. Blocking since the first green
-  # CI run (2026-12-12, run 48941079492, 43s). Toolchain: system clang + lld +
-  # wasi-libc via apt; tools/wasm/wasm_build.nim auto-assembles the
-  # Debian-split sysroot and clang resource tree (SS_WASM_* env overrides remain available).
+  # WASM engine (ADR-010): spike + wasm determinism harness + hash-pin drift.
+  # The toolchain-free host tests and static-server test live in `nimble gate`,
+  # so apt only runs in this job for the wasm32 toolchain. Blocking since the
+  # first green CI run (2026-12-12, run 48941079492). Toolchain: system clang +
+  # lld + wasi-libc via apt; tools/wasm/wasm_build.nim auto-assembles the
+  # Debian-split sysroot and clang resource tree (SS_WASM_* overrides remain).
   wasm:
     name: wasm engine tests
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - name: Install Nim 2.4.2 (choosenim)
+        timeout-minutes: 5
+      - name: Cache Nim toolchain + nimble + nimcache
+        uses: actions/cache@v4
+        timeout-minutes: 5
+        with:
+          path: |
+            ~/.nimble
+            ~/.choosenim
+            ~/.cache/nim
+          key: ${{ runner.os }}-nim-${{ env.NIM_VERSION }}-v1
+          restore-keys: |
+            ${{ runner.os }}-nim-${{ env.NIM_VERSION }}-
+      - name: Install Nim ${{ env.NIM_VERSION }} (choosenim)
         shell: bash
+        timeout-minutes: 10
         run: |
-          curl -fsSL https://nim-lang.org/choosenim/init.sh -o /tmp/choosenim-init.sh
-          test -s /tmp/choosenim-init.sh
-          CHOOSENIM_NO_ANALYTICS=1 sh /tmp/choosenim-init.sh -y 2.4.2
-          rm -f /tmp/choosenim-init.sh
+          if [ -x "$HOME/.nimble/bin/nim" ] && "$HOME/.nimble/bin/nim" --version | grep -q "Nim Compiler Version $NIM_VERSION"; then
+            echo "Using cached Nim $NIM_VERSION"
+          else
+            curl -fsSL https://nim-lang.org/choosenim/init.sh -o /tmp/choosenim-init.sh
+            test -s /tmp/choosenim-init.sh
+            CHOOSENIM_NO_ANALYTICS=1 sh /tmp/choosenim-init.sh -y "$NIM_VERSION"
+            rm -f /tmp/choosenim-init.sh
+          fi
           echo "$HOME/.nimble/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.nimble/bin:$PATH"
+          nim --version
+      - name: Hash-pin drift check (toolchain-free native generator)
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          nim c -r tools/wasm/hash_pins.nim -- --write
+          git diff --exit-code tools/wasm/hash_pins.txt
       - name: Install WASM toolchain (clang, lld, wasi-libc) + Node check
         shell: bash
+        timeout-minutes: 10
         run: |
           sudo apt-get update
           sudo apt-get install -y clang lld wasi-libc libclang-rt-dev-wasm32
           clang --version | head -n 1
           node --version
-      - name: WASM spike + engine determinism + host translator tests
+      - name: WASM spike + engine determinism harness
         shell: bash
+        timeout-minutes: 20
         run: |
           nimble wasm_spike
           nimble wasm_test
-          nimble wasm_host_test
-          nimble test_serve
 
   cross_check:
     name: cross-OS compile check (Windows/macOS)
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - name: Install Nim 2.4.2 (choosenim)
+        timeout-minutes: 5
+      - name: Cache Nim toolchain + nimble + nimcache
+        uses: actions/cache@v4
+        timeout-minutes: 5
+        with:
+          path: |
+            ~/.nimble
+            ~/.choosenim
+            ~/.cache/nim
+          key: ${{ runner.os }}-nim-${{ env.NIM_VERSION }}-v1
+          restore-keys: |
+            ${{ runner.os }}-nim-${{ env.NIM_VERSION }}-
+      - name: Install Nim ${{ env.NIM_VERSION }} (choosenim)
         shell: bash
+        timeout-minutes: 10
         run: |
-          curl -fsSL https://nim-lang.org/choosenim/init.sh -o /tmp/choosenim-init.sh
-          test -s /tmp/choosenim-init.sh
-          CHOOSENIM_NO_ANALYTICS=1 sh /tmp/choosenim-init.sh -y 2.4.2
-          rm -f /tmp/choosenim-init.sh
+          if [ -x "$HOME/.nimble/bin/nim" ] && "$HOME/.nimble/bin/nim" --version | grep -q "Nim Compiler Version $NIM_VERSION"; then
+            echo "Using cached Nim $NIM_VERSION"
+          else
+            curl -fsSL https://nim-lang.org/choosenim/init.sh -o /tmp/choosenim-init.sh
+            test -s /tmp/choosenim-init.sh
+            CHOOSENIM_NO_ANALYTICS=1 sh /tmp/choosenim-init.sh -y "$NIM_VERSION"
+            rm -f /tmp/choosenim-init.sh
+          fi
           echo "$HOME/.nimble/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.nimble/bin:$PATH"
+          nim --version
       - name: Cross-check Windows & macOS backend branches
         shell: bash
+        timeout-minutes: 10
         run: nimble cross_check
 
-  # Live suites (Chrome CDP extraction incl. sprite inlining, GPU smoke):
+  # Live suites (Chrome CDP extraction incl. sprite inlining, GPU/Vulkan smokes):
   # manual dispatch or weekly schedule — needs Chrome + a display/Xvfb, not part of the gate.
   live:
     name: live tests (manual/weekly)
@@ -117,28 +187,54 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - name: Install Nim 2.4.2 (choosenim)
+        timeout-minutes: 5
+      - name: Cache Nim toolchain + nimble + nimcache
+        uses: actions/cache@v4
+        timeout-minutes: 5
+        with:
+          path: |
+            ~/.nimble
+            ~/.choosenim
+            ~/.cache/nim
+          key: ${{ runner.os }}-nim-${{ env.NIM_VERSION }}-v1
+          restore-keys: |
+            ${{ runner.os }}-nim-${{ env.NIM_VERSION }}-
+      - name: Install Nim ${{ env.NIM_VERSION }} (choosenim)
         shell: bash
+        timeout-minutes: 10
         run: |
-          curl -fsSL https://nim-lang.org/choosenim/init.sh -o /tmp/choosenim-init.sh
-          test -s /tmp/choosenim-init.sh
-          CHOOSENIM_NO_ANALYTICS=1 sh /tmp/choosenim-init.sh -y 2.4.2
-          rm -f /tmp/choosenim-init.sh
+          if [ -x "$HOME/.nimble/bin/nim" ] && "$HOME/.nimble/bin/nim" --version | grep -q "Nim Compiler Version $NIM_VERSION"; then
+            echo "Using cached Nim $NIM_VERSION"
+          else
+            curl -fsSL https://nim-lang.org/choosenim/init.sh -o /tmp/choosenim-init.sh
+            test -s /tmp/choosenim-init.sh
+            CHOOSENIM_NO_ANALYTICS=1 sh /tmp/choosenim-init.sh -y "$NIM_VERSION"
+            rm -f /tmp/choosenim-init.sh
+          fi
           echo "$HOME/.nimble/bin" >> "$GITHUB_PATH"
-      - name: Install Xvfb + SDL runtime, assert Chrome present
+          export PATH="$HOME/.nimble/bin:$PATH"
+          nim --version
+      - name: Install Xvfb + SDL/Vulkan runtime, assert Chrome present
         shell: bash
+        timeout-minutes: 10
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb libsdl2-2.0-0
+          sudo apt-get install -y xvfb libsdl2-2.0-0 libvulkan1 mesa-vulkan-drivers
           command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser
       - name: Extract + diff vs fixtures + live CDP tests
         shell: bash
+        timeout-minutes: 20
         run: |
           nimble extract
           nimble audit
           nimble test_live
       - name: Live GL smokes (Xvfb)
         shell: bash
+        timeout-minutes: 20
         run: |
           xvfb-run -a nim c -r tests/test_native_gl_smoke.nim
           xvfb-run -a nim c -r tests/test_gpu_smoke.nim
+      - name: Live Vulkan smoke (Xvfb)
+        shell: bash
+        timeout-minutes: 10
+        run: xvfb-run -a nimble test_vulkan

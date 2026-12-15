@@ -6,6 +6,7 @@
 
 import std/[os, strutils, sets, tables]
 import ./drift_checks
+import ./drift_guards
 import ./[module_index, layer_rules, enum_variants, cfg_checks]
 
 const
@@ -235,6 +236,7 @@ proc auditRepo*(rootDir: string): AuditReport =
         result.notes.add(relPath & ": include-expanded unit exceeds " & $HardLineLimit &
                          "-line limit (" & $total & " lines)")
   auditDriftChecks(absRoot, confCount, widgetKinds, result.errors)
+  auditDriftGuards(absRoot, confCount, result.errors)
   auditCfgStrictness(absRoot, result.errors)
 
 when isMainModule:

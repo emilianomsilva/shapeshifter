@@ -3,17 +3,74 @@
 ## Usage:
 ##   ./scripts/showcase.nim            # build if needed and launch
 ##   ./scripts/showcase.nim --rebuild  # force release rebuild and launch
+##   ./scripts/showcase.nim --tiny     # size-optimized tiny build (-d:shapeshifterTiny)
+##   ./scripts/showcase.nim --build-only
 
-import std/[os, osproc, times]
+import std/[monotimes, os, osproc, strutils, times]
 
-proc needsBuild(binPath: string; sources: openArray[string]; forceRebuild: bool): bool =
+const
+  BuildTimeoutMs = 300000
+  RunTimeoutMs = 3_600_000
+
+proc consider(latest: var Time; path: string) =
+  if not fileExists(path): return
+  try:
+    let t = getLastModificationTime(path)
+    if t > latest: latest = t
+  except CatchableError:
+    discard
+
+proc latestSourceTime(root: string): Time =
+  var latest = Time()
+  consider(latest, root / "nim.cfg")
+  consider(latest, root / "scripts" / "showcase.nim")
+  for relDir in ["src", "locales", "build", "tests/fixtures"]:
+    let dir = root / relDir
+    if not dirExists(dir): continue
+    for path in walkDirRec(dir, yieldFilter = {pcFile}):
+      if relDir == "build" or relDir == "tests/fixtures":
+        if not path.endsWith(".ssir.json"): continue
+      consider(latest, path)
+  result = latest
+
+proc needsBuild(binPath, root: string; forceRebuild: bool): bool =
   if forceRebuild or not fileExists(binPath):
     return true
   let binTime = getLastModificationTime(binPath)
-  for src in sources:
-    if fileExists(src) and getLastModificationTime(src) > binTime:
-      return true
-  false
+  let latest = latestSourceTime(root)
+  result = latest > binTime
+
+proc runWithTimeout(exe: string; args: seq[string]; timeoutMs: int): int =
+  let started = getMonoTime()
+  var p: Process
+  try:
+    p = startProcess(exe, args = args, options = {poUsePath, poParentStreams})
+  except CatchableError as e:
+    stderr.writeLine("Error: failed to start " & exe & ": " & e.msg)
+    return 127
+  var code = -1
+  var timedOut = false
+  try:
+    code = p.waitForExit(timeoutMs)
+  except CatchableError as e:
+    stderr.writeLine("Error: wait failed for " & exe & ": " & e.msg)
+    code = 127
+  finally:
+    if timeoutMs > 0 and
+       inMilliseconds(getMonoTime() - started) >= int64(timeoutMs) and code != 0:
+      timedOut = true
+      try:
+        p.terminate()
+      except CatchableError:
+        discard
+  try:
+    p.close()
+  except CatchableError:
+    discard
+  if timedOut:
+    stderr.writeLine("Error: " & exe & " timed out after " & $timeoutMs & " ms")
+    return 124
+  result = code
 
 proc main() =
   let repoRoot = parentDir(parentDir(currentSourcePath()))
@@ -29,29 +86,31 @@ proc main() =
     elif arg == "--tiny": tinyMode = true; forceRebuild = true
 
   let binPath = root / "build" / "bin" / "audit_showcase"
-  let sources = [
-    root / "src" / "app" / "audit_showcase_main.nim",
-    root / "src" / "app" / "showcase_3d_ext.nim"
-  ]
 
-  if needsBuild(binPath, sources, forceRebuild):
+  if needsBuild(binPath, root, forceRebuild):
     createDir(parentDir(binPath))
     let nimExe = findExe("nim")
     if nimExe.len == 0:
       stderr.writeLine("Error: 'nim' compiler not found in PATH.")
       quit(1)
-    let tinyFlags = if tinyMode: " -d:shapeshifterMinimalFonts -d:shapeshifterNoVulkan" else: ""
-    let rc = execCmd(quoteShell(nimExe) &
-      " c -d:release -d:shapeshifterGui --opt:size --passC:-ffunction-sections --passC:-fdata-sections --passL:-Wl,--gc-sections --passL:-s" &
-      tinyFlags & " -o:" & quoteShell(binPath) &
-      " " & quoteShell(root / "src" / "app" / "audit_showcase_main.nim"))
+    var args = @["c", "-d:release", "-d:shapeshifterGui", "--opt:size"]
+    if hostOS == "macosx":
+      args.add(["--passL:-Wl,-dead_strip", "--passL:-s"])
+    else:
+      args.add(["--passC:-ffunction-sections", "--passC:-fdata-sections",
+                "--passL:-Wl,--gc-sections", "--passL:-s"])
+    if tinyMode:
+      args.add("-d:shapeshifterTiny")
+    args.add("-o:" & binPath)
+    args.add(root / "src" / "app" / "audit_showcase_main.nim")
+    let rc = runWithTimeout(nimExe, args, BuildTimeoutMs)
     if rc != 0:
       quit(rc)
 
   if buildOnly:
     quit(0)
 
-  let rc = execCmd(quoteShell(binPath))
+  let rc = runWithTimeout(binPath, @[], RunTimeoutMs)
   quit(rc)
 
 when isMainModule:

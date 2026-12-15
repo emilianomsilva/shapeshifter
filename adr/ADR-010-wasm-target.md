@@ -36,20 +36,33 @@ emulated-mman returns malloc-aligned pointers, which corrupts the heap —
 isolated as: C `mmap` works, Nim raise/catch works, Nim allocation traps;
 malloc-backed pages fix it). Flags are owned by
 `tools/wasm/wasm_build.nim` (env: `SS_WASM_SYSROOT`, `SS_WASM_CLANG`,
-`SS_WASM_LD_DIR`, `SS_WASM_RESOURCE_DIR`); `tools/wasm/nim_wasm.cfg` is the
-human-readable mirror. The strict repo `nim.cfg` is never weakened — the
-builder passes `--cpu:wasm32 --os:linux --threads:off --mm:orc` on top of it
-and uses a dedicated `--nimcache` so host objects can never be reused.
+`SS_WASM_LD_DIR`, `SS_WASM_RESOURCE_DIR`; Debian/Ubuntu split sysroot
+overrides `SS_WASM_WASI_LIB_DIR` / `SS_WASM_WASI_INC_DIR`; and
+`SS_WASM_BUILD_TIMEOUT_MS`). The builder now consumes `tools/wasm/nim_wasm.cfg`
+as the single source of load-bearing flags (the cfg is no longer a passive
+mirror), passes strict flags from `nim.cfg` explicitly, and auto-discovers every
+`{.exportc.}` proc in `tools/wasm/shapeshifter_wasm.nim` so the `exports=` list
+cannot silently omit ABI symbols (`nimble audit` cross-checks the list). The
+strict repo `nim.cfg` is never weakened — the builder passes
+`--cpu:wasm32 --os:linux --threads:off --mm:orc` on top of it and uses a
+dedicated `--nimcache` so host objects can never be reused.
 
 ## Decision
 
-1. **Embeddable engine first (Phase C):** `tools/wasm/shapeshifter_wasm.nim`
-   exports a flat C ABI over ptr+len (`ss_load_ir`, `ss_resize`,
-   `ss_pointer/ss_wheel/ss_text/ss_key`, `ss_frame`, `ss_drawcmd_*`,
-   `ss_asset_*`, `ss_abi_version`), single-instance state, built-in
-   deterministic measurer (runeLen × fs × 0.5, same formula as the test
-   mocks). It imports contracts/core/widgets ONLY (audit-enforced via
-   `WasmEngineForbiddenPrefixes`). No Nim callbacks cross the boundary in v1.
+1. **Embeddable engine first (Phase C, ABI v2):** `tools/wasm/shapeshifter_wasm.nim`
+   exports a flat C ABI over ptr+len (`ss_load_ir`, `ss_reset`, `ss_resize`,
+   `ss_pointer/ss_wheel/ss_text/ss_key`, `ss_set_rows`, `ss_frame`,
+   `ss_drawcmd_*`, `ss_asset_*`, `ss_event_*`, `ss_abi_version`, i18n
+   `ss_load_locale`/`ss_set_locale`, in-engine clipboard
+   `ss_clipboard_set`/`ss_clipboard_get`, and a11y `ss_a11y_*`), single-instance
+   state, built-in deterministic measurer (runeLen × fs × 0.5, same formula as
+   the test mocks). It imports contracts/core ONLY (audit-enforced via
+   `WasmEngineAllowed`; `src/widgets/` is scoped out of the WASM engine).
+   Explicit ABI v2 subset/scoped-out surface: no widgets/reconciler/flex/
+   hydrator/catalog, no scene2d/scene3d rendering ABI, no host callbacks
+   (browser clipboard/measurer bridge), and no multi-touch pointer id input —
+   event fields use the full 9-float stride and clipboard/i18n/a11y are in-engine.
+   No Nim callbacks cross the boundary.
 2. **Browser demo second (Phase D):** Canvas2D JS host under `tools/wasm/host/`
    (pure cmd→calls translator, Node-testable), served by a pure-Nim static
    server (`tools/wasm/serve.nim`, stdlib only); real-time browser evidence
@@ -60,10 +73,16 @@ and uses a dedicated `--nimcache` so host objects can never be reused.
    (audit-enforced); no `package.json`/npm dependencies ever (Invariant 2's
    zero-Node rule otherwise stands — Node is used only to *test* the module,
    never as build tooling for the desktop product).
-4. **Determinism:** core arithmetic is IEEE float32 in both native and wasm
-   builds; the Phase C Node test compares DrawCmd count + FNV-1a hash of the
-   serialized cmd stream against the native build on a real `.ssir.json`.
-   Any divergence is a bug to fix, not a golden to regenerate blindly.
+4. **Determinism and hash pins:** core arithmetic is IEEE float32 in both
+   native and wasm builds; the Phase C Node test compares DrawCmd count +
+   FNV-1a hashes of the serialized cmd stream against the native build on real
+   fixtures (`main.ssir.json`, `wasm_coverage.ssir.json`). Pins live in
+   `tools/wasm/hash_pins.txt`, generated/refreshed by
+   `nim c -r tools/wasm/hash_pins.nim -- --write`; `tests/test_wasm_api.nim`
+   reads the same pins, `wasm_test` passes `-` as the hash argument so the
+   harness reads the pin file, audit guards the export list/hash argument/pin
+   keys, and CI runs the generator + `git diff --exit-code` drift check. Any
+   divergence is a bug to fix, not a golden to regenerate blindly.
 
 ## Consequences
 
@@ -71,5 +90,9 @@ and uses a dedicated `--nimcache` so host objects can never be reused.
   release profile's `-flto`/gc-sections pass flags are GCC-oriented and are
   not applied to the wasm reactor in v1. ORC GC grows memory monotonically
   within a session (no `oracle`/`arc` tuning in v1).
+- Host approximations (ABI v2): uniform corner radius, radial gradients
+  circular-approximated, per-corner radii/edge borders approximated, backdrop
+  blur approximated via `ctx.filter` (group opacity via `globalAlpha`), image
+  tint alpha-only, and no `letterSpacing` host slot (default 0).
 - Revisit trigger: a second WASM host (e.g. WASI CLI renderer) or WebGL
   host requires updating this ADR's host list, not a new ADR.

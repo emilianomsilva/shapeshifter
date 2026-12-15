@@ -1,8 +1,27 @@
-# ScreenIR fixture manifest: <screen> <fnv1a64(ui/<screen>.html)> <fnv1a64(tests/fixtures/<screen>.ssir.json)>
-main 27a0de607e3fe5f2 84dfd301f060a0b7
-showcase_phase9 2fa978ee8cfcc5bf e32033eb1394da12
-cloud_pipeline_p10 afe1632f4fdff542 38d0cc243c8238fe
-media_vault_p11 6fe350ed022c7281 0304e8afbc309ec2
-quant_desk_p12 0f07b5300755f52d 78188823446abd96
-studio_3d_table_p13 892022d2053407be b168ba8fce893ea8
-hybrid_widgets_p14 41b117a6e6817df3 5421f95f25d3af40
+# tests/fixtures/MANIFEST.txt - committed fixture hash manifest (AUDIT STEP-10/TA-05).
+# Format:
+#   screen <name> <fnv1a64(ui/<name>.html)> <fnv1a64(tests/fixtures/<name>.ssir.json)>
+#   file <repo-relative path> <fnv1a64(path)>
+# Every committed file under tests/fixtures/ (except this file) and ui/ must be
+# covered; `nimble audit` enforces the hashes and full coverage.
+screen main 27a0de607e3fe5f2 84dfd301f060a0b7
+screen showcase_phase9 2fa978ee8cfcc5bf e32033eb1394da12
+screen cloud_pipeline_p10 afe1632f4fdff542 38d0cc243c8238fe
+screen media_vault_p11 6fe350ed022c7281 0304e8afbc309ec2
+screen quant_desk_p12 0f07b5300755f52d 78188823446abd96
+screen studio_3d_table_p13 892022d2053407be b168ba8fce893ea8
+screen hybrid_widgets_p14 41b117a6e6817df3 5421f95f25d3af40
+file tests/fixtures/clip_shrink_utf8.html 9ccf68d5a6a1f468
+file tests/fixtures/hidden_motion_overlay.html 3175f45ebe8a7cdf
+file tests/fixtures/phase8_motion_overlays.html bc16e9b719748c71
+file tests/fixtures/phase8_motion_overlays.ssir.json 90b504f8ad5af0ea
+file tests/fixtures/rich_visuals_v2.html d3aa893e5f950acc
+file tests/fixtures/rich_visuals_v2.ssir.json ca3a129355cf06a0
+file tests/fixtures/scenes_2d_3d.html 3874e2fc1d35e759
+file tests/fixtures/scenes_2d_3d.ssir.json ac4906acbd6ff591
+file tests/fixtures/sprite_image_inlining.html db76d811e0b5062f
+file tests/fixtures/sprite_inlining.ssir.json 569fdb0c023ae585
+file tests/fixtures/table_and_forms.html 5ec595002ce14e74
+file tests/fixtures/table_and_forms.ssir.json e4c78d09910d0e33
+file tests/fixtures/tiny.png f16ea104144521c5
+file tests/fixtures/wasm_coverage.ssir.json 557759e31eda4270

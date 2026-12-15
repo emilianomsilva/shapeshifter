@@ -72,14 +72,14 @@ Verified on Linux x86_64 (Nim 2.4.2, zero warnings, zero errors under strict `ni
 | `build/bin/shapeshifter_desk` | **1,178,600 B (1.12 MiB)** (`-d:release`, `platform_native`, Quant Workbench + `ClassDeltas` + split-docking) |
 | `build/bin/shapeshifter` | **788,144 B (0.75 MiB)** release (Unified CLI + Chrome CDP extractor + IR validator; debug builds are larger) |
 
-Stripping note: `nim.cfg` defines the symbol `strip` (`--define:strip`) but does **not** pass a linker strip flag. Explicit linker strip (`-Wl,-s`) is applied by `nimble release_tiny` and `shapeshifter build --tiny`; `nimble release` relies on release flags/dead-section GC only. `--gc-sections` and `-flto=auto` are GNU-ld/GCC assumptions (macOS uses `-Wl,-dead_strip`); see `AUDIT.md` CI-03.
+Stripping note: `nim.cfg` defines the symbol `strip` (`--define:strip`) but does **not** pass a linker strip flag. Explicit linker strip (`--passL:-s`, i.e. `-Wl,-s`/`-s`) is applied by `nimble release`, `nimble release_tiny`, and `shapeshifter build --tiny`. `--gc-sections` and `-flto=auto` are GNU-ld/GCC assumptions for non-macOS (macOS uses `-Wl,-dead_strip`); `scripts/showcase.nim` and `release_tiny` pick flags per host OS; see `AUDIT.md` CI-03.
 
 ---
 
 ## Quick Start
 
 ### Prerequisites
-- **Nim >= 2.4.0** (verified on Nim 2.4.2; Nimble package requires `nim >= 2.4.0`)
+- **Nim >= 2.4.2** (verified on Nim 2.4.2; Nimble package requires `nim >= 2.4.2`)
 - **Google Chrome, Chromium, Brave, or Edge** (used **only** at build time for `extract`)
 - **System runtime libraries**: Linux native backends dynamically load system OpenGL/EGL/GLX (and optional Vulkan loader for `SHAPESHIFTER_BACKEND=vulkan`); pure-Nim ABI declarations mean no C development headers are required to compile. Legacy SDL2 demo paths (`main`, `showcase_main`, `pipeline_main`) dynamically load `libSDL2-2.0.so.0` at runtime; native apps (`audit_showcase_main`, `hybrid_main`, `studio_main`, `desk_main`, `vault_main`) need no SDL2.
 
@@ -90,7 +90,9 @@ Stripping note: `nim.cfg` defines the symbol `strip` (`--define:strip`) but does
 nimble extract
 
 # 2. Run static audit + all 37 unit test suites + all 18 JSON conformance suites
-#    (`nimble gate` also runs test_wasm_api, template nim-checks, and 8 app compile checks)
+#    (`nimble gate` also runs test_wasm_api, template + showcase nim-checks,
+#     8 app type-checks, wasm_host_test, and test_serve; audit validates template
+#     locale JSON/HTML and every committed fixture hash)
 nimble gate
 
 # 3. Build release (-nim) or linker-stripped tiny release (~1.2 MB)
@@ -171,28 +173,47 @@ Verify the package surface headlessly with `nimble test_package`.
 
 ### WebAssembly Engine + Browser Demo (ADR-010)
 
-The pure engine (contracts + core, no extractor/backends) also compiles to a
-**wasm32-wasi reactor module** with a flat C ABI (`ss_load_ir`, `ss_pointer`,
-`ss_text`, `ss_key`, `ss_frame`, `ss_drawcmd_*`, `ss_asset_*`, `ss_event_*`),
-driven by a thin **Canvas2D browser host** served by a pure-Nim static server.
-Native and wasm builds are pinned to the same DrawCmd-stream hash
-(`SS_HASH`, `tests/test_wasm_api.nim` ↔ `tools/wasm/test_wasm.js`); measured
-in headless Chrome: **cmds=24, fps=60** on the main showcase screen.
+The pure engine (contracts + core, no extractor/backends/widgets) also compiles
+to a **wasm32-wasi reactor module** with a flat C ABI v2 (`ss_load_ir`,
+`ss_pointer`, `ss_text`, `ss_key`, `ss_frame`, `ss_drawcmd_*`, `ss_asset_*`,
+`ss_event_*`, i18n `ss_load_locale`/`ss_set_locale`, in-engine clipboard
+`ss_clipboard_set`/`ss_clipboard_get`, a11y `ss_a11y_*`), driven by a thin
+**Canvas2D browser host** served by a pure-Nim static server. Native and wasm
+builds are pinned to the same DrawCmd-stream hashes (`SS_HASH` / `SS_HASH_COV`)
+in `tools/wasm/hash_pins.txt`, generated/refreshed with
+`nim c -r tools/wasm/hash_pins.nim -- --write`, checked by
+`tests/test_wasm_api.nim` ↔ `tools/wasm/test_wasm.js`, audit-guarded, and
+diff-checked in CI; measured in headless Chrome: **cmds=24, fps=60** on the main
+showcase screen.
 
 ```bash
 # Toolchain: wasi-sdk, OR Debian/Ubuntu: apt install clang lld wasi-libc libclang-rt-dev-wasm32
 nimble wasm_spike     # Phase B toolchain proof (Node harness)
-nimble wasm_test      # Phase C: native ABI tests + wasm determinism harness
-nimble wasm_host_test # Phase D: Canvas2D translator mock-canvas tests
+nimble wasm_test      # Phase C: wasm build + Node determinism harness (native ABI test runs in gate)
+nimble wasm_host_test # Phase D: Canvas2D translator mock-canvas tests (also in gate)
+nimble test_serve     # loopback regression for the static server (also in gate)
 nimble wasm_demo      # Phase D: build + serve http://127.0.0.1:8080 (Ctrl-C to stop)
 ```
 
 Machine-specific paths go through `SS_WASM_SYSROOT` / `SS_WASM_CLANG` /
-`SS_WASM_LD_DIR` / `SS_WASM_RESOURCE_DIR` (see `tools/wasm/wasm_build.nim`);
-the strict repo `nim.cfg` is never weakened. WASM **ABI v2** limits: debug-profile
-wasm, deterministic built-in text measurer + empty clipboard inside the module,
-uniform corner radius in the Canvas2D host, and no `letterSpacing` slot in the
-host (default 0). Full rationale: `adr/ADR-010-wasm-target.md`.
+`SS_WASM_LD_DIR` / `SS_WASM_RESOURCE_DIR`, plus the split Debian/Ubuntu sysroot
+overrides `SS_WASM_WASI_LIB_DIR` / `SS_WASM_WASI_INC_DIR` and
+`SS_WASM_BUILD_TIMEOUT_MS` (see `tools/wasm/wasm_build.nim`). The builder
+consumes `tools/wasm/nim_wasm.cfg` as the single source of load-bearing flags,
+auto-discovers every `{.exportc.}` proc from `tools/wasm/shapeshifter_wasm.nim`
+(export-list drift is audit-guarded), and the strict repo `nim.cfg` is never
+weakened.
+
+WASM **ABI v2** scope: debug-profile wasm, deterministic built-in text measurer,
+in-engine UTF-8 clipboard, i18n catalog loading/locale switching, a11y tree
+queries, overlay/animator stepping in `ss_frame`, and full 9-float event
+stride. Scoped out: `src/widgets/` reconciler/flex/hydrator/catalog,
+scene2d/scene3d rendering ABI, host callbacks (browser clipboard/measurer
+bridge), and multi-touch pointer id input. Canvas2D host approximations:
+uniform corner radius, radial gradients circular-approximated, per-corner
+radii/edge borders approximated, backdrop blur approximated by blurring layer
+content via `ctx.filter`, image tint alpha-only, and no `letterSpacing` slot in
+the host (default 0). Full rationale: `adr/ADR-010-wasm-target.md`.
 
 ---
 
@@ -223,5 +244,5 @@ Documented transparently in [docs/13_FLUTTER_STYLE_WIDGET_SPEC.md](docs/13_FLUTT
 - **Showcase UIs (`ui/`)**: `main.html`, `showcase_phase9.html`, `cloud_pipeline_p10.html`, `media_vault_p11.html`, `quant_desk_p12.html`, `studio_3d_table_p13.html`, `hybrid_widgets_p14.html`.
 
 ### Repository Governance
-- [AGENTS.md](AGENTS.md) · [CONTRIBUTING_LLM.md](CONTRIBUTING_LLM.md) · [PROGRESS.md](PROGRESS.md) · [nim.cfg](nim.cfg) · [shapeshifter.nimble](shapeshifter.nimble) · `adr/ADR-001..ADR-018` (18 files: ADR-001..ADR-017 plus a duplicate ADR-013 pair slated for renumbering in STEP-10; ADR-007 supersedes ADR-003: Nim-only) · [`LICENSE`](LICENSE) (MIT; Inter font OFL-1.1, stb headers public domain)
+- [AGENTS.md](AGENTS.md) · [CONTRIBUTING_LLM.md](CONTRIBUTING_LLM.md) · [PROGRESS.md](PROGRESS.md) · [nim.cfg](nim.cfg) · [shapeshifter.nimble](shapeshifter.nimble) · `adr/ADR-001..ADR-018` (18 files; ADR-007 supersedes ADR-003: Nim-only) · [`LICENSE`](LICENSE) (MIT; Inter font OFL-1.1, stb headers public domain)
 - **Retired AUDIT references**: ADR-009/015/016/017 cite the retired 2026-12-13 `AUDIT.md` (`IMP-01..34` backlog). The root [`AUDIT.md`](AUDIT.md) is the current post-v0.5.1 audit and continuity playbook; treat older citations as historical.

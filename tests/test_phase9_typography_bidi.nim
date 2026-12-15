@@ -245,7 +245,7 @@ proc cmdTextMono(cmds: openArray[DrawCmd]; text: string): bool =
   result = false
 
 proc testRichCodeSpanMonoMeasure() =
-  ## ADR-013: code spans measure with mono=true (matching their
+  ## ADR-018: code spans measure with mono=true (matching their
   ## monospace=true emission); non-code spans stay proportional.
   let measure = makeMonoAwareMeasurerP9()
   let style = VisualStyle(fontSize: 14.0'f32, lineHeight: 20.0'f32, fontWeight: 400'i32,
@@ -272,7 +272,7 @@ proc testRichCodeSpanMonoMeasure() =
 
 proc testDocumentCodeMonoMeasure() =
   ## No-wrap code blocks measure with mono=true, matching the monospace
-  ## emission for dbCode fragments (ADR-013).
+  ## emission for dbCode fragments (ADR-018).
   let measure = makeMonoAwareMeasurerP9()
   let codeStyle = VisualStyle(fontSize: 14.0'f32, lineHeight: 20.0'f32,
                               fontWeight: 400'i32, opacity: 1.0'f32)
