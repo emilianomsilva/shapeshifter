@@ -108,14 +108,18 @@ proc applyHybridRebuild*(app: var HybridApp; winW, winH: float32; measure: TextM
                          metrics: TextMetricsMeasurer = nil) =
   syncRetainedState(app.screen.nodes, app.retained)
   resolveHybridLayout(app.screen, max(320.0'f32, winW), max(240.0'f32, winH))
-  applyThemeToScreen(app.screen, app.activeTheme())
+  let activeTheme = app.activeTheme()
+  if not app.hasAppliedTheme or app.appliedTheme != activeTheme:
+    applyThemeToScreen(app.screen, activeTheme)
+    app.appliedTheme = activeTheme
+    app.hasAppliedTheme = true
   app.refreshFilteredRows()
   for iconKind in [ikSearch, ikSettings]:
     discard ensureIconAsset(app.screen, resolveIcon(iconKind))
   let wTree = app.buildMountedWidgetTree()
   let effMetrics = if metrics != nil: metrics else: app.metrics
   mountWidgetsInViewport(app.screen, "dynamicWidgetMount", wTree, app.retained,
-                         app.input, app.events, measure, app.i18n, app.activeTheme(), app.bakedCards,
+                         app.input, app.events, measure, app.i18n, activeTheme, app.bakedCards,
                          metrics = effMetrics)
   let bIdx = findNodeIndex(app.screen.nodes, "btnThemeToggle")
   if bIdx >= 0:

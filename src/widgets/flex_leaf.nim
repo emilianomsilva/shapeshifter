@@ -17,18 +17,22 @@ type
     resolvedPlaceholder*: string
     children*: seq[LaidOutNode]
 
-func mapArgs(t: Table[string, string]): seq[(string, string)] =
-  for k, v in t.pairs: result.add((k, v))
+var argsScratch {.threadvar.}: seq[(string, string)]
+var richJoinedScratch {.threadvar.}: string
+
+proc resolveWidgetText(key, fallback: string; args: Table[string, string];
+                       store: I18nStore): string =
+  if key.len == 0 or store.catalogs.len == 0: return fallback
+  if args.len == 0: return store.resolveText(key, [], fallback)
+  argsScratch.setLen(0)
+  for k, v in args.pairs: argsScratch.add((k, v))
+  result = store.resolveText(key, argsScratch, fallback)
 
 proc resolveWidgetLabel*(w: Widget; store: I18nStore): string =
-  if w.i18nKey.len > 0 and store.catalogs.len > 0:
-    return store.resolveText(w.i18nKey, mapArgs(w.i18nArgs), w.text)
-  w.text
+  resolveWidgetText(w.i18nKey, w.text, w.i18nArgs, store)
 
 proc resolveWidgetPlaceholder*(w: Widget; store: I18nStore): string =
-  if w.placeholderI18nKey.len > 0 and store.catalogs.len > 0:
-    return store.resolveText(w.placeholderI18nKey, mapArgs(w.i18nArgs), w.placeholder)
-  w.placeholder
+  resolveWidgetText(w.placeholderI18nKey, w.placeholder, w.i18nArgs, store)
 
 var currentTextMetrics*: TextMetricsMeasurer = nil
   ## Set by layoutWidgetTree for the duration of one layout pass (ADR-016);
@@ -59,9 +63,9 @@ proc docHeightCacheGet(key: DocHeightKey; hit: var bool): float32 =
     docHeightOrder = @[]
     docHeightHead = 0
     docHeightInit = true
-  if key in docHeightCache:
+  docHeightCache.withValue(key, v):
     hit = true
-    result = docHeightCache[key]
+    result = v[]
 
 proc docHeightCachePut(key: DocHeightKey; h: float32) =
   if docHeightOrder.len < DocHeightCap:
@@ -230,14 +234,14 @@ proc layoutLeaf*(w: Widget; path: string; aid: string; ec: BoxConstraints; measu
     let fs = if st.fontSize > 0.0'f32: st.fontSize else: 14.0'f32
     let lh = if st.lineHeight > 0.0'f32: st.lineHeight else: fs * 1.25'f32
     var tw = 0.0'f32
-    var joined = ""
+    richJoinedScratch.setLen(0)
     for span in w.spans:
       let stxt = if span.i18nKey.len > 0 and store.catalogs.len > 0:
                    store.resolveText(span.i18nKey, [], span.text)
                  else: span.text
       let wt = if span.bold: 700'i32 else: st.fontWeight
       tw += measure(stxt, fs, wt)
-      joined.add(stxt)
+      richJoinedScratch.add(stxt)
     var natH = lh + st.padding.top + st.padding.bottom
     var natW = tw + st.padding.left + st.padding.right
     if ec.isBoundedW() and tw > 0.0'f32:
@@ -245,7 +249,7 @@ proc layoutLeaf*(w: Widget; path: string; aid: string; ec: BoxConstraints; measu
       ## overflowing/clipping in bounded parents).
       let availW = max(8.0'f32, ec.maxW - st.padding.left - st.padding.right)
       if tw > availW:
-        let lines = wrapTextLines(joined, availW, fs, st.fontWeight, true, measure)
+        let lines = wrapTextLines(richJoinedScratch, availW, fs, st.fontWeight, true, measure)
         natH = float32(max(1, lines.len)) * lh + st.padding.top + st.padding.bottom
         natW = ec.maxW
     let sz = constrain(ec, Size(w: natW, h: natH))

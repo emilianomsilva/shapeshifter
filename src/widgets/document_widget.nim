@@ -112,6 +112,49 @@ proc scrollDocumentToAnchor*(nodes: openArray[InteractiveNode];
   st[].scrollY = st[].docHost.scrollY
   result = true
 
+proc updateDocumentInput(nodes: var openArray[InteractiveNode]; i: int;
+                         host: DocViewHost; state: UiInputState;
+                         events: var seq[UiEvent]; keyEv: TextInputEvent) =
+  let c = docContentRect(nodes[i])
+  let step = docLineStep(host.styles)
+  let hovered = state.hoveredId == nodes[i].id
+  if hovered and state.wheelDeltaY != 0.0'f32:
+    host.scrollY = clampDocScrollY(host.view,
+      host.scrollY - state.wheelDeltaY * step, c.h)
+  if hovered:
+    let docX = state.mouseX - c.x
+    let docY = state.mouseY - c.y + host.scrollY
+    host.hover = hitTestDocLink(host.view, docX, docY)
+    var taskHit = (found: false, taskId: "", blockIdx: -1'i32)
+    if not host.hover.found:
+      taskHit = hitTestDocTask(host.view, docX, docY)
+      if state.mouseJustPressed and taskHit.found:
+        events.add(UiEvent(kind: evChange, targetId: nodes[i].id,
+                           rowIndex: taskHit.blockIdx, payload: taskHit.taskId,
+                           px: docX, py: docY))
+    elif state.mouseJustPressed:
+      let hit = host.hover
+      events.add(UiEvent(kind: evLinkClick, targetId: nodes[i].id,
+                         rowIndex: hit.spanIdx, payload: hit.href,
+                         px: float32(hit.blockIdx), py: hit.rect.y))
+    nodes[i].cursor = if host.hover.found or taskHit.found: ckPointer else: ckDefault
+  else:
+    host.hover = DocLinkHit(found: false, blockIdx: -1'i32, spanIdx: -1'i32)
+    nodes[i].cursor = ckDefault
+  if state.focusedId == nodes[i].id:
+    case keyEv.keyAction
+    of kaUp:
+      host.scrollY = clampDocScrollY(host.view, host.scrollY - step, c.h)
+    of kaDown:
+      host.scrollY = clampDocScrollY(host.view, host.scrollY + step, c.h)
+    of kaHome:
+      host.scrollY = 0.0'f32
+    of kaEnd:
+      host.scrollY = maxDocScrollY(host.view, c.h)
+    of kaNone, kaBackspace, kaDelete, kaLeft, kaRight, kaEnter, kaTab, kaEscape,
+       kaCopy, kaCut, kaPaste, kaSelectAll, kaUndo, kaRedo:
+      discard
+
 proc updateDocumentWidget*(nodes: var openArray[InteractiveNode];
                            retained: var RetainedStateStore;
                            state: UiInputState; events: var seq[UiEvent];
@@ -129,46 +172,8 @@ proc updateDocumentWidget*(nodes: var openArray[InteractiveNode];
     if st[].docHost == nil:
       st[].docHost = DocViewHost()
     let host = st[].docHost
-    let c = docContentRect(nodes[i])
     ensureDocHost(host, nodes[i], measure, dir)
-    let step = docLineStep(host.styles)
-    let hovered = state.hoveredId == nodes[i].id
-    if hovered and state.wheelDeltaY != 0.0'f32:
-      host.scrollY = clampDocScrollY(host.view,
-        host.scrollY - state.wheelDeltaY * step, c.h)
-    if hovered:
-      let docX = state.mouseX - c.x
-      let docY = state.mouseY - c.y + host.scrollY
-      host.hover = hitTestDocLink(host.view, docX, docY)
-      var taskHit = (found: false, taskId: "", blockIdx: -1'i32)
-      if not host.hover.found:
-        taskHit = hitTestDocTask(host.view, docX, docY)
-        if state.mouseJustPressed and taskHit.found:
-          events.add(UiEvent(kind: evChange, targetId: nodes[i].id,
-                             rowIndex: taskHit.blockIdx, payload: taskHit.taskId,
-                             px: docX, py: docY))
-      elif state.mouseJustPressed:
-        let hit = host.hover
-        events.add(UiEvent(kind: evLinkClick, targetId: nodes[i].id,
-                           rowIndex: hit.spanIdx, payload: hit.href,
-                           px: float32(hit.blockIdx), py: hit.rect.y))
-      nodes[i].cursor = if host.hover.found or taskHit.found: ckPointer else: ckDefault
-    else:
-      host.hover = DocLinkHit(found: false, blockIdx: -1'i32, spanIdx: -1'i32)
-      nodes[i].cursor = ckDefault
-    if state.focusedId == nodes[i].id:
-      case keyEv.keyAction
-      of kaUp:
-        host.scrollY = clampDocScrollY(host.view, host.scrollY - step, c.h)
-      of kaDown:
-        host.scrollY = clampDocScrollY(host.view, host.scrollY + step, c.h)
-      of kaHome:
-        host.scrollY = 0.0'f32
-      of kaEnd:
-        host.scrollY = maxDocScrollY(host.view, c.h)
-      of kaNone, kaBackspace, kaDelete, kaLeft, kaRight, kaEnter, kaTab, kaEscape,
-         kaCopy, kaCut, kaPaste, kaSelectAll, kaUndo, kaRedo:
-        discard
+    updateDocumentInput(nodes, i, host, state, events, keyEv)
     st[].scrollY = host.scrollY
 
 proc stepDocumentWidgets*(nodes: var seq[InteractiveNode]; retained: var RetainedStateStore;
@@ -179,5 +184,17 @@ proc stepDocumentWidgets*(nodes: var seq[InteractiveNode]; retained: var Retaine
   ## Shared per-frame widget-document step: input handling (wheel/hover/click/
   ## keys) + retained layout/host snapshot for draw_builder. Returns an
   ## initialized side table (empty when the screen has no nkDocument nodes).
-  updateDocumentWidget(nodes, retained, state, events, measure, dir, keyEv)
-  result = collectDocumentHosts(nodes, retained, measure, dir)
+  ## Single pass: each host is ensured once and reused for input + snapshot.
+  result = initTable[string, DocViewHost]()
+  for i in 0 .. nodes.high:
+    if nodes[i].kind != nkDocument or nodes[i].disabled or nodes[i].id notin retained:
+      continue
+    let st = addr retained[nodes[i].id]
+    if st[].docHost == nil:
+      st[].docHost = DocViewHost()
+    let host = st[].docHost
+    ensureDocHost(host, nodes[i], measure, dir)
+    if nodes[i].visible:
+      updateDocumentInput(nodes, i, host, state, events, keyEv)
+    st[].scrollY = host.scrollY
+    result[nodes[i].id] = host

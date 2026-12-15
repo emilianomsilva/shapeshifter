@@ -7,7 +7,7 @@
 
 import std/[base64, math, tables]
 import contracts/[draw_cmd, geometry, layout_ext_types, i18n_types, nodes, style]
-import ./i18n
+import ./[i18n, text_utf8]
 
 const
   TransparentColor* = Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 0'u8)
@@ -153,6 +153,21 @@ proc emitBoxRect*(rect: Rect; style: VisualStyle; effOpacity: float32; cmds: var
     hasEdgeBorders: style.hasEdgeBorders
   ))
 
+proc copyRuneRange*(dst: var string; off: int; s: string;
+                    startRune, endRune: int32): int =
+  ## runeSlice into a caller-owned scratch buffer (same byte-range semantics).
+  if endRune <= startRune or s.len == 0: return 0
+  let sByte = runeByteOffset(s, startRune)
+  let eByte = runeByteOffset(s, endRune)
+  if sByte >= eByte: return 0
+  result = eByte - sByte
+  dst.setLen(off + result)
+  copyMem(dst[off].addr, s[sByte].addr, result)
+
+proc setRuneRange*(dst: var string; s: string; startRune, endRune: int32) =
+  dst.setLen(0)
+  discard copyRuneRange(dst, 0, s, startRune, endRune)
+
 func hasVisibleTextAscii*(s: string): bool {.inline.} =
   ## Non-allocating equivalent of `s.strip().len > 0` for strutils Whitespace.
   for ch in s:
@@ -194,9 +209,8 @@ proc fitTextToWidthCached*(text: string; maxWidth, fontSize: float32; fontWeight
   let key = FitCacheKey(text: text, maxWidth: maxWidth, fontSize: fontSize,
     minFontSize: minFontSize, letterSpacing: letterSpacing, fontWeight: fontWeight,
     policy: policy, procPtr: cast[uint](rawProc(measure)), envPtr: cast[uint](rawEnv(measure)))
-  if key in fitCache:
-    let e = fitCache[key]
-    return (e.fittedText, e.fittedFontSize, e.needsClip, e.fittedWidth)
+  fitCache.withValue(key, entry):
+    return (entry.fittedText, entry.fittedFontSize, entry.needsClip, entry.fittedWidth)
   let fit = fitTextToWidth(text, maxWidth, fontSize, fontWeight, policy, minFontSize,
                            measure, letterSpacing)
   var entry = FitCacheEntry(fittedText: fit.fittedText, fittedFontSize: fit.fittedFontSize,

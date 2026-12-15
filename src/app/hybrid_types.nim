@@ -19,6 +19,8 @@ type
     darkTheme*: ThemeData
     lightTheme*: ThemeData
     useLight*: bool
+    appliedTheme*: ThemeData ## last theme skinned onto the baked shell
+    hasAppliedTheme*: bool
     retained*: RetainedStateStore
     metrics*: TextMetricsMeasurer ## optional real baseline metrics (nil = EM fallback)
     animator*: AnimatorState ## AUDIT #15: real animator (was empty -> no transitions)

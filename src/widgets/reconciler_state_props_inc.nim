@@ -8,8 +8,11 @@ proc reconcileTextAndCheckProps*(n: var InteractiveNode; id, propText: string; p
     st.ownerScope = ownerScope
     st.seenInFrame = true
     if n.kind in {nkTextInput, nkTextArea}:
-      if st.hasTextInit and propText == st.lastWidgetText: n.text = st.textValue
-      else: st.textValue = propText; st.lastWidgetText = propText; st.hasTextInit = true
+      if not st.hasTextInit or propText != st.lastWidgetText:
+        st.textValue = propText; st.lastWidgetText = propText; st.hasTextInit = true
+        if n.kind == nkTextArea: inc st.taRevision
+      else:
+        n.text = st.textValue
       let maxR = int32(n.text.runeLen)
       n.caretRuneIdx = clamp(st.caretRuneIdx, 0'i32, maxR)
       n.selectionAnchor = clamp(st.selectionAnchor, 0'i32, maxR)
@@ -21,6 +24,18 @@ proc reconcileTextAndCheckProps*(n: var InteractiveNode; id, propText: string; p
       if n.kind == nkTextArea:
         n.taState.scrollY = st.scrollY
         n.taState.scrollX = st.scrollOffsetX
+        n.taState.textRevision = st.taRevision
+        if st.taWrapValid:
+          n.taState.wrapCacheLines = st.taWrapLines
+          n.taState.wrapCacheValid = true
+          n.taState.wrapCacheTextBytes = int32(n.text.len)
+          n.taState.wrapCacheTextPtr = if n.text.len > 0: cast[uint64](n.text[0].addr) else: 0'u64
+          n.taState.wrapCacheTextRevision = st.taWrapTextRevision
+          n.taState.wrapCacheWidth = st.taWrapWidth
+          n.taState.wrapCacheFontSize = st.taWrapFontSize
+          n.taState.wrapCacheFontWeight = st.taWrapFontWeight
+          n.taState.wrapCacheMono = st.taWrapMono
+          n.taState.wrapCacheWordWrap = st.taWrapWordWrap
     elif n.kind == nkTable:
       if st.hasTableInit and propRows == st.lastWidgetRows:
         n.tableState.rows = st.tableRows

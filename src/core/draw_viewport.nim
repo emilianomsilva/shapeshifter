@@ -38,6 +38,7 @@ proc emitViewport*(node: InteractiveNode; style: VisualStyle;
     let cellH = if node.list.childAspect > 0.0'f32: max(1.0'f32, cellW / node.list.childAspect)
                 else: max(1.0'f32, vp.rowHeight)
     let rowStep = cellH + sp
+    let cellTextW = max(1.0'f32, cellW - vp.rowPaddingX * 2.0'f32)
     let rowCount = if safeCount <= 0'i32: 0'i32 else: (safeCount + int32(cols) - 1'i32) div int32(cols)
     let gm = computeVirtualListMetrics(node.rect, rowStep, rowCount, node.list.scrollY, barW)
     if gm.lastIdx >= gm.firstIdx:
@@ -53,7 +54,7 @@ proc emitViewport*(node: InteractiveNode; style: VisualStyle;
           elif idx == node.list.hoveredIndex:
             emitFlatRect(cellRect, scaleAlpha(vp.rowHoverColor, effOpacity), 0.0'f32, cmds)
           let fit = fitTextToWidthCached(
-            rows[idx], max(1.0'f32, cellW - vp.rowPaddingX * 2.0'f32), style.fontSize,
+            rows[idx], cellTextW, style.fontSize,
             style.fontWeight, opEllipsis, node.minFontSize, measure)
           if fit.fittedText.len > 0:
             emitTextLine(cellX + vp.rowPaddingX, rowY + (cellH - style.lineHeight) * 0.5'f32,
@@ -66,6 +67,7 @@ proc emitViewport*(node: InteractiveNode; style: VisualStyle;
     let cellW = if node.list.childAspect > 0.0'f32: max(1.0'f32, cellH * node.list.childAspect)
                 else: max(1.0'f32, vp.rowHeight)
     let colStep = cellW + sp
+    let cellTextW = max(1.0'f32, cellW - vp.rowPaddingX * 2.0'f32)
     let colCount = if safeCount <= 0'i32: 0'i32 else: (safeCount + int32(rowsN) - 1'i32) div int32(rowsN)
     let firstC = max(0'i32, int32(floor(node.list.scrollX / colStep)))
     let lastC = min(colCount - 1'i32, firstC + int32(ceil(node.rect.w / colStep)) + 1'i32)
@@ -82,7 +84,7 @@ proc emitViewport*(node: InteractiveNode; style: VisualStyle;
           elif idx == node.list.hoveredIndex:
             emitFlatRect(cellRect, scaleAlpha(vp.rowHoverColor, effOpacity), 0.0'f32, cmds)
           let fit = fitTextToWidthCached(
-            rows[idx], max(1.0'f32, cellW - vp.rowPaddingX * 2.0'f32), style.fontSize,
+            rows[idx], cellTextW, style.fontSize,
             style.fontWeight, opEllipsis, node.minFontSize, measure)
           if fit.fittedText.len > 0:
             emitTextLine(colX + vp.rowPaddingX, cellY + (cellH - style.lineHeight) * 0.5'f32,
@@ -90,6 +92,7 @@ proc emitViewport*(node: InteractiveNode; style: VisualStyle;
   elif node.list.axisHorizontal:
     ## AUDIT §5.2 / IMP-24: horizontal lists/pages (PageView uses full node.rect.w).
     let itemW = if node.list.isPageView: max(1.0'f32, node.rect.w) else: max(1.0'f32, vp.rowHeight)
+    let itemTextW = max(1.0'f32, itemW - vp.rowPaddingX * 2.0'f32)
     let firstX = max(0'i32, int32(floor(node.list.scrollX / itemW)))
     let lastX = min(safeCount - 1'i32, firstX + int32(ceil(node.rect.w / itemW)) + 1'i32)
     if safeCount > 0'i32:
@@ -101,7 +104,7 @@ proc emitViewport*(node: InteractiveNode; style: VisualStyle;
         elif idx == node.list.hoveredIndex:
           emitFlatRect(itemRect, scaleAlpha(vp.rowHoverColor, effOpacity), 0.0'f32, cmds)
         let fit = fitTextToWidthCached(
-          rows[idx], max(1.0'f32, itemW - vp.rowPaddingX * 2.0'f32), style.fontSize,
+          rows[idx], itemTextW, style.fontSize,
           style.fontWeight, opEllipsis, node.minFontSize, measure)
         if fit.fittedText.len > 0:
           emitTextLine(itemX + vp.rowPaddingX, node.rect.y + (node.rect.h - style.lineHeight) * 0.5'f32,

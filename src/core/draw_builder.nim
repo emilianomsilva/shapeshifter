@@ -3,18 +3,23 @@
 
 import std/[math, tables, unicode]
 import contracts/[animation_types, draw_cmd, events, geometry, i18n_types, nodes, style]
-import ./[animator, document_view, i18n, interaction, multiline_text, overlay, rich_text,
-          text_input, text_utf8, widgets_forms, widgets_table]
+import ./[animator, document_view, interaction, multiline_text, overlay, rich_text,
+          text_input, widgets_forms, widgets_table]
 import ./[draw_primitives, draw_viewport, icon_draw]
 export draw_primitives ## canonical emit helpers (single home: draw_primitives.nim)
 
 proc scaleGradient(g: GradientSpec; effOpacity: float32): GradientSpec =
+  ## Opaque gradients reuse the style stops; translucent ones own a scaled copy.
+  if clamp(effOpacity, 0.0'f32, 1.0'f32) == 1.0'f32:
+    return g
   var scaled = newSeqOfCap[GradientStop](g.stops.len)
   for s in g.stops:
     scaled.add(GradientStop(offset: s.offset, color: scaleAlpha(s.color, effOpacity)))
   result = GradientSpec(
     kind: g.kind, angleDeg: g.angleDeg, cx: g.cx, cy: g.cy, stops: scaled
   )
+
+const EmptyViewportRows: seq[string] = @[]
 
 include ./draw_builder_emit_inc
 type
@@ -23,6 +28,9 @@ type
     resolved: seq[ResolvedNode]
     roots: seq[string]
     clipIdxs: seq[int]
+
+var drawFrameScratch {.threadvar.}: DrawFrame
+var drawOverlayScratch {.threadvar.}: seq[string]
 
 proc emitSingleNode(screen: var ScreenIR; i: int; state: UiInputState;
                     listRows: Table[string, seq[string]];
@@ -58,8 +66,7 @@ proc emitSingleNode(screen: var ScreenIR; i: int; state: UiInputState;
     if screen.nodes[i].id in listRows:
       emitViewport(screen.nodes[i], rm.style, rm.effOpacity, listRows[screen.nodes[i].id], measure, cmds)
     else:
-      let emptyRows: seq[string] = @[]
-      emitViewport(screen.nodes[i], rm.style, rm.effOpacity, emptyRows, measure, cmds)
+      emitViewport(screen.nodes[i], rm.style, rm.effOpacity, EmptyViewportRows, measure, cmds)
   of nkTextArea:
     emitTextAreaDrawCmds(screen.nodes[i], state, rm.style, rm.effOpacity, measure, cmds)
   of nkRichText:
@@ -120,27 +127,31 @@ proc buildFrameDrawCmds*(screen: var ScreenIR; state: UiInputState;
   ## `docHosts` carries nkDocument host snapshots keyed by node id (nkViewport
   ## listRows precedent); nodes without a host emit only their box.
   cmds.setLen(0)
-  var frame = DrawFrame(index: buildNodeIndex(screen.nodes),
-    resolved: newSeq[ResolvedNode](screen.nodes.len),
-    roots: newSeq[string](screen.nodes.len))
+  let frame = addr drawFrameScratch
+  frame[].index = buildNodeIndex(screen.nodes)
+  frame[].resolved.setLen(screen.nodes.len)
+  frame[].roots.setLen(screen.nodes.len)
+  frame[].clipIdxs.setLen(0)
   for i in 0 .. screen.nodes.high:
-    frame.resolved[i] = resolveNodeMotion(animator, screen, i, state, frame.index)
-    frame.roots[i] = rootOverlayForNode(frame.index, screen.nodes, i)
+    frame[].resolved[i] = resolveNodeMotion(animator, screen, i, state, frame[].index)
+    frame[].roots[i] = rootOverlayForNode(frame[].index, screen.nodes, i)
   for i in 0 .. screen.nodes.high:
-    if frame.roots[i].len == 0:
-      emitSingleNode(screen, i, state, listRows, docHosts, animator, measure, frame, cmds)
+    if frame[].roots[i].len == 0:
+      emitSingleNode(screen, i, state, listRows, docHosts, animator, measure, frame[], cmds)
 
-  var drawOverlays = overlays.openIds
+  drawOverlayScratch.setLen(0)
+  for ovId in overlays.openIds:
+    drawOverlayScratch.add(ovId)
   for i in 0 .. screen.nodes.high:
     let n = screen.nodes[i]
-    if n.overlay.kind != okNone and n.id notin drawOverlays:
+    if n.overlay.kind != okNone and n.id notin drawOverlayScratch:
       let trk = findMotionTrackIdx(animator, n.id)
       if trk >= 0 and animator.tracks[trk].overlayProg.curVal > 0.002'f32:
-        drawOverlays.add(n.id)
+        drawOverlayScratch.add(n.id)
 
   let (bdW, bdH) = backdropSize(screen, viewportW, viewportH)
-  for ovId in drawOverlays:
-    let ovIdx = findNodeIndex(frame.index, ovId)
+  for ovId in drawOverlayScratch:
+    let ovIdx = findNodeIndex(frame[].index, ovId)
     if ovIdx < 0: continue
     let ov = screen.nodes[ovIdx].overlay
     let ovTrk = findMotionTrackIdx(animator, screen.nodes[ovIdx].id)
@@ -151,13 +162,13 @@ proc buildFrameDrawCmds*(screen: var ScreenIR; state: UiInputState;
       cmds.add(DrawCmd(kind: cmdRect, rect: Rect(x: 0.0'f32, y: 0.0'f32, w: bdW, h: bdH),
         fillColor: scaleAlpha(ov.backdropColor, prog), borderColor: TransparentColor, borderWidth: 0.0'f32, radius: 0.0'f32))
     for i in 0 .. screen.nodes.high:
-      if frame.roots[i] == ovId:
-        emitSingleNode(screen, i, state, listRows, docHosts, animator, measure, frame, cmds)
+      if frame[].roots[i] == ovId:
+        emitSingleNode(screen, i, state, listRows, docHosts, animator, measure, frame[], cmds)
   let effWinH = if viewportH > 0.0'f32: viewportH else: screen.refH1
   for i in 0 .. screen.nodes.high:
     if screen.nodes[i].kind == nkSelect and screen.nodes[i].form.open and
-       isAncestorTreeVisible(frame.index, screen.nodes, i):
-      let rm = frame.resolved[i]
+       isAncestorTreeVisible(frame[].index, screen.nodes, i):
+      let rm = frame[].resolved[i]
       if rm.visible:
         emitSelectPopupDrawCmds(screen.nodes[i], rm.style, state, rm.effOpacity, measure, effWinH, cmds)
 
