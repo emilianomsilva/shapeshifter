@@ -3,30 +3,14 @@
 ## verifies anchors, pseudo-states (:hover/:active/:focus), --ss-* tokens,
 ## parentClipId, UTF-8 preservation, and temp profile cleanup.
 
-import std/[json, os, strutils, tables, algorithm]
+import std/[json, os, strutils, tables]
 import contracts/[animation_types, draw_cmd, events, geometry, layout_types, nodes, reactive_types, scene_types]
 import core/[anchor_solver, animator, draw_builder, flex_solver, i18n, interaction, ir_loader, overlay, scene3d]
 import backends/render_software
 import widgets/widgets
 import extractor/[extractor_main, ir_validator]
+import ./extractor_cdp_support
 import ./mocks/mock_backends
-
-proc nearEq(a, b: float64; tol = 0.01): bool =
-  abs(a - b) <= tol
-
-proc findNode(nodes: JsonNode; id: string): JsonNode =
-  for n in nodes:
-    if n["id"].getStr() == id:
-      return n
-  doAssert false, "Missing expected node id: " & id
-
-proc tempProfileNames(): seq[string] =
-  ## Sorted temp-profile directory names (set-diff leak check: a leak is a
-  ## NEW profile name after the run, not merely a count change).
-  for kind, path in walkDir(getTempDir()):
-    if kind == pcDir and extractFilename(path).startsWith("shapeshifter_cdp_"):
-      result.add(extractFilename(path))
-  result.sort()
 
 proc testStarterMainExtraction() =
   let outPath = "build/main.ssir.json"
@@ -420,6 +404,7 @@ proc testLiveWidgetHintHydration() =
 
 proc runExtractorCdpTests*() =
   let beforeProfiles = tempProfileNames()
+  testBrowserDetectionLive()
   testStarterMainExtraction()
   testParentClipShrinkAndUtf8Fixture()
   testRichVisualsV2Fixture()
