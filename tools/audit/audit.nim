@@ -233,8 +233,8 @@ proc auditRepo*(rootDir: string): AuditReport =
       var seen = initHashSet[string]()
       let total = expandedLoc(relPath, seen)
       if total > HardLineLimit:
-        result.notes.add(relPath & ": include-expanded unit exceeds " & $HardLineLimit &
-                         "-line limit (" & $total & " lines)")
+        result.errors.add(relPath & ": include-expanded unit exceeds " & $HardLineLimit &
+                          "-line limit (" & $total & " lines)")
   auditDriftChecks(absRoot, confCount, widgetKinds, result.errors)
   auditDriftGuards(absRoot, confCount, result.errors)
   auditCfgStrictness(absRoot, result.errors)
