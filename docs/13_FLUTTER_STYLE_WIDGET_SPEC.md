@@ -38,7 +38,7 @@ The widget library sits as **Layer 2.5 (`src/widgets/`)** strictly inside the pu
                     │                                    │
                     ▼                                    ▼
 ┌────────────────────────────────────────────────────────────────────────────┐
-│  Layer 2.5: Widget Engine (`src/widgets/`, 34 modules — PURE, HEADLESS)    │
+│  Layer 2.5: Widget Engine (`src/widgets/`, 35 modules — PURE, HEADLESS)    │
 │  ├── widget_types.nim   (Immutable Widget description tree + Key/ID)       │
 │  ├── constraints.nim    (Flutter BoxConstraints: minW/maxW/minH/maxH)      │
 │  ├── flex_leaf.nim / flex_layout.nim / flex_layout_ext.nim (3-pass solver) │
@@ -52,7 +52,7 @@ The widget library sits as **Layer 2.5 (`src/widgets/`)** strictly inside the pu
                                      │ Emits flat `seq[InteractiveNode]`
                                      ▼
 ┌────────────────────────────────────────────────────────────────────────────┐
-│  Layer 2: Pure Core (`src/core/`, 50 modules)                              │
+│  Layer 2: Pure Core (`src/core/`, 55 modules)                              │
 │  anchor_solver | i18n | interaction | text_input | virtual_list | draw_builder │
 └────────────────────────────────────┬───────────────────────────────────────┘
                                      │ Emits flat `seq[DrawCmd]`

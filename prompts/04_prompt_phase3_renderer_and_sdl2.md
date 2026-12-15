@@ -15,7 +15,7 @@ Implement the isolated C FFI backend layer inside `src/backends/` (communicating
    - Compile `src/vendor/stb_truetype.h` directly into the binary with zero external font DLLs.
    - Maintain a lazy shelf-packed `2048x2048` `GL_R8` banded dynamic glyph atlas keyed by `(codepoint: int32, pixelHeightRounded: int32, isBold: bool, isMono: bool)` where `pixelHeightRounded = int32(round(fontSize * dpiScale))`.
    - Handle atlas-full eviction cleanly by recycling oldest shelf rows (shelf-LRU; clear only when whole atlas consumed).
-   - Export `makeTextMeasurer(): TextMeasurer` iterating UTF-8 runes via `std/unicode.runes` and summing scaled advance + kerning widths (the current tree wires FreeType/HarfBuzz via `font_metrics_inc.nim` by default).
+   - Export `makeTextMeasurer(): TextMeasurer` iterating UTF-8 runes via `std/unicode.runes` and summing scaled advance + kerning widths (the current tree wires FreeType/HarfBuzz via `font_metrics.nim` / `font_shape_cache.nim` by default).
 3. `src/backends/render_gl.nim`:
    - OpenGL 3.3 Core Profile batched renderer consuming `openArray[DrawCmd]`.
    - GLSL 330 SDF rounded-rectangle + inward anti-aliased border shader (`sdRoundedBox`).

@@ -38,7 +38,7 @@ This roadmap takes `shapeshifter` from an empty repository to a **working, inter
 - **Gate**: `tests/test_ws_client.nim` and `tests/test_extractor_cdp.nim` (extracting `ui/main.html` -> `build/main.ssir.json` and validating it) pass with 0 warnings; `nimble audit` passes.
 
 ### Phase 2 - Pure Headless Core Engine & Universal Conformance (`src/core/`)
-- Implement the pure core modules (`ir_loader.nim`, `anchor_solver.nim`, `i18n.nim`, `interaction.nim`, `text_utf8.nim`, `text_input.nim`, `virtual_list.nim`, `draw_builder.nim`, now 46 modules in total; see docs/10 and AGENTS.md).
+- Implement the pure core modules (`ir_loader.nim`, `anchor_solver.nim`, `i18n.nim`, `interaction.nim`, `text_utf8.nim`, `text_input.nim`, `virtual_list.nim`, `draw_builder.nim`, now 55 modules in total; see docs/10 and AGENTS.md).
 - Implement `tests/mocks/mock_backends.nim`: deterministic `TextMeasurer` (`float32(text.runeLen) * (fontSize * 0.5'f32)`, ignoring the optional `mono` flag) and in-memory `ClipboardOps`.
 - Implement `tests/test_conformance.nim` executing the frozen golden JSON suites in `spec/conformance/` (started with the 5 v1 suites below; currently all 18 suites in `spec/conformance/`):
   1. `test_anchor_solver_v1.json`
@@ -46,12 +46,12 @@ This roadmap takes `shapeshifter` from an empty repository to a **working, inter
   3. `test_utf8_text_editing_v1.json`
   4. `test_i18n_v1.json`
   5. `test_virtual_list_and_draw_v1.json`
-- Implement `tests/test_all.nim` aggregating all unit tests (currently 37 suites).
+- Implement `tests/test_all.nim` aggregating all unit tests (currently 42 suites).
 - **Gate**: `nimble gate` passes 100% headlessly (0 warnings, 0 errors, all 18 conformance suites passing, audit 100% clean).
 
 ### Phase 3 - GPU SDF Renderer, `stb_truetype` Atlas & SDL2 Backend (`src/backends/`)
 - Pin `src/vendor/stb_truetype.h` (v1.28 + LICENSE) and open-source fonts in `src/vendor/fonts/` (Inter-Regular.ttf plus Medium/SemiBold/Bold OTF; see `src/vendor/fonts/Inter-OFL.txt`).
-- `font_stb.nim`: `2048x2048` `GL_R8` lazy shelf-packed banded atlas keyed by `(codepoint, round(fontSize * dpiScale), isBold, isMono)` + `makeTextMeasurer()`; FreeType/HarfBuzz shaping is wired through `font_metrics_inc.nim`.
+- `font_stb.nim`: `2048x2048` `GL_R8` lazy shelf-packed banded atlas keyed by `(codepoint, round(fontSize * dpiScale), isBold, isMono)` + `makeTextMeasurer()`; FreeType/HarfBuzz shaping is wired through `font_metrics.nim` / `font_shape_cache.nim`.
 - `render_gl.nim`: OpenGL 3.3 Core batched SDF rounded-rect + border shader, R8 glyph quad shader, nested Y-flipped HiDPI `glScissor` clip stack (plus multi-shadow/outline, gradients, images, paths, layers per ADR-015).
 - `platform_sdl.nim`: Resizable HiDPI GL 3.3 window, `SDL_WaitEventTimeout` idle sleep, IME lifecycle (`SDL_StartTextInput`/`SDL_StopTextInput`/`SDL_SetTextInputRect`), cached system cursors, `ClipboardOps` freeing `SDL_GetClipboardText()` buffers. (Later phases added the zero-SDL2 `platform_native.nim` X11/Wayland backends, which new apps use by default.)
 - **Gate**: All backend modules compile cleanly under `nim.cfg` (0 warnings), `nimble gate` stays 100% green, and a live smoke window renders `ui/main.html` matching Chrome preview.

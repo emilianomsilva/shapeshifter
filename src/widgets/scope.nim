@@ -1,9 +1,9 @@
 ## InheritedScope / MediaQuery-lite: ambient theme, direction, window size
 ## and text scale threaded through reconciliation (parity Phase 1, ADR-012).
 ## Layer 2.5 (widgets): imports contracts/nodes, ./[theme, widget_types] ONLY.
-## v1 consumption: `reconcileAndLayout` uses ONLY the theme override
-## (`themeOf(scope, themeParam)`); direction/window/textScale are stored
-## for later phases (RTL mirroring and text scaling are not yet applied).
+## Consumption: `reconcileAndLayout` applies the theme override
+## (`themeOf(scope, themeParam)`), `textScale` typography/measurement scaling,
+## and `direction` RTL mirroring/text alignment; `winW`/`winH` are informational.
 
 import std/tables
 import contracts/nodes
