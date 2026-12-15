@@ -1,5 +1,19 @@
-## GL renderer construction (split from render_gl for the audit line cap).
-## Textually included by render_gl.nim; shares its private scope.
+## GL renderer construction (standalone module imported by render_gl.nim).
+## Layer 3 (backends): imports contracts/*, sibling backend modules and std/*.
+
+import std/[os, strutils, tables]
+import ./[font_stb, gl_loader, gl_shaders, render_gl_images, render_gl_types]
+
+proc setupVao(gl: GlProcs; vao, vbo: var GlUint; totalFloats: int; comps: openArray[int]) =
+  gl.genVertexArrays(1, addr vao); gl.genBuffers(1, addr vbo)
+  gl.bindVertexArray(vao); gl.bindBuffer(GlArrayBuffer, vbo)
+  let strideBytes = GlSizei(totalFloats * sizeof(float32))
+  var off = 0
+  for idx, c in comps:
+    gl.enableVertexAttribArray(GlUint(idx))
+    # OpenGL vertexAttribPointer encodes VBO byte offset as void* pointer.
+    gl.vertexAttribPointer(GlUint(idx), GlInt(c), GlFloatType, GlFalse, strideBytes, cast[pointer](off * sizeof(float32)))
+    off += c
 
 proc initGlRenderer*(getProc: GlGetProc; font: FontEngine): GlRenderer =
   let gl = loadGlProcs(getProc)

@@ -1,13 +1,16 @@
-## SVG path-data scanner: curves/arcs/transforms (included by svg_path.nim).
-## Textually included; shares SvgBuilder/SvgPaint private scope.
+## SVG path-data scanner: curves/arcs/transforms (split from svg_path).
+## Layer 3 (backends): imports contracts/* via svg_path_core and std/*.
 
-proc mulMat(o, i: Mat2): Mat2 =
+import std/[math, strutils]
+import ./svg_path_core
+
+proc mulMat*(o, i: Mat2): Mat2 =
   ## Composition: point -> i first, then o (SVG transform list order).
   Mat2(a: o.a * i.a + o.c * i.b, b: o.b * i.a + o.d * i.b,
        c: o.a * i.c + o.c * i.d, d: o.b * i.c + o.d * i.d,
        e: o.a * i.e + o.c * i.f + o.e, f: o.b * i.e + o.d * i.f + o.f)
 
-proc parseTransform(s: string): Mat2 =
+proc parseTransform*(s: string): Mat2 =
   ## Parses an SVG transform list: translate/scale/rotate/matrix
   ## (skewX/skewY approximated as tan shears).
   result = IdentityMat2
@@ -102,7 +105,7 @@ proc nextSvgFloat(s: string; i: var int): float32 =
   except CatchableError: discard
   i = j
 
-proc parsePathData(b: var SvgBuilder; d: string; p: SvgPaint) =
+proc parsePathData*(b: var SvgBuilder; d: string; p: SvgPaint) =
   var i = 0
   var cmd = 'M'
   var firstPair = true

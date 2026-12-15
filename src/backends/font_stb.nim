@@ -1,160 +1,13 @@
-## UTF-8 font shaper/rasterizer and 1024x1024 lazy shelf-packed R8 glyph atlas.
+## UTF-8 font shaper/rasterizer and 2048x2048 lazy shelf-packed glyph atlas.
 ## Layer 3 (backends): imports contracts/i18n_types ONLY; embeds src/vendor/stb_truetype.h.
 
-import std/[hashes, math, os, strutils, tables, unicode]
-import contracts/i18n_types
-import ./font_ft_hinter
-import ./font_harfbuzz
-import ./font_config
+import std/[math, os, tables]
+import ./[font_cache_types, font_config, font_faces, font_ft_hinter, font_glyph_pack,
+          font_metrics, font_shape_cache, font_stb_ffi, font_types]
 
-const
-  AtlasSize* = 2048'i32
-  AtlasBandHeight* = 512'i32 ## ADR-016: atlas split into 4 horizontal bands;
-  AtlasBandCount* = 4'i32 ## overflow evicts one band (never a 4 MB full clear)
-  VendorDir = parentDir(parentDir(currentSourcePath())) / "vendor"
+export font_types, font_metrics, font_shape_cache
 
 {.passc: "-I\"" & VendorDir & "\"".}
-{.emit: """
-#define STB_TRUETYPE_IMPLEMENTATION
-#include "stb_truetype.h"
-""".}
-
-type
-  StbttFontInfo {.importc: "stbtt_fontinfo", header: "stb_truetype.h", bycopy.} = object
-
-include ./font_cache_types_inc
-
-# int stbtt_InitFont(stbtt_fontinfo *info, const unsigned char *data, int offset);
-proc stbttInitFont(info: ptr StbttFontInfo; data: ptr uint8;
-                   offset: cint): cint {.importc: "stbtt_InitFont", header: "stb_truetype.h".}
-
-# float stbtt_ScaleForMappingEmToPixels(const stbtt_fontinfo *info, float pixels);
-## ADR-016: EM-based scaling (CSS font-size = EM height) so stb advances match
-## FreeType FT_Set_Pixel_Sizes rasterization (fixes the 21-36% mismatch, AUDIT #1).
-proc stbttScaleForPixelHeight(info: ptr StbttFontInfo;
-                              pixels: cfloat): cfloat {.importc: "stbtt_ScaleForMappingEmToPixels", header: "stb_truetype.h".}
-
-# int stbtt_GetFontOffsetForIndex(const unsigned char *data, int index);
-proc stbttGetFontOffsetForIndex(data: ptr uint8; index: cint): cint {.importc: "stbtt_GetFontOffsetForIndex", header: "stb_truetype.h".}
-
-proc stbttFirstFontOffset(data: ptr uint8): cint {.inline.} =
-  ## Offset of face 0 inside TTF/TTC data (0 for plain TTF; AUDIT #2 .ttc fix).
-  result = stbttGetFontOffsetForIndex(data, 0)
-
-# void stbtt_GetFontVMetrics(const stbtt_fontinfo *info, int *ascent, int *descent, int *lineGap);
-proc stbttGetFontVMetrics(info: ptr StbttFontInfo; ascent, descent,
-                          lineGap: ptr cint) {.importc: "stbtt_GetFontVMetrics", header: "stb_truetype.h".}
-
-# void stbtt_GetCodepointHMetrics(const stbtt_fontinfo *info, int codepoint, int *advanceWidth, int *leftSideBearing);
-proc stbttGetCodepointHMetrics(info: ptr StbttFontInfo; codepoint: cint;
-                               advanceWidth, leftSideBearing: ptr cint) {.importc: "stbtt_GetCodepointHMetrics", header: "stb_truetype.h".}
-
-# int stbtt_GetCodepointKernAdvance(const stbtt_fontinfo *info, int ch1, int ch2);
-proc stbttGetCodepointKernAdvance(info: ptr StbttFontInfo; ch1,
-                                  ch2: cint): cint {.importc: "stbtt_GetCodepointKernAdvance", header: "stb_truetype.h".}
-
-# void stbtt_GetCodepointBitmapBox(const stbtt_fontinfo *info, int codepoint, float scale_x, float scale_y, int *ix0, int *iy0, int *ix1, int *iy1);
-proc stbttGetCodepointBitmapBox(info: ptr StbttFontInfo; codepoint: cint;
-                                scaleX, scaleY: cfloat;
-                                ix0, iy0, ix1, iy1: ptr cint) {.importc: "stbtt_GetCodepointBitmapBox", header: "stb_truetype.h".}
-
-# void stbtt_MakeCodepointBitmap(const stbtt_fontinfo *info, unsigned char *output, int out_w, int out_h, int out_stride, float scale_x, float scale_y, int codepoint);
-proc stbttMakeCodepointBitmap(info: ptr StbttFontInfo; output: ptr uint8;
-                              outW, outH, outStride: cint;
-                              scaleX, scaleY: cfloat;
-                              codepoint: cint) {.importc: "stbtt_MakeCodepointBitmap", header: "stb_truetype.h".}
-
-# int stbtt_FindGlyphIndex(const stbtt_fontinfo *info, int unicode_codepoint);
-proc stbttFindGlyphIndex(info: ptr StbttFontInfo; codepoint: cint): cint {.importc: "stbtt_FindGlyphIndex", header: "stb_truetype.h".}
-
-type
-  NamedFace* = object
-    family*: string
-    weight*: int32
-    isMono*, isItalic*: bool
-    holder: ref string
-    info: StbttFontInfo
-    ftIdx: int32
-    hbFaceIdx: int32
-    stbOk: bool
-
-  GlyphKey = object
-    codepoint: int32
-    pixelHeight: int32
-    isBold: bool
-    isItalic: bool
-    isMono: bool
-    faceIdx: int32
-    phase: int32 ## quarter-pixel subpixel phase 0..3 (0 when no FreeType)
-
-  GlyphEntry* = object
-    u0*, v0*, u1*, v1*: float32
-    offX*, offY*: int32
-    bmpW*, bmpH*: int32
-    advanceLogical*: float32
-    gy*: int32 ## atlas Y of this glyph's shelf row (band eviction)
-    isColor*: bool
-    colorPixels*: seq[uint8]
-
-  GlyphUploadProc* = proc (x, y, w, h: int32; pixels: openArray[uint8]) {.closure, gcsafe, raises: [].}
-  AtlasClearProc* = proc (y, h: int32) {.closure, gcsafe, raises: [].}
-
-  SwAtlasSnapshot* = tuple[onUp: GlyphUploadProc, onClr: AtlasClearProc]
-    ## O(1) swap snapshot: callbacks are saved; tables/cursors swap in place.
-
-  FontEngine* = ref object
-    ftHinter: FtHinter
-    regBytes: string
-    boldBytes: string
-    monoBytes: string
-    regInfo: StbttFontInfo
-    boldInfo: StbttFontInfo
-    monoInfo: StbttFontInfo
-    fallbackBytes: seq[ref string]
-    fallbackInfos: seq[StbttFontInfo]
-    fallbackFtIdx: seq[int]
-    fallbackHbIdx: seq[int32]
-    namedFaces: seq[NamedFace]
-    primaryFamily: string
-    regFtIdx, boldFtIdx, monoFtIdx: int
-    hasBold*: bool
-    hasMono*: bool
-    lcdMode*: bool ## Phase 1: LCD subpixel atlas (RGBA); env SHAPESHIFTER_LCD=rgb|bgr
-    lcdBgr*: bool ## true when the panel is BGR-ordered (swap R/B on LCD upload)
-    fontSettings*: FontRenderSettings ## Phase 4: settings snapshot used at init
-    textGamma*: float32 ## Phase 4: fontconfig/env display gamma (default 1.0)
-    stemDarkeningVerified*: bool ## Phase 5: probe proved stem darkening engages
-    stemDarkeningDelta*: int32 ## Phase 5: coverage delta (on - off) from probe
-    hbOn*: bool ## Phase 2: HarfBuzz shaping active (env SHAPESHIFTER_HARFBUZZ=1)
-    hbEng: HbFontEngine
-    glyphs: Table[GlyphKey, GlyphEntry]
-    cursorX: int32
-    cursorY: int32
-    rowHeight: int32
-    bandIdx: int32
-    swAtlas*: seq[uint8] ## IMP-22: persistent CPU atlas buffer (zero per-frame 4-16MB alloc)
-    swGlyphs: Table[GlyphKey, GlyphEntry]
-    swCursorX, swCursorY, swRowHeight, swBandIdx: int32
-    swAtlasBpp: int32
-    scratchBuf: seq[uint8]
-    faceCache: Table[FaceReqKey, FaceReq]
-    vmetricsCache: Table[VMetricsKey, tuple[ascent, descent: float32]]
-    shapeCache: Table[uint64, seq[ShapeCacheEntry]]
-    shapeCacheCount: int
-    faceGen: uint32
-    onUpload*: GlyphUploadProc
-    onClear*: AtlasClearProc
-
-func hash(k: GlyphKey): Hash =
-  var h: Hash = 0
-  h = h !& hash(k.codepoint)
-  h = h !& hash(k.pixelHeight)
-  h = h !& hash(k.isBold)
-  h = h !& hash(k.isItalic)
-  h = h !& hash(k.isMono)
-  h = h !& hash(k.faceIdx)
-  h = h !& hash(k.phase)
-  result = !$h
 
 proc initFontEngine*(regFontBytes: string; boldFontBytes = "";
                      onUpload: GlyphUploadProc = nil;
@@ -210,34 +63,6 @@ proc initFontEngine*(regFontBytes: string; boldFontBytes = "";
     eng.monoFtIdx = addMemoryFace(eng.ftHinter, eng.monoBytes)
   result = eng
 
-func weightBucket*(w: int32): int32 {.inline.} =
-  if w <= 400'i32: 400'i32
-  elif w <= 550'i32: 500'i32
-  elif w <= 650'i32: 600'i32
-  else: 700'i32
-
-proc invalidateFaceCaches(eng: FontEngine) =
-  if eng == nil: return
-  eng.faceCache.clear()
-  eng.vmetricsCache.clear()
-  eng.shapeCache.clear()
-  eng.shapeCacheCount = 0
-  inc eng.faceGen
-
-proc registerNamedFace(eng: FontEngine; family: string; weight: int32;
-                       holder: ref string; isMono, isItalic: bool): bool =
-  if eng == nil or holder == nil or holder[].len == 0: return false
-  var face = NamedFace(family: toLowerAscii(family), weight: weightBucket(weight),
-                       isMono: isMono, isItalic: isItalic, holder: holder, ftIdx: -1'i32,
-                       hbFaceIdx: -1'i32, stbOk: false)
-  let facePtr = cast[ptr uint8](addr face.holder[][0])
-  face.stbOk = stbttInitFont(addr face.info, facePtr, stbttFirstFontOffset(facePtr)) != 0
-  face.ftIdx = int32(addMemoryFace(eng.ftHinter, face.holder[]))
-  if not face.stbOk and face.ftIdx < 0'i32: return false
-  eng.namedFaces.add(face)
-  invalidateFaceCaches(eng)
-  result = true
-
 proc registerNamedFont*(eng: FontEngine; family: string; weight: int32;
                         fontBytes: string; isMono = false; isItalic = false): bool =
   ## Registers a named family/weight face (CFF OTF ok: stb metrics + FT raster).
@@ -255,37 +80,6 @@ proc setAtlasCallbacks*(eng: FontEngine; onUpload: GlyphUploadProc;
   eng.cursorX = 1'i32
   eng.cursorY = 1'i32
   eng.rowHeight = 0'i32
-
-func bandTopY(eng: FontEngine): int32 {.inline.} =
-  eng.bandIdx * AtlasBandHeight
-
-proc evictAtlasBand(eng: FontEngine; idx: int32) =
-  ## ADR-016 band eviction: drop glyphs packed in band `idx`, zero its rows
-  ## via the callback, and restart the shelf cursor at the band top.
-  let y0 = idx * AtlasBandHeight
-  var dead: seq[GlyphKey] = @[]
-  for k, e in eng.glyphs.pairs:
-    if e.gy >= y0 and e.gy < y0 + AtlasBandHeight:
-      dead.add(k)
-  for k in dead:
-    eng.glyphs.del(k)
-  if eng.onClear != nil:
-    eng.onClear(y0, AtlasBandHeight)
-  eng.bandIdx = idx
-  eng.cursorX = 1'i32
-  eng.cursorY = y0 + 1'i32
-  eng.rowHeight = 0'i32
-
-proc facePtr(eng: FontEngine; fontWeight: int32; mono = false): tuple[info: ptr StbttFontInfo, isBold: bool] {.inline.} =
-  if mono and eng.hasMono:
-    result = (addr eng.monoInfo, false)
-  elif fontWeight >= 600'i32 and eng.hasBold:
-    result = (addr eng.boldInfo, true)
-  else:
-    result = (addr eng.regInfo, false)
-
-include ./font_faces_inc
-include ./font_shape_cache_inc
 
 proc ensureGlyph*(eng: FontEngine; codepoint: int32; fontSize: float32;
                   fontWeight: int32; dpiScale: float32;
@@ -354,8 +148,9 @@ proc ensureGlyph*(eng: FontEngine; codepoint: int32; fontSize: float32;
                                addr c0, addr c1, addr c2, addr c3)
     ix0 = int32(c0); iy0 = int32(c1); rawW = int32(c2 - c0); bh = int32(c3 - c1)
 
-  let boldPad = if synthBold and not ftDidBold and rawW > 0'i32 and bh > 0'i32: max(1'i32, int32(round(safeDpi))) else: 0'i32
-  let shearPad = if italic and not req.realItalic and (not gotFt or eng.ftHinter == nil or not eng.ftHinter.lastDidShear) and bh > 0'i32: int32(ceil(float32(bh) * 0.22'f32)) else: 0'i32
+  let pads = glyphPadding(eng, synthBold, ftDidBold, italic, req.realItalic, gotFt, rawW, bh, safeDpi)
+  let boldPad = pads.boldPad
+  let shearPad = pads.shearPad
   let bw = rawW + boldPad + shearPad
 
   if rawW <= 0'i32 or bh <= 0'i32 or bw >= AtlasSize - 2'i32 or bh >= AtlasBandHeight - 2'i32:
@@ -365,75 +160,9 @@ proc ensureGlyph*(eng: FontEngine; codepoint: int32; fontSize: float32;
     )
     eng.glyphs[key] = emptyEntry; return emptyEntry
 
-  if eng.cursorX + bw + 1'i32 >= AtlasSize:
-    eng.cursorX = 1'i32; eng.cursorY += eng.rowHeight + 1'i32; eng.rowHeight = 0'i32
-  if eng.cursorY + bh + 1'i32 > bandTopY(eng) + AtlasBandHeight:
-    ## Band full: evict the next band only (ADR-016) instead of clearing the
-    ## whole 2048x2048 atlas + 4 MB re-upload on the frame thread.
-    evictAtlasBand(eng, (eng.bandIdx + 1'i32) mod AtlasBandCount)
+  result = packGlyphBitmap(eng, key, ix0, iy0, rawW, bh, boldPad, shearPad, srcBmp,
+                           gotFt, ftDidBold, wasLcd, synthBold, italic, req.realItalic,
+                           advLogical, safeDpi, info, codepoint, scale)
 
-  let gx = eng.cursorX; let gy = eng.cursorY
-  eng.cursorX += bw + 1'i32
-  if bh > eng.rowHeight: eng.rowHeight = bh
-
-  let bpp = if wasLcd: 4 else: 1
-  let byteCount = int(bw * bh * int32(bpp))
-  eng.scratchBuf.setLen(byteCount)
-  if not gotFt and shearPad == 0'i32 and boldPad == 0'i32:
-    stbttMakeCodepointBitmap(info, addr eng.scratchBuf[0], cint(bw), cint(bh), cint(bw),
-                             cfloat(scale), cfloat(scale), cint(codepoint))
-  elif gotFt and shearPad == 0'i32 and boldPad == 0'i32:
-    copyMem(addr eng.scratchBuf[0], addr srcBmp[0], byteCount)
-  else:
-    for i in 0 ..< byteCount: eng.scratchBuf[i] = 0'u8
-    if not gotFt:
-      srcBmp.setLen(int(rawW * bh))
-      stbttMakeCodepointBitmap(info, addr srcBmp[0], cint(rawW), cint(bh),
-                               cint(rawW), cfloat(scale), cfloat(scale), cint(codepoint))
-    for r in 0 ..< int(bh):
-      let shift = if shearPad > 0'i32: int(round(float32(int(bh) - 1 - r) * 0.22'f32)) else: 0
-      for c in 0 ..< int(rawW):
-        let dstC = c + shift
-        if dstC < 0 or dstC >= int(bw):
-          continue
-        for ch in 0 ..< bpp:
-          let v = srcBmp[(r * int(rawW) + c) * bpp + ch]
-          let dstIdx = (r * int(bw) + dstC) * bpp + ch
-          if v > eng.scratchBuf[dstIdx]:
-            eng.scratchBuf[dstIdx] = v
-          if boldPad > 0'i32:
-            let boosted = uint8(min(255, int(round(float32(v) * 0.72'f32))))
-            for step in 1 .. int(boldPad):
-              if dstC + step < int(bw):
-                let bIdx = (r * int(bw) + dstC + step) * bpp + ch
-                if boosted > eng.scratchBuf[bIdx]:
-                  eng.scratchBuf[bIdx] = boosted
-  if eng.lcdMode and bpp == 1:
-    ## Grayscale glyph inside the RGBA atlas: expand (cov,cov,cov,255).
-    var rgba = newSeq[uint8](int(bw * bh * 4))
-    for i in 0 ..< int(bw * bh):
-      let v = eng.scratchBuf[i]
-      rgba[i * 4 + 0] = v; rgba[i * 4 + 1] = v; rgba[i * 4 + 2] = v; rgba[i * 4 + 3] = 255'u8
-    eng.scratchBuf = rgba
-  if eng.onUpload != nil:
-    eng.onUpload(gx, gy, bw, bh, eng.scratchBuf)
-
-  let invAtlas = 1.0'f32 / float32(AtlasSize)
-  let entry = GlyphEntry(
-    u0: float32(gx) * invAtlas,
-    v0: float32(gy) * invAtlas,
-    u1: float32(gx + bw) * invAtlas,
-    v1: float32(gy + bh) * invAtlas,
-    offX: int32(ix0),
-    offY: int32(iy0),
-    bmpW: bw,
-    bmpH: bh,
-    advanceLogical: advLogical,
-    gy: gy
-  )
-  eng.glyphs[key] = entry
-  result = entry
-
-include ./font_metrics_inc
 proc cachedGlyphCount*(eng: FontEngine): int =
   eng.glyphs.len

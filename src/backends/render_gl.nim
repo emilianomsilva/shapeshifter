@@ -1,21 +1,11 @@
 ## OpenGL 3.3 Core batched renderer for Phase 7 rich visuals, media, and glyphs.
 ## Layer 3 (backends): imports contracts/* and sibling backend modules ONLY.
 
-import std/[math, os, strutils, tables, unicode]
+import std/[math, os, tables, unicode]
 import contracts/[draw_cmd, geometry, nodes, style]
-import ./[font_stb, gl_loader, gl_shaders, render_gl_images, render_gl_layer, render_gl_types, visual_math]
+import ./[font_stb, gl_loader, render_gl_images, render_gl_init, render_gl_layer, render_gl_types, visual_math]
+export render_gl_init
 export render_gl_types.GlRenderer, render_gl_types.intersectRect
-
-proc setupVao(gl: GlProcs; vao, vbo: var GlUint; totalFloats: int; comps: openArray[int]) =
-  gl.genVertexArrays(1, addr vao); gl.genBuffers(1, addr vbo)
-  gl.bindVertexArray(vao); gl.bindBuffer(GlArrayBuffer, vbo)
-  let strideBytes = GlSizei(totalFloats * sizeof(float32))
-  var off = 0
-  for idx, c in comps:
-    gl.enableVertexAttribArray(GlUint(idx))
-    # OpenGL vertexAttribPointer encodes VBO byte offset as void* pointer.
-    gl.vertexAttribPointer(GlUint(idx), GlInt(c), GlFloatType, GlFalse, strideBytes, cast[pointer](off * sizeof(float32)))
-    off += c
 
 proc registerImages*(r: GlRenderer; assets: openArray[ImageAsset]) =
   ## Startup path: replaces the whole texture set with the baked assets.
@@ -32,8 +22,6 @@ proc removeImage*(r: GlRenderer; id: string) =
 
 proc hasImage*(r: GlRenderer; id: string): bool =
   id in r.images
-
-include ./render_gl_init_inc
 
 proc pushRect(r: GlRenderer; rect: Rect; radii: CornerRadii; edges: EdgeInsets; fillColor: Color; ec: EdgeColors) =
   if rect.w <= 0.0'f32 or rect.h <= 0.0'f32: return
