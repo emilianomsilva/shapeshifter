@@ -4,11 +4,12 @@
 ## `TextMetricsMeasurer` when supplied and EM proportions otherwise; `wkBaseline`
 ## applies its padding consistently with `baselineOf`. `wkFittedBox` scaling by
 ## `BoxFit` is a draw-time concern, layout keeps the child's natural size.
+## Leaf natural sizing is shared with flex_leaf via flex_leaf_sizing (CL-01).
 
-import std/[math, tables]
-import contracts/[geometry, i18n_types, nodes, style]
+import std/tables
+import contracts/[geometry, i18n_types, nodes]
 import core/i18n
-import ./[constraints, flex_leaf, theme, widget_types]
+import ./[constraints, flex_leaf, flex_leaf_sizing, widget_types]
 
 type
   LayoutRelFn* = proc (w: Widget; path: string; c: BoxConstraints;
@@ -20,18 +21,12 @@ type
 
 proc intrinsicSize(w: Widget; measure: TextMeasurer; store: I18nStore): Size
 
-proc textW(measure: TextMeasurer; txt: string; fs: float32; fw: int32): float32 {.inline.} =
-  if txt.len > 0: measure(txt, fs, fw) else: 0.0'f32
-
 proc firstVisibleChild(w: Widget): int =
   result = -1
   for i in 0 .. w.children.high:
     if w.children[i].visible:
       result = i
       break
-
-proc leafStyleOf(w: Widget): VisualStyle {.inline.} =
-  if w.hasExplicitStyle: w.styleNormal else: defaultFallbackVisualStyle()
 
 proc childExtents(w: Widget; measure: TextMeasurer; store: I18nStore):
     tuple[sumW, sumH, maxW, maxH: float32; cnt: int32] =
@@ -55,110 +50,17 @@ proc intrinsicSize(w: Widget; measure: TextMeasurer; store: I18nStore): Size =
   ## column: sum heights + gaps; stack/wrap: max child; padding/container:
   ## child + padding). Unknown-by-construction kinds yield `Size()`.
   if not w.visible: return Size()
-  let st = leafStyleOf(w)
-  let fs = if st.fontSize > 0.0'f32: st.fontSize else: 14.0'f32
-  let lh = if st.lineHeight > 0.0'f32: st.lineHeight else: fs * 1.25'f32
-  let padH = st.padding.left + st.padding.right
-  let padV = st.padding.top + st.padding.bottom
   let wPadH = w.padding.left + w.padding.right
   let wPadV = w.padding.top + w.padding.bottom
   case w.kind
-  of wkText, wkButton, wkSelectableText:
-    let tw = textW(measure, resolveWidgetLabel(w, store), fs, st.fontWeight)
-    var natW = tw + padH
-    if w.kind == wkButton and w.iconPaths.len > 0 and tw > 0.0'f32:
-      ## AUDIT §7: account for the leading icon box + gap (mirrors flex_leaf).
-      let natH0 = lh + padV
-      let iconBox = min(max(0.0'f32, natH0 * 0.62'f32), 20.0'f32)
-      natW += iconBox + 6.0'f32
-    return Size(w: natW, h: lh + padV)
-  of wkTextInput, wkTextField, wkSearchBar:
-    return Size(w: if w.hasExplicitWidth(): w.fixedW else: 180.0'f32,
-                h: if w.hasExplicitHeight(): w.fixedH else: 34.0'f32)
-  of wkCheckbox, wkRadio:
-    let tw = textW(measure, resolveWidgetLabel(w, store), fs, st.fontWeight)
-    return Size(w: 28.0'f32 + tw + padH, h: max(24.0'f32, lh + padV))
-  of wkSelect:
-    var maxOpt = 0.0'f32
-    for opt in w.options:
-      maxOpt = max(maxOpt, measure(opt, fs, st.fontWeight))
-    return Size(w: max(120.0'f32, maxOpt + padH + 28.0'f32),
-                h: if w.hasExplicitHeight(): w.fixedH else: 34.0'f32)
-  of wkSlider:
-    return Size(w: if w.hasExplicitWidth(): w.fixedW else: 180.0'f32,
-                h: if w.hasExplicitHeight(): w.fixedH else: 28.0'f32)
-  of wkRangeSlider:
-    return Size(w: if w.hasExplicitWidth(): w.fixedW else: 200.0'f32,
-                h: if w.hasExplicitHeight(): w.fixedH else: 28.0'f32)
-  of wkSwitch:
-    let tw = textW(measure, resolveWidgetLabel(w, store), fs, st.fontWeight)
-    return Size(w: 52.0'f32 + 8.0'f32 + tw + padH, h: max(28.0'f32, lh + padV))
-  of wkProgress:
-    return Size(w: 180.0'f32,
-                h: if w.hasExplicitHeight(): w.fixedH else: 16.0'f32)
-  of wkChip:
-    let tw = textW(measure, resolveWidgetLabel(w, store), fs, st.fontWeight)
-    return Size(w: tw + 24.0'f32 + padH, h: max(32.0'f32, lh + padV))
-  of wkBadge:
-    let tw = textW(measure, resolveWidgetLabel(w, store), fs, st.fontWeight)
-    return Size(w: max(20.0'f32, tw + 12.0'f32), h: 20.0'f32)
-  of wkRichText:
-    var tw = 0.0'f32
-    for span in w.spans:
-      let stxt = if span.i18nKey.len > 0 and store.catalogs.len > 0:
-                   store.resolveText(span.i18nKey, [], span.text)
-                 else: span.text
-      tw += textW(measure, stxt, fs, if span.bold: 700'i32 else: st.fontWeight)
-    return Size(w: tw + padH, h: lh + padV)
-  of wkTable:
-    var sumW = 0.0'f32
-    for col in w.tableSpec.columns:
-      sumW += max(1.0'f32, col.width)
-    let hdrH = if w.tableSpec.headerHeight > 0.0'f32: w.tableSpec.headerHeight else: 30.0'f32
-    let rh = max(16.0'f32, if w.tableSpec.rowHeight > 0.0'f32: w.tableSpec.rowHeight else: 24.0'f32)
-    return Size(w: if sumW > 0.0'f32: sumW else: 280.0'f32,
-                h: hdrH + float32(w.tableSpec.initialRows.len) * rh)
-  of wkTextArea:
-    return Size(w: 280.0'f32,
-                h: if w.hasExplicitHeight(): w.fixedH else: 120.0'f32)
-  of wkDocument:
-    if w.hasExplicitHeight(): return Size(w: 320.0'f32, h: w.fixedH)
-    let availW = max(16.0'f32, 320.0'f32 - st.padding.left - st.padding.right)
-    let contentH = docContentHeight(w, availW, measure)
-    let natH = contentH + st.padding.top + st.padding.bottom
-    return Size(w: 320.0'f32, h: if natH > 0.0'f32: natH else: 120.0'f32)
-  of wkVirtualList:
-    let rh = max(16.0'f32, w.listRowHeight)
-    return Size(w: 280.0'f32, h: float32(max(1'i32, w.listItemCount)) * rh)
-  of wkListView, wkGridView, wkPageView, wkCarousel:
-    let rh = max(16.0'f32, w.listRowHeight)
-    return Size(w: 320.0'f32, h: float32(max(1'i32, w.listItemCount)) * rh)
-  of wkIcon:
-    ## AUDIT §7: icons are square leaves (was grouped with lists -> 320x16).
-    let s = if w.iconSize > 0.0'f32: w.iconSize else: 24.0'f32
-    return Size(w: s, h: s)
-  of wkIconButton:
-    let s = max(48.0'f32, if w.iconSize > 0.0'f32: w.iconSize else: 24.0'f32)
-    return Size(w: s, h: s)
-  of wkBakedView:
-    return Size(w: 300.0'f32, h: 200.0'f32) # no bakedScreens in intrinsic API
-  of wkCustomViewport, wkScene2D, wkScene3D:
-    return Size(w: 320.0'f32, h: 220.0'f32)
-  of wkImage:
-    return Size(w: if w.hasExplicitWidth(): w.fixedW else: 240.0'f32,
-                h: if w.hasExplicitHeight(): w.fixedH else: 180.0'f32)
-  of wkAvatar:
-    let d = if w.hasExplicitWidth(): w.fixedW elif w.hasExplicitHeight(): w.fixedH else: 40.0'f32
-    return Size(w: d, h: d)
-  of wkDatePicker:
-    return Size(w: if w.hasExplicitWidth(): w.fixedW else: 300.0'f32,
-                h: if w.hasExplicitHeight(): w.fixedH else: 320.0'f32)
-  of wkTimePicker:
-    return Size(w: if w.hasExplicitWidth(): w.fixedW else: 300.0'f32,
-                h: if w.hasExplicitHeight(): w.fixedH else: 220.0'f32)
-  of wkDivider:
-    return Size(w: if w.hasExplicitWidth(): w.fixedW else: 120.0'f32,
-                h: max(1.0'f32, w.fixedH))
+  of wkDivider, wkText, wkButton, wkTextInput, wkCheckbox, wkVirtualList,
+     wkBakedView, wkCustomViewport, wkScene2D, wkScene3D, wkTable,
+     wkTextArea, wkRichText, wkRadio, wkSelect, wkSlider, wkListView,
+     wkGridView, wkPageView, wkSwitch, wkChip, wkProgress, wkAvatar,
+     wkSearchBar, wkRangeSlider, wkBadge, wkCarousel, wkDatePicker,
+     wkTimePicker, wkSelectableText, wkTextField, wkImage, wkIcon,
+     wkIconButton, wkDocument:
+    return leafNaturalSize(w, measure, store)
   of wkRow, wkSegmented:
     let ex = childExtents(w, measure, store)
     return Size(w: ex.sumW + gapsTotal(w, ex.cnt) + wPadH, h: ex.maxH + wPadV)
