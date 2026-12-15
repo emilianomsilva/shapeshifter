@@ -14,20 +14,32 @@ All post-v0.5.1 AUDIT lanes are merged on local `main` (local-only commits, no r
 - **Audit Waves 0–5 (archived summary)**: P0 gate headless/correctness fixes; docs/spec/drift-guard truth; Wave 2 core/widget parity (BoxFit, a11y, forms/tables/document, theme reskin, RTL); Wave 3 performance (indexed lookups, text/rich/table/document caches, persistent animator/overlay, backend caches); Wave 4 Vulkan subset, Wayland/X11/Win32/Cocoa hardening, WASM ABI v2; Wave 5 dedup/LOC splits, portable tasks, CI cache/timeouts, repo-root CWD helper, 42 unit suites, 18/18 conformance.
 - **Final hardening & docs**: composite `setup-nim` action + Ubuntu 24.04 pin, two-way widget-kind/catalog-constructor drift guard, include-expanded >450 hard error, docs/03/11/CONTRIBUTING sync, link/reference sweep, closure matrix reconciled (84/8/0), `audit_showcase_tiny` naming fix, per-OS `nim.cfg` release flags + README build commands and size docs sync.
 - **Deep-review bug fixes**: isolated document height cache per host (`src/widgets/flex_leaf_sizing.nim`) and validated themed baked-screen cache content (`src/widgets/theme.nim`), each with regression tests; no open correctness regressions found in post-v0.5.1 automation changes.
+- **Final residual bug fixes** (`audit/residual-bugs` + clean-ABI fix): tab-bar underline resolves `:tab:<idx>` by id instead of child index; Vulkan out-of-date retry reuses the 3D `preDrawCb` so the retried frame keeps 3D scenes; bounded 64-entry per-thread image-dim cache (validated against a payload snapshot on hit); reactive binding sync bumps `taState.textRevision` for textareas; empty `ss_set_rows` payload returns 0 rows (not one empty row), asserted in WASM tests and `abi_stress`. Regression tests added for each.
 - **Python `.so` target**: `nimble build_so` builds the native shared library (`build/lib/libshapeshifter.so` on Linux; `.dylib`/`.dll` per host) reusing flat C ABI v2; `nimble test_so` (`tools/so_smoke.nim` via `std/dynlib`, checks `SS_HASH`/`SS_HASH_COV` pins) is wired into `nimble gate`; documented in `docs/14_PYTHON_SHARED_LIBRARY.md`.
-- **C ABI header**: portable C11 `include/shapeshifter_abi.h` (34 `ss_*` prototypes, constants, slot layouts; `NimMain()` runtime init) + `docs/15_C_ABI_REFERENCE.md`.
+- **C ABI header, stress tool & drift guard**: portable C11 `include/shapeshifter_abi.h` (34 `ss_*` prototypes, constants, slot layouts; `NimMain()` runtime init) + `docs/15_C_ABI_REFERENCE.md`; `tools/audit/drift_abi.nim` guards header exports/constants/enum ordinals in `nimble audit`; standalone `tools/abi_stress.nim` covers error codes, bounds, UTF-8 text, events, a11y, i18n, overlays, and hash determinism (`nim c -r -o:build/bin/abi_stress tools/abi_stress.nim`; not in gate).
 - **Suite watchdog (TA-07 scoped/documented)**: `tests/suite_watchdog.nim` adds a per-suite timeout (`SS_SUITE_TIMEOUT_MS`, default 120000 ms, `0` disables, exit 124) wired into both `tests/test_all.nim` (42 suites) and `tests/test_conformance.nim` (18 suites); single-process sequential runners and panic-abort cleanup remain future P2 work.
-- **Docs links**: `README.md`, `PROGRESS.md`, and `llms.txt` link `docs/14_PYTHON_SHARED_LIBRARY.md`, `docs/15_C_ABI_REFERENCE.md`, `include/shapeshifter_abi.h`, and the `.so` build/test commands.
+- **Docs links**: `README.md`, `PROGRESS.md`, and `llms.txt` link `docs/14_PYTHON_SHARED_LIBRARY.md`, `docs/15_C_ABI_REFERENCE.md`, `include/shapeshifter_abi.h`, `tools/abi_stress.nim`, and the `.so` build/test commands.
 
 ## Quality Gate Status (2026-12-15, verified with isolated cache)
 
-- [x] `nimble audit` — 0 violations (strict cfg, layers, enums, LOC/anti-drift/template/fixture guards)
+- [x] `nimble audit` — 0 violations (strict cfg, layers, enums, LOC/anti-drift/template/fixture/C ABI header-guard rules)
 - [x] `nim c -r tests/test_all.nim` / `nimble test` — 42 unit test suites, 100% headless, suite watchdog active, 0 warnings/errors
 - [x] `nimble conformance` — 18/18 language-agnostic JSON conformance suites passing (100%), suite watchdog active
 - [x] `nimble gate` — exit 0 (audit + unit + conformance + native WASM ABI + native shared-library `test_so` smoke + templates/showcase `nim check` + 8 app type-checks + WASM Canvas2D host tests + `test_serve`)
+- [x] `tools/abi_stress.nim` — standalone pass (errors/boundaries/UTF-8/events/a11y/i18n/overlays/hash determinism; not in gate)
 - [x] `nimble cross_check` — exit 0 (Win32/macOS backend compile checks)
 - [x] Live sweep (separate from gate, all passing 2026-12-15) — `nimble test_live` (Chrome CDP, all 7 screens), `test_native_gl_smoke` (X11/GLX + Wayland/EGL, 4K, 120Hz), `test_gpu_smoke`, `nimble test_vulkan` (live Vulkan 2D/3D + lifecycle), `nimble test_install` (isolated `NIMBLE_DIR` + consumer), WASM (`nimble wasm_spike`, `wasm_test`, `wasm_host_test`)
 - [x] Release budgets (approximate, build-dependent within ~4 KiB/one linker page, measured 2026-12-15 on Linux x86_64) — `shapeshifter_app` ~3.63 MiB (~3.80 MB; exact `<= 4,194,304 B` guard via `nimble release`), `shapeshifter_app_tiny` ~1.22 MiB (~1.28 MB; exact `<= 2,000,000 B` guard via `nimble check_size`/`release_tiny`), CLI ~860 KB (~0.82 MiB), `audit_showcase` ~4.17 MiB/tiny ~1.67 MiB
+
+## Final Verification Commands (final-notes worktree, 2026-12-15)
+
+```bash
+XDG_CACHE_HOME=/home/emiliano/.cache/opencode-final-notes nimble audit
+XDG_CACHE_HOME=/home/emiliano/.cache/opencode-final-notes nim c -r tests/test_all.nim
+XDG_CACHE_HOME=/home/emiliano/.cache/opencode-final-notes nimble conformance
+XDG_CACHE_HOME=/home/emiliano/.cache/opencode-final-notes nimble gate
+XDG_CACHE_HOME=/home/emiliano/.cache/opencode-final-notes nim c -r -o:build/bin/abi_stress tools/abi_stress.nim
+```
 
 ## Deferred / Owner-Gated Items
 
