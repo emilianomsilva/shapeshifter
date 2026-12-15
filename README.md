@@ -63,7 +63,7 @@ Verified on Linux x86_64 (Nim 2.4.2, zero warnings, zero errors under strict `ni
 | Check / Artifact | Measured Result |
 |---|---|
 | `nimble audit` | **0 violations** (strict `nim.cfg`, layer allowlists, derived enum exhaustiveness) |
-| `nimble test` | **37 unit test suites**, 100% passing headless |
+| `nimble test` | **42 unit test suites**, 100% passing headless |
 | `nimble conformance` | **18/18** language-agnostic JSON conformance suites passing |
 | Live GPU & Chrome CDP Suites | `test_native_gl_smoke.nim` (X11/GLX + Wayland/EGL, 4K, 120Hz), `test_gpu_smoke.nim`, `test_extractor_cdp.nim` all passing in the baseline environment (not part of `nimble gate`) |
 | `build/bin/shapeshifter_app` | **1,064,736 B (1.02 MiB)** (`-d:release`; legacy `platform_sdl` path dynamically loads `libSDL2-2.0.so.0` at runtime, so `ldd` does not list it) |
@@ -89,7 +89,7 @@ Stripping note: `nim.cfg` defines the symbol `strip` (`--define:strip`) but does
 # 1. Extract all sample HTML/CSS screens via headless Chrome CDP
 nimble extract
 
-# 2. Run static audit + all 37 unit test suites + all 18 JSON conformance suites
+# 2. Run static audit + all 42 unit test suites + all 18 JSON conformance suites
 #    (`nimble gate` also runs test_wasm_api, template + showcase nim-checks,
 #     8 app type-checks, wasm_host_test, and test_serve; audit validates template
 #     locale JSON/HTML and every committed fixture hash)
