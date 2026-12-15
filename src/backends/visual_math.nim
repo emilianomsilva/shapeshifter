@@ -1,8 +1,38 @@
 ## Shared pure visual SDF, shadow blur, and vector geometry math for GPU & CPU renderers.
 ## Layer 3 (backends): imports contracts/geometry and std/math ONLY.
 
-import std/math
+import std/[math, tables]
 import contracts/geometry
+
+const VisualGeomCacheMax = 128
+type
+  TriCacheEntry = object
+    pts: seq[float32]
+    tris: seq[float32]
+  StrokeCacheEntry = object
+    pts: seq[float32]
+    dash: seq[float32]
+    closed: bool
+    strokeW: float32
+    capKind, joinKind: int32
+    quads: seq[float32]
+
+var gTriCache {.threadvar.}: Table[uint64, seq[TriCacheEntry]]
+var gStrokeCache {.threadvar.}: Table[uint64, seq[StrokeCacheEntry]]
+var gTriCacheSize {.threadvar.}: int
+var gStrokeCacheSize {.threadvar.}: int
+
+func mix64(h: uint64; v: uint64): uint64 {.inline.} =
+  ((h xor v) * 0x100000001B3'u64) xor ((h xor v) shr 29)
+
+func hashFloats(pts: openArray[float32]; seed: uint64): uint64 =
+  result = seed xor (uint64(pts.len) * 0x9E3779B97F4A7C15'u64)
+  for v in pts:
+    result = mix64(result, uint64(cast[uint32](v)))
+
+func sameFloats(a: seq[float32]; b: openArray[float32]): bool {.inline.} =
+  a.len == b.len and (a.len == 0 or
+    equalMem(unsafeAddr a[0], unsafeAddr b[0], a.len * sizeof(float32)))
 
 func colorF4*(c: Color): array[4, float32] {.inline.} =
   [float32(c.r) / 255.0'f32, float32(c.g) / 255.0'f32,
@@ -97,7 +127,7 @@ func ptInTri(px, py, ax, ay, bx, by, cx, cy: float32): bool {.inline.} =
   (c1 >= 0.0'f32 and c2 >= 0.0'f32 and c3 >= 0.0'f32) or
     (c1 <= 0.0'f32 and c2 <= 0.0'f32 and c3 <= 0.0'f32)
 
-proc triangulatePolygon*(pts: openArray[float32]): seq[float32] =
+proc triangulatePolygonUncached(pts: openArray[float32]): seq[float32] =
   ## Ear-clipping triangulation returning flat triangle vertices (x0,y0,x1,y1,x2,y2,...).
   ## Uses an intrusion-free doubly linked ring so ear removal stays O(1).
   let nVerts = pts.len div 2
@@ -159,6 +189,21 @@ proc triangulatePolygon*(pts: openArray[float32]): seq[float32] =
     let a = start; let b = int(nextIdx[a]); let c = int(nextIdx[b])
     result.add([pts[a * 2], pts[a * 2 + 1], pts[b * 2], pts[b * 2 + 1], pts[c * 2], pts[c * 2 + 1]])
 
+proc triangulatePolygon*(pts: openArray[float32]): seq[float32] =
+  ## Cached wrapper: exact same triangle output, bounded per-thread LRU-less cache.
+  if pts.len < 6 or pts.len > 4096:
+    return triangulatePolygonUncached(pts)
+  let h = hashFloats(pts, 0xA5A5F00D'u64)
+  let b0 = addr gTriCache.mgetOrPut(h, @[])
+  for e in b0[]:
+    if sameFloats(e.pts, pts): return e.tris
+  result = triangulatePolygonUncached(pts)
+  if gTriCacheSize >= VisualGeomCacheMax:
+    gTriCache.clear(); gTriCacheSize = 0
+  let bucket = addr gTriCache.mgetOrPut(h, @[])
+  bucket[].add(TriCacheEntry(pts: @pts, tris: result))
+  inc gTriCacheSize
+
 proc addDiscTris(result: var seq[float32]; cx, cy, r: float32; steps = 16) =
   for i in 0 ..< steps:
     let a0 = 6.283185307179586'f32 * float32(i) / float32(steps)
@@ -179,18 +224,19 @@ proc addSegQuad(outp: var seq[float32]; x0, y0, x1, y1, halfW: float32): bool =
   ])
   result = true
 
-proc buildStrokeQuads*(pts: openArray[float32]; closed: bool; strokeW: float32;
-                       capKind: int32 = 0'i32; joinKind: int32 = 0'i32;
-                       dashArray: openArray[float32] = []): seq[float32] =
+proc buildStrokeQuadsInto*(outp: var seq[float32]; pts: openArray[float32];
+                           closed: bool; strokeW: float32; capKind: int32 = 0'i32;
+                           joinKind: int32 = 0'i32; dashArray: openArray[float32] = []) =
   ## Thick polyline triangles (AUDIT §2.4): capKind 0 butt / 1 round / 2 square,
   ## joinKind 0 miter / 1 round / 2 bevel (round stamps seal joins; bevel and
   ## miter keep legacy quads), dashArray clips the polyline into dash segments.
+  ## Writes into `outp` (cleared, capacity retained) to avoid per-frame allocs.
+  outp.setLen(0)
   let nVerts = pts.len div 2
   if nVerts < 2 or strokeW <= 0.0'f32:
-    return @[]
+    return
   let halfW = strokeW * 0.5'f32
   let segCount = if closed: nVerts else: nVerts - 1
-  result = newSeqOfCap[float32](segCount * 12 + 256)
   if dashArray.len >= 2:
     var remain = dashArray[0]
     var dashOn = true
@@ -208,14 +254,14 @@ proc buildStrokeQuads*(pts: openArray[float32]; closed: bool; strokeW: float32;
         let take = min(remain, segLen - consumed)
         let nx0 = x0 + ux * take; let ny0 = y0 + uy * take
         if dashOn:
-          discard addSegQuad(result, x0, y0, nx0, ny0, halfW)
+          discard addSegQuad(outp, x0, y0, nx0, ny0, halfW)
         x0 = nx0; y0 = ny0
         consumed += take; remain -= take
         if remain <= 0.0001'f32:
           dashIdx = (dashIdx + 1) mod dashArray.len
           remain = dashArray[dashIdx]
           dashOn = not dashOn
-    return result
+    return
   for i in 0 ..< segCount:
     let j = (i + 1) mod nVerts
     var x0 = pts[i * 2]; var y0 = pts[i * 2 + 1]
@@ -229,12 +275,40 @@ proc buildStrokeQuads*(pts: openArray[float32]; closed: bool; strokeW: float32;
           x0 -= ux; y0 -= uy
         if i == segCount - 1:
           x1 += ux; y1 += uy
-    discard addSegQuad(result, x0, y0, x1, y1, halfW)
+    discard addSegQuad(outp, x0, y0, x1, y1, halfW)
   if joinKind == 1'i32:
     for i in 0 ..< nVerts:
       if not closed and (i == 0 or i == nVerts - 1):
         continue
-      addDiscTris(result, pts[i * 2], pts[i * 2 + 1], halfW)
+      addDiscTris(outp, pts[i * 2], pts[i * 2 + 1], halfW)
   if capKind == 1'i32 and not closed:
-    addDiscTris(result, pts[0], pts[1], halfW)
-    addDiscTris(result, pts[(nVerts - 1) * 2], pts[(nVerts - 1) * 2 + 1], halfW)
+    addDiscTris(outp, pts[0], pts[1], halfW)
+    addDiscTris(outp, pts[(nVerts - 1) * 2], pts[(nVerts - 1) * 2 + 1], halfW)
+
+proc buildStrokeQuadsUncached(pts: openArray[float32]; closed: bool; strokeW: float32;
+                              capKind, joinKind: int32;
+                              dashArray: openArray[float32]): seq[float32] =
+  result = newSeqOfCap[float32]((pts.len div 2) * 12 + 256)
+  buildStrokeQuadsInto(result, pts, closed, strokeW, capKind, joinKind, dashArray)
+
+proc buildStrokeQuads*(pts: openArray[float32]; closed: bool; strokeW: float32;
+                       capKind: int32 = 0'i32; joinKind: int32 = 0'i32;
+                       dashArray: openArray[float32] = []): seq[float32] =
+  if pts.len < 4 or strokeW <= 0.0'f32: return @[]
+  let h = mix64(mix64(mix64(mix64(mix64(hashFloats(pts, 0x51ED7A11'u64),
+    uint64(cast[uint32](strokeW))), uint64(if closed: 1 else: 0)),
+    uint64(cast[uint32](capKind))), uint64(cast[uint32](joinKind))),
+    hashFloats(dashArray, 0x0D45A4D0'u64))
+  let b0 = addr gStrokeCache.mgetOrPut(h, @[])
+  for e in b0[]:
+    if e.closed == closed and e.capKind == capKind and e.joinKind == joinKind and
+       cast[uint32](e.strokeW) == cast[uint32](strokeW) and
+       sameFloats(e.pts, pts) and sameFloats(e.dash, dashArray):
+      return e.quads
+  result = buildStrokeQuadsUncached(pts, closed, strokeW, capKind, joinKind, dashArray)
+  if gStrokeCacheSize >= VisualGeomCacheMax:
+    gStrokeCache.clear(); gStrokeCacheSize = 0
+  let bucket = addr gStrokeCache.mgetOrPut(h, @[])
+  bucket[].add(StrokeCacheEntry(pts: @pts, dash: @dashArray, closed: closed,
+    strokeW: strokeW, capKind: capKind, joinKind: joinKind, quads: result))
+  inc gStrokeCacheSize
