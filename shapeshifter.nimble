@@ -24,6 +24,17 @@ proc ensureFixtures() =
     if not fileExists(dst):
       cpFile(src, dst)
 
+# Portable host paths: NimScript `exec` runs through the host shell, so local
+# executables must use host-native separators and the Windows `.exe` suffix.
+proc hostBinPath(name: string): string =
+  if hostOS == "windows":
+    result = "build\\bin\\" & name & ".exe"
+  else:
+    result = "build/bin/" & name
+
+proc runBuiltCli(args: string) =
+  exec hostBinPath("shapeshifter") & " " & args
+
 # ==============================================================================
 # Standardized Tasks (Human & LLM Agent Interface)
 # ------------------------------------------------------------------------------
@@ -33,24 +44,24 @@ proc ensureFixtures() =
 
 task build_cli, "Compile the unified shapeshifter CLI (includes pure-Nim Chrome/Chromium CDP extractor)":
   mkDir("build/bin")
-  exec "nim c -o:build/bin/shapeshifter src/cli/shapeshifter_cli.nim"
+  exec "nim c -o:" & hostBinPath("shapeshifter") & " src/cli/shapeshifter_cli.nim"
 
 task extract, "Bake starter and phase showcase HTML/CSS screens into build/*.ssir.json and validate them":
   exec "nimble build_cli"
-  exec "build/bin/shapeshifter extract ui/main.html -o build/main.ssir.json"
-  exec "build/bin/shapeshifter validate build/main.ssir.json"
-  exec "build/bin/shapeshifter extract ui/showcase_phase9.html -o build/showcase_phase9.ssir.json"
-  exec "build/bin/shapeshifter validate build/showcase_phase9.ssir.json"
-  exec "build/bin/shapeshifter extract ui/cloud_pipeline_p10.html -o build/cloud_pipeline_p10.ssir.json --w1=1120 --h1=740 --w2=1280 --h2=840"
-  exec "build/bin/shapeshifter validate build/cloud_pipeline_p10.ssir.json"
-  exec "build/bin/shapeshifter extract ui/media_vault_p11.html -o build/media_vault_p11.ssir.json --w1=1140 --h1=740 --w2=1280 --h2=840"
-  exec "build/bin/shapeshifter validate build/media_vault_p11.ssir.json"
-  exec "build/bin/shapeshifter extract ui/quant_desk_p12.html -o build/quant_desk_p12.ssir.json --w1=1140 --h1=700 --w2=1280 --h2=840"
-  exec "build/bin/shapeshifter validate build/quant_desk_p12.ssir.json"
-  exec "build/bin/shapeshifter extract ui/studio_3d_table_p13.html -o build/studio_3d_table_p13.ssir.json --w1=1160 --h1=720 --w2=1320 --h2=860"
-  exec "build/bin/shapeshifter validate build/studio_3d_table_p13.ssir.json"
-  exec "build/bin/shapeshifter extract ui/hybrid_widgets_p14.html -o build/hybrid_widgets_p14.ssir.json --w1=1100 --h1=720 --w2=1280 --h2=840"
-  exec "build/bin/shapeshifter validate build/hybrid_widgets_p14.ssir.json"
+  runBuiltCli("extract ui/main.html -o build/main.ssir.json")
+  runBuiltCli("validate build/main.ssir.json")
+  runBuiltCli("extract ui/showcase_phase9.html -o build/showcase_phase9.ssir.json")
+  runBuiltCli("validate build/showcase_phase9.ssir.json")
+  runBuiltCli("extract ui/cloud_pipeline_p10.html -o build/cloud_pipeline_p10.ssir.json --w1=1120 --h1=740 --w2=1280 --h2=840")
+  runBuiltCli("validate build/cloud_pipeline_p10.ssir.json")
+  runBuiltCli("extract ui/media_vault_p11.html -o build/media_vault_p11.ssir.json --w1=1140 --h1=740 --w2=1280 --h2=840")
+  runBuiltCli("validate build/media_vault_p11.ssir.json")
+  runBuiltCli("extract ui/quant_desk_p12.html -o build/quant_desk_p12.ssir.json --w1=1140 --h1=700 --w2=1280 --h2=840")
+  runBuiltCli("validate build/quant_desk_p12.ssir.json")
+  runBuiltCli("extract ui/studio_3d_table_p13.html -o build/studio_3d_table_p13.ssir.json --w1=1160 --h1=720 --w2=1320 --h2=860")
+  runBuiltCli("validate build/studio_3d_table_p13.ssir.json")
+  runBuiltCli("extract ui/hybrid_widgets_p14.html -o build/hybrid_widgets_p14.ssir.json --w1=1100 --h1=720 --w2=1280 --h2=840")
+  runBuiltCli("validate build/hybrid_widgets_p14.ssir.json")
 
 task audit, "Run static architecture, boundary, line-count, bare-except, and exhaustive-enum audit":
   exec "nim c -r tools/audit/audit.nim"
@@ -127,10 +138,10 @@ task test_install, "Clean-room Nimble install smoke: isolated temp NIMBLE_DIR in
 task wasm_demo, "Phase D (ADR-010): stage and serve the browser demo (blocks; Ctrl-C to stop)":
   exec "nimble wasm_build"
   mkDir("build/wasm-demo")
-  exec "cp tools/wasm/host/index.html build/wasm-demo/index.html"
-  exec "cp tools/wasm/host/host.js build/wasm-demo/host.js"
-  exec "cp build/wasm/shapeshifter.wasm build/wasm-demo/shapeshifter.wasm"
-  exec "cp tests/fixtures/main.ssir.json build/wasm-demo/main.ssir.json"
+  cpFile("tools/wasm/host/index.html", "build/wasm-demo/index.html")
+  cpFile("tools/wasm/host/host.js", "build/wasm-demo/host.js")
+  cpFile("build/wasm/shapeshifter.wasm", "build/wasm-demo/shapeshifter.wasm")
+  cpFile("tests/fixtures/main.ssir.json", "build/wasm-demo/main.ssir.json")
   exec "nim c -r tools/wasm/serve.nim 8080 build/wasm-demo"
 
 task gate, "Run full toolchain-free quality gate (audit + unit/conformance + native WASM ABI + host/server tests + templates/showcase checks + app type-check)":
@@ -153,19 +164,29 @@ task dev, "Extract HTML/CSS, run full quality gate, and launch the native Nim ap
   exec "nimble gate"
   exec "nim c -r src/app/main.nim"
 
-task release, "Run full quality gate against committed fixtures and build linker-stripped single-binary release (-nim)":
+task check_size, "Build size-optimized stripped tiny binary and assert the docs/03 2.0 MB MVP size budget":
+  ensureFixtures()
+  mkDir("build/bin")
+  let gcFlags = if hostOS == "macosx":
+    "--passL:-Wl,-dead_strip"
+  else:
+    "--passC:-ffunction-sections --passC:-fdata-sections --passL:-Wl,--gc-sections"
+  let tinyBin = hostBinPath("shapeshifter_app_tiny")
+  exec "nim c -d:release -d:shapeshifterGui -d:shapeshifterTiny --opt:size " &
+    gcFlags & " --passL:-s -o:" & tinyBin & " src/app/main.nim"
+  exec "nim c -r tools/check_size.nim -- --self-test"
+  exec "nim c -r tools/check_size.nim " & tinyBin & " 2000000"
+
+task release, "Run full quality gate against committed fixtures, build linker-stripped single-binary release (-nim), and check its 4 MiB regression budget":
   ensureFixtures()
   mkDir("build/bin")
   exec "nimble gate"
-  exec "nim c -d:release -d:shapeshifterGui --passL:-s -o:build/bin/shapeshifter_app src/app/main.nim"
+  let appBin = hostBinPath("shapeshifter_app")
+  exec "nim c -d:release -d:shapeshifterGui --passL:-s -o:" & appBin & " src/app/main.nim"
+  exec "nim c -r tools/check_size.nim " & appBin & " 4194304"
 
 task release_tiny, "Run full quality gate and build size-optimized stripped binary (-nim) with linker GC, minimal font, and no 3D/Vulkan":
   ensureFixtures()
   mkDir("build/bin")
   exec "nimble gate"
-  let gcFlags = if hostOS == "macosx":
-    "--passL:-Wl,-dead_strip"
-  else:
-    "--passC:-ffunction-sections --passC:-fdata-sections --passL:-Wl,--gc-sections"
-  exec "nim c -d:release -d:shapeshifterGui -d:shapeshifterTiny --opt:size " &
-    gcFlags & " --passL:-s -o:build/bin/shapeshifter_app_tiny src/app/main.nim"
+  exec "nimble check_size"

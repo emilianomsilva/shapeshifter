@@ -73,7 +73,7 @@ proc main() =
     if readFile(pkgFile) != readFile(repoFile):
       raise newException(IOError, "installed vendor/" & name & " differs from repo copy")
 
-  let consumerOut = tmp / "consumer"
+  let consumerOut = tmp / ("consumer" & ExeExt)
   runChecked("nim", @["c", "-o:" & consumerOut, "--path:" & pkgDir,
                       "tests/package_consumer.nim"],
              repoRoot, env, "consumer compile")
