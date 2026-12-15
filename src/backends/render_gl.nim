@@ -93,14 +93,14 @@ proc emitGradient(r: GlRenderer; rc: Rect; rad: CornerRadii; g: GradientSpec; ew
   r.gl.uniform1i(r.uGradCount, GlInt(cnt)); r.gl.uniform1fv(r.uGradOffsets, 8, addr offs[0])
   r.gl.uniform4fv(r.uGradColors, 8, addr cols[0])
   r.gl.bindVertexArray(r.gradVao); r.gl.bindBuffer(GlArrayBuffer, r.gradVbo)
-  r.gl.bufferData(GlArrayBuffer, verts.len * sizeof(float32), addr verts[0], GlDynamicDraw)
+  r.uploadVerts(GlArrayBuffer, addr verts[0], verts.len * sizeof(float32))
   r.gl.drawArrays(GlTriangles, 0, 6)
   if ew.top > 0.0'f32 or ew.right > 0.0'f32 or ew.bottom > 0.0'f32 or ew.left > 0.0'f32:
     r.pushRect(rc, rad, ew, Color(), ec)
 
-proc emitImage(r: GlRenderer; rc: Rect; rad: CornerRadii; id: string; tint: Color;
-               srcRect: Rect = Rect(); hasSrcRect = false) =
-  if id notin r.images or rc.w <= 0.0'f32 or rc.h <= 0.0'f32: return
+proc emitImageTex(r: GlRenderer; rc: Rect; rad: CornerRadii; texId: GlUint; tint: Color;
+                  srcRect: Rect = Rect(); hasSrcRect = false) =
+  if texId == 0'u32 or rc.w <= 0.0'f32 or rc.h <= 0.0'f32: return
   r.flushAll()
   let (sx, sy, sw, sh) = r.snappedEdges(rc)
   let hw = sw * 0.5'f32; let hh = sh * 0.5'f32; let tc = colorF4(tint); const p = 1.0'f32
@@ -113,15 +113,25 @@ proc emitImage(r: GlRenderer; rc: Rect; rad: CornerRadii; id: string; tint: Colo
   let sv1 = sv0 + (if hasSrcRect: srcRect.h else: 1.0'f32)
   let eu0 = su0 - (su1 - su0) * p / sw; let eu1 = su1 + (su1 - su0) * p / sw
   let ev0 = sv0 - (sv1 - sv0) * p / sh; let ev1 = sv1 + (sv1 - sv0) * p / sh
-  var verts: seq[float32] = @[]
+  var verts: array[6 * ImageFloats, float32]
+  var o = 0
   for xy in [(x0, y0, eu0, ev0, lx0, ly0), (x1, y0, eu1, ev0, lx1, ly0),
              (x1, y1, eu1, ev1, lx1, ly1), (x0, y0, eu0, ev0, lx0, ly0),
              (x1, y1, eu1, ev1, lx1, ly1), (x0, y1, eu0, ev1, lx0, ly1)]:
-    verts.add([xy[0], xy[1], xy[2], xy[3], xy[4], xy[5], hw, hh,
-      rad.topLeft, rad.topRight, rad.bottomRight, rad.bottomLeft, tc[0], tc[1], tc[2], tc[3]])
+    verts[o] = xy[0]; verts[o+1] = xy[1]; verts[o+2] = xy[2]; verts[o+3] = xy[3]
+    verts[o+4] = xy[4]; verts[o+5] = xy[5]; verts[o+6] = hw; verts[o+7] = hh
+    verts[o+8] = rad.topLeft; verts[o+9] = rad.topRight
+    verts[o+10] = rad.bottomRight; verts[o+11] = rad.bottomLeft
+    verts[o+12] = tc[0]; verts[o+13] = tc[1]; verts[o+14] = tc[2]; verts[o+15] = tc[3]
+    o += ImageFloats
   r.gl.useProgram(r.imageProg); r.gl.uniform1i(r.uImageTex, 0)
-  r.gl.activeTexture(GlTexture0); r.gl.bindTexture(GlTexture2D, r.images[id].texId)
-  r.flushBuf(r.imageProg, r.imageVao, r.imageVbo, r.uImageVp, verts, ImageFloats)
+  r.gl.activeTexture(GlTexture0); r.gl.bindTexture(GlTexture2D, texId)
+  r.flushVerts(r.imageProg, r.imageVao, r.imageVbo, r.uImageVp, addr verts[0], verts.len, ImageFloats)
+
+proc emitImage(r: GlRenderer; rc: Rect; rad: CornerRadii; id: string; tint: Color;
+               srcRect: Rect = Rect(); hasSrcRect = false) =
+  if id notin r.images: return
+  r.emitImageTex(rc, rad, r.images[id].texId, tint, srcRect, hasSrcRect)
 
 proc emitPath(r: GlRenderer; pts: openArray[float32]; closed: bool; fillCol, strokeCol: Color;
               strokeW: float32; capKind: int32 = 0'i32; joinKind: int32 = 0'i32;
@@ -231,7 +241,7 @@ proc finishFrame*(r: GlRenderer) =
   ## Final pass of the frame contract: single linear->sRGB encode blit of the
   ## surface FBO (when encodeFinal) after 2D main, 3D, and 2D overlay are in it.
   r.drawEncodeBlit()
-  if getEnv("SHAPESHIFTER_DUMP_FRAME").len > 0 and r.dumpFrameCount < 2:
+  if r.dumpFrameEnv and r.dumpFrameCount < 2:
     ## Diagnostics: also dump in direct-sRGB mode (blit path never runs).
     inc r.dumpFrameCount
     r.dumpGlPpm(getTempDir() / "shapeshifter_default.ppm", r.drawableW, r.drawableH)
@@ -272,7 +282,10 @@ proc destroy*(r: GlRenderer) =
     r.gl.deleteTextures(1, addr tx); r.gl.deleteFramebuffers(1, addr fb)
     r.surfaceFbo = GlFbo()
   for _, info in r.images: (var tid = info.texId; r.gl.deleteTextures(1, addr tid))
-  r.images.clear(); r.gl.deleteTextures(1, addr r.atlasTex); r.atlasTex = 0'u32
+  for _, info in r.emojiTex: (var tid = info.texId; r.gl.deleteTextures(1, addr tid))
+  r.images.clear(); r.emojiTex.clear(); r.emojiOrder.setLen(0)
+  r.clipUniformIdx.clear(); r.bandClearBuf.setLen(0)
+  r.gl.deleteTextures(1, addr r.atlasTex); r.atlasTex = 0'u32
   for f in [addr r.rectVbo, addr r.shadowVbo, addr r.gradVbo, addr r.imageVbo, addr r.textVbo, addr r.pathVbo]:
     var vb = f[]; r.gl.deleteBuffers(1, addr vb); f[] = 0'u32
   for f in [addr r.rectVao, addr r.shadowVao, addr r.gradVao, addr r.imageVao, addr r.textVao, addr r.pathVao]:

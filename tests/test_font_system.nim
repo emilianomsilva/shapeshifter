@@ -46,6 +46,18 @@ proc testNamedFontProbe() =
   doAssert g.bmpW > 0'i32 and g.bmpH > 0'i32
   doAssert uploads >= 1, "ensureGlyph('A',500) must upload, uploads=" & $uploads
 
+proc testNamedFontFileRead() =
+  let eng = initFontEngine(EmbeddedInterRegular, "", nil, nil)
+  let tmp = getTempDir() / "shapeshifter_named_font_test.ttf"
+  try:
+    writeFile(tmp, EmbeddedInterRegular)
+    doAssert registerNamedFontFile(eng, "tmpfamily", 400'i32, tmp)
+    doAssert registeredFaceCount(eng) >= 1
+    let m = eng.makeTextMeasurer()
+    doAssert m("ação €100", 16.0'f32, 400'i32) > 0.0'f32
+  finally:
+    if fileExists(tmp): removeFile(tmp)
+
 proc testSystemFonts() =
   let eng = initFontEngine(EmbeddedInterRegular, "", nil, nil)
   let count = registerSystemFonts(eng, @["DejaVu Sans", "Noto Sans"])
@@ -123,6 +135,7 @@ proc testCjkFallback() =
 proc runFontSystemTests*() =
   testWeightBucket()
   testNamedFontProbe()
+  testNamedFontFileRead()
   testSystemFonts()
   testEmbeddedInterWeights()
   testLetterSpacingSoftware()

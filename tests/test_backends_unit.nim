@@ -343,6 +343,52 @@ proc testGlImageMipmapsSrgbAndDump() =
            content.len == "P6\n2 2\n255\n".len + 12
   removeFile(dumpPath)
 
+type UploadLog = ref object
+  bufferCalls, subCalls: int
+  lastSize, subSize, subOffset: int
+  lastDataNil, subHasData: bool
+var gUploadLog {.threadvar.}: UploadLog
+
+proc logBufferData(target: GlEnum; size: GlSizeiPtr; data: pointer;
+                   usage: GlEnum) {.cdecl, gcsafe, raises: [].} =
+  discard (target, usage)
+  inc gUploadLog.bufferCalls
+  gUploadLog.lastSize = int(size)
+  gUploadLog.lastDataNil = data == nil
+proc logBufferSubData(target: GlEnum; offset, size: GlSizeiPtr;
+                      data: pointer) {.cdecl, gcsafe, raises: [].} =
+  discard target
+  inc gUploadLog.subCalls
+  gUploadLog.subOffset = int(offset)
+  gUploadLog.subSize = int(size)
+  gUploadLog.subHasData = data != nil
+proc logUniform1f(loc: GlInt; v: GlFloat) {.cdecl, gcsafe, raises: [].} =
+  discard (loc, v)
+
+proc testGlUploadOrphanAndClipCache() =
+  gUploadLog = UploadLog()
+  let gl = GlProcs(bufferData: logBufferData, bufferSubData: logBufferSubData)
+  let r = GlRenderer(gl: gl)
+  var verts = [1.0'f32, 2.0'f32, 3.0'f32, 4.0'f32]
+  r.uploadVerts(GlArrayBuffer, addr verts[0], verts.len * sizeof(float32))
+  doAssert gUploadLog.bufferCalls == 1 and gUploadLog.lastDataNil,
+    "uploadVerts must orphan storage (glBufferData with nil data)"
+  doAssert gUploadLog.subCalls == 1 and gUploadLog.subSize == 16 and
+           gUploadLog.subOffset == 0 and gUploadLog.subHasData
+  ## Minimal GlProcs without bufferSubData keeps the legacy glBufferData path.
+  gUploadLog = UploadLog()
+  let r2 = GlRenderer(gl: GlProcs(bufferData: logBufferData))
+  r2.uploadVerts(GlArrayBuffer, addr verts[0], verts.len * sizeof(float32))
+  doAssert gUploadLog.bufferCalls == 1 and not gUploadLog.lastDataNil and
+           gUploadLog.subCalls == 0
+  ## Clip-uniform program lookup populates the O(1) index cache.
+  let rc = GlRenderer(gl: GlProcs(uniform1f: logUniform1f),
+    clipUniforms: @[(prog: 11'u32, u: GlClipUniforms(onLoc: 1'i32)),
+                    (prog: 22'u32, u: GlClipUniforms(onLoc: 2'i32))])
+  rc.setClipUniforms(22'u32)
+  rc.setClipUniforms(22'u32)
+  doAssert rc.clipUniformIdx[22'u32] == 1
+
 proc testSdlDropHelpers() =
   doAssert sdlDropPaths(nil).len == 0
   let emptyPath: cstring = ""
@@ -359,6 +405,7 @@ proc runBackendsUnitTests*() =
   testSrgbLinearHelpers()
   testGlFrameOrderingAndEncodeOnce()
   testGlImageMipmapsSrgbAndDump()
+  testGlUploadOrphanAndClipCache()
   testSdlDropHelpers()
   echo "test_backends_unit.nim passed (font_stb UTF-8 + atlas eviction + intersectRect + GL frame ordering)."
 

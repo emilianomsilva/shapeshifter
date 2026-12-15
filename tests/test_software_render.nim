@@ -4,7 +4,7 @@
 import std/[json, tables]
 import contracts/[draw_cmd, events, geometry, layout_ext_types, nodes, style]
 import core/[anchor_solver, draw_builder, ir_loader]
-import backends/[font_stb, image_stb, render_software, visual_math]
+import backends/[font_stb, image_stb, render_software, render_software_cache, visual_math]
 import ./mocks/mock_backends
 
 const
@@ -48,6 +48,93 @@ proc testImageDecoderAndMath() =
   doAssert tris.len == 24
   let strokes = buildStrokeQuads([0.0'f32, 0.0'f32, 40.0'f32, 0.0'f32], false, 4.0'f32)
   doAssert strokes.len == 12
+
+proc triReference(pts: openArray[float32]): seq[float32] =
+  ## Naive reference ear clipping (pre-optimization implementation) to pin
+  ## exact triangle order/coordinates after the linked-ring optimization.
+  let nVerts = pts.len div 2
+  if nVerts < 3: return @[]
+  var verts: seq[int] = @[]
+  var area = 0.0'f32
+  for i in 0 ..< nVerts:
+    verts.add(i)
+    let j = (i + 1) mod nVerts
+    area += pts[i * 2] * pts[j * 2 + 1] - pts[j * 2] * pts[i * 2 + 1]
+  if nVerts > 3 and abs(pts[0] - pts[(nVerts - 1) * 2]) < 0.01'f32 and
+     abs(pts[1] - pts[(nVerts - 1) * 2 + 1]) < 0.01'f32:
+    verts.setLen(nVerts - 1)
+  if verts.len < 3: return @[]
+  let windingSign = if area >= 0.0'f32: 1.0'f32 else: -1.0'f32
+  result = newSeqOfCap[float32]((verts.len - 2) * 6)
+  var guard = 0
+  while verts.len > 3 and guard < verts.len * verts.len:
+    inc guard
+    var clipped = false
+    for idx in 0 ..< verts.len:
+      let iPrev = verts[(idx + verts.len - 1) mod verts.len]
+      let iCurr = verts[idx]
+      let iNext = verts[(idx + 1) mod verts.len]
+      let ax = pts[iPrev * 2]; let ay = pts[iPrev * 2 + 1]
+      let bx = pts[iCurr * 2]; let by = pts[iCurr * 2 + 1]
+      let cx = pts[iNext * 2]; let cy = pts[iNext * 2 + 1]
+      if ((bx - ax) * (cy - ay) - (by - ay) * (cx - ax)) * windingSign <= 0.0'f32: continue
+      var hasInside = false
+      for k in verts:
+        if k == iPrev or k == iCurr or k == iNext: continue
+        let px = pts[k * 2]; let py = pts[k * 2 + 1]
+        let c1 = (bx - ax) * (py - ay) - (by - ay) * (px - ax)
+        let c2 = (cx - bx) * (py - by) - (cy - by) * (px - bx)
+        let c3 = (ax - cx) * (py - cy) - (ay - cy) * (px - cx)
+        if (c1 >= 0.0'f32 and c2 >= 0.0'f32 and c3 >= 0.0'f32) or
+           (c1 <= 0.0'f32 and c2 <= 0.0'f32 and c3 <= 0.0'f32):
+          hasInside = true; break
+      if not hasInside:
+        result.add([ax, ay, bx, by, cx, cy])
+        verts.delete(idx)
+        clipped = true
+        break
+    if not clipped: break
+  if verts.len == 3:
+    let a = verts[0]; let b = verts[1]; let c = verts[2]
+    result.add([pts[a * 2], pts[a * 2 + 1], pts[b * 2], pts[b * 2 + 1], pts[c * 2], pts[c * 2 + 1]])
+
+proc testTriangulationGoldenOrder() =
+  let cases = [
+    @[0.0'f32, 0.0'f32, 100.0'f32, 0.0'f32, 100.0'f32, 30.0'f32,
+      30.0'f32, 30.0'f32, 30.0'f32, 100.0'f32, 0.0'f32, 100.0'f32],
+    @[0.0'f32, 0.0'f32, 100.0'f32, 0.0'f32, 100.0'f32, 100.0'f32,
+      0.0'f32, 100.0'f32, 0.0'f32, 0.0'f32],
+    @[0.0'f32, 0.0'f32, 0.0'f32, 100.0'f32, 30.0'f32, 100.0'f32,
+      30.0'f32, 30.0'f32, 100.0'f32, 30.0'f32, 100.0'f32, 0.0'f32],
+    @[0.0'f32, 0.0'f32, 50.0'f32, 0.0'f32, 100.0'f32, 0.0'f32,
+      100.0'f32, 40.0'f32, 60.0'f32, 40.0'f32, 60.0'f32, 90.0'f32,
+      20.0'f32, 90.0'f32, 20.0'f32, 40.0'f32, 0.0'f32, 40.0'f32]
+  ]
+  for pts in cases:
+    let first = triangulatePolygon(pts)
+    let cached = triangulatePolygon(pts)
+    doAssert first == cached and first == triReference(pts),
+      "triangulatePolygon must preserve exact triangle order/coordinates"
+  var into: seq[float32] = @[]
+  buildStrokeQuadsInto(into, [0.0'f32, 0.0'f32, 40.0'f32, 0.0'f32],
+                       false, 4.0'f32, 1'i32, 1'i32, [6.0'f32, 3.0'f32])
+  let cachedStroke = buildStrokeQuads([0.0'f32, 0.0'f32, 40.0'f32, 0.0'f32],
+                                      false, 4.0'f32, 1'i32, 1'i32, [6.0'f32, 3.0'f32])
+  doAssert into == cachedStroke, "buildStrokeQuadsInto/cache must match exactly"
+
+proc testDecodedAssetCacheReuse() =
+  let img1 = decodedAssetCached("asset-id", TinyPngB64)
+  let img2 = decodedAssetCached("asset-id", TinyPngB64)
+  doAssert img1 != nil and img2 != nil
+  doAssert cast[pointer](img1) == cast[pointer](img2),
+    "same id+payload must reuse the cached decoded image"
+  let gifB64 = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+  let img3 = decodedAssetCached("asset-id", gifB64)
+  doAssert img3 != nil and img3.width == 1'i32 and img3.height == 1'i32
+  doAssert cast[pointer](img3) != cast[pointer](img1),
+    "changed payload for the same id must re-decode"
+  let a = decodedAssetCached("other-id", TinyPngB64)
+  doAssert a != nil and cast[pointer](a) != cast[pointer](img3)
 
 proc testGoldenPixelsCpuRenderer() =
   let suite = parseJson(readFile("spec/conformance/test_phase7_visuals_v2.json"))
@@ -117,6 +204,8 @@ proc testBoxFitSoftwarePixels() =
 
 proc runSoftwareRenderTests*() =
   testImageDecoderAndMath()
+  testTriangulationGoldenOrder()
+  testDecodedAssetCacheReuse()
   testGoldenPixelsCpuRenderer()
   testBoxFitSoftwarePixels()
   echo "test_software_render.nim passed (stb_image PNG/JPEG/GIF, SDF 4-corner/edge, shadow, gradient, SVG, BoxFit, CPU pixels)."

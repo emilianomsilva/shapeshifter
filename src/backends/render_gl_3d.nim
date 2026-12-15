@@ -32,6 +32,9 @@ type
     uLinear: GlInt
     uLightVP, uShadowMap: GlInt
     uDepthLightVP, uDepthModel: GlInt
+    idxOffsets: seq[int]
+    vertStaging: seq[Vertex3D]
+    idxStaging: seq[uint32]
 
 
 proc initGl3DRenderer*(getProc: GlGetProc): Gl3DRenderer =
@@ -93,11 +96,34 @@ proc initGl3DRenderer*(getProc: GlGetProc): Gl3DRenderer =
     uDepthModel: gl.getUniformLocation(depthProg, "uModel".cstring)
   )
 
-proc uploadDraw(r: Gl3DRenderer; d: MeshDrawCmd3D) =
+proc packAndUploadFrame(r: Gl3DRenderer; frame: Scene3DFrame) =
+  ## Packs all mesh draws into one shared VBO/EBO upload per frame; shadow and
+  ## main passes then draw index sub-ranges without re-uploading geometry.
+  r.vertStaging.setLen(0)
+  r.idxStaging.setLen(0)
+  r.idxOffsets.setLen(frame.draws.len)
+  for di, d in frame.draws:
+    r.idxOffsets[di] = r.idxStaging.len
+    if d.verts.len == 0 or d.indices.len == 0: continue
+    let base = uint32(r.vertStaging.len)
+    r.vertStaging.add(d.verts)
+    for idx in d.indices: r.idxStaging.add(idx + base)
+  if r.vertStaging.len == 0 or r.idxStaging.len == 0: return
+  r.gl.bindVertexArray(r.vao)
   r.gl.bindBuffer(GlArrayBuffer, r.vbo)
-  r.gl.bufferData(GlArrayBuffer, d.verts.len * sizeof(Vertex3D), unsafeAddr d.verts[0], GlDynamicDraw)
+  let vBytes = r.vertStaging.len * sizeof(Vertex3D)
+  if r.gl.bufferSubData != nil:
+    r.gl.bufferData(GlArrayBuffer, vBytes, nil, GlDynamicDraw)
+    r.gl.bufferSubData(GlArrayBuffer, 0, vBytes, addr r.vertStaging[0])
+  else:
+    r.gl.bufferData(GlArrayBuffer, vBytes, addr r.vertStaging[0], GlDynamicDraw)
   r.gl.bindBuffer(GlElementArrayBuffer, r.ebo)
-  r.gl.bufferData(GlElementArrayBuffer, d.indices.len * sizeof(uint32), unsafeAddr d.indices[0], GlDynamicDraw)
+  let iBytes = r.idxStaging.len * sizeof(uint32)
+  if r.gl.bufferSubData != nil:
+    r.gl.bufferData(GlElementArrayBuffer, iBytes, nil, GlDynamicDraw)
+    r.gl.bufferSubData(GlElementArrayBuffer, 0, iBytes, addr r.idxStaging[0])
+  else:
+    r.gl.bufferData(GlElementArrayBuffer, iBytes, addr r.idxStaging[0], GlDynamicDraw)
 
 proc renderShadowDepth(r: Gl3DRenderer; frame: Scene3DFrame; targetFbo: GlUint) =
   if not r.shadowOk: return
@@ -112,13 +138,13 @@ proc renderShadowDepth(r: Gl3DRenderer; frame: Scene3DFrame; targetFbo: GlUint) 
   var lvp = frame.lightVP
   r.gl.uniformMatrix4fv(r.uDepthLightVP, 1, GlFalse, addr lvp.m[0])
   r.gl.bindVertexArray(r.vao)
-  for d in frame.draws:
+  for di, d in frame.draws:
     if d.verts.len == 0 or d.indices.len == 0 or not d.castShadow: continue
     if d.material.wireframe: continue # wireframe casters skipped (documented)
     var mdl = d.model
     r.gl.uniformMatrix4fv(r.uDepthModel, 1, GlFalse, addr mdl.m[0])
-    r.uploadDraw(d)
-    r.gl.drawElements(GlTriangles, GlSizei(d.indices.len), GlUnsignedInt, nil)
+    let offBytes = cast[pointer](r.idxOffsets[di] * sizeof(uint32))
+    r.gl.drawElements(GlTriangles, GlSizei(d.indices.len), GlUnsignedInt, offBytes)
   r.gl.bindFramebuffer(GlFramebuffer, targetFbo)
 
 proc ensureMsaa(r: Gl3DRenderer; w, h: int32; linearOn: bool): bool =
@@ -170,6 +196,7 @@ proc renderScene3D*(r: Gl3DRenderer; frame: Scene3DFrame; logicalW, logicalH, dr
   let gw = GlSizei(max(1'i32, int32(ceil(vpRect.w * sx))))
   let gh = GlSizei(max(1'i32, int32(ceil(vpRect.h * sy))))
 
+  r.packAndUploadFrame(frame)
   if frame.hasShadow and r.shadowOk:
     r.renderShadowDepth(frame, targetFbo)
 
@@ -202,7 +229,7 @@ proc renderScene3D*(r: Gl3DRenderer; frame: Scene3DFrame; logicalW, logicalH, dr
   r.gl.uniform4f(r.uLightCol, lc[0], lc[1], lc[2], lc[3])
   r.gl.uniform4f(r.uAmbCol, ac[0], ac[1], ac[2], ac[3])
   r.gl.bindVertexArray(r.vao)
-  for d in frame.draws:
+  for di, d in frame.draws:
     if d.verts.len == 0 or d.indices.len == 0: continue
     var mvp = d.mvp; var mdl = d.model
     r.gl.uniformMatrix4fv(r.uMvp, 1, GlFalse, addr mvp.m[0])
@@ -218,8 +245,8 @@ proc renderScene3D*(r: Gl3DRenderer; frame: Scene3DFrame; logicalW, logicalH, dr
     r.gl.uniform1f(r.uRoughness, d.material.roughness)
     r.gl.uniform1f(r.uReceive, if d.receiveShadow: 1.0'f32 else: 0.0'f32)
     r.gl.polygonMode(GlFrontAndBack, if d.material.wireframe: GlLineMode else: GlFillMode)
-    r.uploadDraw(d)
-    r.gl.drawElements(GlTriangles, GlSizei(d.indices.len), GlUnsignedInt, nil)
+    let offBytes = cast[pointer](r.idxOffsets[di] * sizeof(uint32))
+    r.gl.drawElements(GlTriangles, GlSizei(d.indices.len), GlUnsignedInt, offBytes)
 
   r.gl.polygonMode(GlFrontAndBack, GlFillMode)
   r.gl.disable(GlDepthTest)

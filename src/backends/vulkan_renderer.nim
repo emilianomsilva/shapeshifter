@@ -29,6 +29,7 @@ type
     images*: Table[string, VulkanTexture]
     vbo*, vboMem*: array[MaxFramesInFlight, VkHandle]
     vboCapBytes*: array[MaxFramesInFlight, uint64]
+    vboMapped*: array[MaxFramesInFlight, pointer]
     verts*: seq[float32]
     batches*: seq[VkBatch]
     curScissor*: VkRect2D
@@ -40,6 +41,7 @@ type
     logicalW*, logicalH*: float32
     drawableW*, drawableH*: int32
     geomTris: seq[VkTri]
+    geomStroke: seq[float32]
     curClip: VkClipState
     clipStack: seq[VkClipState]
 
@@ -142,10 +144,10 @@ proc emitVkText(vr: VulkanRenderer; x, y, lh: float32; txt: string; fsz: float32
   let (asc, desc) = vr.font.getVerticalMetrics(fsz, fw, mono)
   let baseY = round((y + (lh - (asc - desc)) * 0.5'f32 + asc) * dpi) / dpi
   let col = vr.colF4(color)
-  let shaped = vr.font.shapeRun(txt, fsz, fw, mono, italic)
+  let shaped = vr.font.shapeRunCached(txt, fsz, fw, mono, italic)
   var penX = x
-  if shaped.len > 0:
-    for sg in shaped:
+  if shaped != nil and shaped[].len > 0:
+    for sg in shaped[]:
       let gPen = penX + sg.xOffset
       let phase = clamp(int32(floor((gPen * dpi - floor(gPen * dpi)) * 4.0'f32)), 0'i32, 3'i32)
       let g = vr.font.ensureShapedGlyph(sg.glyphId, fsz, fw, dpi, italic, mono, phase, int32(sg.faceIdx))
@@ -193,12 +195,14 @@ proc emitVkPath(vr: VulkanRenderer; points: openArray[float32]; closed: bool;
                 tris[i + 4], tris[i + 5], 0.0'f32, 0.0'f32, fc, false, 0'u64)
       i += 6
   if strokeWidth > 0.0'f32 and strokeColor.a > 0'u8:
-    let tris = buildStrokeQuads(points, closed, strokeWidth, capKind, joinKind, dashArray)
+    buildStrokeQuadsInto(vr.geomStroke, points, closed, strokeWidth, capKind, joinKind, dashArray)
     let sc = vr.colF4(strokeColor)
     var i = 0
-    while i + 5 < tris.len:
-      vr.addTri(tris[i], tris[i + 1], 0.0'f32, 0.0'f32, tris[i + 2], tris[i + 3], 0.0'f32, 0.0'f32,
-                tris[i + 4], tris[i + 5], 0.0'f32, 0.0'f32, sc, false, 0'u64)
+    while i + 5 < vr.geomStroke.len:
+      vr.addTri(vr.geomStroke[i], vr.geomStroke[i + 1], 0.0'f32, 0.0'f32,
+                vr.geomStroke[i + 2], vr.geomStroke[i + 3], 0.0'f32, 0.0'f32,
+                vr.geomStroke[i + 4], vr.geomStroke[i + 5], 0.0'f32, 0.0'f32,
+                sc, false, 0'u64)
       i += 6
 
 proc clampBlend(b: int32): int32 {.inline.} =
@@ -212,8 +216,11 @@ proc destroy*(vr: VulkanRenderer) =
   if vr.atlasTex != nil: vr.atlasTex.destroy(vr.ctx, vr.pp); vr.atlasTex = nil
   vr.atlasUpload.destroyUpload(vr.ctx)
   for i in 0 ..< MaxFramesInFlight:
+    if vr.vboMapped[i] != nil and vr.vboMem[i] != 0'u64:
+      vr.ctx.vl.unmapMem(vr.ctx.dev, vr.vboMem[i])
     vr.ctx.destroyVulkanBuffer(vr.vbo[i], vr.vboMem[i])
     vr.vbo[i] = 0'u64; vr.vboMem[i] = 0'u64; vr.vboCapBytes[i] = 0'u64
+    vr.vboMapped[i] = nil
   vr.pipes.destroy(vr.ctx, vr.pp)
 
 proc initVulkanRenderer*(ctx: VulkanDeviceContext; renderPass: VkHandle; font: FontEngine): VulkanRenderer =
@@ -354,6 +361,9 @@ proc renderFrame*(vr: VulkanRenderer; sw: VulkanSwapchain; logicalW, logicalH, d
   let slot = sw.curFrame
   let needBytes = uint64(max(1, vr.verts.len) * 4)
   if vr.vbo[slot] == 0'u64 or needBytes > vr.vboCapBytes[slot]:
+    if vr.vboMapped[slot] != nil and vr.vboMem[slot] != 0'u64:
+      vr.ctx.vl.unmapMem(vr.ctx.dev, vr.vboMem[slot])
+      vr.vboMapped[slot] = nil
     vr.ctx.destroyVulkanBuffer(vr.vbo[slot], vr.vboMem[slot])
     vr.vbo[slot] = 0'u64; vr.vboMem[slot] = 0'u64; vr.vboCapBytes[slot] = 0'u64
     let allocCap = max(65536'u64, needBytes * 2'u64)
@@ -361,8 +371,14 @@ proc renderFrame*(vr: VulkanRenderer; sw: VulkanSwapchain; logicalW, logicalH, d
         VkMemoryPropertyHostVisibleBit or VkMemoryPropertyHostCoherentBit,
         vr.vbo[slot], vr.vboMem[slot]):
       vr.vboCapBytes[slot] = allocCap
+      if vr.ctx.vl.mapMem(vr.ctx.dev, vr.vboMem[slot], 0'u64, allocCap, 0'u32,
+                          addr vr.vboMapped[slot]) != VkSuccess:
+        vr.vboMapped[slot] = nil
   if vr.verts.len > 0 and vr.vboMem[slot] != 0'u64:
-    if not vr.ctx.uploadBufferData(vr.vboMem[slot], uint64(vr.verts.len * 4), addr vr.verts[0]):
+    let bytes = uint64(vr.verts.len * 4)
+    if vr.vboMapped[slot] != nil:
+      copyMem(vr.vboMapped[slot], addr vr.verts[0], int(bytes))
+    elif not vr.ctx.uploadBufferData(vr.vboMem[slot], bytes, addr vr.verts[0]):
       return false
 
   var imgIdx: uint32 = 0'u32

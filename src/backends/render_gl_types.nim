@@ -2,7 +2,7 @@
 ## render_gl.nim so render_gl_layer.nim is a standalone imported module).
 ## Layer 3 (backends): imports contracts/* and sibling backend modules ONLY.
 
-import std/[math, tables]
+import std/[hashes, math, tables]
 import contracts/geometry
 import ./[font_stb, gl_loader, render_gl_images]
 
@@ -22,6 +22,11 @@ type
 
   GlClipUniforms* = object
     rectLoc*, radiiLoc*, onLoc*, scaleLoc*, vpLoc*, linearLoc*: GlInt
+
+  EmojiTexKey* = object
+    faceIdx*: int32 ## face index for shaped glyphs, -1 for codepoint fallback
+    glyphId*: uint32
+    w*, h*: int32
 
   GlFbo* = object
     fbo*, tex*: GlUint
@@ -52,6 +57,9 @@ type
     imageVao*, imageVbo*, textVao*, textVbo*, pathVao*, pathVbo*: GlUint
     atlasTex*: GlUint
     images*: Table[string, GlImageTex]
+    emojiTex*: Table[EmojiTexKey, GlImageTex]
+    emojiOrder*: seq[EmojiTexKey]
+    dumpFrameEnv*, srgbProbeEnv*: bool ## cached per-renderer env flags
     uRectVp*, uShadowVp*, uTextVp*, uTextAtlas*, uImageVp*, uImageTex*, uPathVp*: GlInt
     uTextGamma*, uTextLcdGamma*: GlInt
     linearOn*: bool ## Phase 3: linear-light blending + sRGB tools active
@@ -61,6 +69,8 @@ type
     rectVerts*, shadowVerts*, textVerts*, pathVerts*: seq[float32]
     clipStack*: seq[GlClip]
     clipUniforms*: seq[tuple[prog: GlUint, u: GlClipUniforms]]
+    clipUniformIdx*: Table[GlUint, int]
+    bandClearBuf*: seq[uint8] ## reused atlas band-clear upload buffer
     fboPool*: seq[GlFbo]
     layerStack*: seq[GlLayerState]
     boundFbo*: GlUint
@@ -86,12 +96,15 @@ func intersectRect*(a, b: Rect): Rect =
 
 proc setClipUniforms*(r: GlRenderer; prog: GlUint) =
   ## ADR-015 rounded clip: screen-space SDF mask uniforms (GLSL clipMaskFn).
-  var u = GlClipUniforms()
-  var found = false
-  for entry in r.clipUniforms:
-    if entry.prog == prog:
-      u = entry.u; found = true; break
-  if not found: return
+  var idx = r.clipUniformIdx.getOrDefault(prog, -1)
+  if idx < 0:
+    for i, entry in r.clipUniforms:
+      if entry.prog == prog:
+        idx = i
+        r.clipUniformIdx[prog] = i
+        break
+  if idx < 0 or idx >= r.clipUniforms.len: return
+  let u = r.clipUniforms[idx].u
   if r.clipStack.len == 0 or not r.clipStack[^1].hasRadii:
     if r.clipStack.len == 0:
       r.gl.uniform1f(u.onLoc, 0.0'f32); return
@@ -107,16 +120,70 @@ proc setClipUniforms*(r: GlRenderer; prog: GlUint) =
   r.gl.uniform2f(u.scaleLoc, r.dpiScale, r.dpiScaleY)
   r.gl.uniform2f(u.vpLoc, r.logicalW, r.logicalH)
 
-proc flushBuf*(r: GlRenderer; prog, vao, vbo: GlUint; uVp: GlInt;
-               verts: var seq[float32]; floatsPerVert: int) =
-  if verts.len == 0: return
+proc uploadVerts*(r: GlRenderer; target: GlEnum; data: pointer; byteCount: int) =
+  ## Dynamic stream upload via buffer orphaning + glBufferSubData when
+  ## available (avoids glBufferData sync stalls); falls back on minimal mocks.
+  if byteCount <= 0: return
+  if r.gl.bufferSubData != nil:
+    r.gl.bufferData(target, byteCount, nil, GlDynamicDraw)
+    r.gl.bufferSubData(target, 0, byteCount, data)
+  else:
+    r.gl.bufferData(target, byteCount, data, GlDynamicDraw)
+
+proc flushVerts*(r: GlRenderer; prog, vao, vbo: GlUint; uVp: GlInt;
+                 data: pointer; floatCount, floatsPerVert: int) =
+  if floatCount <= 0 or floatsPerVert <= 0: return
   r.gl.useProgram(prog)
   r.gl.uniform2f(uVp, r.logicalW, r.logicalH)
   r.setClipUniforms(prog)
   r.gl.bindVertexArray(vao); r.gl.bindBuffer(GlArrayBuffer, vbo)
-  r.gl.bufferData(GlArrayBuffer, verts.len * sizeof(float32), addr verts[0], GlDynamicDraw)
-  r.gl.drawArrays(GlTriangles, 0, GlSizei(verts.len div floatsPerVert))
+  r.uploadVerts(GlArrayBuffer, data, floatCount * sizeof(float32))
+  r.gl.drawArrays(GlTriangles, 0, GlSizei(floatCount div floatsPerVert))
+
+proc flushBuf*(r: GlRenderer; prog, vao, vbo: GlUint; uVp: GlInt;
+               verts: var seq[float32]; floatsPerVert: int) =
+  if verts.len == 0: return
+  r.flushVerts(prog, vao, vbo, uVp, addr verts[0], verts.len, floatsPerVert)
   verts.setLen(0)
+
+func hash(k: EmojiTexKey): Hash =
+  var h: Hash = 0
+  h = h !& hash(k.faceIdx)
+  h = h !& hash(k.glyphId)
+  h = h !& hash(k.w)
+  h = h !& hash(k.h)
+  result = !$h
+
+proc emojiTextureFor*(r: GlRenderer; key: EmojiTexKey; g: GlyphEntry): GlImageTex =
+  ## Creates or returns a cached color-glyph texture with bounded eviction.
+  if key in r.emojiTex: return r.emojiTex.getOrDefault(key)
+  if g.colorPixels.len < int(g.bmpW * g.bmpH * 4) or g.bmpW <= 0'i32 or g.bmpH <= 0'i32:
+    return GlImageTex()
+  if r.emojiOrder.len >= 256:
+    let oldKey = r.emojiOrder[0]
+    r.emojiOrder.delete(0)
+    if oldKey in r.emojiTex:
+      var tid = r.emojiTex[oldKey].texId
+      r.gl.deleteTextures(1, addr tid)
+      r.emojiTex.del(oldKey)
+  var tid: GlUint = 0'u32
+  if r.gl.genTextures == nil or r.gl.bindTexture == nil or r.gl.texImage2D == nil:
+    return GlImageTex()
+  r.gl.genTextures(1, addr tid)
+  r.gl.bindTexture(GlTexture2D, tid)
+  if r.gl.pixelStorei != nil: r.gl.pixelStorei(GlUnpackAlignment, 1)
+  if r.gl.texParameteri != nil:
+    for (param, value) in [(GlTextureMinFilter, GlLinearMipmapLinear), (GlTextureMagFilter, GlLinear),
+                           (GlTextureWrapS, GlClampToEdge), (GlTextureWrapT, GlClampToEdge)]:
+      r.gl.texParameteri(GlTexture2D, param, value)
+  let internalFmt: GlInt = if r.linearOn: GlSrgb8Alpha8 else: GlRgba8
+  r.gl.texImage2D(GlTexture2D, 0, internalFmt, GlInt(g.bmpW), GlInt(g.bmpH), 0, GlRgba,
+                  GlUnsignedByte, unsafeAddr g.colorPixels[0])
+  if r.gl.generateMipmap != nil: r.gl.generateMipmap(GlTexture2D)
+  let tex = GlImageTex(texId: tid, w: g.bmpW, h: g.bmpH, srgb: r.linearOn)
+  r.emojiTex[key] = tex
+  r.emojiOrder.add(key)
+  result = tex
 
 proc flushText*(r: GlRenderer) =
   if r.textVerts.len == 0: return

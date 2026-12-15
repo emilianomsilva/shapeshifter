@@ -40,6 +40,8 @@ type
     ftLib: pointer
     faces: seq[pointer]
     facePx: seq[int32] ## last FT_Set_Pixel_Sizes height per face (-1 = dirty)
+    vf: seq[FtVfState] ## cached variable-font axes + last applied coordinates per face
+    coordsScratch: seq[clong]
     doneFace: FtDoneFaceProc
     doneLib: FtDoneProc
     setPixelSizes: FtSetPixelSizesProc
@@ -69,6 +71,7 @@ proc `=destroy`(h: var FtHinterObj) =
         if f != nil: discard h.doneFace(f)
     h.faces.setLen(0)
     h.facePx.setLen(0)
+    h.vf.setLen(0)
     if h.doneLib != nil: discard h.doneLib(h.ftLib)
     h.ftLib = nil
   if h.libHandle != nil:
@@ -149,6 +152,7 @@ proc addMemoryFace*(h: FtHinter; bytes: var string): int =
     return -1
   h.faces.add(f)
   h.facePx.add(-1'i32)
+  h.vf.add(FtVfState())
   result = h.faces.high
 
 proc ensureFacePx(h: FtHinter; faceIdx: int; pxHeight: int32) =
@@ -162,34 +166,55 @@ proc ensureFacePx(h: FtHinter; faceIdx: int; pxHeight: int32) =
 
 proc ftSetVarDesign*(h: FtHinter; faceIdx: int; weight: int32; italic = false): bool =
   ## Applies FreeType variable-font axes (wght, ital, slnt) when the face is a VF.
+  ## Axes are queried once per face and coordinates are re-applied only on change.
   if h == nil or h.getMMVar == nil or h.doneMMVar == nil or h.setVarDesign == nil:
     return false
   if faceIdx < 0 or faceIdx > h.faces.high or h.faces[faceIdx] == nil:
     return false
-  let face = h.faces[faceIdx]
-  var mm: ptr FtMMVarObj = nil
-  if h.getMMVar(face, addr mm) != 0 or mm == nil or mm.numAxis == 0'u32 or mm.axis == nil:
-    return false
-  defer: discard h.doneMMVar(h.ftLib, mm)
-  let n = int(mm.numAxis)
-  let axes = cast[ptr UncheckedArray[FtVarAxisObj]](mm.axis)
-  var coords = newSeq[clong](n)
+  if h.vf.len < h.faces.len: h.vf.setLen(h.faces.len)
+  if not h.vf[faceIdx].checked:
+    h.vf[faceIdx].checked = true
+    var mm: ptr FtMMVarObj = nil
+    if h.getMMVar(h.faces[faceIdx], addr mm) != 0 or mm == nil or
+       mm.numAxis == 0'u32 or mm.axis == nil:
+      return false
+    defer: discard h.doneMMVar(h.ftLib, mm)
+    let n = int(mm.numAxis)
+    let axes = cast[ptr UncheckedArray[FtVarAxisObj]](mm.axis)
+    h.vf[faceIdx].axes.setLen(n)
+    for i in 0 ..< n:
+      let a = axes[i]
+      h.vf[faceIdx].axes[i] = FtAxisRec(tag: uint32(a.tag), minimum: a.minimum,
+                                        def: a.def, maximum: a.maximum)
+      let tag = a.tag
+      if tag == 0x77676874'u32 or tag == 0x6974616C'u32 or tag == 0x736C6E74'u32:
+        h.vf[faceIdx].isVf = true
+  if not h.vf[faceIdx].isVf: return false
+  if h.vf[faceIdx].hasApplied and h.vf[faceIdx].lastWeight == weight and
+     h.vf[faceIdx].lastItalic == italic:
+    return true
+  let n = h.vf[faceIdx].axes.len
+  h.coordsScratch.setLen(n)
   var changed = false
   for i in 0 ..< n:
-    coords[i] = axes[i].def
-    let tag = axes[i].tag
-    if tag == 0x77676874'u32: # 'wght'
-      coords[i] = clamp(clong(weight) shl 16, axes[i].minimum, axes[i].maximum)
+    let ax = h.vf[faceIdx].axes[i]
+    h.coordsScratch[i] = ax.def
+    if ax.tag == 0x77676874'u32: # 'wght'
+      h.coordsScratch[i] = clamp(clong(weight) shl 16, ax.minimum, ax.maximum)
       changed = true
-    elif tag == 0x6974616C'u32: # 'ital'
-      coords[i] = clamp(clong(if italic: 1 shl 16 else: 0), axes[i].minimum, axes[i].maximum)
+    elif ax.tag == 0x6974616C'u32: # 'ital'
+      h.coordsScratch[i] = clamp(clong(if italic: 1 shl 16 else: 0), ax.minimum, ax.maximum)
       changed = true
-    elif tag == 0x736C6E74'u32: # 'slnt'
-      coords[i] = clamp(clong(if italic: -(12 shl 16) else: 0), axes[i].minimum, axes[i].maximum)
+    elif ax.tag == 0x736C6E74'u32: # 'slnt'
+      h.coordsScratch[i] = clamp(clong(if italic: -(12 shl 16) else: 0), ax.minimum, ax.maximum)
       changed = true
   if changed:
-    result = h.setVarDesign(face, cuint(n), addr coords[0]) == 0
-    if result and faceIdx < h.facePx.len: h.facePx[faceIdx] = -1'i32
+    result = h.setVarDesign(h.faces[faceIdx], cuint(n), addr h.coordsScratch[0]) == 0
+    if result:
+      h.vf[faceIdx].hasApplied = true
+      h.vf[faceIdx].lastWeight = weight
+      h.vf[faceIdx].lastItalic = italic
+      if faceIdx < h.facePx.len: h.facePx[faceIdx] = -1'i32
 
 proc rasterizeHintedGlyphId*(h: FtHinter; faceIdx: int; glyphId: uint32;
                              pxHeight: int32; bold: bool;

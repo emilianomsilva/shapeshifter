@@ -62,3 +62,13 @@ type
 
   FtMatrixObj* {.bycopy.} = object
     xx*, xy*, yx*, yy*: clong
+
+  FtAxisRec* = object
+    tag*: uint32
+    minimum*, def*, maximum*: clong
+
+  FtVfState* = object
+    checked*, isVf*, hasApplied*: bool
+    lastWeight*: int32
+    lastItalic*: bool
+    axes*: seq[FtAxisRec]

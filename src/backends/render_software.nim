@@ -3,7 +3,7 @@
 
 import std/[math, tables, unicode]
 import contracts/[draw_cmd, geometry, nodes, style]
-import ./[font_stb, image_stb, render_software_layer, visual_math]
+import ./[font_stb, image_stb, render_software_cache, render_software_layer, visual_math]
 export render_software_layer
 
 func pickEdgeColor(px, py, hw, hh: float32; ew: EdgeInsets; ec: EdgeColors): Color {.inline.} =
@@ -144,8 +144,8 @@ proc rasterGradient(surf: var SoftwareSurface; clip: SoftClip; rc: Rect; rad: Co
     surf.rasterRect(clip, rc, rad, ew, Color(), ec)
 
 proc rasterImage(surf: var SoftwareSurface; clip: SoftClip; rc: Rect; rad: CornerRadii;
-                 imgId: string; tint: Color; imgs: Table[string, DecodedImage]; blend: int32 = 0'i32;
-                 srcRect: Rect = Rect(); hasSrcRect = false) =
+                 imgId: string; tint: Color; imgs: Table[string, ref DecodedImage];
+                 blend: int32 = 0'i32; srcRect: Rect = Rect(); hasSrcRect = false) =
   if imgId notin imgs or rc.w <= 0.0'f32 or rc.h <= 0.0'f32: return
   let img = imgs[imgId]; let hw = rc.w * 0.5'f32; let hh = rc.h * 0.5'f32
   let cb = clipBounds(clip, surf.width, surf.height)
@@ -241,36 +241,8 @@ proc rasterText(surf: var SoftwareSurface; clip: SoftClip; font: FontEngine;
   let expo = (0.82'f32 + (1.08'f32 - 0.82'f32) * clamp(lum, 0.0'f32, 1.0'f32)) *
              clamp(font.textGamma, 0.1'f32, 10.0'f32)
   let atlasBpp = if font.lcdMode: 4 else: 1
-  let shaped = font.shapeRun(text, fontSize, fontWeight, monospace, italic)
-  let useShaped = shaped.len > 0
-  let stepCount = if useShaped: shaped.len else: text.runeLen
-  var penX = tx; var prevCp = 0'i32; var hasPrev = false
-  var runeSeq: seq[Rune] = @[]
-  if not useShaped:
-    for r in runes(text): runeSeq.add(r)
-  for ri in 0 ..< stepCount:
-    var glyphPenX = penX
-    var g: GlyphEntry
-    var adv = 0.0'f32
-    var yOff = 0.0'f32
-    if useShaped:
-      let sg = shaped[ri]
-      glyphPenX = penX + sg.xOffset
-      yOff = sg.yOffset
-      let fractPart = glyphPenX - floor(glyphPenX)
-      let phase = clamp(int32(floor(fractPart * 4.0'f32)), 0'i32, 3'i32)
-      g = font.ensureShapedGlyph(sg.glyphId, fontSize, fontWeight, 1.0'f32, italic, monospace, phase, int32(sg.faceIdx))
-      adv = sg.xAdvance
-    else:
-      let cp = int32(runeSeq[ri])
-      if hasPrev:
-        penX += font.getKernLogical(prevCp, cp, fontSize, fontWeight, monospace)
-      glyphPenX = penX
-      let fractPart = glyphPenX - floor(glyphPenX)
-      let phase = clamp(int32(floor(fractPart * 4.0'f32)), 0'i32, 3'i32)
-      g = font.ensureGlyph(cp, fontSize, fontWeight, 1.0'f32, italic, monospace, phase)
-      adv = g.advanceLogical
-      prevCp = cp; hasPrev = true
+  var penX = tx
+  template blitGlyph(g: GlyphEntry; glyphPenX, yOff: float32) =
     if g.bmpW > 0'i32 and g.bmpH > 0'i32:
       let ax0 = int(round(g.u0 * float32(AtlasSize)))
       let ay0 = int(round(g.v0 * float32(AtlasSize)))
@@ -315,7 +287,29 @@ proc rasterText(surf: var SoftwareSurface; clip: SoftClip; font: FontEngine;
               let cov = pow(rawCov, expo) * cmBase
               surf.rgba.blendPx(surf.width, px, py, float32(color.r),
                                 float32(color.g), float32(color.b), fa * cov)
-    penX += adv + letterSpacing
+  let shaped = font.shapeRunCached(text, fontSize, fontWeight, monospace, italic)
+  if shaped != nil and shaped[].len > 0:
+    for sg in shaped[]:
+      let glyphPenX = penX + sg.xOffset
+      let fractPart = glyphPenX - floor(glyphPenX)
+      let phase = clamp(int32(floor(fractPart * 4.0'f32)), 0'i32, 3'i32)
+      let g = font.ensureShapedGlyph(sg.glyphId, fontSize, fontWeight, 1.0'f32,
+                                     italic, monospace, phase, int32(sg.faceIdx))
+      blitGlyph(g, glyphPenX, sg.yOffset)
+      penX += sg.xAdvance + letterSpacing
+    return
+  var prevCp = 0'i32; var hasPrev = false
+  for r in runes(text):
+    let cp = int32(r)
+    if hasPrev:
+      penX += font.getKernLogical(prevCp, cp, fontSize, fontWeight, monospace)
+    let glyphPenX = penX
+    let fractPart = glyphPenX - floor(glyphPenX)
+    let phase = clamp(int32(floor(fractPart * 4.0'f32)), 0'i32, 3'i32)
+    let g = font.ensureGlyph(cp, fontSize, fontWeight, 1.0'f32, italic, monospace, phase)
+    blitGlyph(g, glyphPenX, 0.0'f32)
+    penX += g.advanceLogical + letterSpacing
+    prevCp = cp; hasPrev = true
 
 proc renderToRgba*(logicalW, logicalH: int32; clearColor: Color; cmds: openArray[DrawCmd];
                    font: FontEngine = nil;
@@ -328,10 +322,11 @@ proc renderToRgba*(logicalW, logicalH: int32; clearColor: Color; cmds: openArray
     surf.rgba[p + 2] = clearColor.b; surf.rgba[p + 3] = clearColor.a
     p += 4
 
-  var images = initTable[string, DecodedImage]()
+  var images = initTable[string, ref DecodedImage]()
   for a in assets:
     if a.dataBase64.len > 0:
-      images[a.id] = decodeBase64Image(a.dataBase64)
+      let img = decodedAssetCached(a.id, a.dataBase64)
+      if img != nil: images[a.id] = img
 
   var savedAtlas: SwAtlasSnapshot
   if font != nil:

@@ -12,6 +12,7 @@ type
     winW*, winH*: int32
     closedByUser*: bool
     curCursor: CursorKind
+    lastHoverIdx: int
 
 proc openDetachedWindow*(p: X11Platform; title: string; width, height: int32): DetachedX11Window =
   if p == nil or p.dpy == nil or p.visualPtr == nil:
@@ -66,8 +67,14 @@ proc syncDetachedCursor*(dw: DetachedX11Window; hoveredId: string; nodes: openAr
   if dw == nil or dw.parent == nil or dw.parent.dpy == nil or dw.win == 0'u64: return
   var want = ckDefault
   if hoveredId.len > 0:
-    for i in 0 .. nodes.high:
-      if nodes[i].id == hoveredId: want = nodes[i].cursor; break
+    if dw.lastHoverIdx >= 0 and dw.lastHoverIdx <= nodes.high and
+       nodes[dw.lastHoverIdx].id == hoveredId:
+      want = nodes[dw.lastHoverIdx].cursor
+    else:
+      dw.lastHoverIdx = -1
+      for i in 0 .. nodes.high:
+        if nodes[i].id == hoveredId:
+          dw.lastHoverIdx = i; want = nodes[i].cursor; break
   if want != dw.curCursor:
     ## Reuse the parent's per-kind cursor cache; never xCreateFontCursor here
     ## (previously leaked one X cursor per cursor-kind change).

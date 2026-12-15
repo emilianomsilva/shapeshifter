@@ -22,9 +22,13 @@ proc initGlRenderer*(getProc: GlGetProc; font: FontEngine): GlRenderer =
     srgbProbed: false,
     pathProg: pathP, blurProg: blurP,
     images: initTable[string, GlImageTex](),
+    emojiTex: initTable[EmojiTexKey, GlImageTex](), emojiOrder: @[],
+    dumpFrameEnv: getEnv("SHAPESHIFTER_DUMP_FRAME").len > 0,
+    srgbProbeEnv: getEnv("SHAPESHIFTER_SRGB_PROBE").len > 0,
     rectVerts: newSeqOfCap[float32](1024), shadowVerts: newSeqOfCap[float32](256),
     textVerts: newSeqOfCap[float32](2048), pathVerts: newSeqOfCap[float32](512), clipStack: @[],
-    clipUniforms: @[], fboPool: @[], layerStack: @[],
+    clipUniforms: @[], clipUniformIdx: initTable[GlUint, int](), bandClearBuf: @[],
+    fboPool: @[], layerStack: @[],
     boundFbo: 0'u32, drawableW: 0'i32, drawableH: 0'i32,
     logicalW: 1000.0'f32, logicalH: 700.0'f32, dpiScale: 1.0'f32, dpiScaleY: 1.0'f32
   )
@@ -61,6 +65,7 @@ proc initGlRenderer*(getProc: GlGetProc; font: FontEngine): GlRenderer =
       scaleLoc: gl.getUniformLocation(p, "uClipScale".cstring),
       vpLoc: gl.getUniformLocation(p, "uViewportSize".cstring),
       linearLoc: linearLoc)))
+    r.clipUniformIdx[p] = r.clipUniforms.high
     if linearLoc >= 0'i32 and gl.uniform1f != nil:
       gl.useProgram(p)
       gl.uniform1f(linearLoc, if r.linearOn: 1.0'f32 else: 0.0'f32)
@@ -114,10 +119,14 @@ proc initGlRenderer*(getProc: GlGetProc; font: FontEngine): GlRenderer =
       r.flushText()
       if h <= 0'i32: return
       let bppNow = if font != nil and font.lcdMode: 4 else: 1
-      var blank = newSeq[uint8](int(AtlasSize * h) * bppNow)
+      let need = int(AtlasSize * h) * bppNow
+      if r.bandClearBuf.len < need:
+        r.bandClearBuf.setLen(need)
+        zeroMem(addr r.bandClearBuf[0], need)
       r.gl.bindTexture(GlTexture2D, r.atlasTex)
       r.gl.pixelStorei(GlUnpackAlignment, 1)
       let fmtNow: GlEnum = if bppNow == 4: GlRgba else: GlRed
-      r.gl.texSubImage2D(GlTexture2D, 0, 0, y, AtlasSize, h, fmtNow, GlUnsignedByte, addr blank[0])
+      r.gl.texSubImage2D(GlTexture2D, 0, 0, y, AtlasSize, h, fmtNow, GlUnsignedByte,
+                         addr r.bandClearBuf[0])
   )
   result = r

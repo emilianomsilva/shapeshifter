@@ -134,6 +134,8 @@ type
     bindBuffer*: proc (target: GlEnum; buffer: GlUint) {.cdecl, gcsafe, raises: [].}
     bufferData*: proc (target: GlEnum; size: GlSizeiPtr;
                        data: pointer; usage: GlEnum) {.cdecl, gcsafe, raises: [].}
+    bufferSubData*: proc (target: GlEnum; offset: GlSizeiPtr;
+                          size: GlSizeiPtr; data: pointer) {.cdecl, gcsafe, raises: [].}
     enableVertexAttribArray*: proc (index: GlUint) {.cdecl, gcsafe, raises: [].}
     vertexAttribPointer*: proc (index: GlUint; size: GlInt; kind: GlEnum;
                                 normalized: GlBool; stride: GlSizei;
@@ -217,6 +219,7 @@ proc loadGlProcs*(getProc: GlGetProc): GlProcs =
   loadSym(getProc, "glDeleteBuffers", result.deleteBuffers)
   loadSym(getProc, "glBindBuffer", result.bindBuffer)
   loadSym(getProc, "glBufferData", result.bufferData)
+  loadSym(getProc, "glBufferSubData", result.bufferSubData)
   loadSym(getProc, "glEnableVertexAttribArray", result.enableVertexAttribArray)
   loadSym(getProc, "glVertexAttribPointer", result.vertexAttribPointer)
   loadSym(getProc, "glDrawArrays", result.drawArrays)
