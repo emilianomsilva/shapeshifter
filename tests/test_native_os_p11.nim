@@ -215,6 +215,12 @@ proc testNativeAbisAndHelpers() =
   let utf16 = utf8ToUtf16Le("🚀 ação €100 日本語")
   doAssert utf16[^1] == 0'u16
   doAssert utf16LeToUtf8(utf16) == "🚀 ação €100 日本語"
+  # BE-01: window title/class conversion must decode UTF-8 runes, not ASCII bytes.
+  doAssert utf8ToUtf16Le("") == @[0'u16]
+  doAssert utf8ToUtf16Le("café") == @[0x63'u16, 0x61'u16, 0x66'u16, 0xE9'u16, 0'u16]
+  doAssert utf8ToUtf16Le("€100")[0] == 0x20AC'u16
+  when defined(windows):
+    doAssert PfdTypeRgba == 0'u8
   doAssert mapWinVkToKeyAction(0x43'u32, true, false) == kaCopy
   doAssert mapWinVkToKeyAction(0x5A'u32, true, true) == kaRedo
   doAssert mapMacKeyCode(0x08'u16, true, false) == kaCopy

@@ -95,6 +95,7 @@ when defined(windows):
     WsExNoActivate* = 0x08000000'u32
     CfUnicodeText* = 13'u32
     GmemMoveable* = 0x0002'u32
+    PfdTypeRgba* = 0'u8
     PfdDrawToWindow* = 0x00000004'u32
     PfdSupportOpengl* = 0x00000020'u32
     PfdDoublebuffer* = 0x00000001'u32

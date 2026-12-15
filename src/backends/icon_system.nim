@@ -1,5 +1,5 @@
 ## System-first icon resolution (ADR-013): Windows Segoe Fluent/Media glyph
-## codepoints, freedesktop Linux theme PNG lookup, macOS deferred.
+## codepoints, freedesktop Linux theme PNG/SVG lookup, macOS SF Symbols.
 ## Layer 3 (backends): imports contracts/nodes, ./font_stb, stdlib ONLY.
 ## Misses fall back to embedded vectors (core/icon_fallback) in app layer.
 
@@ -173,7 +173,6 @@ proc linuxIconThemeDirs(): seq[string] =
                   queue.add(inhT)
         except CatchableError:
           discard
-  result = result
 
 var linuxIconCache {.threadvar.}: Table[string, string]
 
@@ -269,24 +268,35 @@ proc sfSymbolName*(kind: IconKind): string =
 when defined(macosx):
   proc macSymbolPngBase64(name: string): string =
     ## Renders an SF Symbol via NSImage -> PNG bytes (base64). "" on failure.
+    let poolCls = objcGetClass("NSAutoreleasePool".cstring)
+    let pool = if poolCls != nil:
+      objcMsg0(objcMsg0(poolCls, selRegisterName("alloc".cstring)),
+                selRegisterName("init".cstring))
+    else:
+      nil
+    defer:
+      if pool != nil: discard objcMsg0(pool, selRegisterName("drain".cstring))
+    let strCls = objcGetClass("NSString".cstring)
     let imgCls = objcGetClass("NSImage".cstring)
-    if imgCls == nil: return ""
-    let alloc = objcMsg0(imgCls, selRegisterName("alloc".cstring))
-    if alloc == nil: return ""
-    let nsStr = objcMsg1Ptr(alloc, selRegisterName("initWithCString:".cstring),
-                            cast[pointer](name.cstring))
-    if nsStr == nil: return ""
-    let img = objcMsg2Ptr(imgCls, selRegisterName("imageWithSystemSymbolName:defaultAction:".cstring),
-                          cast[pointer](nsStr), nil)
+    if strCls == nil or imgCls == nil: return ""
+    let strAlloc = objcMsg0(strCls, selRegisterName("alloc".cstring))
+    if strAlloc == nil: return ""
+    let nsName = objcMsg1Ptr(strAlloc, selRegisterName("initWithUTF8String:".cstring),
+                             cast[pointer](name.cstring))
+    if nsName == nil: return ""
+    defer: discard objcMsg0(nsName, selRegisterName("release".cstring))
+    let img = objcMsg2Ptr(imgCls,
+      selRegisterName("imageWithSystemSymbolName:accessibilityDescription:".cstring),
+      nsName, nil)
     if img == nil: return ""
     let tiff = objcMsg0(img, selRegisterName("TIFFRepresentation".cstring))
     if tiff == nil: return ""
     let repCls = objcGetClass("NSBitmapImageRep".cstring)
     if repCls == nil: return ""
-    let rep = objcMsg1Ptr(repCls, selRegisterName("imageRepWithData:".cstring), cast[pointer](tiff))
+    let rep = objcMsg1Ptr(repCls, selRegisterName("imageRepWithData:".cstring), tiff)
     if rep == nil: return ""
-    let png = objcMsg2Ptr(rep, selRegisterName("representationUsingType:properties:".cstring),
-                          cast[pointer](4'u64), nil) ## NSPNGFileType = 4
+    let png = objcMsg2U64(rep, selRegisterName("representationUsingType:properties:".cstring),
+                          4'u64, 0'u64) ## NSPNGFileType = 4, properties = nil
     if png == nil: return ""
     let n = int(objcMsgGetU64(png, selRegisterName("length".cstring)))
     if n <= 0: return ""

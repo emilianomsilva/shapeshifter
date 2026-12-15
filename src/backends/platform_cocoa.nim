@@ -8,7 +8,7 @@ when defined(macosx):
 
   type
     CocoaPlatform* = ref object
-      nsApp, nsWin, nsView, glCtx: ObcId
+      nsApp*, nsWin*, nsView*, glCtx*: ObcId
       dpiScale*: float32
       closed*, f12Pressed*, mouseDown*: bool
       lastNs: int64
