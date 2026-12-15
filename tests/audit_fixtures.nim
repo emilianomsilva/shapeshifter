@@ -124,13 +124,14 @@ proc runAuditGateFixtures*() =
   createDir(driftRoot / "src" / "app")
   writeFile(driftRoot / "src" / "core" / "badstd.nim", "import std/random\n")
   writeFile(driftRoot / "src" / "app" / "badapp.nim", "proc foo() {.importc: \"foo\".}\n")
-  writeFile(driftRoot / "helper.sh", "#!/bin/sh\necho hi\n")
+  writeFile(driftRoot / "helper.sh", "#!/bin/sh\necho hi\n--hints:off\n")
   writeFile(driftRoot / "shapeshifter.nimble", "requires \"nim >= 2.0.0\", \"jester >= 0.5.0\"\n")
   let ring2Rep = auditRepo(driftRoot)
   let ring2Joined = ring2Rep.errors.join("\n")
   doAssert "forbidden import in src/core/: std/random (not in pure stdlib allowlist)" in ring2Joined, ring2Joined
   doAssert "forbidden raw FFI token `importc` in src/app/" in ring2Joined, ring2Joined
   doAssert "helper.sh: Node.js/Python files are forbidden" in ring2Joined, ring2Joined
+  doAssert "`--hints:off` is forbidden" notin ring2Joined, ring2Joined
   doAssert "third-party nimble `requires` is forbidden" in ring2Joined, ring2Joined
   # 6. Layer-branch regressions (auditor C4): app->cli, cli->core beyond
   #    ir_loader, wasm engine/serialize allowlists.
@@ -208,4 +209,58 @@ proc runAuditGateFixtures*() =
   let demoteRep = auditRepo(cfgRoot)
   doAssert "warning/hint demotion `--warningAsError:UnusedImport:off` is forbidden" in
     demoteRep.errors.join("\n"), demoteRep.errors.join("\n")
+  # Commented-out strictness tokens must not satisfy the guard; inline comments
+  # after a live token must still pass.
+  writeFile(cfgRoot / "nim.cfg",
+    fullCfg.replace("--warningAsError:UnusedImport:on", "# --warningAsError:UnusedImport:on") & "\n")
+  let commentedRep = auditRepo(cfgRoot)
+  doAssert "missing required strictness token `--warningAsError:UnusedImport:on`" in
+    commentedRep.errors.join("\n"), commentedRep.errors.join("\n")
+  writeFile(cfgRoot / "nim.cfg",
+    fullCfg.replace("--warningAsError:UnusedImport:on", "#[ --warningAsError:UnusedImport:on ]#") & "\n")
+  let blockCommentedRep = auditRepo(cfgRoot)
+  doAssert "missing required strictness token `--warningAsError:UnusedImport:on`" in
+    blockCommentedRep.errors.join("\n"), blockCommentedRep.errors.join("\n")
+  writeFile(cfgRoot / "nim.cfg",
+    fullCfg.replace("--warningAsError:UnusedImport:on", "--warningAsError:UnusedImport:on # on") & "\n")
+  let inlineCommentRep = auditRepo(cfgRoot)
+  doAssert inlineCommentRep.errors.len == 0, inlineCommentRep.errors.join("; ")
+
+  # 10. Loophole hardening (AUDIT TA-06): .codegraph skip, scripts/templates
+  #     generic audit rules, unresolved include targets as errors.
+  let miscRoot = tmpRoot & "_misc"
+  for rel in ["src/contracts", "src/core", "scripts", "templates", ".codegraph"]:
+    createDir(miscRoot / rel)
+  defer:
+    if dirExists(miscRoot):
+      removeDir(miscRoot)
+  writeStrictCfg(miscRoot)
+  writeFile(miscRoot / ".codegraph" / "index.js", "console.log('ignored')\n")
+  writeFile(miscRoot / ".codegraph" / "bad.nims", "--warningAsError:UnusedImport:off\n")
+  writeFile(miscRoot / "src" / "contracts" / "ok.nim", "import std/tables\n")
+  writeFile(miscRoot / "scripts" / "ok_script.nim",
+    "import std/[os, osproc]\nproc run*(): int = 1\n")
+  writeFile(miscRoot / "templates" / "ok_template.nim",
+    "import std/times\nproc stamp*(): float = 1.0\n")
+  writeFile(miscRoot / "src" / "core" / "part_inc.nim", "proc helper*(): int = 1\n")
+  writeFile(miscRoot / "src" / "core" / "uses_inc.nim", "include ./part_inc\n")
+  let miscClean = auditRepo(miscRoot)
+  doAssert miscClean.errors.len == 0, "Expected misc fixture to pass: " & miscClean.errors.join("; ")
+  writeFile(miscRoot / "scripts" / "bad_script.nim",
+    "proc f() =\n  try:\n    discard\n  except:\n    discard\n")
+  writeFile(miscRoot / "templates" / "bad_template.nim", "{.push warning[User]: off.}\n")
+  writeFile(miscRoot / "templates" / "huge_template.nim", repeat("let x = 1\n", 451))
+  writeFile(miscRoot / "src" / "core" / "bad_include.nim", "include ./missing_inc\n")
+  writeFile(miscRoot / "scripts" / "bad_include_script.nim", "include ./missing_script_inc\n")
+  let miscBad = auditRepo(miscRoot)
+  let miscJoined = miscBad.errors.join("\n")
+  doAssert "scripts/bad_script.nim:4: bare `except:`" in miscJoined, miscJoined
+  doAssert "templates/bad_template.nim:1: warning/hint suppression pragma forbidden outside src/backends/" in
+    miscJoined, miscJoined
+  doAssert "templates/huge_template.nim: exceeds hard 450-line limit" in
+    miscJoined, miscJoined
+  doAssert "src/core/bad_include.nim:1: unresolved module include in src/core/: ./missing_inc" in
+    miscJoined, miscJoined
+  doAssert "scripts/bad_include_script.nim:1: unresolved module include: ./missing_script_inc" in
+    miscJoined, miscJoined
 
