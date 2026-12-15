@@ -3,9 +3,15 @@
 // 2D context; browser-only glue (WASI shim, engine reads, input, rAF loop)
 // runs only when `document` exists. v2 limits: uniform corner radius (ABI
 // slot 32), radial gradients circular-approximated, per-corner radii/edge
-// borders approximated, layer backdrop blur skipped (group opacity via
-// globalAlpha), image tint is alpha-only.
+// borders approximated, layer backdrop blur approximated by blurring layer
+// content via ctx.filter (group opacity via globalAlpha), image tint is
+// alpha-only.
 'use strict';
+
+const ABI = Object.freeze({ version: 2, cmdFloats: 36, eventFloats: 9, a11yFloats: 10 });
+const DRAW_CMD_KIND = Object.freeze({ cmdRect: 0, cmdText: 1, cmdClipPush: 2, cmdClipPop: 3, cmdShadow: 4, cmdGradient: 5, cmdImage: 6, cmdPath: 7, cmdLayerPush: 8, cmdLayerPop: 9 });
+const KEY_ACTION = Object.freeze({ kaNone: 0, kaBackspace: 1, kaDelete: 2, kaLeft: 3, kaRight: 4, kaUp: 5, kaDown: 6, kaHome: 7, kaEnd: 8, kaEnter: 9, kaTab: 10, kaEscape: 11, kaCopy: 12, kaCut: 13, kaPaste: 14, kaSelectAll: 15, kaUndo: 16, kaRedo: 17 });
+const GRADIENT_KIND = Object.freeze({ gkNone: 0, gkLinear: 1, gkRadial: 2 });
 
 const BLEND_MODES = ['source-over', 'lighter', 'multiply'];
 
@@ -28,16 +34,16 @@ function cmdToOp(cmd) {
   const f = cmd.f;
   const kind = Math.round(f[0]);
   switch (kind) {
-    case 0: return { op: 'rect', x: f[1], y: f[2], w: f[3], h: f[4], fill: cssColor(f, 5), radius: f[9], blend: blendMode(f), borderWidth: f[12], border: cssColor(f, 28) };
-    case 1: return { op: 'text', text: cmd.text || '', x: f[1], y: f[2], lineHeight: f[13] || f[11], fontSize: f[11], fontWeight: Math.round(f[14]), italic: f[26] > 0.5, monospace: f[27] > 0.5, color: cssColor(f, 5) };
-    case 2: return { op: 'clipPush', x: f[1], y: f[2], w: f[3], h: f[4], radius: f[34] || 0 };
-    case 3: return { op: 'clipPop' };
-    case 4: return { op: 'shadow', x: f[1], y: f[2], w: f[3], h: f[4], color: cssColor(f, 5), blur: f[18], offsetX: f[16], offsetY: f[17], spread: f[19], inset: f[21] > 0.5, radius: f[9] || 0 };
-    case 5: return { op: 'gradient', x: f[1], y: f[2], w: f[3], h: f[4], grad: cmd.grad, radius: f[32] || 0 };
-    case 6: return { op: 'image', id: cmd.text || '', x: f[1], y: f[2], w: f[3], h: f[4], alpha: f[8], blend: blendMode(f), radius: f[32] || 0 };
-    case 7: return { op: 'path', points: cmd.points || [], closed: f[20] > 0.5, fill: cssColor(f, 5), stroke: cssColor(f, 22), strokeWidth: f[15], blend: blendMode(f) };
-    case 8: return { op: 'layerPush', x: f[1], y: f[2], w: f[3], h: f[4], opacity: f[9], blur: f[18] };
-    case 9: return { op: 'layerPop' };
+    case DRAW_CMD_KIND.cmdRect: return { op: 'rect', x: f[1], y: f[2], w: f[3], h: f[4], fill: cssColor(f, 5), radius: f[9], blend: blendMode(f), borderWidth: f[12], border: cssColor(f, 28) };
+    case DRAW_CMD_KIND.cmdText: return { op: 'text', text: cmd.text || '', x: f[1], y: f[2], lineHeight: f[13] || f[11], fontSize: f[11], fontWeight: Math.round(f[14]), italic: f[26] > 0.5, monospace: f[27] > 0.5, color: cssColor(f, 5) };
+    case DRAW_CMD_KIND.cmdClipPush: return { op: 'clipPush', x: f[1], y: f[2], w: f[3], h: f[4], radius: f[34] || 0 };
+    case DRAW_CMD_KIND.cmdClipPop: return { op: 'clipPop' };
+    case DRAW_CMD_KIND.cmdShadow: return { op: 'shadow', x: f[1], y: f[2], w: f[3], h: f[4], color: cssColor(f, 5), blur: f[18], offsetX: f[16], offsetY: f[17], spread: f[19], inset: f[21] > 0.5, radius: f[9] || 0 };
+    case DRAW_CMD_KIND.cmdGradient: return { op: 'gradient', x: f[1], y: f[2], w: f[3], h: f[4], grad: cmd.grad, radius: f[32] || 0 };
+    case DRAW_CMD_KIND.cmdImage: return { op: 'image', id: cmd.text || '', x: f[1], y: f[2], w: f[3], h: f[4], alpha: f[8], blend: blendMode(f), radius: f[32] || 0 };
+    case DRAW_CMD_KIND.cmdPath: return { op: 'path', points: cmd.points || [], closed: f[20] > 0.5, fill: cssColor(f, 5), stroke: cssColor(f, 22), strokeWidth: f[15], blend: blendMode(f) };
+    case DRAW_CMD_KIND.cmdLayerPush: return { op: 'layerPush', x: f[1], y: f[2], w: f[3], h: f[4], opacity: f[9], blur: f[18] };
+    case DRAW_CMD_KIND.cmdLayerPop: return { op: 'layerPop' };
     default: return null;
   }
 }
@@ -136,7 +142,7 @@ function renderOps(ctx, ops, images) {
         const cx = op.x + op.w / 2;
         const cy = op.y + op.h / 2;
         let gradient;
-        if (g.kind === 2) {
+        if (g.kind === GRADIENT_KIND.gkRadial) {
           const radius = 0.5 * Math.max(op.w, op.h);
           gradient = ctx.createRadialGradient(op.x + g.cx * op.w, op.y + g.cy * op.h, 0, op.x + g.cx * op.w, op.y + g.cy * op.h, radius);
         } else {
@@ -169,6 +175,7 @@ function renderOps(ctx, ops, images) {
       case 'layerPush':
         ctx.save();
         if (op.opacity !== undefined && op.opacity < 1) ctx.globalAlpha = Math.max(0, Math.min(1, op.opacity));
+        if (op.blur > 0 && 'filter' in ctx) ctx.filter = 'blur(' + op.blur + 'px)';
         break;
       case 'layerPop':
         ctx.restore();
@@ -215,6 +222,16 @@ function sendText(ex, bytes) {
   return rc;
 }
 
+function sendClipboard(ex, bytes) {
+  if (!bytes || bytes.length === 0) return ex.ss_clipboard_set(0, 0);
+  const ptr = ex.malloc(bytes.length);
+  if (!ptr) return -1;
+  new Uint8Array(ex.memory.buffer).set(bytes, ptr);
+  const rc = ex.ss_clipboard_set(ptr, bytes.length);
+  ex.free(ptr);
+  return rc;
+}
+
 function renderCmds(ctx, cmds, images) {
   renderOps(ctx, cmdsToOps(cmds), images);
 }
@@ -232,36 +249,52 @@ function readEngineString(ex, fn, idx) {
 
 function readEngineCmds(ex) {
   const count = ex.ss_drawcmd_count();
-  const buf = ex.malloc(36 * 4);
+  if (count <= 0) return [];
+  const buf = ex.malloc(ABI.cmdFloats * 4);
   if (!buf) return [];
   const out = [];
   for (let i = 0; i < count; i++) {
-    ex.ss_drawcmd_at(i, buf, 36);
-    const f = Array.from(new Float32Array(ex.memory.buffer, buf, 36));
+    if (ex.ss_drawcmd_at(i, buf, ABI.cmdFloats) !== ABI.cmdFloats) continue;
+    const f = Array.from(new Float32Array(ex.memory.buffer, buf, ABI.cmdFloats));
     const kind = Math.round(f[0]);
     const cmd = { f, text: '', points: [], grad: null };
-    if (kind === 1 || kind === 6) cmd.text = readEngineString(ex, ex.ss_drawcmd_text, i);
-    if (kind === 7) {
+    if (kind === DRAW_CMD_KIND.cmdText || kind === DRAW_CMD_KIND.cmdImage) {
+      cmd.text = readEngineString(ex, ex.ss_drawcmd_text, i);
+    }
+    if (kind === DRAW_CMD_KIND.cmdPath) {
       const need = ex.ss_drawcmd_path(i, 0, 0);
       if (need > 0) {
         const ptr = ex.malloc(need * 4);
-        ex.ss_drawcmd_path(i, ptr, need);
-        cmd.points = Array.from(new Float32Array(ex.memory.buffer, ptr, need));
-        ex.free(ptr);
+        if (ptr) {
+          const rc = ex.ss_drawcmd_path(i, ptr, need);
+          if (rc > 0) {
+            const n = Math.min(need, rc);
+            cmd.points = Array.from(new Float32Array(ex.memory.buffer, ptr, n));
+          }
+          ex.free(ptr);
+        }
       }
     }
-    if (kind === 5) {
+    if (kind === DRAW_CMD_KIND.cmdGradient) {
       const need = ex.ss_drawcmd_grad(i, 0, 0);
       if (need >= 5) {
         const ptr = ex.malloc(need * 4);
-        ex.ss_drawcmd_grad(i, ptr, need);
-        const vals = Array.from(new Float32Array(ex.memory.buffer, ptr, need));
-        ex.free(ptr);
-        const stops = [];
-        for (let s = 5; s + 4 < vals.length; s += 5) {
-          stops.push({ offset: vals[s], color: cssColor(vals, s + 1) });
+        if (ptr) {
+          const rc = ex.ss_drawcmd_grad(i, ptr, need);
+          if (rc >= 5) {
+            const n = Math.min(need, rc);
+            const vals = Array.from(new Float32Array(ex.memory.buffer, ptr, n));
+            const stops = [];
+            const stopCount = Math.max(0, Math.round(vals[4]));
+            for (let k = 0; k < stopCount; k++) {
+              const s = 5 + k * 5;
+              if (s + 4 >= vals.length) break;
+              stops.push({ offset: vals[s], color: cssColor(vals, s + 1) });
+            }
+            cmd.grad = { kind: Math.round(vals[0]), angle: vals[1], cx: vals[2], cy: vals[3], stops };
+          }
+          ex.free(ptr);
         }
-        cmd.grad = { kind: Math.round(vals[0]), angle: vals[1], cx: vals[2], cy: vals[3], stops };
       }
     }
     out.push(cmd);
@@ -274,14 +307,21 @@ function readEngineEvents(ex) {
   const count = ex.ss_event_count();
   const out = [];
   if (count <= 0) return out;
-  const buf = ex.malloc(8);
+  const buf = ex.malloc(ABI.eventFloats * 4);
   if (!buf) return out;
   for (let i = 0; i < count; i++) {
-    ex.ss_event_at(i, buf, 2);
-    const vals = Array.from(new Float32Array(ex.memory.buffer, buf, 2));
+    if (ex.ss_event_at(i, buf, ABI.eventFloats) !== ABI.eventFloats) continue;
+    const vals = Array.from(new Float32Array(ex.memory.buffer, buf, ABI.eventFloats));
     out.push({
       kind: Math.round(vals[0]),
       rowIndex: Math.round(vals[1]),
+      px: vals[2],
+      py: vals[3],
+      deltaX: vals[4],
+      deltaY: vals[5],
+      scaleFactor: vals[6],
+      pointerId: Math.round(vals[7]),
+      pointerKind: Math.round(vals[8]),
       target: readEngineString(ex, ex.ss_event_target, i),
       payload: readEngineString(ex, ex.ss_event_payload, i),
     });
@@ -290,8 +330,36 @@ function readEngineEvents(ex) {
   return out;
 }
 
+function readEngineA11y(ex) {
+  const count = ex.ss_a11y_count();
+  const out = [];
+  if (count <= 0) return out;
+  const buf = ex.malloc(ABI.a11yFloats * 4);
+  if (!buf) return out;
+  for (let i = 0; i < count; i++) {
+    if (ex.ss_a11y_at(i, buf, ABI.a11yFloats) !== ABI.a11yFloats) continue;
+    const vals = Array.from(new Float32Array(ex.memory.buffer, buf, ABI.a11yFloats));
+    out.push({
+      role: Math.round(vals[0]),
+      focusable: vals[1] > 0.5,
+      focused: vals[2] > 0.5,
+      disabled: vals[3] > 0.5,
+      expanded: vals[4] > 0.5,
+      hidden: vals[5] > 0.5,
+      rect: { x: vals[6], y: vals[7], w: vals[8], h: vals[9] },
+      id: readEngineString(ex, ex.ss_a11y_id, i),
+      parent: readEngineString(ex, ex.ss_a11y_parent, i),
+      name: readEngineString(ex, ex.ss_a11y_name, i),
+      value: readEngineString(ex, ex.ss_a11y_value, i),
+      hint: readEngineString(ex, ex.ss_a11y_hint, i),
+    });
+  }
+  ex.free(buf);
+  return out;
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { BLEND_MODES, cssColor, cmdToOp, cmdsToOps, renderOps, renderCmds, sendText, readEngineString, readEngineCmds, readEngineEvents };
+  module.exports = { ABI, DRAW_CMD_KIND, KEY_ACTION, GRADIENT_KIND, BLEND_MODES, cssColor, cmdToOp, cmdsToOps, renderOps, renderCmds, sendText, sendClipboard, readEngineString, readEngineCmds, readEngineEvents, readEngineA11y };
 }
 
 // ---------------- Browser-only glue ----------------
@@ -358,7 +426,7 @@ if (typeof document !== 'undefined') {
     const { instance } = await WebAssembly.instantiate(wasmBytes, { wasi_snapshot_preview1: wasiShim });
     ex = instance.exports;
     if (ex._initialize) ex._initialize();
-    if (ex.ss_abi_version() !== 2) throw new Error('ABI version mismatch: expected 2, got ' + ex.ss_abi_version());
+    if (ex.ss_abi_version() !== ABI.version) throw new Error('ABI version mismatch: expected ' + ABI.version + ', got ' + ex.ss_abi_version());
     const irBytes = new Uint8Array(await (await fetch('main.ssir.json')).arrayBuffer());
     const irPtr = ex.malloc(irBytes.length);
     new Uint8Array(ex.memory.buffer).set(irBytes, irPtr);
@@ -378,8 +446,17 @@ if (typeof document !== 'undefined') {
     window.addEventListener('pointerup', (e) => { pointerDown = false; const [x, y] = toLogical(e); ex.ss_pointer(x, y, 0); });
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); ex.ss_wheel(e.deltaY / 100); }, { passive: false });
 
-    const keyCodes = { Backspace: 1, Delete: 2, ArrowLeft: 3, ArrowRight: 4, ArrowUp: 5, ArrowDown: 6, Home: 7, End: 8, Enter: 9, Tab: 10, Escape: 11 };
-    const ctrlCodes = { c: 12, x: 13, v: 14, a: 15, z: 16, y: 17 };
+    const keyCodes = {
+      Backspace: KEY_ACTION.kaBackspace, Delete: KEY_ACTION.kaDelete,
+      ArrowLeft: KEY_ACTION.kaLeft, ArrowRight: KEY_ACTION.kaRight,
+      ArrowUp: KEY_ACTION.kaUp, ArrowDown: KEY_ACTION.kaDown,
+      Home: KEY_ACTION.kaHome, End: KEY_ACTION.kaEnd,
+      Enter: KEY_ACTION.kaEnter, Tab: KEY_ACTION.kaTab, Escape: KEY_ACTION.kaEscape,
+    };
+    const ctrlCodes = {
+      c: KEY_ACTION.kaCopy, x: KEY_ACTION.kaCut, v: KEY_ACTION.kaPaste,
+      a: KEY_ACTION.kaSelectAll, z: KEY_ACTION.kaUndo, y: KEY_ACTION.kaRedo,
+    };
     window.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey) {
         const code = ctrlCodes[e.key.toLowerCase()];
@@ -391,7 +468,11 @@ if (typeof document !== 'undefined') {
     });
     window.addEventListener('paste', (e) => {
       const text = e.clipboardData && e.clipboardData.getData('text');
-      if (text) sendText(ex, new TextEncoder().encode(text));
+      if (text) {
+        const bytes = new TextEncoder().encode(text);
+        sendClipboard(ex, bytes);
+        sendText(ex, bytes);
+      }
     });
 
     let last = performance.now();

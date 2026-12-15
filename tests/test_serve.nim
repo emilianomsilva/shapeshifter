@@ -2,51 +2,95 @@
 ## Standalone (not in test_all): compiles serve.nim, spawns it on a temp root,
 ## and probes extensionless files (historical IndexDefect crash), index,
 ## symlink escape, traversal, and missing files over raw loopback sockets.
+## All waits are bounded (compile timeout, socket recv timeout, startup
+## timeout) and temp files/process are cleaned up on failure.
 ## Run via `nimble test_serve`.
 
-import std/[net, os, osproc, streams, strutils]
+import std/[monotimes, net, os, osproc, streams, strutils, times]
+
+const
+  CompileTimeoutMs = 120000
+  SocketTimeoutMs = 2500
+  ServerStartTimeoutMs = 5000
 
 proc rawGet(port: int; path: string): tuple[code: int; body: string] =
   var client = newSocket()
-  client.connect("127.0.0.1", Port(port))
-  client.send("GET " & path & " HTTP/1.1\r\nHost: loopback\r\nConnection: close\r\n\r\n")
   var raw = ""
-  var buf = newString(4096)
-  while true:
-    let n = client.recv(buf, buf.len)
-    if n <= 0:
-      break
-    raw.add(buf[0 ..< n])
-  client.close()
-  let statusLine = raw.splitLines()[0]
-  let code = parseInt(statusLine.split(' ')[1])
+  try:
+    client.connect("127.0.0.1", Port(port))
+    client.send("GET " & path & " HTTP/1.1\r\nHost: loopback\r\nConnection: close\r\n\r\n")
+    var buf = newString(4096)
+    let deadline = getMonoTime() + initDuration(milliseconds = SocketTimeoutMs)
+    while true:
+      let remaining = int(inMilliseconds(deadline - getMonoTime()))
+      if remaining <= 0:
+        break
+      try:
+        let n = client.recv(buf, buf.len, timeout = remaining)
+        if n <= 0:
+          break
+        raw.add(buf[0 ..< n])
+        if raw.len > 1_048_576:
+          break
+      except CatchableError:
+        break
+  finally:
+    client.close()
+  let lines = raw.splitLines()
+  doAssert lines.len > 0, "empty response for " & path
+  let parts = lines[0].split(' ')
+  doAssert parts.len >= 2, "malformed status line: " & lines[0]
+  let code = parseInt(parts[1])
   let splitAt = raw.find("\r\n\r\n")
   let body = if splitAt >= 0: raw[splitAt + 4 .. ^1] else: ""
   result = (code, body)
 
-proc readBoundPort(p: Process): int =
-  let outStream = p.outputStream
-  var line = ""
-  if not outStream.readLine(line):
-    return 0
-  let marker = "127.0.0.1:"
-  let idx = line.find(marker)
-  if idx < 0:
-    return 0
-  let rest = line[idx + marker.len .. ^1]
-  let slash = rest.find('/')
-  let numStr = if slash >= 0: rest[0 ..< slash] else: rest
-  result = parseInt(numStr)
-
-proc waitForServer(port: int): bool =
-  for _ in 0 ..< 50:
+proc compileServer(serverBin: string): tuple[output: string; code: int; timedOut: bool] =
+  let started = getMonoTime()
+  var p: Process
+  try:
+    p = startProcess("nim", args = @["c", "-o:" & serverBin, "tools/wasm/serve.nim"],
+                     options = {poUsePath, poStdErrToStdOut})
+  except CatchableError as e:
+    return ("failed to start nim: " & e.msg, -1, false)
+  try:
+    let code = p.waitForExit(CompileTimeoutMs)
+    result.output = p.outputStream.readAll()
+    result.code = code
+    result.timedOut = inMilliseconds(getMonoTime() - started) >= int64(CompileTimeoutMs) and
+                       code != 0
+  except CatchableError as e:
+    result = ("nim compile error: " & e.msg, -1, false)
+  finally:
     try:
-      var probe = newSocket()
+      p.close()
+    except CatchableError:
+      discard
+
+proc freeLoopbackPort(): int =
+  let sock = newSocket()
+  try:
+    sock.setSockOpt(OptReuseAddr, true)
+    sock.bindAddr(Port(0), "127.0.0.1")
+    let (_, port) = sock.getLocalAddr()
+    result = int(port)
+  finally:
+    sock.close()
+
+proc waitForServer(port: int; serverProc: Process): bool =
+  let deadline = getMonoTime() + initDuration(milliseconds = ServerStartTimeoutMs)
+  while getMonoTime() < deadline:
+    var probe = newSocket()
+    try:
       probe.connect("127.0.0.1", Port(port))
-      probe.close()
       return true
     except CatchableError:
-      sleep(100)
+      discard
+    finally:
+      probe.close()
+    if serverProc.peekExitCode() != -1:
+      return false
+    sleep(50)
   result = false
 
 proc main() =
@@ -61,15 +105,27 @@ proc main() =
     if dirExists(tmpBase):
       removeDir(tmpBase)
   let serverBin = tmpBase / "ss_serve"
-  let (compileOut, compileCode) = execCmdEx("nim c -o:" & serverBin & " tools/wasm/serve.nim")
-  doAssert compileCode == 0, "serve.nim failed to compile:\n" & compileOut
-  let serverProc = startProcess(serverBin, args = @["0", root])
+  let compiled = compileServer(serverBin)
+  doAssert not compiled.timedOut, "serve.nim compile timed out after " & $CompileTimeoutMs & " ms"
+  doAssert compiled.code == 0, "serve.nim failed to compile:\n" & compiled.output
+  let port = freeLoopbackPort()
+  doAssert port > 0, "failed to reserve a loopback port"
+  let serverProc = startProcess(serverBin, args = @[$port, root],
+                                options = {poParentStreams})
   defer:
-    serverProc.terminate()
-    discard serverProc.waitForExit()
-    serverProc.close()
-  let port = readBoundPort(serverProc)
-  doAssert port > 0 and waitForServer(port), "serve.nim did not start listening"
+    try:
+      serverProc.terminate()
+    except CatchableError:
+      discard
+    try:
+      discard serverProc.waitForExit(5000)
+    except CatchableError:
+      discard
+    try:
+      serverProc.close()
+    except CatchableError:
+      discard
+  doAssert waitForServer(port, serverProc), "serve.nim did not start listening"
 
   let extLess = rawGet(port, "/LICENSE")
   doAssert extLess.code == 200 and extLess.body == "hello-extensionless",
