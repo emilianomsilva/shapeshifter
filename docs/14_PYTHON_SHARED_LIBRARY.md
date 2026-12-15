@@ -5,11 +5,21 @@ exposing the same flat C ABI v2 as the WebAssembly build
 (`tools/wasm/shapeshifter_wasm.nim`). No Python file lives in this repository:
 Python callers use the standard library `ctypes` module, as shown below.
 
-## Build
+## Build (repository clone only)
+
+`nimble build_so` and `nimble test_so` are repository-local tasks defined in
+`shapeshifter.nimble`. They require a repository clone and must be run from the
+package root (the directory containing `shapeshifter.nimble`). Like the
+extractor and WASM tooling, they are **not** shipped in the Nimble-installed
+library package: `nimble install` only installs the flattened `srcDir` (`src/`)
+sources, without `tools/`, `include/`, or the nimble tasks. The build also
+relies on the repository-root `nim.cfg` and on
+`tools/wasm/shapeshifter_wasm.nim`.
 
 ```bash
+cd /path/to/shapeshifter   # package root containing shapeshifter.nimble
 nimble build_so
-# equivalent:
+# equivalent (run from the package root so nim.cfg applies):
 nim c -d:release --app:lib --noMain -o:build/lib/libshapeshifter.so \
   tools/wasm/shapeshifter_wasm.nim
 ```
@@ -20,23 +30,46 @@ Windows (via `hostOS` selection in `shapeshifter.nimble`; verified on Linux).
 Compilation uses the repository's strict `nim.cfg` with no warning
 suppressions.
 
+## Consumer workflows
+
+- **Installed Nimble package consumers**: use the headless Nim API via the
+  umbrella module (`import shapeshifter`), which works from the installed
+  package. If you need this Python/C shared library, clone the repository and
+  run `nimble build_so` there.
+- **Python/C shared-library consumers**: build the `.so` from a repository
+  clone, then copy the single library file (`build/lib/libshapeshifter.so` on
+  Linux; `.dylib`/`.dll` on macOS/Windows) to any directory and load it from
+  there with `ctypes` or a C host. At runtime the library does not need the
+  repository or the `build/` directory; callers only supply the IR/locale bytes
+  (and fixture paths on the Python side).
+
 ## Required initialization
 
-Nim shared libraries export `NimMain`; call it once after loading the library
-and before any stateful `ss_*` call (`ss_load_ir`, `ss_frame`, ...). Skipping
-`NimMain` leaves the engine globals uninitialized and stateful calls will crash.
-`ss_abi_version()` is a constant and happens to work either way; always call
-`NimMain()` first. Optionally call `NimDestroyGlobals()` before unloading.
+The native library exports the 34 `ss_*` C ABI v2 functions plus the Nim
+runtime symbols `NimMain` and `NimDestroyGlobals` (these two runtime symbols
+are not declared in [`include/shapeshifter_abi.h`](../include/shapeshifter_abi.h)).
+Call `NimMain()` once after loading the library and before any stateful `ss_*`
+call (`ss_load_ir`, `ss_frame`, ...). Skipping `NimMain` leaves the engine
+globals uninitialized and stateful calls will crash. `ss_abi_version()` is a
+constant and happens to work either way; always call `NimMain()` first.
+`NimDestroyGlobals()` is optional teardown for hosts that unload the library;
+it is **not** required for a normal Python process (process exit cleans up).
 
 ## Python ctypes example
 
-Run from the repository root (for example with
-`python3 - <<'PY' ... PY`; do not commit a `.py` file):
+The example below assumes the current working directory is the repository root
+and the library is still at `build/lib/libshapeshifter.so` (Linux naming). Run
+it from the repository root (for example with
+`python3 - <<'PY' ... PY`; do not commit a `.py` file). If you copied the `.so`
+elsewhere, update the `CDLL` path; if you run from outside the repository,
+also point the fixture path at your own `main.ssir.json` copy. The library
+itself reads no files: the Python side loads the `.so` and the IR fixture.
 
 ```python
 import ctypes
 from pathlib import Path
 
+# Adjust these two paths if the .so or fixture was copied elsewhere.
 lib = ctypes.CDLL(str(Path("build/lib/libshapeshifter.so").resolve()))
 lib.NimMain.argtypes = []
 lib.NimMain.restype = None
@@ -89,7 +122,9 @@ Typical output includes `cmd[1] kind=1 text=b'Shapeshifter Studio'` and
 ## ABI notes and limits
 
 The full ABI reference is `tools/wasm/ABI_V2.md`; the native library exports the
-same 34 `ss_*` symbols plus `NimMain`:
+same 34 `ss_*` symbols plus the Nim runtime symbols `NimMain` and
+`NimDestroyGlobals` (only the 34 `ss_*` functions are declared in
+`include/shapeshifter_abi.h`):
 
 - Lifecycle: `ss_abi_version`, `ss_load_ir(ptr, len)`, `ss_reset`,
   `ss_resize(w, h)`, `ss_frame(dtMs)`.
@@ -116,15 +151,21 @@ same 34 `ss_*` symbols plus `NimMain`:
 `nimble audit` also guards the header/export/constant sync via
 `tools/audit/drift_abi.nim`.
 
+Run these from the repository package root like the build commands above:
+
 ```bash
 nimble audit            # includes header↔exportc and ABI constant/enum drift checks
 nimble test_so          # build_so + tools/so_smoke.nim via std/dynlib (in nimble gate)
-nm -D build/lib/libshapeshifter.so | grep ' T ss_'
-ldd build/lib/libshapeshifter.so
+nm -D build/lib/libshapeshifter.so | grep ' T '   # 34 ss_* + NimMain/NimDestroyGlobals
+ldd build/lib/libshapeshifter.so                   # libc/libm only (no libSDL2)
 ```
 
 `tools/so_smoke.nim` loads the built library with `std/dynlib`, calls
 `NimMain`, exercises the ABI error paths, frames both `main.ssir.json` and
 `wasm_coverage.ssir.json`, checks `SS_HASH`/`SS_HASH_COV` pins, pointer/UTF-8
 text/key events, clipboard, rows, assets, and path/gradient accessors.
-The library depends only on libc/libm (and pthread symbols via libc on glibc).
+The Linux library is currently left **unstripped** by `nimble build_so` and is
+about 0.7 MB (~691 KB in the clean-checkout verification). It depends only on
+libc/libm (and pthread symbols via libc on glibc); there is no libSDL2 or other
+runtime dependency. Strip it locally before distribution if the ~0.7 MB size
+matters.
