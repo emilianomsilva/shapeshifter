@@ -10,7 +10,16 @@ import ./[test_contracts, test_ws_client, test_ir_and_anchor, test_ir_validator_
           test_monospace_plumbing, test_current_line_highlight, test_button_icons,
           test_font_system, test_widgets_parity_g, test_widgets_parity_h,
           test_audit_fixes, test_audit_scroll, test_text_phases, test_retained_state,
-          test_ir_hydrate]
+          test_ir_hydrate, test_direct_coverage, test_direct_coverage_core_b,
+          test_direct_coverage_widgets, test_direct_coverage_widgets_b,
+          test_direct_coverage_backends]
+
+proc runDirectCoverage() =
+  runDirectCoverageTests()
+  runDirectCoverageCoreBTests()
+  runDirectCoverageWidgetsTests()
+  runDirectCoverageWidgetsBTests()
+  runDirectCoverageBackendsTests()
 
 proc main() =
   runContractTests()
@@ -50,6 +59,7 @@ proc main() =
   runTextPhaseTests()
   runRetainedStateTests()
   runIrHydrateTests()
+  runDirectCoverage()
   echo "test_all.nim passed (100% headless unit tests green)."
 
 when isMainModule:
