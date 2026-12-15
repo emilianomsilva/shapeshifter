@@ -11,7 +11,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=for-the-badge)](#repository-governance)
 
 **Build-time HTML/CSS to native desktop UI compiler and pure-Nim 2D/3D desktop engine.**
-Zero runtime Chromium, zero WebView, zero Node.js, and zero Python scripts in the repo; the pure engine also compiles natively as a shared library (`nimble build_so`) callable from Python via stdlib `ctypes` (`nimble test_so`). Native backends (`platform_native`: Linux X11/GLX and Wayland/EGL, plus Win32/Cocoa ABI adapters) need zero SDL2; the legacy SDL2 demo paths (`main`, `showcase_main`, `pipeline_main`) dynamically load `libSDL2-2.0.so.0` at runtime. Measured Linux x86_64 release binaries are `~0.82 MiB` for the CLI and `~3.6–4.2 MiB` for GUI apps (all four Inter weights embedded); linker-stripped tiny builds are `~1.2–1.7 MiB` (see the table below).
+Zero runtime Chromium, zero WebView, zero Node.js, and zero Python scripts in the repo; the pure engine also compiles natively as a shared library (`nimble build_so`) callable from Python via stdlib `ctypes` (`nimble test_so`). Native backends (`platform_native`: Linux X11/GLX and Wayland/EGL, plus Win32/Cocoa ABI adapters) need zero SDL2; the legacy SDL2 demo paths (`main`, `showcase_main`, `pipeline_main`) dynamically load `libSDL2-2.0.so.0` at runtime. Measured Linux x86_64 release binaries are `~0.82 MiB` for the CLI and `~3.6–4.2 MiB` for GUI apps (all four Inter weights embedded); linker-stripped tiny builds are `~1.2–1.7 MiB`. Sizes are approximate (build-dependent within ~4 KiB); exact enforced budgets are `<= 4,194,304 B` full and `<= 2,000,000 B` tiny (see the table below).
 
 ---
 
@@ -59,14 +59,15 @@ Equal 2D and 3D scene capabilities work through **both** the Chrome CLI (`data-s
 
 ## Verified Binaries & Quality Gate
 
-Verified on Linux x86_64 (Nim 2.4.2, zero warnings, zero errors under strict `nim.cfg`; post-v0.5.1 AUDIT closeout, 2026-12-15 — 92 findings: 84 CLOSED / 8 SCOPED-DOCUMENTED / 0 OPEN; closure matrix in `AUDIT.md` §9): `nimble gate` and `nimble extract` (7 showcase screens) exit 0, and `nimble test_live` passes (fresh extraction needs local Chrome). Release binaries were measured 2026-12-15 on Linux x86_64 with `-d:release -d:shapeshifterGui --passL:-s`; exact byte counts are build-dependent (observed within one linker page, ~4 KiB, across rebuilds/toolchains), so sizes below are approximate while the enforced budgets are exact: tiny `<= 2,000,000 B` via `nimble check_size`, full app `<= 4,194,304 B` (4 MiB) via `nimble release`:
+Verified on Linux x86_64 (Nim 2.4.2, zero warnings, zero errors under strict `nim.cfg`; post-v0.5.1 AUDIT closeout with residual-bug fixes, C ABI stress/guard, and `.so` target merged, 2026-12-15 — 92 findings: 84 CLOSED / 8 SCOPED-DOCUMENTED / 0 OPEN; closure matrix in `AUDIT.md` §9): `nimble gate` and `nimble extract` (7 showcase screens) exit 0, standalone `tools/abi_stress.nim` passes, and `nimble test_live` passes (fresh extraction needs local Chrome). Release binaries were measured 2026-12-15 on Linux x86_64 with `-d:release -d:shapeshifterGui --passL:-s`; exact byte counts are build-dependent (observed within one linker page, ~4 KiB, across rebuilds/toolchains), so sizes below are approximate while the enforced budgets are exact: tiny `<= 2,000,000 B` via `nimble check_size`, full app `<= 4,194,304 B` (4 MiB) via `nimble release`:
 
 | Check / Artifact | Measured Result |
 |---|---|
-| `nimble gate` | **exit 0** (audit, 42 unit suites, 18/18 conformance, native WASM ABI, native shared-library `test_so` smoke, template/showcase `nim check`, 8 demo app type-checks, WASM Canvas2D host tests, static-server test) |
-| `nimble audit` | **0 violations** (strict `nim.cfg`, layer allowlists, derived enum exhaustiveness, 450-line hard cap, include-expanded `>450` fatal, anti-drift guards) |
-| `nimble test` | **42 unit test suites**, 100% passing headless |
-| `nimble conformance` | **18/18** language-agnostic JSON conformance suites passing |
+| `nimble gate` | **exit 0** (audit, 42 unit suites with per-suite watchdog, 18/18 conformance, native WASM ABI, native shared-library `test_so` smoke, template/showcase `nim check`, 8 demo app type-checks, WASM Canvas2D host tests, static-server test) |
+| `nimble audit` | **0 violations** (strict `nim.cfg`, layer allowlists, derived enum exhaustiveness, 450-line hard cap, include-expanded `>450` fatal, anti-drift guards incl. C ABI header/export/constant/enum sync) |
+| `nimble test` | **42 unit test suites**, 100% passing headless, per-suite watchdog active |
+| `nimble conformance` | **18/18** language-agnostic JSON conformance suites passing, per-suite watchdog active |
+| `tools/abi_stress.nim` | **passes** standalone C ABI v2 stress/edge-case verification (error codes, bounds, UTF-8 text, events, a11y, i18n, overlays, hash determinism; run `nim c -r -o:build/bin/abi_stress tools/abi_stress.nim`; not in `nimble gate`) |
 | `nimble cross_check` | Windows + macOS backend `nim check` branches clean (physical runtime unverified per `docs/HARDWARE_VERIFICATION.md`) |
 | Live GPU, Chrome CDP & Install Suites | `nimble test_live` (headless Chrome CDP, all 7 screens), `test_native_gl_smoke.nim` (X11/GLX + Wayland/EGL, 4K, 120Hz), `test_gpu_smoke.nim`, `test_vulkan_smoke.nim` (`nimble test_vulkan`, live Vulkan + swapchain lifecycle), `nimble test_install` (isolated `NIMBLE_DIR` install + downstream consumer), and WASM (`nimble wasm_spike` / `wasm_test`, `SS_HASH` pins) all passing on 2026-12-15 (not part of `nimble gate`) |
 | `build/bin/shapeshifter_app` | **~3.63 MiB (~3.80 MB)** (`-d:release -d:shapeshifterGui --passL:-s`; all four Inter weights embedded; legacy `platform_sdl` path dynamically loads `libSDL2-2.0.so.0` at runtime; `<= 4,194,304 B` guard via `nimble release`) |
@@ -98,7 +99,8 @@ nimble extract
 # 2. Run static audit + all 42 unit test suites + all 18 JSON conformance suites
 #    (`nimble gate` also runs test_wasm_api, `nimble test_so` native .so smoke,
 #     template + showcase nim-checks, 8 app type-checks, wasm_host_test, and
-#     test_serve; audit validates template locale JSON/HTML and every committed fixture hash)
+#     test_serve; audit validates template locale JSON/HTML, every committed
+#     fixture hash, and C ABI header/export/constant/enum sync)
 nimble gate
 
 # 3. Build release (-nim, all four Inter weights, <=4 MiB guard) or linker-stripped
@@ -111,6 +113,7 @@ nimble check_size
 #     build/lib/libshapeshifter.so on Linux (.dylib/.dll per host); call NimMain() first
 nimble build_so
 nimble test_so
+nim c -r -o:build/bin/abi_stress tools/abi_stress.nim  # standalone ABI stress/edge-case run
 
 # 4. Launch the interactive Widget & 2D/3D Showcase (OpenGL default, or Vulkan opt-in)
 ./scripts/showcase.nim
@@ -262,7 +265,7 @@ Documented transparently in [docs/13_FLUTTER_STYLE_WIDGET_SPEC.md](docs/13_FLUTT
 - **Plain-English Onboarding**: [docs/00_NON_CODER_GUIDE.md](docs/00_NON_CODER_GUIDE.md) · [docs/01_GLOSSARY.md](docs/01_GLOSSARY.md) · [docs/12_TROUBLESHOOTING_AND_FAQ.md](docs/12_TROUBLESHOOTING_AND_FAQ.md)
 - **Architecture & Strict Quality**: [docs/02_ARCHITECTURE.md](docs/02_ARCHITECTURE.md) · [docs/03_STRICT_COMPILATION_AND_QUALITY.md](docs/03_STRICT_COMPILATION_AND_QUALITY.md) · [docs/11_TESTING_AND_CONFORMANCE.md](docs/11_TESTING_AND_CONFORMANCE.md)
 - **Subsystems**: [docs/04_PURE_NIM_CDP_EXTRACTOR_SPEC.md](docs/04_PURE_NIM_CDP_EXTRACTOR_SPEC.md) · [docs/05_INTERACTION_AND_TEXT_ENGINE.md](docs/05_INTERACTION_AND_TEXT_ENGINE.md) · [docs/06_RENDERER_AND_PLATFORM_SPEC.md](docs/06_RENDERER_AND_PLATFORM_SPEC.md) · [docs/07_I18N_AND_L10N_SPEC.md](docs/07_I18N_AND_L10N_SPEC.md)
-- **C ABI & Python Shared Library**: [docs/14_PYTHON_SHARED_LIBRARY.md](docs/14_PYTHON_SHARED_LIBRARY.md) · [docs/15_C_ABI_REFERENCE.md](docs/15_C_ABI_REFERENCE.md) · [include/shapeshifter_abi.h](include/shapeshifter_abi.h) · [tools/wasm/ABI_V2.md](tools/wasm/ABI_V2.md)
+- **C ABI & Python Shared Library**: [docs/14_PYTHON_SHARED_LIBRARY.md](docs/14_PYTHON_SHARED_LIBRARY.md) · [docs/15_C_ABI_REFERENCE.md](docs/15_C_ABI_REFERENCE.md) · [include/shapeshifter_abi.h](include/shapeshifter_abi.h) · [tools/abi_stress.nim](tools/abi_stress.nim) · [tools/wasm/ABI_V2.md](tools/wasm/ABI_V2.md)
 - **Roadmap, Flutter-Style Widgets & Targets**: [docs/08_MVP_ROADMAP_ZERO_TO_SHIP.md](docs/08_MVP_ROADMAP_ZERO_TO_SHIP.md) · [docs/09_WEBVIEW_PARITY_VISION.md](docs/09_WEBVIEW_PARITY_VISION.md) · [docs/10_MULTI_LANGUAGE_TARGET_SPEC.md](docs/10_MULTI_LANGUAGE_TARGET_SPEC.md) · [docs/13_FLUTTER_STYLE_WIDGET_SPEC.md](docs/13_FLUTTER_STYLE_WIDGET_SPEC.md)
 
 ### Schemas, Conformance & Showcase Fixtures
