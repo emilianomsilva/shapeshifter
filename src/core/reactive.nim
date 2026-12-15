@@ -47,6 +47,8 @@ proc syncBindings*(screen: var ScreenIR; store: ReactiveStore): tuple[changed, l
         if screen.nodes[i].displayText != v or screen.nodes[i].text != v:
           screen.nodes[i].text = v
           screen.nodes[i].displayText = v
+          if screen.nodes[i].kind == nkTextArea:
+            inc screen.nodes[i].taState.textRevision
           if screen.nodes[i].kind == nkRichText:
             screen.nodes[i].spans = @[RichSpan(text: v, bold: false)]
           result.changed = true
@@ -55,6 +57,8 @@ proc syncBindings*(screen: var ScreenIR; store: ReactiveStore): tuple[changed, l
         let v = store.strings[k]
         if screen.nodes[i].text != v:
           screen.nodes[i].text = v
+          if screen.nodes[i].kind == nkTextArea:
+            inc screen.nodes[i].taState.textRevision
           let rLen = int32(v.runeLen)
           screen.nodes[i].caretRuneIdx = rLen
           screen.nodes[i].selectionAnchor = rLen

@@ -263,6 +263,15 @@ proc testRetainedTabNavSelection() =
   t.pumpWidget(buildTabs(), meas)
   doAssert t.findNode("tvA0") >= 0 and t.findNode("tvA1") < 0
   doAssert t.nodes[t.findNode("tbA:tab:0")].styleNormal.bgColor == th.accent
+  # Underline must track the selected tab button, not the row wrapper.
+  var indIdx = t.findNode("tbA:tabind")
+  doAssert indIdx >= 0, "tab bar underline must exist"
+  let tab0 = t.nodes[t.findNode("tbA:tab:0")].rect
+  let row0 = t.nodes[t.findNode("tbA:row")].rect
+  doAssert abs(t.nodes[indIdx].rect.x - tab0.x) < 0.01'f32 and
+    abs(t.nodes[indIdx].rect.w - tab0.w) < 0.01'f32 and
+    t.nodes[indIdx].rect.w < row0.w,
+    "tab underline must span selected tab, not row: w=" & $t.nodes[indIdx].rect.w
   doAssert t.nodes[t.findNode("nbA:tab:1")].styleNormal.bgColor == th.accent
   doAssert t.nodes[t.findNode("sgA:opt:1")].styleNormal.bgColor == th.accent
   var router = initWidgetEventRouter()
@@ -273,6 +282,12 @@ proc testRetainedTabNavSelection() =
   t.pumpWidget(buildTabs(), meas)
   doAssert t.nodes[t.findNode("tbA:tab:1")].styleNormal.bgColor == th.accent
   doAssert t.nodes[t.findNode("tbA:tab:0")].styleNormal.bgColor == th.bgElevated
+  indIdx = t.findNode("tbA:tabind")
+  let tab1 = t.nodes[t.findNode("tbA:tab:1")].rect
+  doAssert indIdx >= 0 and
+    abs(t.nodes[indIdx].rect.x - tab1.x) < 0.01'f32 and
+    abs(t.nodes[indIdx].rect.w - tab1.w) < 0.01'f32,
+    "tab underline must follow selected tab 1: x=" & $t.nodes[indIdx].rect.x & " vs " & $tab1.x
   doAssert t.tapId("nbA:tab:0")
   doAssert t.retained["nbA"].tabIndex == 0'i32
   t.pumpWidget(buildTabs(), meas)
@@ -296,6 +311,12 @@ proc testRetainedTabNavSelection() =
   doAssert t.tapId("tbA:tab:2")
   t.pumpWidget(buildTabs(), meas)
   doAssert t.retained["tbA"].tabIndex == 2'i32
+  indIdx = t.findNode("tbA:tabind")
+  let tab2 = t.nodes[t.findNode("tbA:tab:2")].rect
+  doAssert indIdx >= 0 and
+    abs(t.nodes[indIdx].rect.x - tab2.x) < 0.01'f32 and
+    abs(t.nodes[indIdx].rect.w - tab2.w) < 0.01'f32,
+    "tab underline must follow selected tab 2"
 
 proc runAuditScrollTests*() =
   testScrollShiftsSubtree()

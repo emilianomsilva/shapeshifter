@@ -1,10 +1,67 @@
 ## Viewport (VirtualList) DrawCmd emission, extracted from draw_builder.nim.
 ## Layer 2 (core): imports draw_builder helpers + contracts + scene2d/virtual_list ONLY.
 
-import std/math
+import std/[math, tables]
 import contracts/[draw_cmd, geometry, i18n_types, nodes, style]
 import ./draw_primitives
 import ./[scene2d, virtual_list]
+
+type
+  ImageDimsKey = object
+    dataPtr: uint
+    dataLen: int32
+  ImageDimsEntry = object
+    dims: tuple[w, h: int32]
+    data: string ## payload snapshot for exact hit validation
+
+const ImageDimsCacheCap = 64
+var imageDimsCache {.threadvar.}: Table[ImageDimsKey, ImageDimsEntry]
+var imageDimsOrder {.threadvar.}: seq[ImageDimsKey]
+var imageDimsHead {.threadvar.}: int
+var imageDimsInit {.threadvar.}: bool
+
+proc sniffImageSizeCached(dataBase64: string): tuple[w, h: int32] =
+  ## Bounded per-thread cache around header sniffing; baked dimensions take
+  ## the explicit path in cachedImageDimsById and never touch this cache.
+  ## The payload copy is compared on hit because same-length string assignment
+  ## can reuse the original buffer address with different content.
+  if dataBase64.len == 0: return (0'i32, 0'i32)
+  if not imageDimsInit:
+    imageDimsCache = initTable[ImageDimsKey, ImageDimsEntry]()
+    imageDimsOrder = @[]
+    imageDimsHead = 0
+    imageDimsInit = true
+  let key = ImageDimsKey(dataPtr: cast[uint](dataBase64[0].addr),
+                         dataLen: int32(dataBase64.len))
+  var hit = false
+  var hitDims: tuple[w, h: int32]
+  imageDimsCache.withValue(key, entry):
+    if entry[].data == dataBase64:
+      hit = true
+      hitDims = entry[].dims
+  if hit: return hitDims
+  let dims = sniffImageSize(dataBase64)
+  if key in imageDimsCache:
+    imageDimsCache[key] = ImageDimsEntry(dims: dims, data: dataBase64)
+    return dims
+  if imageDimsOrder.len < ImageDimsCacheCap:
+    imageDimsOrder.add(key)
+  else:
+    imageDimsCache.del(imageDimsOrder[imageDimsHead])
+    imageDimsOrder[imageDimsHead] = key
+    imageDimsHead = (imageDimsHead + 1) mod ImageDimsCacheCap
+  imageDimsCache[key] = ImageDimsEntry(dims: dims, data: dataBase64)
+  result = dims
+
+proc cachedImageDimsById*(images: openArray[ImageAsset];
+                          id: string): tuple[w, h: int32] =
+  ## Same result/order as imageDimsById, with sniffing cached per frame.
+  for a in images:
+    if a.id == id:
+      if a.width > 0'i32 and a.height > 0'i32:
+        return (a.width, a.height)
+      return sniffImageSizeCached(a.dataBase64)
+  result = (0'i32, 0'i32)
 
 proc emitViewport*(node: InteractiveNode; style: VisualStyle;
                   effOpacity: float32; rows: openArray[string];

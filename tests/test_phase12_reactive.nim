@@ -29,11 +29,21 @@ proc testReactiveStoreUtf8AndKinds() =
     id: "alertPill", kind: nkPanel, zOrder: 12'i32,
     bindKey: "alert.shown", bindAttr: btVisible, visible: true, baseVisible: true
   ))
+  scr.nodes.add(InteractiveNode(
+    id: "notesBind", kind: nkTextArea, zOrder: 13'i32,
+    bindKey: "notes.text", bindAttr: btText, visible: true, baseVisible: true
+  ))
+  scr.nodes.add(InteractiveNode(
+    id: "notesVal", kind: nkTextArea, zOrder: 14'i32,
+    bindKey: "notes.val", bindAttr: btValue, visible: true, baseVisible: true
+  ))
 
   var store = initReactiveStore()
   let gen0 = store.generation
   store.setReactiveText("ticker.price", "€100")
   store.setReactiveText("filter.query", "ação 日本語")
+  store.setReactiveText("notes.text", "linha um")
+  store.setReactiveText("notes.val", "linha dois")
   store.setReactiveBool("hedge.locked", true)
   store.setReactiveBool("alert.shown", false)
   doAssert store.generation > gen0
@@ -50,9 +60,25 @@ proc testReactiveStoreUtf8AndKinds() =
   doAssert scr.nodes[inpIdx].caretRuneIdx == int32("ação 日本語".runeLen)
   doAssert scr.nodes[findNodeIndex(scr.nodes, "hedgeToggle")].disabled
   doAssert not scr.nodes[findNodeIndex(scr.nodes, "alertPill")].visible
-
+  let notesIdx = findNodeIndex(scr.nodes, "notesBind")
+  let notesValIdx = findNodeIndex(scr.nodes, "notesVal")
+  doAssert scr.nodes[notesIdx].text == "linha um" and
+    scr.nodes[notesIdx].taState.textRevision > 0'i32
+  doAssert scr.nodes[notesValIdx].text == "linha dois" and
+    scr.nodes[notesValIdx].taState.textRevision > 0'i32
+  let revText = scr.nodes[notesIdx].taState.textRevision
+  let revVal = scr.nodes[notesValIdx].taState.textRevision
   let r2 = syncBindings(scr, store)
   doAssert not r2.changed and not r2.layoutDirty
+  doAssert scr.nodes[notesIdx].taState.textRevision == revText and
+    scr.nodes[notesValIdx].taState.textRevision == revVal
+  store.setReactiveText("notes.text", "outra linha")
+  store.setReactiveText("notes.val", "outra valor")
+  discard syncBindings(scr, store)
+  doAssert scr.nodes[notesIdx].text == "outra linha" and
+    scr.nodes[notesIdx].taState.textRevision > revText
+  doAssert scr.nodes[notesValIdx].text == "outra valor" and
+    scr.nodes[notesValIdx].taState.textRevision > revVal
 
 proc testCompiledClassDeltasAndDockRatio() =
   var node = InteractiveNode(

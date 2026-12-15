@@ -121,27 +121,29 @@ proc renderFrame*(rb: RenderBackend; plat: NativePlatform;
         else:
           return
       if rb.vk != nil:
-        var ok = false
+        ## preDrawCb runs synchronously inside renderFrame; borrow the
+        ## openArray via pointer instead of deep-copying every Scene3DFrame.
+        ## Build it once and reuse it on the out-of-date retry so the second
+        ## attempt keeps the 3D scenes instead of dropping the callback.
+        var preDraw: proc (vr: VulkanRenderer) {.closure.} = nil
         when Has3DBackend:
           if scenes3d.len > 0 and rb.vk3d != nil:
-            ## preDrawCb runs synchronously inside renderFrame; borrow the
-            ## openArray via pointer instead of deep-copying every Scene3DFrame.
             type SceneItem = tuple[frame: Scene3DFrame, clipRect: Rect]
             let p3d = cast[ptr UncheckedArray[SceneItem]](unsafeAddr scenes3d[0])
             let n3d = scenes3d.len
-            ok = rb.vk.renderFrame(rb.vkSw, logicalW, logicalH, drawableW, drawableH, clearColor, cmds,
-              proc (vr: VulkanRenderer) {.closure.} =
-                for i in 0 ..< n3d:
-                  if p3d[i].clipRect.w > 2.0'f32 and p3d[i].clipRect.h > 2.0'f32:
-                    rb.vk3d.renderScene3D(vr, p3d[i].frame, p3d[i].clipRect))
-          else:
-            ok = rb.vk.renderFrame(rb.vkSw, logicalW, logicalH, drawableW, drawableH, clearColor, cmds)
+            preDraw = proc (vr: VulkanRenderer) {.closure.} =
+              for i in 0 ..< n3d:
+                if p3d[i].clipRect.w > 2.0'f32 and p3d[i].clipRect.h > 2.0'f32:
+                  rb.vk3d.renderScene3D(vr, p3d[i].frame, p3d[i].clipRect)
         else:
-          ok = rb.vk.renderFrame(rb.vkSw, logicalW, logicalH, drawableW, drawableH, clearColor, cmds)
+          discard
+        var ok = rb.vk.renderFrame(rb.vkSw, logicalW, logicalH, drawableW, drawableH,
+                                   clearColor, cmds, preDraw)
         if not ok and rb.vkSw.outOfDate:
           if rb.vkSw.recreate(drawableW, drawableH):
             rb.lastW = drawableW; rb.lastH = drawableH
-            ok = rb.vk.renderFrame(rb.vkSw, logicalW, logicalH, drawableW, drawableH, clearColor, cmds)
+            ok = rb.vk.renderFrame(rb.vkSw, logicalW, logicalH, drawableW, drawableH,
+                                   clearColor, cmds, preDraw)
         discard ok
     else:
       discard
