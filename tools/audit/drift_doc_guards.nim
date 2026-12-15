@@ -232,7 +232,11 @@ proc checkAdrNumbering(rootDir: string; errors: var seq[string]) =
       errors.add("adr/" & fname & ": ADR number must be zero-padded to 3 digits")
     files.add((num, fname))
   if files.len == 0: return
-  files.sort(proc (a, b: tuple[num: int; name: string]): int = cmp(a.num, b.num))
+  # Stable tie-break by filename keeps duplicate-number diagnostics
+  # deterministic across filesystems' readdir ordering.
+  files.sort(proc (a, b: tuple[num: int; name: string]): int =
+    let byNum = cmp(a.num, b.num)
+    if byNum != 0: byNum else: cmp(a.name, b.name))
   var seen = initHashSet[int]()
   var maxNum = 0
   for item in files:
