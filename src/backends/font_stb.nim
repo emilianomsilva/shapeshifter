@@ -139,8 +139,8 @@ type
     scratchBuf: seq[uint8]
     faceCache: Table[FaceReqKey, FaceReq]
     vmetricsCache: Table[VMetricsKey, tuple[ascent, descent: float32]]
-    shapeCache: Table[ShapeKey, ref seq[ShapedGlyph]]
-    shapeCacheOrder: seq[ShapeKey]
+    shapeCache: Table[uint64, seq[ShapeCacheEntry]]
+    shapeCacheCount: int
     faceGen: uint32
     onUpload*: GlyphUploadProc
     onClear*: AtlasClearProc
@@ -180,7 +180,7 @@ proc initFontEngine*(regFontBytes: string; boldFontBytes = "";
     glyphs: initTable[GlyphKey, GlyphEntry](),
     faceCache: initTable[FaceReqKey, FaceReq](),
     vmetricsCache: initTable[VMetricsKey, tuple[ascent, descent: float32]](),
-    shapeCache: initTable[ShapeKey, ref seq[ShapedGlyph]](), shapeCacheOrder: @[],
+    shapeCache: initTable[uint64, seq[ShapeCacheEntry]](), shapeCacheCount: 0,
     faceGen: 0'u32,
     cursorX: 1'i32, cursorY: 1'i32, rowHeight: 0'i32, bandIdx: 0'i32, scratchBuf: @[],
     onUpload: onUpload, onClear: onClear
@@ -221,7 +221,7 @@ proc invalidateFaceCaches(eng: FontEngine) =
   eng.faceCache.clear()
   eng.vmetricsCache.clear()
   eng.shapeCache.clear()
-  eng.shapeCacheOrder.setLen(0)
+  eng.shapeCacheCount = 0
   inc eng.faceGen
 
 proc registerNamedFace(eng: FontEngine; family: string; weight: int32;

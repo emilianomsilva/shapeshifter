@@ -1,7 +1,7 @@
 ## Optional swappable HarfBuzz + FreeType text shaper & fallback font backend.
 ## Layer 3 (backends): runtime dynlib bindings (no -dev C headers required); zero src/core/ imports.
 
-import std/[hashes, math, os, tables, unicode]
+import std/[math, os, tables, unicode]
 import contracts/i18n_types
 
 when defined(windows):
@@ -67,11 +67,12 @@ type
     faceIdx*: int
     xAdvance*, xOffset*, yOffset*: float32
 
-  HbShapeKey = object
+  HbShapeEntry = object
     fIdx: int
     text: string
     fontSizeBits: uint32
     rtl: bool
+    shaped: ref seq[ShapedGlyph]
 
   HbFontEngineObj = object
     ftLib: FtLib
@@ -79,17 +80,18 @@ type
     boldFaceIdx*: int
     monoFaceIdx*: int
     buf: HbBuffer
-    shapeCache: Table[HbShapeKey, ref seq[ShapedGlyph]]
+    shapeCache: Table[uint64, seq[HbShapeEntry]]
+    shapeCacheCount: int
 
   HbFontEngine* = ref HbFontEngineObj
 
-func hash(k: HbShapeKey): Hash =
-  var h: Hash = 0
-  h = h !& hash(k.fIdx)
-  h = h !& hash(k.text)
-  h = h !& hash(k.fontSizeBits)
-  h = h !& hash(k.rtl)
-  result = !$h
+func hbShapeKeyHash(fIdx: int; text: string; fontSizeBits: uint32; rtl: bool): uint64 =
+  var h = 0xcbf29ce484222325'u64
+  for ch in text:
+    h = (h xor uint64(uint8(ch))) * 0x100000001b3'u64
+  for v in [uint32(fIdx), fontSizeBits, uint32(ord(rtl))]:
+    h = (h xor uint64(v)) * 0x100000001b3'u64
+  result = h
 
 proc ftInitFreeType(alibrary: ptr FtLib): cint {.importc: "FT_Init_FreeType", dynlib: FtLibName.}
 proc ftDoneFreeType(library: FtLib): cint {.importc: "FT_Done_FreeType", dynlib: FtLibName.}
@@ -168,6 +170,7 @@ proc destroyEngineObj(eng: var HbFontEngineObj) =
     hbBufferDestroy(eng.buf)
     eng.buf = nil
   eng.shapeCache.clear()
+  eng.shapeCacheCount = 0
   for i in 0 .. eng.faces.high:
     if eng.faces[i].hbFont != nil:
       hbFontDestroy(eng.faces[i].hbFont)
@@ -190,7 +193,7 @@ proc initHbFontEngine*(regFontBytes: string; boldFontBytes = ""; monoFontBytes =
   if ftInitFreeType(addr lib) != 0:
     raise newException(IOError, "Failed to initialize FreeType.")
   var eng = HbFontEngine(ftLib: lib, faces: @[], boldFaceIdx: -1, monoFaceIdx: -1,
-                         shapeCache: initTable[HbShapeKey, ref seq[ShapedGlyph]]())
+                         shapeCache: initTable[uint64, seq[HbShapeEntry]]())
   if eng.addMemFace(regFontBytes) < 0:
     ## AUDIT IMP-09b: clear eng.ftLib before the manual done, otherwise the
     ## `=destroy` that runs while the exception unwinds frees the library twice.
@@ -240,9 +243,13 @@ proc shapeWithFaceCached*(eng: HbFontEngine; fIdx: int; text: string; fontSize: 
   if eng == nil or text.len == 0 or fIdx < 0 or fIdx > eng.faces.high or
      eng.faces[fIdx].hbFont == nil:
     return nil
-  let key = HbShapeKey(fIdx: fIdx, text: text, fontSizeBits: cast[uint32](fontSize), rtl: rtl)
-  if key in eng.shapeCache:
-    return eng.shapeCache[key]
+  let fsBits = cast[uint32](fontSize)
+  let h = hbShapeKeyHash(fIdx, text, fsBits, rtl)
+  let existing = addr eng.shapeCache.mgetOrPut(h, @[])
+  for entry in existing[]:
+    if entry.fIdx == fIdx and entry.fontSizeBits == fsBits and entry.rtl == rtl and
+       entry.text == text:
+      return entry.shaped
   let px = uint32(max(1, int(round(fontSize))))
   let pxScale = fontSize / float32(px)
   eng.ensureFacePx(fIdx, px)
@@ -280,8 +287,13 @@ proc shapeWithFaceCached*(eng: HbFontEngine; fIdx: int; text: string; fontSize: 
       xOffset: xOff,
       yOffset: yOff
     )
-  if eng.shapeCache.len >= 512: eng.shapeCache.clear()
-  eng.shapeCache[key] = holder
+  if eng.shapeCacheCount >= 512:
+    eng.shapeCache.clear()
+    eng.shapeCacheCount = 0
+  let bucket = addr eng.shapeCache.mgetOrPut(h, @[])
+  bucket[].add(HbShapeEntry(fIdx: fIdx, text: text, fontSizeBits: fsBits,
+                            rtl: rtl, shaped: holder))
+  inc eng.shapeCacheCount
   result = holder
 
 proc shapeWithFace*(eng: HbFontEngine; fIdx: int; text: string; fontSize: float32;

@@ -9,12 +9,13 @@ type
   FaceReq = tuple[info: ptr StbttFontInfo, ftIdx: int32, faceIdx: int32,
                   realBold: bool, realItalic: bool, stbValid: bool, namedIdx: int32]
 
-  ShapeKey = object
+  ShapeCacheEntry = object
     text: string
     fontSizeBits: uint32
     fontWeight: int32
     mono, italic: bool
     faceGen: uint32
+    shaped: ref seq[ShapedGlyph]
 
   VMetricsKey = object
     fontSizeBits: uint32
@@ -29,15 +30,16 @@ func hash(k: FaceReqKey): Hash =
   h = h !& hash(k.italic)
   result = !$h
 
-func hash(k: ShapeKey): Hash =
-  var h: Hash = 0
-  h = h !& hash(k.text)
-  h = h !& hash(k.fontSizeBits)
-  h = h !& hash(k.fontWeight)
-  h = h !& hash(k.mono)
-  h = h !& hash(k.italic)
-  h = h !& hash(k.faceGen)
-  result = !$h
+func shapeKeyHash(text: string; fontSizeBits: uint32; fontWeight: int32;
+                  mono, italic: bool; faceGen: uint32): uint64 =
+  ## Alloc-free FNV-1a over the cached shape parameters.
+  var h = 0xcbf29ce484222325'u64
+  for ch in text:
+    h = (h xor uint64(uint8(ch))) * 0x100000001b3'u64
+  for v in [fontSizeBits, cast[uint32](fontWeight), uint32(ord(mono)),
+            uint32(ord(italic)), faceGen]:
+    h = (h xor uint64(v)) * 0x100000001b3'u64
+  result = h
 
 func hash(k: VMetricsKey): Hash =
   var h: Hash = 0

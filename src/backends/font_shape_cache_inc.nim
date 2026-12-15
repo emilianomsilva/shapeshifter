@@ -112,11 +112,14 @@ proc shapeRunCached*(eng: FontEngine; text: string; fontSize: float32;
   try:
     if eng == nil or not eng.hbOn or text.len == 0: return nil
     if eng.hbEng == nil and not eng.enableHarfBuzz(): return nil
-    let key = ShapeKey(text: text, fontSizeBits: cast[uint32](fontSize),
-                       fontWeight: fontWeight, mono: mono, italic: italic,
-                       faceGen: eng.faceGen)
-    if key in eng.shapeCache:
-      return eng.shapeCache.getOrDefault(key)
+    let fsBits = cast[uint32](fontSize)
+    let h = shapeKeyHash(text, fsBits, fontWeight, mono, italic, eng.faceGen)
+    let existing = addr eng.shapeCache.mgetOrPut(h, @[])
+    for entry in existing[]:
+      if entry.fontSizeBits == fsBits and entry.fontWeight == fontWeight and
+         entry.mono == mono and entry.italic == italic and
+         entry.faceGen == eng.faceGen and entry.text == text:
+        return entry.shaped
     var holder = new(seq[ShapedGlyph])
     var runs: seq[tuple[text: string, rtl: bool, faceIdx: int32]] = @[]
     var curRtl = false
@@ -172,11 +175,14 @@ proc shapeRunCached*(eng: FontEngine; text: string; fontSize: float32;
       if not anyNonZero and shaped != nil and shaped[].len > 0:
         holder[] = @[]
         break
-    if eng.shapeCache.len >= ShapeCacheMax:
+    if eng.shapeCacheCount >= ShapeCacheMax:
       eng.shapeCache.clear()
-      eng.shapeCacheOrder.setLen(0)
-    eng.shapeCache[key] = holder
-    eng.shapeCacheOrder.add(key)
+      eng.shapeCacheCount = 0
+    let bucket = addr eng.shapeCache.mgetOrPut(h, @[])
+    bucket[].add(ShapeCacheEntry(text: text, fontSizeBits: fsBits,
+      fontWeight: fontWeight, mono: mono, italic: italic,
+      faceGen: eng.faceGen, shaped: holder))
+    inc eng.shapeCacheCount
     result = holder
   except CatchableError:
     result = nil
