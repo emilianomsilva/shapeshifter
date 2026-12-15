@@ -47,7 +47,7 @@ Usage:
   shapeshifter extract <input.html> [-o <out.ssir.json>] [--theme-out <file>] [--browser <path>] [--w1=1000 --h1=700 --w2=1200 --h2=800] [--port=0] [--timeout=8000]
   shapeshifter validate <file.ssir.json>
   shapeshifter build [-nim | --target=<lang>] [--release] [--tiny]
-  shapeshifter check [-nim | --target=<lang>]   Full quality gate (mirrors nimble gate)
+  shapeshifter check [-nim | --target=<lang>]   Core quality gate (audit, unit tests, conformance, WASM ABI, templates/showcase, 8 apps, host tests, serve)
   shapeshifter widgets [--json]        Machine-readable widget catalog
   shapeshifter --version | -v
   shapeshifter --help | -h
