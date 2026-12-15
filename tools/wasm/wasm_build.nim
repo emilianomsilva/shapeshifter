@@ -59,12 +59,12 @@ proc assembleDebianSysroot(repoRoot, clangVer: string): string =
   if dirExists(result):
     removeDir(result)
   createDir(result / "lib" / "wasm32-wasi")
-  createSymlink(absolutePath(incDir), result / "include")
+  linkOrCopy(absolutePath(incDir), result / "include")
   for kind, path in walkDir(libDir):
     if kind == pcFile:
       let name = extractFilename(path)
-      createSymlink(absolutePath(path), result / "lib" / name)
-      createSymlink(absolutePath(path), result / "lib" / "wasm32-wasi" / name)
+      linkOrCopy(absolutePath(path), result / "lib" / name)
+      linkOrCopy(absolutePath(path), result / "lib" / "wasm32-wasi" / name)
   writeFile(stampPath, clangVer)
 
 proc clangMajor(clang: string): string =
@@ -97,7 +97,7 @@ proc ensureLdShim(repoRoot, clang: string) =
   createDir(shimDir)
   let shimPath = shimDir / shimName
   if not fileExists(shimPath):
-    createSymlink(absolutePath(wasmLd), shimPath)
+    linkOrCopy(absolutePath(wasmLd), shimPath)
   prependPath(shimDir)
 
 proc findResourceDir(repoRoot, clang: string): string =
@@ -123,9 +123,9 @@ proc findResourceDir(repoRoot, clang: string): string =
   if dirExists(result):
     removeDir(result)
   createDir(result / "lib" / "wasm32-unknown-wasi")
-  createSymlink(absolutePath(res / "include"), result / "include")
+  linkOrCopy(absolutePath(res / "include"), result / "include")
   if dirExists(res / "share"):
-    createSymlink(absolutePath(res / "share"), result / "share")
+    linkOrCopy(absolutePath(res / "share"), result / "share")
   for kind, subPath in walkDir(res / "lib"):
     if kind != pcDir:
       continue
@@ -135,10 +135,10 @@ proc findResourceDir(repoRoot, clang: string): string =
       if k2 == pcFile:
         let target = result / "lib" / subName / extractFilename(fPath)
         if not fileExists(target):
-          createSymlink(absolutePath(fPath), target)
+          linkOrCopy(absolutePath(fPath), target)
   let aliasTarget = result / "lib" / "wasm32-unknown-wasi" / "libclang_rt.builtins.a"
   if not fileExists(aliasTarget):
-    createSymlink(absolutePath(builtins), aliasTarget)
+    linkOrCopy(absolutePath(builtins), aliasTarget)
 
 proc parseArgs(): Table[string, string] =
   result = initTable[string, string]()

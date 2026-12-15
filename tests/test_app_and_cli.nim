@@ -3,7 +3,7 @@
 import std/[json, math, os, strutils, tables]
 import contracts/[events, target_types]
 import core/[anchor_solver, interaction]
-import cli/shapeshifter_cli
+import cli/[cli_platform, shapeshifter_cli]
 import extractor/[extract_options, extractor_main]
 import app/demo_state
 import ./mocks/mock_backends
@@ -216,9 +216,71 @@ proc testDemoAppAndStress() =
   doAssert enStep.localeChanged
   doAssert app.currentWindowTitle() == "Shapeshifter Studio"
 
+proc testCliBuildProfilesAndGate() =
+  doAssert appBinaryRelPath(hostOS) == "build/bin/shapeshifter_app" & ExeExt
+  doAssert appBinaryRelPath("windows").endsWith(".exe")
+  doAssert not appBinaryRelPath("linux").endsWith(".exe")
+  doAssert not appBinaryRelPath("macosx").endsWith(".exe")
+
+  let debugArgs = buildNimArgs(false, false, "linux")
+  doAssert debugArgs == @["c", "-o:build/bin/shapeshifter_app", "src/app/main.nim"]
+  let releaseArgs = buildNimArgs(true, false, "linux")
+  doAssert "-d:release" in releaseArgs and "-d:shapeshifterGui" in releaseArgs
+  doAssert "-d:shapeshifterTiny" notin releaseArgs
+  doAssert "--passL:-s" notin releaseArgs
+
+  let tinyLinux = buildNimArgs(true, true, "linux")
+  doAssert "-d:shapeshifterTiny" in tinyLinux and "--opt:size" in tinyLinux
+  doAssert "--passL:-Wl,--gc-sections" in tinyLinux
+  doAssert "--passL:-s" in tinyLinux
+  doAssert "--passL:-Wl,-dead_strip" notin tinyLinux
+  let tinyMac = buildNimArgs(true, true, "macosx")
+  doAssert "-o:build/bin/shapeshifter_app" in tinyMac
+  doAssert "--passL:-Wl,-dead_strip" in tinyMac and "--passL:-s" in tinyMac
+  doAssert "--passL:-Wl,--gc-sections" notin tinyMac
+  doAssert "--passC:-ffunction-sections" notin tinyMac
+  let tinyWin = buildNimArgs(true, true, "windows")
+  doAssert "-o:build/bin/shapeshifter_app.exe" in tinyWin
+  doAssert "--passL:-Wl,--gc-sections" in tinyWin
+
+  let buildParsed = parseTargetAndFlags(@["-nim", "--release", "--tiny"], allowRelease = true)
+  doAssert buildParsed.ok and buildParsed.target == tlNim and
+           buildParsed.releaseMode and buildParsed.tinyMode
+  let checkRelease = parseTargetAndFlags(@["--release"], allowRelease = false)
+  doAssert not checkRelease.ok and checkRelease.exitCode == 1
+  let targetEq = parseTargetAndFlags(@["--target=rust"], allowRelease = true)
+  doAssert targetEq.ok and targetEq.target == tlRust
+  doAssert not parseTargetAndFlags(@["unexpected"], allowRelease = true).ok
+
+  let gate = gateCommands()
+  doAssert gate.len == 17
+  doAssert gate[0] == @["nim", "c", "-r", "tools/audit/audit.nim"]
+  doAssert gate[^1] == @["nim", "c", "-r", "tests/test_serve.nim"]
+  for app in AppNames:
+    doAssert @["nim", "check", "src/app/" & app & ".nim"] in gate
+  doAssert @["nim", "check", "scripts/showcase.nim"] in gate
+  doAssert @["nim", "c", "-r", "tests/test_wasm_api.nim"] in gate
+  doAssert @["node", "tools/wasm/host/test_host.js"] in gate
+
+  let nimble = readFile("shapeshifter.nimble")
+  let gateIdx = nimble.find("task gate,")
+  doAssert gateIdx >= 0
+  let tail = nimble[gateIdx .. ^1]
+  let nextTask = tail.find("\ntask ", 1)
+  let gateBlock = if nextTask > 0: tail[0 ..< nextTask] else: tail
+  for expected in ["nimble audit", "nimble test", "nimble conformance",
+                   "nim c -r tests/test_wasm_api.nim",
+                   "nim check templates/contracts_reference.nim",
+                   "nim check templates/cdp_extractor_skeleton.nim",
+                   "nim check scripts/showcase.nim",
+                   "nimble check_apps_compile", "nimble wasm_host_test",
+                   "nimble test_serve"]:
+    doAssert expected in gateBlock, "nimble gate drift: " & expected
+
 proc runAppAndCliTests*() =
   testCliCommands()
   testCliConsistency()
+  testCliBuildProfilesAndGate()
   testWidgetsCatalogOutput()
   testDemoAppAndStress()
   echo "test_app_and_cli.nim passed (CLI, widgets catalog, 10k rows, UTF-8, CRLF paste, resize, locales)."
