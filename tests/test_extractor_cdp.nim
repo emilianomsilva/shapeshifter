@@ -373,11 +373,9 @@ proc testScenes2D3DAndLightThemeParity() =
 
 ## Phase 18.4: ss-sprite src inlining (local file baked; remote URL dropped).
 proc testSpriteImageInlining() =
-  let outPath = "build/sprite_inlining.ssir.json"
-  runExtract(defaultExtractOptions("tests/fixtures/sprite_image_inlining.html", outPath))
-  let errs = validateIrFile(outPath)
-  doAssert errs.len == 0, "sprite_inlining IR validation failed:\n" & errs.join("\n")
-  var screen = parseScreenIr(readFile(outPath))
+  var warnings: seq[string] = @[]
+  let ir = extractFixtureWithWarnings("tests/fixtures/sprite_image_inlining.html", warnings)
+  var screen = parseScreenIrJson(ir)
   let sIdx = findNodeIndex(screen.nodes, "stage")
   doAssert sIdx >= 0 and screen.nodes[sIdx].hasScene2d
   let kids = screen.nodes[sIdx].scene2d.root.children
@@ -389,6 +387,7 @@ proc testSpriteImageInlining() =
     if img.id == kids[0].imageId and img.dataBase64.len > 0 and img.mimeType == "image/png":
       foundAsset = true
   doAssert foundAsset
+  doAssert hasWarning(warnings, "Sprite image 'remoteImg'") and hasWarning(warnings, "remote")
 
 proc testLiveWidgetHintHydration() =
   let p10 = parseScreenIr(readFile("build/cloud_pipeline_p10.ssir.json"))
@@ -420,6 +419,7 @@ proc runExtractorCdpTests*() =
   testHybridWidgetRootThemeTokens()
   testScenes2D3DAndLightThemeParity()
   testSpriteImageInlining()
+  testExtractorResidualsLive()
   testLiveWidgetHintHydration()
   doAssert tempProfileNames() == beforeProfiles, "Temporary Chrome profile directory leaked: " & $tempProfileNames()
   echo "test_extractor_cdp.nim passed (live Chrome CDP extraction v1+v2+p10+p11+p12+tables_forms+widgets+scenes2d3d)."
