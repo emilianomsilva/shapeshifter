@@ -90,6 +90,10 @@ task test_watchdog, "Run suite_watchdog self-test (timeout override/env exit 124
   mkDir("build/bin")
   exec "nim c -r -o:" & hostBinPath("suite_watchdog") & " tests/suite_watchdog.nim -- --self-test"
 
+task test_abi_stress, "Run headless C ABI v2 stress, boundary, UTF-8, and determinism checks (tools/abi_stress.nim)":
+  mkDir("build/bin")
+  exec "nim c -r -o:" & hostBinPath("abi_stress") & " tools/abi_stress.nim"
+
 task wasm_spike, "Phase B (ADR-010): build the toolchain spike to wasm32-wasi and run the Node harness":
   exec "nim c -r tools/wasm/wasm_build.nim -- module=tools/wasm/spike/ss_spike.nim out=build/wasm/ss_spike.wasm exports=ssAdd,ssFscale,ssSinSum nimcache=build/wasm-nimcache-spike"
   exec "node tools/wasm/spike/test_spike.js build/wasm/ss_spike.wasm"
@@ -165,11 +169,12 @@ task wasm_demo, "Phase D (ADR-010): stage and serve the browser demo (blocks; Ct
   cpFile("tests/fixtures/main.ssir.json", "build/wasm-demo/main.ssir.json")
   exec "nim c -r tools/wasm/serve.nim 8080 build/wasm-demo"
 
-task gate, "Run full toolchain-free quality gate (audit + unit/conformance + watchdog self-test + native WASM ABI + native shared-library smoke + host/server tests + templates/showcase checks + app type-check)":
+task gate, "Run full toolchain-free quality gate (audit + unit/conformance + watchdog self-test + C ABI stress + native WASM ABI + native shared-library smoke + host/server tests + templates/showcase checks + app type-check)":
   exec "nimble audit"
   exec "nimble test"
   exec "nimble conformance"
   exec "nimble test_watchdog"
+  exec "nimble test_abi_stress"
   exec "nim c -r tests/test_wasm_api.nim"
   exec "nimble test_so"
   exec "nim check templates/contracts_reference.nim"
