@@ -244,6 +244,7 @@ proc stepHybridFrame*(app: var HybridApp; winW, winH: float32; keyEv: TextInputE
        evOverlayOpen, evOverlayClose, evLinkClick, evTap, evDoubleTap, evLongPress, evPanStart, evPanUpdate, evPanEnd, evScaleUpdate, evPointerMove, evPointerCancel:
       discard
 
+  applyRetainedWidgetEvents(app.screen.nodes, app.retained, app.events)
   syncRetainedState(app.screen.nodes, app.retained, app.input.hoveredId, dt)
   stepAnimations(app.animator, app.screen, app.input, app.overlays.openIds, dt)
   if hasActiveAnimations(app.animator):

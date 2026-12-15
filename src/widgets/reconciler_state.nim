@@ -402,7 +402,10 @@ proc emitPostChildChrome*(w: Widget; ln: LaidOutNode; theme: ThemeData;
                            closedTransform: Transform2D(translateX: 0.0'f32, translateY: 4.0'f32,
                                                         scaleX: 0.95'f32, scaleY: 0.95'f32,
                                                         rotationRad: 0.0'f32, originX: 0.0'f32, originY: 0.0'f32)),
-      overlayInitialOpen: (if w.hasOverlayOpen: w.overlayOpen else: false),
+      overlayInitialOpen: (if ln.autoId in retained and retained[ln.autoId].hasOverlayInit:
+                             retained[ln.autoId].overlayOpenR
+                           elif w.hasOverlayOpen: w.overlayOpen
+                           else: false),
       styleNormal: baseVisualStyle(theme, theme.bgElevated, theme.border, theme.textMain,
                                    500'i32, 12.0'f32, 0.0'f32, theme.radiusSm,
                                    EdgeInsets(top: 2.0'f32, right: 8.0'f32, bottom: 2.0'f32, left: 8.0'f32),

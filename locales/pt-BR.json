@@ -15,6 +15,7 @@
     "search.placeholder": "Filtrar 10.000 itens (UTF-8: ação, coração)...",
     "search.clear": "Limpar",
     "status.ready": "Pronto - Execução Nativa Sem WebView",
+    "state.loading": "Carregando...",
     "files.selected": {
       "zero": "Nenhum item selecionado",
       "one": "{count} item selecionado",

@@ -5,7 +5,7 @@
 
 import std/[tables, unicode]
 import contracts/[animation_types, events, geometry, i18n_types, nodes, style, typography_types, widget_types]
-import core/[a11y_tree, animator, frame_step, multiline_text, overlay, text_input, text_utf8]
+import core/[a11y_tree, animator, frame_step, interaction, multiline_text, overlay, text_input, text_utf8]
 import widgets/widgets
 import ./mocks/mock_backends
 import ./widget_tester
@@ -310,6 +310,68 @@ proc testNestedOverlayCascadeAndRangeA11y() =
   doAssert abs(scr.nodes[2].form.rangeMax - 90.0'f32) < 0.01'f32
   doAssert abs(scr.nodes[2].form.rangeMin - 20.0'f32) < 0.01'f32
 
+proc testOverlayDismissalAndRouteResult() =
+  let meas = makeMockTextMeasurer()
+  var retained = initRetainedStore()
+  var nodes: seq[InteractiveNode] = @[]
+  var input = UiInputState()
+  var evs: seq[UiEvent] = @[]
+  proc buildOv(): Widget =
+    column(id = "ovRetRoot", crossAlign = caaStart, children = @[
+      dialog(id = "dlgR", title = "Title", open = true,
+             child = text(id = "dlgRBody", text = "Body"))])
+  reconcileAndLayout(buildOv(), 400.0'f32, 300.0'f32, retained, nodes, input, evs, meas)
+  doAssert nodes[findNodeIndex(nodes, "dlgR")].overlayInitialOpen
+  var scr = ScreenIR(refW1: 400.0'f32, refH1: 300.0'f32, nodes: nodes)
+  var ov = initOverlays(scr)
+  doAssert ov.isOverlayOpen("dlgR")
+  ## Esc dismissal emits evOverlayClose; retained state closes and rebuild does
+  ## not reopen the dismissed overlay even though the prop is still open=true.
+  discard updateOverlaysAndInteraction(scr, ov, initAnimator(scr, ov.openIds), input,
+                                       TextInputEvent(keyAction: kaEscape), 0.016'f32, evs)
+  doAssert not ov.isOverlayOpen("dlgR")
+  var sawClose = false
+  for ev in evs:
+    if ev.kind == evOverlayClose and ev.targetId == "dlgR": sawClose = true
+  doAssert sawClose
+  applyRetainedWidgetEvents(scr.nodes, retained, evs)
+  doAssert not retained["dlgR"].overlayOpenR
+  reconcileAndLayout(buildOv(), 400.0'f32, 300.0'f32, retained, nodes, input, evs, meas)
+  doAssert not nodes[findNodeIndex(nodes, "dlgR")].overlayInitialOpen
+  scr.nodes = nodes
+  var ov2 = initOverlays(scr)
+  doAssert not ov2.isOverlayOpen("dlgR")
+  ## Programmatic open is mirrored back into retained ownership.
+  var openEvs: seq[UiEvent] = @[]
+  openOverlay(ov2, scr.nodes, "dlgR", input, openEvs)
+  applyRetainedWidgetEvents(scr.nodes, retained, openEvs)
+  doAssert retained["dlgR"].overlayOpenR
+  ## popRoute retained overload sets routeResult; AnimatedSwitcher uses its
+  ## own switcherChildId and never overwrites routeResult.
+  retained["nav1"] = RetainedWidgetState(routeStack: initRouteStack("home"),
+                                         seenInFrame: true)
+  var stNav = retained["nav1"]
+  pushRoute(stNav.routeStack, "detail")
+  retained["nav1"] = stNav
+  doAssert popRoute(retained, "nav1", "saved") == "detail"
+  doAssert retained["nav1"].routeResult == "saved"
+  doAssert routeTop(retained["nav1"].routeStack) == "home"
+  proc swTree(cid: string): Widget =
+    column(id = "swRootR", children = @[
+      navigator(id = "nav1", initialRoute = "home",
+                pages = @[text(id = "navHomeR", text = "H")]),
+      animatedSwitcher(id = "swR", child = text(id = cid, text = "X"),
+                       duration = 1.0'f32)])
+  reconcileAndLayout(swTree("swA1"), 400.0'f32, 300.0'f32, retained, nodes, input,
+                     evs, meas)
+  doAssert retained["swR"].switcherChildId == "swA1"
+  doAssert retained["swR"].routeResult == ""
+  reconcileAndLayout(swTree("swB1"), 400.0'f32, 300.0'f32, retained, nodes, input,
+                     evs, meas)
+  doAssert retained["swR"].switcherChildId == "swB1"
+  doAssert retained["swR"].routeResult == ""
+  doAssert retained["nav1"].routeResult == "saved"
+
 proc runRetainedStateTests*() =
   testSliderDragSurvivesRebuild()
   testListAndTableDragStateRetained()
@@ -322,7 +384,8 @@ proc runRetainedStateTests*() =
   testShiftTabCyclesBackwards()
   testOverlayBlockingTooltipAndSelectKeys()
   testNestedOverlayCascadeAndRangeA11y()
-  echo "test_retained_state.nim passed (drag/glide retention, hidden+navigator sweep, undo/readOnly/grapheme/shift-tab)."
+  testOverlayDismissalAndRouteResult()
+  echo "test_retained_state.nim passed (drag/glide retention, hidden+navigator sweep, undo/readOnly/grapheme/shift-tab, overlay/routeResult)."
 
 when isMainModule:
   runRetainedStateTests()

@@ -1,7 +1,7 @@
 ## Pure deterministic gesture recognizers (tap/double-tap/long-press/pan/pinch).
 ## Layer 2 (core): imports contracts/events + std/math ONLY; frame dt is explicit.
 
-import std/math
+import std/[math, tables]
 import contracts/events
 import ./gesture_arena
 
@@ -12,6 +12,10 @@ const
   ScaleEpsilon* = 0.0001'f32 ## pinch factor deadband around 1.0
 
 type
+  RegisteredArenaMember* = object
+    pointerId*: int32
+    member*: GestureArenaMember
+
   GestureTracker* = object
     pressId*: string ## hit id captured at press; pan/scale keep targeting it
     isDown*: bool
@@ -25,10 +29,12 @@ type
     panActive*: bool
     prevDist*: float32 ## previous two-pointer distance (pinch baseline)
     hasPrevDist*: bool
+    secondDown*: bool ## secondary pointer active (pinch/multi-touch)
     lastTapId*: string
     lastTapAgo*: float32 ## seconds since last tap release (dt-accumulated)
     hasLastTap*: bool
     arena*: GestureArenaManager
+    externalMembers*: seq[RegisteredArenaMember] ## persisted registrations (WF-14)
     tapEntry, longEntry, panEntry: GestureArenaEntry
     arenaWinner*: string
 
@@ -36,24 +42,39 @@ proc initGestureTracker*(): GestureTracker =
   GestureTracker(pressId: "", isDown: false, pressX: 0.0'f32, pressY: 0.0'f32,
                  lastX: 0.0'f32, lastY: 0.0'f32, hasLast: false, holdTime: 0.0'f32,
                  longFired: false, panActive: false, prevDist: 0.0'f32,
-                 hasPrevDist: false, lastTapId: "", lastTapAgo: 0.0'f32,
-                 hasLastTap: false, arena: initGestureArenaManager(), arenaWinner: "")
+                 hasPrevDist: false, secondDown: false, lastTapId: "", lastTapAgo: 0.0'f32,
+                 hasLastTap: false, arena: initGestureArenaManager(),
+                 externalMembers: @[], arenaWinner: "")
 
 proc registerArenaMember*(t: var GestureTracker; pointerId: int32;
                           member: GestureArenaMember): GestureArenaEntry =
   ## Registers an external competing recognizer into `t.arena` for `pointerId`.
+  ## The registration is remembered across presses (press reset only replaces
+  ## the internal recognizer entries and re-adds external members).
   if t.arena == nil: t.arena = initGestureArenaManager()
+  t.externalMembers.add(RegisteredArenaMember(pointerId: pointerId, member: member))
   t.arena.add(pointerId, member)
 
 proc resetGestureTracker*(t: var GestureTracker) =
   t = initGestureTracker()
 
+proc resetArena(m: GestureArenaManager; pointerId: int32) =
+  if pointerId notin m.arenas:
+    m.arenas[pointerId] = GestureArena(pointerId: pointerId)
+  else:
+    let ar = m.arenas[pointerId]
+    ar.members.setLen(0)
+    ar.isClosed = false
+    ar.isHeld = false
+    ar.hasWinner = false
+    ar.sweepPending = false
+
 proc makeGestureEvent(kind: UiEventKind; targetId: string; x, y: float32;
                       deltaX, deltaY: float32; scaleFactor: float32;
-                      pointerKind: int32): UiEvent {.inline.} =
+                      pointerKind: int32; pointerId = 0'i32): UiEvent {.inline.} =
   UiEvent(kind: kind, targetId: targetId, rowIndex: NoRow, payload: "",
           px: x, py: y, deltaX: deltaX, deltaY: deltaY,
-          scaleFactor: scaleFactor, pointerId: 0'i32, pointerKind: pointerKind)
+          scaleFactor: scaleFactor, pointerId: pointerId, pointerKind: pointerKind)
 
 proc clearPress(t: var GestureTracker) =
   ## Ends the current press; the double-tap memory survives until its window lapses.
@@ -82,10 +103,13 @@ proc updateGestures*(t: var GestureTracker; input: UiInputState; dt: float32;
       t.tapEntry.resolve(gdRejected)
       t.longEntry.resolve(gdRejected)
       t.panEntry.resolve(gdRejected)
-      t.arena.release(0'i32)
-      t.arena.sweep(0'i32)
+      resetArena(t.arena, 0'i32)
     events.add(makeGestureEvent(evPointerCancel, t.pressId, input.mouseX, input.mouseY,
-                                0.0'f32, 0.0'f32, 0.0'f32, input.pointerKind))
+                                0.0'f32, 0.0'f32, 0.0'f32, input.pointerKind, 0'i32))
+    if t.secondDown:
+      events.add(makeGestureEvent(evPointerCancel, t.pressId, input.mouseX, input.mouseY,
+                                  0.0'f32, 0.0'f32, 0.0'f32, input.pointerKind, 1'i32))
+    t.secondDown = false
     clearPress(t)
     t.lastX = input.mouseX
     t.lastY = input.mouseY
@@ -102,8 +126,12 @@ proc updateGestures*(t: var GestureTracker; input: UiInputState; dt: float32;
     t.panActive = false
     t.prevDist = 0.0'f32
     t.hasPrevDist = false
-    t.arena = initGestureArenaManager()
+    if t.arena == nil: t.arena = initGestureArenaManager()
+    resetArena(t.arena, 0'i32)
     t.arenaWinner = ""
+    for reg in t.externalMembers:
+      if reg.pointerId == 0'i32:
+        discard t.arena.add(0'i32, reg.member)
     let tr = addr t
     t.tapEntry = t.arena.add(0'i32, GestureArenaMember(id: "tap",
       onAccept: proc (p: int32) = (discard p; tr[].arenaWinner = "tap")))
@@ -143,16 +171,18 @@ proc updateGestures*(t: var GestureTracker; input: UiInputState; dt: float32;
                                     deltaX, deltaY, 0.0'f32, input.pointerKind))
 
   if input.pointerCount >= 2'i32:
+    t.secondDown = true
     let pinchDist = dist2(input.secondX, input.secondY, input.mouseX, input.mouseY)
     if t.hasPrevDist and t.prevDist > 0.001'f32:
       let factor = pinchDist / t.prevDist
       let target = if t.isDown and t.pressId.len > 0: t.pressId else: hitId
       if target.len > 0 and abs(factor - 1.0'f32) > ScaleEpsilon:
         events.add(makeGestureEvent(evScaleUpdate, target, input.mouseX, input.mouseY,
-                                    0.0'f32, 0.0'f32, factor, input.pointerKind))
+                                    0.0'f32, 0.0'f32, factor, input.pointerKind, 1'i32))
     t.prevDist = pinchDist
     t.hasPrevDist = true
   else:
+    t.secondDown = false
     t.prevDist = 0.0'f32
     t.hasPrevDist = false
 

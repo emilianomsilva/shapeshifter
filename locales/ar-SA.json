@@ -15,6 +15,7 @@
     "search.placeholder": "ابحث في ١٠٬٠٠٠ عنصر (UTF-8 / RTL)...",
     "search.clear": "مسح",
     "status.ready": "جاهز - بدون محرك ويب",
+    "state.loading": "جارٍ التحميل...",
     "files.selected": {
       "zero": "لا توجد عناصر محددة",
       "one": "عنصر واحد محدد",

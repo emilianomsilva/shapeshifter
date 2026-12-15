@@ -195,7 +195,10 @@ proc applyRetainedWidgetEvents*(nodes: openArray[InteractiveNode];
   for ei in 0 ..< initialLen:
     let ev = events[ei]
     if ev.kind == evOverlayOpen or ev.kind == evOverlayClose:
-      let id = ev.targetId
+      var id = ev.targetId
+      if id.len > 0 and id.endsWith(":label") and id notin retained:
+        let pref = id[0 ..< id.len - ":label".len]
+        if pref in retained: id = pref
       if id in retained:
         var st = retained[id]
         st.overlayOpenR = ev.kind == evOverlayOpen

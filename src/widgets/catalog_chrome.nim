@@ -45,34 +45,36 @@ proc appBar*(id: string; title = ""; leading: Widget = Widget(visible: false);
          styleNormal: sty, hasExplicitStyle: true, text: title, visible: true, children: ch)
 
 proc navigationBar*(id: string; labels: seq[string]; selectedIndex = 0'i32;
-                    theme = defaultDarkTheme()): Widget =
+                    theme = defaultDarkTheme();
+                    onEvent: proc (ev: UiEvent) {.closure.} = nil): Widget =
   requireWidgetId(id, "navigationBar")
   var btns: seq[Widget] = @[]
   for i, lab in labels:
     var tb = button(id & ":tab:" & $i, lab, "", selVariant(int32(i) == selectedIndex),
-                    theme = theme)
+                    onEvent = onEvent, theme = theme)
     tb.semRole = "tab"
     btns.add(tb)
   let sty = baseVisualStyle(theme, theme.bgElevated, theme.border, theme.textMain,
                             400'i32, 0.0'f32, 1.0'f32, 0.0'f32)
   Widget(id: id, kind: wkNavigationBar, fixedW: -1.0'f32, fixedH: -1.0'f32,
-         styleNormal: sty, hasExplicitStyle: true,
+         styleNormal: sty, hasExplicitStyle: true, onEvent: onEvent,
          hasTabSel: true, tabSel: selectedIndex, visible: true,
          children: @[row(id = id & ":row", gap = 4.0'f32, padding = padAll(6.0'f32), children = btns)])
 
 proc navigationRail*(id: string; labels: seq[string]; selectedIndex = 0'i32;
-                     fixedW = -1.0'f32; theme = defaultDarkTheme()): Widget =
+                     fixedW = -1.0'f32; theme = defaultDarkTheme();
+                     onEvent: proc (ev: UiEvent) {.closure.} = nil): Widget =
   requireWidgetId(id, "navigationRail")
   var btns: seq[Widget] = @[]
   for i, lab in labels:
     var tb = button(id & ":tab:" & $i, lab, "", navVariant(int32(i) == selectedIndex),
-                    theme = theme)
+                    onEvent = onEvent, theme = theme)
     tb.semRole = "tab"
     btns.add(tb)
   let sty = baseVisualStyle(theme, theme.bgElevated, theme.border, theme.textMain,
                             400'i32, 0.0'f32, 1.0'f32, 0.0'f32)
   Widget(id: id, kind: wkNavigationRail, fixedW: fixedW, fixedH: -1.0'f32,
-         styleNormal: sty, hasExplicitStyle: true,
+         styleNormal: sty, hasExplicitStyle: true, onEvent: onEvent,
          hasTabSel: true, tabSel: selectedIndex, visible: true,
          children: @[column(id = id & ":col", gap = 6.0'f32, padding = padAll(8.0'f32), children = btns)])
 

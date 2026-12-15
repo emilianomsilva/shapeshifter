@@ -1,7 +1,9 @@
 ## ValueNotifier + Snapshot-lite state hosts (parity Phase 9).
 ## Layer 2.5 (widgets): imports sibling widget modules only.
-## Children are preselected at construction time (pageView/tabView pattern),
-## so the reconciler/flex layers need no wkSnapshot changes.
+## `snapshotHost`/`snapshotString` preselect the active child at construction;
+## `SnapshotBinding` connects a `ValueNotifier` to a dirty/generation path so
+## the host can rebuild manually (or be polled by a frame loop) via
+## `takeDirty`. The loading label is i18n-first (`state.loading`).
 
 import ./[catalog, catalog_chrome, theme, widget_types]
 
@@ -9,6 +11,8 @@ type
   ValueNotifier*[T] = ref object
     value*: T
     listeners*: seq[proc (v: T) {.closure.}]
+    dirty*: bool ## set by setValue/updateValue; consumers clear via consumeDirty
+    generation*: int32 ## monotonic notification counter
 
   SnapshotKind* = enum
     skLoading
@@ -20,8 +24,14 @@ type
     data*: T
     error*: string
 
+  SnapshotBinding*[T] = ref object
+    notifier*: ValueNotifier[T]
+    snapshot*: Snapshot[T]
+    dirty*: bool
+    generation*: int32
+
 proc newValueNotifier*[T](initial: T): ValueNotifier[T] =
-  ValueNotifier[T](value: initial, listeners: @[])
+  ValueNotifier[T](value: initial, listeners: @[], dirty: false, generation: 0'i32)
 
 proc getValue*[T](n: ValueNotifier[T]): T {.inline.} =
   if n == nil: return
@@ -32,9 +42,17 @@ proc setValue*[T](n: ValueNotifier[T]; v: T) =
   ## listeners fire even when `v` equals the current value.
   if n == nil: return
   n.value = v
+  n.dirty = true
+  inc n.generation
   let ls = n.listeners # snapshot: listeners may (un)register during notify
   for listener in ls:
     if listener != nil: listener(v)
+
+proc consumeDirty*[T](n: ValueNotifier[T]): bool =
+  ## Returns and clears the dirty flag (frame-loop dirty path).
+  if n == nil: return false
+  result = n.dirty
+  n.dirty = false
 
 proc addListener*[T](n: ValueNotifier[T]; listener: proc (v: T) {.closure.}) =
   if n == nil or listener == nil: return
@@ -62,6 +80,33 @@ proc dataSnapshot*[T](data: T): Snapshot[T] =
 proc errorSnapshot*[T](message: string): Snapshot[T] =
   Snapshot[T](kind: skError, error: message)
 
+proc newSnapshotBinding*[T](n: ValueNotifier[T]): SnapshotBinding[T] =
+  ## Binds a ValueNotifier to snapshot state: listener updates the snapshot and
+  ## marks the binding dirty (generation increments) for rebuild loops.
+  result = SnapshotBinding[T](notifier: n, snapshot: loadingSnapshot[T](),
+                              dirty: true, generation: 0'i32)
+  if n != nil:
+    let b = result
+    n.addListener(proc (v: T) {.closure.} =
+      b.snapshot = dataSnapshot(v)
+      b.dirty = true
+      inc b.generation)
+
+proc takeDirty*[T](b: SnapshotBinding[T]): bool =
+  if b == nil: return false
+  result = b.dirty
+  b.dirty = false
+
+proc bindingSnapshot*[T](b: SnapshotBinding[T]): Snapshot[T] =
+  if b == nil: return loadingSnapshot[T]()
+  result = b.snapshot
+
+proc setBindingError*[T](b: SnapshotBinding[T]; message: string) =
+  if b == nil: return
+  b.snapshot = errorSnapshot[T](message)
+  b.dirty = true
+  inc b.generation
+
 proc snapshotHost*(id: string; kind: int32; loading: Widget;
                    content: Widget; error: Widget): Widget =
   ## wkSnapshot host with the active child preselected at construction:
@@ -84,7 +129,8 @@ proc snapshotString*(id: string; snap: Snapshot[string];
     ## AUDIT §5.2: animated indeterminate spinner + label (was static text).
     child = row(id = id & ":loadingrow", gap = 8.0'f32, children = @[
       progressCircular(id & ":spinner", 0.0'f32, indeterminate = true, size = 20.0'f32, theme = theme),
-      text(id = id & ":loading", text = "Loading...", theme = theme)])
+      text(id = id & ":loading", text = "Loading...", i18nKey = "state.loading",
+           theme = theme)])
     kindVal = 0'i32
   of skData:
     child = text(id = id & ":data", text = snap.data, theme = theme)

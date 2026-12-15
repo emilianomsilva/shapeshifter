@@ -198,11 +198,6 @@ type
     rangeLo*: float32         ## wkRangeSlider low thumb value
     rangeHi*: float32         ## wkRangeSlider high thumb value
     circular*: bool           ## wkProgress circular arc mode
-    dateY*: int32             ## wkDatePicker selected year
-    dateM*: int32             ## wkDatePicker selected month 1..12
-    dateD*: int32             ## wkDatePicker selected day 1..31
-    hour*: int32              ## wkTimePicker hour 0..23
-    minute*: int32            ## wkTimePicker minute 0..59
     snapKind*: int32          ## wkSnapshot: 0 loading, 1 data, 2 error
     skipFocus*: bool          ## focus traversal opt-out
     focusGroup*: string       ## wkFocusScope group id

@@ -10,7 +10,6 @@ import core/[animator, draw_builder, frame_step, gesture_recognizers, icon_fallb
 import backends/[font_config, font_stb, platform_native, render_backend, render_gl]
 import widgets/widgets
 import ./[bootstrap, icon_setup, native_popup_host, showcase_3d_ext]
-
 type
   ShowcaseApp = ref object
     screen: ScreenIR
@@ -46,13 +45,10 @@ type
     fpsSmooth: float32
     nativePop: NativePopup
     popupHost: NativePopupHost
-
 proc themeOf(app: ShowcaseApp): ThemeData =
   result = if app.useLight: defaultLightTheme() else: defaultDarkTheme()
-
 proc section(app: ShowcaseApp; id, title: string; body: seq[Widget]): Widget =
   showcaseSection(id, title, app.themeOf(), body)
-
 proc buildTree(app: ShowcaseApp): Widget =
   let th = app.themeOf()
   let stext = proc (id, t: string): Widget = text(id = id, text = t, theme = th)
@@ -288,6 +284,7 @@ proc stepShowcaseFrame(app: var ShowcaseApp; keyEv: TextInputEvent; clip: Clipbo
   let stepped = stepCoreFrameWithOverlays(app.screen, app.overlays, app.animator,
                                           app.input, keyEv, clip, dt, measure, winH, app.events)
   result = stepped.navHandled or stepped.formsChanged or stepped.viewportsChanged or stepped.consumedOverlay
+  applyRetainedWidgetEvents(app.screen.nodes, app.retained, app.events)
   syncRetainedState(app.screen.nodes, app.retained, app.input.hoveredId, dt)
   stepAnimations(app.animator, app.screen, app.input, app.overlays.openIds, dt)
   if hasActiveAnimations(app.animator):
@@ -328,8 +325,13 @@ proc stepShowcaseFrame(app: var ShowcaseApp; keyEv: TextInputEvent; clip: Clipbo
         app.statusText = "Popup item: " & tid[10 .. ^1]
         app.showPopup = false
         result = true
+    of evOverlayClose:
+      if ev.targetId == "dlg": app.showDialog = false
+      elif ev.targetId == "sheet": app.showSheet = false
+      elif ev.targetId == "popm": app.showPopup = false
+      result = true
     of evChange, evMouseEnter, evMouseLeave, evFocus, evBlur, evSubmit, evListSelect,
-       evOverlayOpen, evOverlayClose, evLinkClick, evTap, evDoubleTap, evLongPress,
+       evOverlayOpen, evLinkClick, evTap, evDoubleTap, evLongPress,
        evPanStart, evPanUpdate, evPanEnd, evScaleUpdate, evPointerMove, evPointerCancel:
       discard
   if app.events.len > 0:
