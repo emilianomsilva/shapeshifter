@@ -7,6 +7,7 @@
 ## Run via `nimble test_serve`.
 
 import std/[monotimes, net, os, osproc, streams, strutils, times]
+import ./repo_root_helper
 
 const
   CompileTimeoutMs = 120000
@@ -104,6 +105,7 @@ proc makeTempBase(): string =
     result = base & "_" & $n
 
 proc main() =
+  ensureRepoRoot()
   let tmpBase = makeTempBase()
   let root = tmpBase / "root"
   createDir(root / "sub")

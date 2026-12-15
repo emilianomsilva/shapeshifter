@@ -5,6 +5,7 @@
 
 import std/[tables, unicode]
 import shapeshifter
+import ./repo_root_helper
 
 const MainScreenJson = staticRead("./fixtures/main.ssir.json")
 
@@ -61,6 +62,7 @@ proc testUmbrellaSurface() =
   doAssert sizeof(TextMeasurer) > 0                          # i18n_types
 
 proc runPackageUmbrellaTests*() =
+  ensureRepoRoot()
   testUmbrellaWidgetTree()
   testUmbrellaBakedScreen()
   testUmbrellaSurface()

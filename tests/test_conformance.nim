@@ -10,6 +10,7 @@ import extractor/anchor_infer
 import ./mocks/mock_backends
 import ./[conformance_v2, conformance_v2_p12, conformance_v2_p13, conformance_v2_widgets, conformance_golden, conformance_vectors_motion, conformance_vectors_widgets, conformance_vectors_catalog, conformance_vectors_widget_events]
 import ./conformance_runner_helpers
+import ./repo_root_helper
 
 proc runAnchorSuite() =
   let suite = parseJson(readFile("spec/conformance/test_anchor_solver_v1.json"))
@@ -287,6 +288,7 @@ proc runVirtualListAndDrawSuite() =
   echo "  virtual_list_and_draw_v1 passed"
 
 proc main() =
+  ensureRepoRoot()
   echo "Running universal conformance suites..."
   var suiteCount = 0
   inc suiteCount; runAnchorSuite()

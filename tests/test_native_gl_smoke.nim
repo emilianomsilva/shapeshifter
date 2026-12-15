@@ -7,6 +7,7 @@ import contracts/[draw_cmd, events, geometry, nodes, scene_types]
 import core/[art2d, draw_builder, flex_solver, interaction, mesh3d_forms, scene2d, scene3d]
 import backends/[font_stb, gl_loader, platform_native, wayland_probe, render_gl, render_gl_3d, render_vulkan]
 import app/[desk_state, vault_state]
+import ./repo_root_helper
 
 const
   VaultIr = staticRead("./fixtures/media_vault_p11.ssir.json")
@@ -19,6 +20,7 @@ type
   GlReadPixelsProc = proc (x, y: GlInt; w, h: GlSizei; format, kind: GlEnum; data: pointer) {.cdecl.}
 
 proc main() =
+  ensureRepoRoot()
   let plat = initNativePlatform("AetherVault Zero-SDL2 Smoke", 1140'i32, 740'i32, 480'i32, 520'i32, hidden = true)
   defer: plat.destroy()
 
