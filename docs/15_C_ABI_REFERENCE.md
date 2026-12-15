@@ -82,7 +82,7 @@ the wire buffers.
 | 1..4 | `x, y, w, h` (text: `w=0, h=lineHeight`; path: points bbox) |
 | 5..8 | primary RGBA normalized 0..1 (fill/text/shadow/path fill/image tint) |
 | 9 | radius (rect/shadow) or `layerOpacity` (layerPush) |
-| 10 | blend (`SS_BLEND_*`) |
+| 10 | blend (`SS_BLEND_*`; meaningful for rect/image/path) |
 | 11 | `fontSize` (text) |
 | 12 | `borderWidth` (rect) |
 | 13 | `lineHeight` (text) |
@@ -128,7 +128,7 @@ h]`. Fields are separate string accessors (`ss_a11y_id`, `_parent`, `_name`,
   Call with `(NULL, 0)` or `(buf, 0)` to size first. `0` means empty string;
   negative means error. `ss_clipboard_get` additionally returns
   `SS_ERR_BAD_ARG` when `cap < 0`; other string/float accessors treat a
-  negative cap as no-write and still return the needed length.
+  negative cap as no-write and still return the needed byte/float count.
   `ss_drawcmd_text` returns `0` for a valid index whose command kind is
   neither `SS_DRAWCMD_TEXT` nor `SS_DRAWCMD_IMAGE` (it does not return
   `SS_ERR_BAD_ARG` for another kind); invalid indices return `SS_ERR_BAD_ARG`
