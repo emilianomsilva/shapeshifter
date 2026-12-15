@@ -31,7 +31,7 @@ Every command runs from inside the `shapeshifter/` project folder:
 | Command | Plain-English Meaning | When to Run It |
 |---|---|---|
 | `nimble extract` | Reads `ui/main.html` in invisible Chrome and generates `build/main.ssir.json`. | Whenever you edit `ui/main.html`. |
-| `nimble gate` | Runs the static audit, all 37 unit test suites, all 18 conformance suites, WASM ABI tests, template checks, and app compile checks. | After every change (your AI agent runs this automatically). |
+| `nimble gate` | Runs the static audit, all 42 unit test suites, all 18 conformance suites, WASM ABI tests, template checks, and app compile checks. | After every change (your AI agent runs this automatically). |
 | `nimble dev` | Extracts the UI, runs all tests, and opens your live native app window. | Day-to-day testing while building features. |
 | `nimble release` / `nimble release_tiny` | Builds your executable at `build/bin/shapeshifter_app`: full-font `release` is ~3.6 MiB (all four Inter weights); `release_tiny` is ~1.2 MB (explicit linker stripping and size flags). `nimble check_size` builds the tiny variant and asserts the 2.0 MB (2,000,000-byte) budget. | When you are ready to share or ship your app. |
 | `git status` | Shows which files changed so you can save a clean snapshot (`git commit`). | After each finished phase or feature. |

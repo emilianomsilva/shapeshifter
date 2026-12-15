@@ -47,7 +47,7 @@ Phases 13–20 are used by feature names and tests throughout the tree; this led
 
 | Phase | Theme | Landed Code / Spec |
 |---|---|---|
-| **13** | Flutter-style declarative widget layer + hybrid authoring | `src/widgets/*` (34 modules: constraints/flex/reconciler/catalog/theme/hydrate/hybrid mounts), `docs/13_FLUTTER_STYLE_WIDGET_SPEC.md`, `spec/ir_schema_v2.json` theme/widget fields, `ui/hybrid_widgets_p14.html` |
+| **13** | Flutter-style declarative widget layer + hybrid authoring | `src/widgets/*` (35 modules: constraints/flex/reconciler/catalog/theme/hydrate/hybrid mounts), `docs/13_FLUTTER_STYLE_WIDGET_SPEC.md`, `spec/ir_schema_v2.json` theme/widget fields, `ui/hybrid_widgets_p14.html` |
 | **14** | Dual Light/Dark theme parity & Chrome↔Widget 2D/3D parity | `themeTokens`/`lightThemeTokens` extraction (`cdp_scripts_widgets.nim`, `cdp_scripts_scene.nim`), `applyThemeToScreen`, `scene2dView`/`scene3dView`, procedural 3D forms (`mesh3d_forms.nim`), 2D pixel/vector/anime art (`art2d.nim`) |
 | **15** | DX & audit-backlog closure | Strict IR validator (`tools/extractor/ir_validator_strict*.nim`), fixture manifest/cross-checks, retained-state/kernel regressions and docs refresh from the retired 2026-12-13 audit backlog |
 | **16** | Widget forms/table catalog | `table`, `textArea`, `richText`, `radio`, `select`, `slider` constructors in `catalog.nim`; `core/widgets_table.nim`, `widgets_forms.nim`, `multiline_text.nim`, `rich_text.nim`; `spec/conformance/test_widget_forms_v1.json` |
