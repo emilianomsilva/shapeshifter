@@ -11,6 +11,7 @@ import extractor/[extractor_main, ir_validator]
 import ./extractor_cdp_support
 import ./mocks/mock_backends
 import ./extractor_cdp_helpers
+import ./repo_root_helper
 
 proc testStarterMainExtraction() =
   let outPath = "build/main.ssir.json"
@@ -316,6 +317,7 @@ proc testHybridWidgetRootThemeTokens() =
 
 
 proc runExtractorCdpTests*() =
+  ensureRepoRoot()
   let beforeProfiles = tempProfileNames()
   testBrowserDetectionLive()
   testStarterMainExtraction()

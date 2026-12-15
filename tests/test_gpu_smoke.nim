@@ -9,6 +9,7 @@ import contracts/[draw_cmd, events]
 import core/[anchor_solver, animator, draw_builder, flex_solver, i18n, ir_loader, overlay]
 import backends/[font_stb, gl_loader, platform_sdl, render_gl, render_software]
 import ./mocks/mock_backends
+import ./repo_root_helper
 
 const
   EmbeddedFont = staticRead("../src/vendor/fonts/Inter-Regular.ttf")
@@ -19,6 +20,7 @@ type
                            data: pointer) {.cdecl.}
 
 proc main() =
+  ensureRepoRoot()
   let showWindow = "--show" in commandLineParams()
   var screen = parseScreenIr(readFile("tests/fixtures/main.ssir.json"))
   resolveAnchors(screen, 1000.0'f32, 700.0'f32)

@@ -7,6 +7,7 @@ import std/[math, strutils, unicode]
 import contracts/[draw_cmd, events, style]
 import wasm/[shapeshifter_wasm]
 import ./wasm_api_helpers
+import ./repo_root_helper
 
 proc jsMapBody(src, constName: string): string =
   let marker = "const " & constName & " = Object.freeze({"
@@ -111,6 +112,7 @@ proc testKeyMappingAndSerialization() =
   doAssert int32(vals[7]) == 2'i32 and int32(vals[8]) == 1'i32
 
 proc runWasmApiTests*() =
+  ensureRepoRoot()
   verifyHostAbiConstants()
   testAbiErrors()
   testKeyMappingAndSerialization()

@@ -1,6 +1,7 @@
 ## Headless unit test aggregator executed by `nimble test` and `nimble gate`.
 ## Runs pure unit tests (no Chrome/GPU required); live CDP tests are in test_extractor_cdp.nim.
 
+import ./repo_root_helper
 import ./[test_contracts, test_ws_client, test_ir_and_anchor, test_ir_validator_strict,
           test_core_unit, test_motion_and_overlays, test_phase9_typography_bidi,
           test_phase9_showcase, test_flex_solver, test_native_os_p11,
@@ -15,6 +16,7 @@ import ./[test_contracts, test_ws_client, test_ir_and_anchor, test_ir_validator_
           test_direct_coverage_backends]
 
 proc main() =
+  ensureRepoRoot()
   runContractTests()
   runWsClientTests()
   runIrAndAnchorTests()

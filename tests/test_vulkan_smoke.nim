@@ -9,6 +9,7 @@ import core/[art2d, math3d, mesh3d_forms, scene3d]
 import backends/[font_stb, platform_native, render_backend, render_vulkan,
                   vulkan_shapes, vulkan_upload]
 import ./vulkan_smoke_helpers
+import ./repo_root_helper
 
 const
   EmbeddedFont = staticRead("../src/vendor/fonts/Inter-Regular.ttf")
@@ -50,6 +51,7 @@ proc testAtlasDirtyRectMerge() =
   doAssert up.dirtyRects.len == 0
 
 proc main() =
+  ensureRepoRoot()
   doAssert parseGpuBackend("vulkan") == gbVulkan
   doAssert parseGpuBackend("VK") == gbVulkan
   doAssert parseGpuBackend("gl") == gbOpenGl
