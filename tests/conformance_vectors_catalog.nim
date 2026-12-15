@@ -216,7 +216,8 @@ proc runCatalogVectorExtensions*(rootDoc: JsonNode) =
   doAssert dispatchEvents(router, @[UiEvent(kind: evClick,
     targetId: clickDay["id"].getStr(), rowIndex: NoRow)]) == 1
   doAssert pickerEvs.len == 1 and pickerEvs[0].kind == evChange and
-    pickerEvs[0].targetId == dpSpec["id"].getStr()
+    pickerEvs[0].targetId == dpSpec["id"].getStr() and
+    pickerEvs[0].rowIndex == int32(clickDay["expectedRow"].getInt())
   let clickMin = pc["clickMinute"]
   pickerEvs.setLen(0)
   doAssert dispatchEvents(router, @[UiEvent(kind: evClick,

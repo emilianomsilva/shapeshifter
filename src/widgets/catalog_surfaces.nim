@@ -125,6 +125,17 @@ func firstWeekday*(year: int32; month: int32): int32 =
            j div 4'i32 + 5'i32 * j) mod 7'i32
   (h + 6'i32) mod 7'i32
 
+proc makeDateDayCallback(pickerId: string; dayVal: int32;
+                         cb: proc (ev: UiEvent) {.closure.}): proc () {.closure.} =
+  ## Per-day closure factory: captures fresh values per button so each day
+  ## reports its own day (not the loop's final value).
+  if cb == nil: return nil
+  let pid = pickerId
+  let day = dayVal
+  let cbRef = cb
+  result = proc () {.closure.} =
+    cbRef(UiEvent(kind: evChange, targetId: pid, rowIndex: day))
+
 proc datePicker*(id: string; year: int32; month: int32; day: int32;
                  theme = defaultDarkTheme();
                  onEvent: proc (ev: UiEvent) {.closure.} = nil): Widget =
@@ -146,14 +157,9 @@ proc datePicker*(id: string; year: int32; month: int32; day: int32;
     cur.add(sizedBox(36.0'f32, 28.0'f32))
   for d in 1'i32 .. dim:
     ## AUDIT bug #13: tight cell padding (button defaults left 4px of text).
-    let dayVal = d
-    let dayCb = onEvent
-    let pickerId = id
     var dayBtn = button(id & ":day:" & $d, $d, "", selVariant(d == dSel),
                         fixedW = 36.0'f32, fixedH = 28.0'f32,
-                        onPress = (if dayCb != nil:
-                                     proc () {.closure.} = dayCb(UiEvent(kind: evChange, targetId: pickerId, rowIndex: dayVal))
-                                   else: nil),
+                        onPress = makeDateDayCallback(id, d, onEvent),
                         theme = theme)
     let cellPad = padAll(2.0'f32)
     dayBtn.styleNormal.padding = cellPad

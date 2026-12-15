@@ -1032,7 +1032,8 @@
     "expectedTimeValue": "09:05",
     "expectedLeapDayId": "dp:day:29",
     "clickDay": {
-      "id": "dp:day:15"
+      "id": "dp:day:15",
+      "expectedRow": 15
     },
     "clickMinute": {
       "id": "tp:min:15",
