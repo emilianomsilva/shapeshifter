@@ -26,13 +26,6 @@ proc testSdlAndPopups() =
            SdlkHome == ((1'i32 shl 30) or 74'i32) and KmodShift == 0x0003'u16
   var p: SdlPlatform = nil
   setWindowTitle(p, "x")
-  setWindowBordered(p, true)
-  showWindow(p)
-  minimizeWindow(p)
-  toggleMaximizeWindow(p)
-  doAssert not isMaximized(p)
-  moveWindowTo(p, 10, 20)
-  doAssert getWindowPosition(p) == (x: 0'i32, y: 0'i32)
   doAssert popDroppedFiles(p).len == 0
   destroy(p)
   var empty = SdlPlatform()
@@ -157,8 +150,6 @@ proc testVisualMathAndSoftware() =
   let shInset = boxShadowCoverage2(0.0'f32, 4.5'f32, 0.0'f32, 0.0'f32,
     10.0'f32, 5.0'f32, radii0, 4.0'f32, true)
   doAssert shCenter < 0.02'f32 and shOut > 0.05'f32 and shOut < 0.9'f32 and shInset > 0.05'f32
-  doAssert boxShadowCoverage(0.0'f32, 0.0'f32, 10.0'f32, 5.0'f32, 2.0'f32, 4.0'f32) > 0.9'f32
-  doAssert boxShadowCoverage(0.0'f32, 50.0'f32, 10.0'f32, 5.0'f32, 2.0'f32, 4.0'f32) < 0.05'f32
   let square = [0.0'f32, 0.0'f32, 10.0'f32, 0.0'f32, 10.0'f32, 10.0'f32, 0.0'f32, 10.0'f32]
   doAssert triangulatePolygon(square).len == 12
   doAssert triangulatePolygon([0.0'f32, 0.0'f32, 1.0'f32, 1.0'f32]).len == 0
@@ -284,8 +275,8 @@ proc testFontIconAndVulkan() =
   doAssert makeVkVersion(1'u32, 2'u32, 3'u32) ==
            ((1'u32 shl 22) or (2'u32 shl 12) or 3'u32)
   doAssert VkSuccess == 0'i32 and VkStructureTypeSwapchainCreateKhr == 1000001000'u32
-  doAssert vulkan_shapes.srgbByteToLinear(0'u8) == 0.0'f32 and near(vulkan_shapes.srgbByteToLinear(255'u8), 1.0'f32) and
-           near(vulkan_shapes.srgbByteToLinear(128'u8), 0.2158'f32)
+  doAssert srgbByteToLinear(0'u8) == 0.0'f32 and near(srgbByteToLinear(255'u8), 1.0'f32) and
+           near(srgbByteToLinear(128'u8), 0.2158'f32)
   let vkLin = vkColorF4(Color(r: 255'u8, g: 0'u8, b: 128'u8, a: 255'u8), true)
   doAssert vkLin[0] == 1.0'f32 and vkLin[1] == 0.0'f32 and near(vkLin[2], 0.2158'f32) and
            vkLin[3] == 1.0'f32

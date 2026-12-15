@@ -84,7 +84,7 @@ shapeshifter/
 │   ├── widgets/                   # Layer 2.5: declarative widgets (34 files: constraints, widget_types, theme/theme_ext,
 │   │                              # flex_layout/flex_leaf/flex_layout_ext, reconciler*/event_router/scope, catalog*/catalog_{chrome,media,icons,surfaces},
 │   │                              # scroll_widgets/gesture_dispatch/animation/navigator/notifier/semantics_widgets/document_widget/ir_hydrate, widgets*)
-│   ├── backends/                  # Layer 3: swappable OS/GPU adapters (ONLY C FFI layer; 74 files:
+│   ├── backends/                  # Layer 3: swappable OS/GPU adapters (ONLY C FFI layer; 97 files:
 │   │                              # platform_{sdl,native,x11,wayland,win32,cocoa,wayland_win,x11_*,*_popup}, render_{gl,gl_3d,software,vulkan,backend},
 │   │                              # font_{stb,ft_hinter,harfbuzz (wired via bootstrap unless SHAPESHIFTER_HARFBUZZ=0),system,config,metrics/fac*}, wayland_{abi,load,descriptors,clipboard,probe,popup,text_input}, ...)
 │   ├── cli/                       # Unified CLI: shapeshifter_cli.nim (extract|validate|build|check -nim)
