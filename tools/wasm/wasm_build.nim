@@ -2,21 +2,37 @@
 ## Compiles a Nim module to a wasm32-wasi reactor .wasm via clang + wasi-libc:
 ##   nim c --cc:clang --os:linux --cpu:wasm32 --threads:off --mm:orc ...
 ## Environment overrides (machine-specific, never in nim.cfg):
-##   SS_WASM_SYSROOT     WASI sysroot (has include/stdio.h).
-##                       Default search: /opt/wasi-sdk/share/wasi-sysroot,
-##                       /usr/share/wasi-sysroot, /usr/lib/wasm32-wasi.
+##   SS_WASM_SYSROOT     WASI sysroot (has include/stdio.h and libc.a).
+##                       Default search: $WASI_SDK_PATH/share/wasi-sysroot,
+##                       /opt/wasi-sdk/share/wasi-sysroot,
+##                       /usr/share/wasi-sysroot, then Debian/Ubuntu split
+##                       dirs (override with SS_WASM_WASI_LIB_DIR /
+##                       SS_WASM_WASI_INC_DIR if non-standard).
 ##   SS_WASM_CLANG       clang executable (default "clang").
 ##   SS_WASM_LD_DIR      dir prepended to PATH (must provide wasm-ld-19 shim
 ##                       to wasm-ld on Debian/Ubuntu, where clang seeks the
 ##                       versioned linker name from its own prefix).
 ##   SS_WASM_RESOURCE_DIR  clang -resource-dir override (Debian builtin libs).
+##   SS_WASM_BUILD_TIMEOUT_MS  nim compile timeout in ms (default 300000).
+## Non-comment flags are read from tools/wasm/nim_wasm.cfg (single source of
+## the load-bearing wasm flags); sysroot/clang/passC/passL are added here.
+## All relative input/output paths resolve against the repository root.
 ## Usage: wasm_build module=<entry.nim> out=<out.wasm> exports=<a,b,...>
 ##        [nimcache=<dir>] [outdir=<dir>]
 
-import std/[os, osproc, strutils, tables]
+import std/[monotimes, os, osproc, streams, strutils, tables, times]
+
+const
+  ProbeTimeoutMs = 15000
+  DefaultBuildTimeoutMs = 300000
 
 proc envOr(name: string; fallback = ""): string =
   result = getEnv(name, fallback)
+
+proc resolvePath(root, path: string): string =
+  if path.len == 0: return ""
+  if isAbsolute(path): normalizedPath(path)
+  else: normalizedPath(root / path)
 
 proc findRepoRoot(): string =
   ## Repo root = nearest ancestor holding nim.cfg (the strict compiler policy).
@@ -42,33 +58,65 @@ proc strictFlagsFromCfg(cfgPath: string): seq[string] =
              "--experimental:strictFuncs"]:
       if s notin Taken: result.add(s)
 
-proc findSysroot(): string =
+proc wasmFlagsFromCfg(cfgPath: string): seq[string] =
+  ## Consume the human-readable mirror so its flags cannot drift from the
+  ## builder command line. `--cc:` is injected from SS_WASM_CLANG separately.
+  for line in splitLines(readFile(cfgPath)):
+    let s = line.strip()
+    if s.len == 0 or s.startsWith("#") or s.startsWith("--cc:"): continue
+    result.add(s)
+
+proc runCapture(command: string; args: openArray[string];
+                timeoutMs: int): tuple[output: string; code: int; timedOut: bool] =
+  let started = getMonoTime()
+  var p: Process
+  try:
+    p = startProcess(command, args = args, options = {poUsePath, poStdErrToStdOut})
+  except CatchableError:
+    return ("", -1, false)
+  try:
+    let code = p.waitForExit(timeoutMs)
+    result.timedOut = inMilliseconds(getMonoTime() - started) >= int64(timeoutMs) and
+                      code != 0
+    result.output = p.outputStream.readAll()
+    result.code = code
+  except CatchableError:
+    result = ("", -1, false)
+  finally:
+    try:
+      p.close()
+    except CatchableError:
+      discard
+
+proc clangVersionStamp(clang: string): string =
+  let res = runCapture(clang, ["--version"], ProbeTimeoutMs)
+  if res.code != 0: return ""
+  result = res.output.strip()
+
+proc findSysroot(repoRoot: string): string =
   var candidates: seq[string] = @[]
   let fromEnv = envOr("SS_WASM_SYSROOT")
-  if fromEnv.len > 0: candidates.add(fromEnv)
+  if fromEnv.len > 0: candidates.add(resolvePath(repoRoot, fromEnv))
+  let sdk = envOr("WASI_SDK_PATH")
+  if sdk.len > 0: candidates.add(resolvePath(repoRoot, sdk) / "share" / "wasi-sysroot")
   candidates.add("/opt/wasi-sdk/share/wasi-sysroot")
   candidates.add("/usr/share/wasi-sysroot")
-  candidates.add("/usr/lib/wasm32-wasi")
   for cand in candidates:
-    if cand.len > 0 and fileExists(cand / "include" / "stdio.h"):
+    if cand.len > 0 and fileExists(cand / "include" / "stdio.h") and
+       (fileExists(cand / "lib" / "wasm32-wasi" / "libc.a") or
+        fileExists(cand / "lib" / "libc.a")):
       return cand
   result = ""
 
-proc clangVersionStamp(clang: string): string =
-  try:
-    result = execProcess(clang, args = ["--version"], options = {poUsePath}).strip()
-  except CatchableError:
-    result = ""
-
-proc assembleDebianSysroot(clangVer: string): string =
+proc assembleDebianSysroot(repoRoot, clangVer: string): string =
   ## Debian/Ubuntu wasi-libc splits the sysroot (/usr/lib/wasm32-wasi for
   ## libs, /usr/include/wasm32-wasi for headers). Assemble a conventional
   ## sysroot tree of symlinks under build/wasm-sysroot (keyed on clang --version).
-  let libDir = "/usr/lib/wasm32-wasi"
-  let incDir = "/usr/include/wasm32-wasi"
+  let libDir = resolvePath(repoRoot, envOr("SS_WASM_WASI_LIB_DIR", "/usr/lib/wasm32-wasi"))
+  let incDir = resolvePath(repoRoot, envOr("SS_WASM_WASI_INC_DIR", "/usr/include/wasm32-wasi"))
   if not fileExists(libDir / "libc.a") or not fileExists(incDir / "stdio.h"):
     return ""
-  result = "build/wasm-sysroot"
+  result = repoRoot / "build" / "wasm-sysroot"
   let stampPath = result / ".clang-version"
   if fileExists(result / "include" / "stdio.h") and
      fileExists(result / "lib" / "libc.a") and
@@ -95,7 +143,11 @@ proc clangMajor(clang: string): string =
       return clean.split('.')[0]
   result = ""
 
-proc ensureLdShim(clang: string) =
+proc prependPath(dir: string) =
+  if dir.len == 0: return
+  putEnv("PATH", dir & $PathSep & getEnv("PATH"))
+
+proc ensureLdShim(repoRoot, clang: string) =
   ## clang seeks wasm-ld-<major> next to itself; when only an unversioned
   ## wasm-ld is on PATH (or extracted), provide the versioned shim name.
   let wasmLd = findExe("wasm-ld")
@@ -107,22 +159,22 @@ proc ensureLdShim(clang: string) =
   let shimName = "wasm-ld-" & major
   if findExe(shimName).len > 0:
     return
-  let shimDir = "build/wasm-ld-shim"
+  let shimDir = repoRoot / "build" / "wasm-ld-shim"
   createDir(shimDir)
   let shimPath = shimDir / shimName
   if not fileExists(shimPath):
     createSymlink(absolutePath(wasmLd), shimPath)
-  putEnv("PATH", absolutePath(shimDir) & ":" & getEnv("PATH"))
+  prependPath(shimDir)
 
-proc findResourceDir(clang: string): string =
+proc findResourceDir(repoRoot, clang: string): string =
   ## Returns a -resource-dir override when clang's default resource tree
   ## lacks the wasm32 builtins archive (Debian splits it into
   ## libclang-rt-<n>-dev-wasm32 under lib/wasi/). Assembles a merged tree of
   ## symlinks under build/clang-resource (idempotent). "" = not needed.
-  let (printed, code) = execCmdEx(clang & " -print-resource-dir")
-  if code != 0:
+  let probe = runCapture(clang, ["-print-resource-dir"], ProbeTimeoutMs)
+  if probe.code != 0:
     return ""
-  let res = printed.strip(chars = {'\n', '\r', ' '})
+  let res = probe.output.strip()
   if res.len == 0:
     return ""
   if fileExists(res / "lib" / "wasm32-unknown-wasi" / "libclang_rt.builtins.a"):
@@ -130,10 +182,12 @@ proc findResourceDir(clang: string): string =
   let builtins = res / "lib" / "wasi" / "libclang_rt.builtins-wasm32.a"
   if not fileExists(builtins):
     return ""
-  result = "build/clang-resource"
+  result = repoRoot / "build" / "clang-resource"
   if fileExists(result / "lib" / "wasm32-unknown-wasi" / "libclang_rt.builtins.a") and
      fileExists(result / "include" / "stddef.h"):
     return result
+  if dirExists(result):
+    removeDir(result)
   createDir(result / "lib" / "wasm32-unknown-wasi")
   createSymlink(absolutePath(res / "include"), result / "include")
   if dirExists(res / "share"):
@@ -159,66 +213,150 @@ proc parseArgs(): Table[string, string] =
     if eq > 0:
       result[arg[0 ..< eq]] = arg[eq + 1 .. ^1]
 
+proc discoverExportcNames(moduleFile: string): seq[string] =
+  ## Collect `proc name*... {.exportc.}` declarations from the entry module so
+  ## the handwritten exports= list cannot silently omit new ABI symbols.
+  if not fileExists(moduleFile):
+    return @[]
+  var text = ""
+  try:
+    text = readFile(moduleFile)
+  except CatchableError:
+    return @[]
+  var pending = ""
+  for line in text.splitLines():
+    let s = line.strip()
+    if s.startsWith("proc "):
+      pending = s
+    elif pending.len > 0:
+      pending.add(" " & s)
+    else:
+      continue
+    if "{.exportc.}" in pending:
+      let rest = pending[5 .. ^1]
+      var name = ""
+      for ch in rest:
+        if ch in {'(', '*', ':', ' ', '\t', '['}: break
+        name.add(ch)
+      if name.len > 0 and name notin result:
+        result.add(name)
+      pending = ""
+    elif "=" in s:
+      pending = ""
+
+proc parseTimeoutMs(): int =
+  let raw = envOr("SS_WASM_BUILD_TIMEOUT_MS")
+  if raw.len == 0:
+    return DefaultBuildTimeoutMs
+  try:
+    result = parseInt(raw)
+  except CatchableError:
+    result = DefaultBuildTimeoutMs
+  if result < 1000:
+    result = 1000
+
 proc main() =
-  let args = parseArgs()
-  let modulePath = args.getOrDefault("module")
-  let outPath = args.getOrDefault("out")
-  let exportsCsv = args.getOrDefault("exports")
-  if modulePath.len == 0 or outPath.len == 0 or exportsCsv.len == 0:
-    stderr.writeLine("wasm_build: usage: wasm_build module=<entry.nim> out=<out.wasm> exports=<a,b,...>")
-    quit(1)
-  var sysroot = findSysroot()
-  if sysroot.len == 0:
-    sysroot = assembleDebianSysroot(clangVersionStamp(clang))
-  if sysroot.len == 0:
-    stderr.writeLine("wasm_build: no WASI sysroot found (set SS_WASM_SYSROOT); see ADR-010")
-    quit(1)
-  let clang = envOr("SS_WASM_CLANG", "clang")
-  let ldDir = envOr("SS_WASM_LD_DIR")
-  if ldDir.len > 0:
-    putEnv("PATH", ldDir & ":" & getEnv("PATH"))
-  else:
-    ensureLdShim(clang)
-  var resourceDir = envOr("SS_WASM_RESOURCE_DIR")
-  if resourceDir.len == 0:
-    resourceDir = findResourceDir(clang)
-  let resourceFlag = if resourceDir.len > 0: " -resource-dir=" & resourceDir else: ""
-  var exportFlags = ""
-  for name in exportsCsv.split(','):
-    let trimmed = name.strip()
-    if trimmed.len > 0:
-      exportFlags.add(" -Wl,--export=" & trimmed)
-  let nimcache = args.getOrDefault("nimcache", "build/wasm-nimcache")
-  let outDir = args.getOrDefault("outdir", "build/wasm")
-  createDir(outDir)
-  createDir(nimcache)
-  let passC = "--target=wasm32-wasi --sysroot=" & sysroot & resourceFlag &
-    " -D_WASI_EMULATED_MMAN -D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_GETPID"
-  let passL = "--target=wasm32-wasi --sysroot=" & sysroot & resourceFlag &
-    " -mexec-model=reactor -Wl,--no-entry -Wl,-z,stack-size=8388608" & exportFlags &
-    " -lwasi-emulated-mman -lwasi-emulated-signal -lsetjmp"
-  # -d:nimAllocPagesViaMalloc: ORC page allocator via libc malloc. The posix
-  # mmap path assumes page-aligned arenas; wasi-libc emulated-mman returns
-  # malloc-aligned pointers, which corrupts the heap (proven: alloc trap).
-  # Argv-array spawn (no shell): paths containing spaces/quotes stay safe.
   let repoRoot = findRepoRoot()
   if repoRoot.len == 0:
     stderr.writeLine("wasm_build: nim.cfg not found (run from the repository root; " &
       "the strict compiler policy is mandatory)")
     quit(1)
-  var nimArgs: seq[string] = @["c", "--cc:" & clang,
-    "--os:linux", "--cpu:wasm32", "--threads:off", "--mm:orc",
-    "-d:nimAllocPagesViaMalloc", "--nimcache:" & nimcache,
-    "--outdir:" & outDir, "--passC:" & passC, "--passL:" & passL,
-    "-o:" & outPath]
+  let args = parseArgs()
+  let moduleArg = args.getOrDefault("module")
+  let outArg = args.getOrDefault("out")
+  let exportsCsv = args.getOrDefault("exports")
+  if moduleArg.len == 0 or outArg.len == 0:
+    stderr.writeLine("wasm_build: usage: wasm_build module=<entry.nim> out=<out.wasm> exports=<a,b,...>")
+    quit(1)
+  let modulePath = resolvePath(repoRoot, moduleArg)
+  let outPath = resolvePath(repoRoot, outArg)
+  let outDir = resolvePath(repoRoot, args.getOrDefault("outdir", "build/wasm"))
+  let nimcache = resolvePath(repoRoot, args.getOrDefault("nimcache", "build/wasm-nimcache"))
+  let cfgPath = repoRoot / "tools" / "wasm" / "nim_wasm.cfg"
+  if not fileExists(cfgPath):
+    stderr.writeLine("wasm_build: missing ", cfgPath)
+    quit(1)
+  let clang = envOr("SS_WASM_CLANG", "clang")
+  var sysroot = findSysroot(repoRoot)
+  if sysroot.len == 0:
+    sysroot = assembleDebianSysroot(repoRoot, clangVersionStamp(clang))
+  if sysroot.len == 0:
+    stderr.writeLine("wasm_build: no WASI sysroot found (set SS_WASM_SYSROOT); see ADR-010")
+    quit(1)
+  let ldDir = envOr("SS_WASM_LD_DIR")
+  if ldDir.len > 0:
+    prependPath(resolvePath(repoRoot, ldDir))
+  else:
+    ensureLdShim(repoRoot, clang)
+  var resourceDir = envOr("SS_WASM_RESOURCE_DIR")
+  if resourceDir.len > 0:
+    resourceDir = resolvePath(repoRoot, resourceDir)
+  else:
+    resourceDir = findResourceDir(repoRoot, clang)
+  let resourceFlag = if resourceDir.len > 0: " -resource-dir=" & resourceDir else: ""
+  var exportNames: seq[string] = @[]
+  for name in exportsCsv.split(','):
+    let trimmed = name.strip()
+    if trimmed.len > 0 and trimmed notin exportNames:
+      exportNames.add(trimmed)
+  var added: seq[string] = @[]
+  for name in discoverExportcNames(modulePath):
+    if name notin exportNames:
+      exportNames.add(name)
+      added.add(name)
+  if exportNames.len == 0:
+    stderr.writeLine("wasm_build: no exports found (pass exports=<a,b,...>)")
+    quit(1)
+  if added.len > 0:
+    echo "wasm_build: discovered {.exportc.} exports: ", added.join(",")
+  var exportFlags = ""
+  for name in exportNames:
+    exportFlags.add(" -Wl,--export=" & name)
+  let passC = "--target=wasm32-wasi --sysroot=" & sysroot & resourceFlag &
+    " -D_WASI_EMULATED_MMAN -D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_GETPID"
+  let passL = "--target=wasm32-wasi --sysroot=" & sysroot & resourceFlag &
+    " -mexec-model=reactor -Wl,--no-entry -Wl,-z,stack-size=8388608" & exportFlags &
+    " -lwasi-emulated-mman -lwasi-emulated-signal -lsetjmp"
+  createDir(outDir)
+  createDir(parentDir(outPath))
+  createDir(nimcache)
+  var nimArgs: seq[string] = @["c", "--cc:clang"]
+  if clang != "clang":
+    nimArgs.add("--clang.exe:" & clang)
+  nimArgs.add(wasmFlagsFromCfg(cfgPath))
+  nimArgs.add("--nimcache:" & nimcache)
+  nimArgs.add("--outdir:" & outDir)
+  nimArgs.add("--passC:" & passC)
+  nimArgs.add("--passL:" & passL)
+  nimArgs.add("-o:" & outPath)
   nimArgs.add(strictFlagsFromCfg(repoRoot / "nim.cfg"))
   nimArgs.add("--path:" & (repoRoot / "src"))
   nimArgs.add("--path:" & (repoRoot / "tools"))
   nimArgs.add("--path:" & (repoRoot / "tests"))
   nimArgs.add(modulePath)
   echo "wasm_build: nim ", nimArgs.join(" ")
-  let procHandle = startProcess("nim", args = nimArgs, options = {poParentStreams, poUsePath})
-  let code = procHandle.waitForExit()
+  let timeoutMs = parseTimeoutMs()
+  let started = getMonoTime()
+  var procHandle: Process
+  try:
+    procHandle = startProcess("nim", workingDir = repoRoot, args = nimArgs,
+                              options = {poParentStreams, poUsePath})
+  except CatchableError as e:
+    stderr.writeLine("wasm_build: failed to start nim: " & e.msg)
+    quit(1)
+  var code = -1
+  var timedOut = false
+  try:
+    code = procHandle.waitForExit(timeoutMs)
+    timedOut = inMilliseconds(getMonoTime() - started) >= int64(timeoutMs) and code != 0
+  finally:
+    try:
+      procHandle.close()
+    except CatchableError:
+      discard
+  if timedOut:
+    stderr.writeLine("wasm_build: nim build timed out after " & $timeoutMs & " ms")
+    quit(124)
   if code != 0:
     stderr.writeLine("wasm_build: FAILED (exit " & $code & ")")
     quit(code)

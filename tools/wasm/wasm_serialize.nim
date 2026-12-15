@@ -1,8 +1,18 @@
 ## WASM ABI serialization helpers (ADR-010 Phase C): byte/float buffer
-## copies, KeyAction code mapping, and DrawCmd -> float[36] layout.
+## copies, KeyAction code mapping, and DrawCmd/UiEvent/A11y float layouts.
 ## Layer: tools/wasm engine support; imports contracts ONLY (+ std).
+##
+## Numeric wire strides (mirrored in tools/wasm/host/host.js `ABI`):
+##   SsCmdFloats  = 36  (cmd -> float[36], see shapeshifter_wasm.nim layout)
+##   SsEventFloats = 9  (event -> float[9], see serializeEvent)
+##   SsA11yFloats = 10  (a11y node -> float[10], see shapeshifter_wasm.nim)
 
-import contracts/[draw_cmd, events, geometry]
+import contracts/[draw_cmd, events, geometry, os_types]
+
+const
+  SsCmdFloats* = 36'i32
+  SsEventFloats* = 9'i32
+  SsA11yFloats* = 10'i32
 
 proc copyBytes*(p: ptr uint8; len: int32): string =
   result = newString(max(0, len.int))
@@ -22,19 +32,19 @@ proc writeBytes*(p: ptr uint8; cap: int32; s: string): int32 =
 proc norm*(v: uint8): float32 {.inline.} =
   float32(v) / 255.0'f32
 
-proc setColor(vals: var array[36, float32]; off: int; c: Color) =
+proc setColor(vals: var array[SsCmdFloats.int, float32]; off: int; c: Color) =
   vals[off] = norm(c.r)
   vals[off + 1] = norm(c.g)
   vals[off + 2] = norm(c.b)
   vals[off + 3] = norm(c.a)
 
-proc setRect(vals: var array[36, float32]; r: Rect) =
+proc setRect(vals: var array[SsCmdFloats.int, float32]; r: Rect) =
   vals[1] = r.x
   vals[2] = r.y
   vals[3] = r.w
   vals[4] = r.h
 
-proc serializeCmd*(cmd: DrawCmd; vals: var array[36, float32]) =
+proc serializeCmd*(cmd: DrawCmd; vals: var array[SsCmdFloats.int, float32]) =
   vals[0] = float32(int32(cmd.kind))
   vals[10] = float32(cmd.blend)
   case cmd.kind
@@ -108,24 +118,41 @@ proc serializeCmd*(cmd: DrawCmd; vals: var array[36, float32]) =
       vals[4] = maxY - minY
 
 proc keyActionFromCode*(code: int32): KeyAction =
-  if code == 1'i32: kaBackspace
-  elif code == 2'i32: kaDelete
-  elif code == 3'i32: kaLeft
-  elif code == 4'i32: kaRight
-  elif code == 5'i32: kaUp
-  elif code == 6'i32: kaDown
-  elif code == 7'i32: kaHome
-  elif code == 8'i32: kaEnd
-  elif code == 9'i32: kaEnter
-  elif code == 10'i32: kaTab
-  elif code == 11'i32: kaEscape
-  elif code == 12'i32: kaCopy
-  elif code == 13'i32: kaCut
-  elif code == 14'i32: kaPaste
-  elif code == 15'i32: kaSelectAll
-  elif code == 16'i32: kaUndo
-  elif code == 17'i32: kaRedo
-  else: kaNone
+  ## Maps the wire integer to the contract KeyAction ordinal. Unknown codes
+  ## map to kaNone (ss_key rejects them with SsErrBadArg before queueing).
+  for ka in KeyAction.low .. KeyAction.high:
+    if int32(ord(ka)) == code:
+      return ka
+  result = kaNone
+
+proc serializeEvent*(ev: UiEvent; vals: var array[SsEventFloats.int, float32]) =
+  ## Layout: 0 kind, 1 rowIndex, 2 px, 3 py, 4 deltaX, 5 deltaY,
+  ## 6 scaleFactor, 7 pointerId, 8 pointerKind.
+  vals[0] = float32(int32(ev.kind))
+  vals[1] = float32(ev.rowIndex)
+  vals[2] = ev.px
+  vals[3] = ev.py
+  vals[4] = ev.deltaX
+  vals[5] = ev.deltaY
+  vals[6] = ev.scaleFactor
+  vals[7] = float32(ev.pointerId)
+  vals[8] = float32(ev.pointerKind)
+
+proc serializeA11y*(role: A11yRole; focusable, focused, disabled, expanded,
+                    hidden: bool; x, y, w, h: float32;
+                    vals: var array[SsA11yFloats.int, float32]) =
+  ## Layout: 0 role, 1 focusable01, 2 focused01, 3 disabled01, 4 expanded01,
+  ## 5 hidden01, 6 x, 7 y, 8 w, 9 h.
+  vals[0] = float32(int32(ord(role)))
+  vals[1] = if focusable: 1.0'f32 else: 0.0'f32
+  vals[2] = if focused: 1.0'f32 else: 0.0'f32
+  vals[3] = if disabled: 1.0'f32 else: 0.0'f32
+  vals[4] = if expanded: 1.0'f32 else: 0.0'f32
+  vals[5] = if hidden: 1.0'f32 else: 0.0'f32
+  vals[6] = x
+  vals[7] = y
+  vals[8] = w
+  vals[9] = h
 
 proc cmdTextPayload*(cmd: DrawCmd): string =
   case cmd.kind
