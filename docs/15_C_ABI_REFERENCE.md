@@ -129,51 +129,72 @@ h]`. Fields are separate string accessors (`ss_a11y_id`, `_parent`, `_name`,
   negative means error. `ss_clipboard_get` additionally returns
   `SS_ERR_BAD_ARG` when `cap < 0`; other string/float accessors treat a
   negative cap as no-write and still return the needed length.
+  `ss_drawcmd_text` returns `0` for a valid index whose command kind is
+  neither `SS_DRAWCMD_TEXT` nor `SS_DRAWCMD_IMAGE` (it does not return
+  `SS_ERR_BAD_ARG` for another kind); invalid indices return `SS_ERR_BAD_ARG`
+  for all accessors, and a wrong command kind for `ss_drawcmd_path` or
+  `ss_drawcmd_grad` also returns `SS_ERR_BAD_ARG`.
 - **Float buffers**: accessors write `min(cap, needed)` floats when
   `buf != NULL && cap > 0`; `ss_drawcmd_at`, `ss_event_at`, and `ss_a11y_at`
   always return their fixed stride; `ss_drawcmd_path` and `ss_drawcmd_grad`
-  return the actual float count.
+  return the actual float count and return `SS_ERR_BAD_ARG` for a wrong
+  command kind.
 - **Input buffers**: borrowed only for the call; the engine copies them.
   `NULL` input pointers are rejected where documented, including when the
   length is 0; only `ss_clipboard_set(NULL, 0)` is valid and clears the
-  clipboard.
+  clipboard. `ss_text(non_null, 0)` is accepted and queues an empty text
+  event; `ss_set_rows` requires non-NULL `data` even for `len == 0`.
 - **No returned engine pointers**: callers own all buffers. On WASI,
   `malloc`/`free` are runtime exports available to the host (not ABI v2
   functions declared in the header).
 - **Runtime exports (native shared library)**: the native `.so`/`.dylib`/`.dll`
-  build also exports the Nim runtime symbols `NimMain` and
-  `NimDestroyGlobals`, which are not declared in `include/shapeshifter_abi.h`
-  (the header declares only the 34 `ss_*` ABI v2 prototypes, and the audit
-  drift guard ties those prototypes to `{.exportc.}` proc declarations). Call
-  `NimMain()` once after loading the library and before any stateful `ss_*`
-  call; skipping it leaves engine globals uninitialized and will crash.
-  `NimDestroyGlobals()` is optional teardown for embedders that explicitly
-  unload the library; it is not required for a normal host/Python process
-  exit.
-- **Single instance / no callbacks**: state is global and not thread-safe;
-  serialize calls externally. There are no host callbacks; measurement is a
-  deterministic built-in (`runeLen * fontSize * 0.5`) and the clipboard is
-  in-engine.
+  build also exports the Nim runtime helpers `NimMain` and
+  `NimDestroyGlobals` (runtime symbols outside the stable 34-function `ss_*`
+  ABI; the header's stable ABI surface is the 34 `ss_*` prototypes tied to
+  `{.exportc.}` proc declarations by the audit drift guard). Call `NimMain()`
+  once per loaded library instance, after loading and before any stateful
+  `ss_*` call; skipping it leaves engine globals uninitialized and will crash.
+  Do not call `NimMain()` again after stateful calls: re-initialization resets
+  engine state (commands, input, clipboard, locale catalogs, rows) and can
+  leak runtime allocations. Calling it twice before any stateful call is
+  harmless. `NimDestroyGlobals()` is optional teardown for embedders that
+  explicitly unload the library; call it only before unloading (no `ss_*`
+  calls are valid afterward), and it is not required for a normal host/Python
+  process exit.
+- **Single instance / no callbacks**: state is global per loaded library
+  instance and not thread-safe; serialize calls externally. Loading the same
+  library path twice shares the same instance/state; copying the library to a
+  distinct path and loading that copy gives independent state. There are no
+  host callbacks; measurement is a deterministic built-in
+  (`runeLen * fontSize * 0.5`) and the clipboard is in-engine.
 - **Lifecycle**: `ss_reset()` clears screen, locale catalogs, clipboard,
   rows, input, animations, overlays, queued keys/events/cmds, and a11y.
-  `ss_load_ir()` replaces the screen and resets frame/input/animator/overlay
-  state while keeping registered locale catalogs and the clipboard.
+  `ss_load_ir()` replaces the screen, sets logical size to the screen's
+  `refW1`/`refH1`, and resets frame/input/animator/overlay/rows state while
+  keeping registered locale catalogs, the active locale, and the clipboard;
+  on parse error the previous screen and state are kept.
 - **Frame step**: `ss_frame(dt_ms)` treats non-finite `dt_ms` as 0 and clamps
   finite values to `[0, 1000]` ms. It returns the DrawCmd count, or
-  `SS_ERR_NO_SCREEN` / `SS_ERR_ENGINE`; on an engine error queued keys,
-  events, press/release edges, and the wheel accumulator are cleared so a
-  failed frame cannot replay them.
+  `SS_ERR_NO_SCREEN` / `SS_ERR_ENGINE`. On success it clears queued keys,
+  press/release edges, and the wheel accumulator and refreshes events/a11y;
+  on an engine error queued keys, events, press/release edges, and the wheel
+  accumulator are cleared so a failed frame cannot replay them.
 - **Lifecycle of outputs**: DrawCmds, events, and the a11y tree are refreshed
   by `ss_frame` (a11y also after `ss_load_ir` and locale changes). Events
   belong to the most recent frame until the next `ss_frame`.
-- **`ss_set_rows`**: requires a loaded screen; rows are newline-separated
-  UTF-8 (Nim `splitLines` semantics: empty input yields one empty row and a
-  trailing newline yields a trailing empty row) and stored per node id until
-  replaced, `ss_load_ir`, or `ss_reset`.
+- **`ss_set_rows`**: requires a loaded screen (`SS_ERR_NO_SCREEN` is checked
+  first); rejects `NULL` `id_data`/`data`, `id_len <= 0`, or `len < 0` with
+  `SS_ERR_BAD_ARG` (`data` must be non-NULL even when `len == 0`). A non-empty
+  payload is newline-separated UTF-8 split with Nim `splitLines` (a trailing
+  newline yields a trailing empty row); an empty payload (`len == 0`) stores
+  `0` rows and returns `0`. Rows are stored per node id, update that node's
+  `itemCount` when found, and persist across frames until replaced,
+  `ss_load_ir`, or `ss_reset`.
 - **`ss_key`**: accepts `SS_KEY_NONE` (0) through `SS_KEY_REDO` (17);
   `shift01`/`ctrl01` are nonzero for held modifiers.
 - **`ss_text`**: queues UTF-8 input for the next `ss_frame` (copies bytes);
-  rejects `NULL` or negative length.
+  rejects `NULL` or negative length (`len == 0` with non-NULL data is
+  accepted and queues empty text).
 
 ## Verifying the header
 

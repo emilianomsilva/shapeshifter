@@ -28,7 +28,10 @@ nim c -d:release --app:lib --noMain -o:build/lib/libshapeshifter.so \
 `build/lib/libshapeshifter.dylib` on macOS, and `build\lib\shapeshifter.dll` on
 Windows (via `hostOS` selection in `shapeshifter.nimble`; verified on Linux).
 Compilation uses the repository's strict `nim.cfg` with no warning
-suppressions.
+suppressions. The task may add platform linker strip/SONAME flags defined in
+`shapeshifter.nimble`, so the built library's size, strip status, and SONAME
+depend on the current build flags; inspect a build with `file` and
+`readelf -d` instead of relying on a fixed size.
 
 ## Consumer workflows
 
@@ -46,14 +49,21 @@ suppressions.
 ## Required initialization
 
 The native library exports the 34 `ss_*` C ABI v2 functions plus the Nim
-runtime symbols `NimMain` and `NimDestroyGlobals` (these two runtime symbols
-are not declared in [`include/shapeshifter_abi.h`](../include/shapeshifter_abi.h)).
-Call `NimMain()` once after loading the library and before any stateful `ss_*`
-call (`ss_load_ir`, `ss_frame`, ...). Skipping `NimMain` leaves the engine
-globals uninitialized and stateful calls will crash. `ss_abi_version()` is a
-constant and happens to work either way; always call `NimMain()` first.
-`NimDestroyGlobals()` is optional teardown for hosts that unload the library;
-it is **not** required for a normal Python process (process exit cleans up).
+runtime helpers `NimMain` and `NimDestroyGlobals` (runtime symbols outside the
+stable `ss_*` ABI; see [`include/shapeshifter_abi.h`](../include/shapeshifter_abi.h)
+and [`docs/15_C_ABI_REFERENCE.md`](15_C_ABI_REFERENCE.md)). Call `NimMain()`
+once after loading the library and before any stateful `ss_*` call
+(`ss_load_ir`, `ss_frame`, ...). Skipping `NimMain` leaves the engine globals
+uninitialized and stateful calls will crash. `ss_abi_version()` is a constant
+and happens to work either way; always call `NimMain()` first. Calling
+`NimMain()` twice before any stateful call is harmless, but do not re-call it
+after using the engine: re-running runtime initialization resets engine state
+(emitted commands, queued input, clipboard, registered locale catalogs/active
+locale, rows) and can leak runtime allocations. Load each library instance
+once and keep that handle. `NimDestroyGlobals()` is optional teardown for hosts
+that explicitly unload the library; call it only before unloading (no `ss_*`
+calls are valid afterward), and it is **not** required for a normal Python
+process (process exit cleans up).
 
 ## Python ctypes example
 
@@ -121,10 +131,12 @@ Typical output includes `cmd[1] kind=1 text=b'Shapeshifter Studio'` and
 
 ## ABI notes and limits
 
-The full ABI reference is `tools/wasm/ABI_V2.md`; the native library exports the
-same 34 `ss_*` symbols plus the Nim runtime symbols `NimMain` and
-`NimDestroyGlobals` (only the 34 `ss_*` functions are declared in
-`include/shapeshifter_abi.h`):
+The full C ABI reference is
+[`docs/15_C_ABI_REFERENCE.md`](15_C_ABI_REFERENCE.md) with the exact prototypes
+in [`include/shapeshifter_abi.h`](../include/shapeshifter_abi.h);
+[`tools/wasm/ABI_V2.md`](../tools/wasm/ABI_V2.md) summarizes the v2 subset and
+WASM host approximations. The native library exports the same 34 `ss_*` symbols
+plus the Nim runtime helpers `NimMain` and `NimDestroyGlobals`:
 
 - Lifecycle: `ss_abi_version`, `ss_load_ir(ptr, len)`, `ss_reset`,
   `ss_resize(w, h)`, `ss_frame(dtMs)`.
@@ -142,9 +154,16 @@ same 34 `ss_*` symbols plus the Nim runtime symbols `NimMain` and
   0.5`), in-engine clipboard and i18n, and the same ABI v2 omissions/parity
   approximations listed in `tools/wasm/ABI_V2.md` (no scene2d/3d renderer ABI,
   no multi-touch pointer input).
-- One process-wide engine instance; the API is not thread-safe, so serialize
-  calls or load one copy per thread/process. All pointers are caller-owned
-  buffers; no `free` is required from Python.
+- State is global per loaded library instance and the API is not thread-safe;
+  serialize calls within an instance. Loading the same library path twice
+  with `ctypes.CDLL` (or another `dlopen`) returns the same loaded OS library
+  and shares its state; copying the `.so` to a distinct path and loading that
+  copy gives independent state (one copy per thread/process avoids sharing).
+  For hot loops, set `argtypes`/`restype` once on each bound function and
+  reuse preallocated `ctypes` buffers (for example a `(ctypes.c_float * 36)()`
+  array and reusable byte buffers sized with a `(None, 0)` query) instead of
+  allocating buffers per call. All pointers are caller-owned buffers; no
+  `free` is required from Python.
 
 ## Verification
 
@@ -157,15 +176,17 @@ Run these from the repository package root like the build commands above:
 nimble audit            # includes header↔exportc and ABI constant/enum drift checks
 nimble test_so          # build_so + tools/so_smoke.nim via std/dynlib (in nimble gate)
 nm -D build/lib/libshapeshifter.so | grep ' T '   # 34 ss_* + NimMain/NimDestroyGlobals
-ldd build/lib/libshapeshifter.so                   # libc/libm only (no libSDL2)
+ldd build/lib/libshapeshifter.so                   # libc/libm + dynamic loader, no libSDL2
 ```
 
 `tools/so_smoke.nim` loads the built library with `std/dynlib`, calls
 `NimMain`, exercises the ABI error paths, frames both `main.ssir.json` and
 `wasm_coverage.ssir.json`, checks `SS_HASH`/`SS_HASH_COV` pins, pointer/UTF-8
 text/key events, clipboard, rows, assets, and path/gradient accessors.
-The Linux library is currently left **unstripped** by `nimble build_so` and is
-about 0.7 MB (~691 KB in the clean-checkout verification). It depends only on
-libc/libm (and pthread symbols via libc on glibc); there is no libSDL2 or other
-runtime dependency. Strip it locally before distribution if the ~0.7 MB size
-matters.
+On glibc Linux the library depends only on libm, libc, and the dynamic loader
+(`ld-linux-*.so.*`, shown by `ldd` and in `readelf -d` `NEEDED` entries); there
+is no libSDL2 or other runtime dependency. Its size and strip status depend on
+the `build_so` flags in `shapeshifter.nimble` (which may add platform linker
+strip/SONAME flags), so check the actual file with `file`/`readelf -d` rather
+than assuming a fixed size. Strip it locally before distribution if your build
+is unstripped and size matters.
