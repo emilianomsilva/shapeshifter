@@ -104,7 +104,8 @@ proc buildMountedWidgetTree*(app: HybridApp): Widget =
     )
   )
 
-proc applyHybridRebuild*(app: var HybridApp; winW, winH: float32; measure: TextMeasurer) =
+proc applyHybridRebuild*(app: var HybridApp; winW, winH: float32; measure: TextMeasurer;
+                         metrics: TextMetricsMeasurer = nil) =
   syncRetainedState(app.screen.nodes, app.retained)
   resolveHybridLayout(app.screen, max(320.0'f32, winW), max(240.0'f32, winH))
   applyThemeToScreen(app.screen, app.activeTheme())
@@ -112,8 +113,10 @@ proc applyHybridRebuild*(app: var HybridApp; winW, winH: float32; measure: TextM
   for iconKind in [ikSearch, ikSettings]:
     discard ensureIconAsset(app.screen, resolveIcon(iconKind))
   let wTree = app.buildMountedWidgetTree()
+  let effMetrics = if metrics != nil: metrics else: app.metrics
   mountWidgetsInViewport(app.screen, "dynamicWidgetMount", wTree, app.retained,
-                         app.input, app.events, measure, app.i18n, app.activeTheme(), app.bakedCards)
+                         app.input, app.events, measure, app.i18n, app.activeTheme(), app.bakedCards,
+                         metrics = effMetrics)
   let bIdx = findNodeIndex(app.screen.nodes, "btnThemeToggle")
   if bIdx >= 0:
     app.screen.nodes[bIdx].displayText = if app.useLight: "Theme: Light" else: "Theme: Dark"
@@ -124,7 +127,7 @@ proc applyHybridRebuild*(app: var HybridApp; winW, winH: float32; measure: TextM
   app.uiDirty = false
 
 proc initHybridApp*(hybridIrJson, cardIrJson, enCatJson, ptCatJson: string;
-                    measure: TextMeasurer): HybridApp =
+                    measure: TextMeasurer; metrics: TextMetricsMeasurer = nil): HybridApp =
   var scr = parseScreenIr(hybridIrJson)
   for a in generateBuiltInPixelAndAnimeAssets(4'i32): scr.images.add(a)
   var card = parseScreenIr(cardIrJson)
@@ -154,7 +157,7 @@ proc initHybridApp*(hybridIrJson, cardIrJson, enCatJson, ptCatJson: string;
     ],
     statusText: "Ready - Zero-SDL2 Hybrid Dual Authoring",
     formsPriority: 1'i32, formsSlider: 50.0'f32,
-    uiDirty: true
+    metrics: metrics, uiDirty: true
   )
   result.listRows["embeddedMainCard__itemList"] = @[
     "Card Row 1", "Card Row 2", "Card Row 3", "Card Row 4", "Card Row 5", "Card Row 6"

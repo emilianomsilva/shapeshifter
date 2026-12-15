@@ -10,7 +10,7 @@
 import std/[math, strutils, tables]
 import contracts/[events, geometry, nodes, style]
 import core/interaction
-import ./[animation, theme, widget_types]
+import ./[animation, document_widget, theme, widget_types]
 
 proc ensureSeen(retained: var RetainedStateStore; id, ownerScope: string): RetainedWidgetState =
   if id in retained:
@@ -148,6 +148,9 @@ proc prepareRetainedWidgets*(w: Widget; retained: var RetainedStateStore;
         st.overlayOpenR = if w.hasOverlayOpen: w.overlayOpen else: w.kind != wkTooltip
         st.hasOverlayInit = true
       retained[w.id] = st
+  elif w.kind == wkDocument:
+    ## Adopt document props before layout so retained layout can be reused.
+    if w.id.len > 0: adoptDocumentProps(retained, w.id, ownerScope, w)
 
   # Layout-direction mirroring for RTL scopes.
   if rtl:

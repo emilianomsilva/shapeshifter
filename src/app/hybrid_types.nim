@@ -3,7 +3,7 @@
 ## Layer 4 (app): type definitions + theme selection only.
 
 import std/tables
-import contracts/[draw_cmd, events, nodes]
+import contracts/[draw_cmd, events, i18n_types, nodes]
 import core/[animator, i18n, mesh3d_forms, overlay]
 import widgets/[theme, widget_types]
 
@@ -20,6 +20,7 @@ type
     lightTheme*: ThemeData
     useLight*: bool
     retained*: RetainedStateStore
+    metrics*: TextMetricsMeasurer ## optional real baseline metrics (nil = EM fallback)
     animator*: AnimatorState ## AUDIT #15: real animator (was empty -> no transitions)
     overlays*: OverlayState
     input*: UiInputState

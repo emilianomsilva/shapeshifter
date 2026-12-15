@@ -419,7 +419,8 @@ proc reconcileAndLayout*(root: Widget; winW, winH: float32; retained: var Retain
   markTreeRetainedSeen(preparedRoot, rootPath, ownerScope, retained)
 
   let laid = layoutWidgetTree(preparedRoot, tight(winW, winH), measure, store, bakedScreens, rootPath,
-                              metrics = metrics)
+                              metrics = metrics, retained = addr retained,
+                              direction = scope.direction)
   outNodes.setLen(0)
   emitNodeFromWidget(laid, effTheme, ownerScope, "", "", retained, store, bakedScreens, outNodes, layoutRects)
 

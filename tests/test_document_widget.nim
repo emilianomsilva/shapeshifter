@@ -245,6 +245,62 @@ proc testUtf8Doc() =
                      docHosts = hosts)
   doAssert "ação" in docTexts(cmds) or docTexts(cmds).len > 0
 
+proc testPipelineKeysReuseAndStep() =
+  let meas = makeMockTextMeasurer()
+  ## Version/style keys replace deep seq compare (WF-13).
+  var retained = initRetainedStore()
+  var nodes: seq[InteractiveNode] = @[]
+  reconcileDoc(buildDoc(@[para("a"), para("b")], version = 5'i32), retained, nodes, meas)
+  doAssert retained["doc"].docHost.blocks.len == 2
+  reconcileDoc(buildDoc(@[para("changed-same-version")], version = 5'i32),
+               retained, nodes, meas)
+  doAssert retained["doc"].docHost.blocks.len == 2,
+    "same blocksVersion must not deep-compare/replace blocks"
+  reconcileDoc(buildDoc(@[para("changed-new-version")], version = 6'i32),
+               retained, nodes, meas)
+  doAssert retained["doc"].docHost.blocks.len == 1
+  ## Retained doc layout is reused during layout + host collection (no double layout).
+  var retR = initRetainedStore()
+  var nodesR: seq[InteractiveNode] = @[]
+  var inpR = UiInputState()
+  var evsR: seq[UiEvent] = @[]
+  let w = documentView(id = "docReuse", blocks = manyParas(5), styles = testStyles(),
+                       blocksVersion = 3'i32, styleKey = 1'i32, fixedW = 200.0'f32)
+  reconcileAndLayout(column(id = "docReuseCol", children = @[w]),
+                     400.0'f32, 600.0'f32, retR, nodesR, inpR, evsR, meas)
+  doAssert retR["docReuse"].docHost.view.layoutCount == 1'i32
+  discard collectDocumentHosts(nodesR, retR, meas, ldLtr)
+  doAssert retR["docReuse"].docHost.view.layoutCount == 1'i32,
+    "layout pass + collect must share one document layout"
+  reconcileAndLayout(column(id = "docReuseCol", children = @[w]),
+                     400.0'f32, 600.0'f32, retR, nodesR, inpR, evsR, meas)
+  discard collectDocumentHosts(nodesR, retR, meas, ldLtr)
+  doAssert retR["docReuse"].docHost.view.layoutCount == 1'i32
+  ## Shared frame step bundles document input + host snapshot for draws.
+  var retS = initRetainedStore()
+  var nodesS: seq[InteractiveNode] = @[]
+  var inpS = UiInputState()
+  var evsS: seq[UiEvent] = @[]
+  let wS = documentView(id = "docStep", blocks = manyParas(10), styles = testStyles(),
+                        blocksVersion = 7'i32, styleKey = 2'i32,
+                        fixedW = 300.0'f32, fixedH = 100.0'f32)
+  reconcileAndLayout(column(id = "docStepRoot", children = @[wS]),
+                     400.0'f32, 600.0'f32, retS, nodesS, inpS, evsS, meas)
+  inpS.hoveredId = "docStep"
+  inpS.wheelDeltaY = -1.0'f32
+  let hosts = stepDocumentWidgets(nodesS, retS, inpS, evsS, meas, ldLtr)
+  doAssert hosts.hasKey("docStep")
+  doAssert near(retS["docStep"].docHost.scrollY, 40.0'f32)
+  var scr = ScreenIR(direction: ldLtr, refW1: 400.0'f32, refH1: 600.0'f32, nodes: nodesS)
+  var cmds: seq[DrawCmd] = @[]
+  buildFrameDrawCmds(scr, inpS, initTable[string, seq[string]](), meas, cmds,
+                     docHosts = hosts)
+  let txts = docTexts(cmds)
+  doAssert txts.len > 0 and "p0" notin txts and "p1" in txts
+  var emptyNodes: seq[InteractiveNode] = @[]
+  let noHosts = stepDocumentWidgets(emptyNodes, retS, inpS, evsS, meas, ldLtr)
+  doAssert noHosts.len == 0
+
 proc runDocumentWidgetTests*() =
   testRegistrationAndIrTolerance()
   testWheelClampAndRetention()
@@ -252,7 +308,8 @@ proc runDocumentWidgetTests*() =
   testKeyboardAndAnchorScroll()
   testEmissionWindow()
   testUtf8Doc()
-  echo "test_document_widget.nim passed (registration, retention, wheel/keys, link/task events, anchors, emission window)."
+  testPipelineKeysReuseAndStep()
+  echo "test_document_widget.nim passed (registration, retention, wheel/keys, link/task events, anchors, emission window, pipeline/version keys/layout reuse)."
 
 when isMainModule:
   runDocumentWidgetTests()
