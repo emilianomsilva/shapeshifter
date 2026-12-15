@@ -27,10 +27,10 @@ Build the complete build-time HTML/CSS layout extractor inside `tools/extractor/
    - Discover the OS-assigned port from `<tempDir>/DevToolsActivePort` (or explicit `--port=<N>`), then poll `http://127.0.0.1:<port>/json/list` for `type == "page"`.
    - Guarantee child process termination and temporary profile removal inside `defer:`.
    - Wait for `document.readyState === "complete"` and `document.fonts.ready`; inject `* { transition: none !important; animation: none !important; }`.
-   - Sample R1 (default `1000x700`): extract screen metadata, paint-ordered nodes (`data-panel`, `data-id`, `data-input`, `data-viewport`), `parentClipId`, `baseRect`, text/placeholder (container panels emit `text: ""`), i18n keys, `overflowPolicy`, `--ss-*` custom tokens, `styleNormal`, and forced `:hover`, `["hover","active"]`, `:focus` styles via `CSS.forcePseudoState` (always clearing back to `[]`).
+   - Sample R1 (default `1000x700`): extract screen metadata, paint-ordered nodes (`data-panel`, `data-id`, `data-input`, `data-viewport`, plus the v2 kinds `data-textarea`, `data-rich`, `data-table`, `data-checkbox`, `data-radio`, `data-select`, `data-slider`, `data-scene2d`/`data-scene3d`), `parentClipId`, `baseRect`, text/placeholder (container panels emit `text: ""`), i18n keys, `overflowPolicy`, `--ss-*` custom tokens, `styleNormal`, and forced `:hover`, `["hover","active"]` (non-textInput), `["focus","focus-visible"]` styles via `CSS.forcePseudoState` (always clearing back to `[]`). Extract `letterSpacing`/`monospace`/outline fields, `readOnly`, all `box-shadow` layers, `a11yRole` full label set, and a11y hint/value fields per docs/04.
    - Sample R2 (default `1200x800`): compute anchors via `anchor_infer.nim` and write formatted `*.ssir.json`.
-6. `tools/extractor/ir_validator.nim`:
-   - Enforce ALL 13 validation rules in `docs/04_PURE_NIM_CDP_EXTRACTOR_SPEC.md` Section 6 with clear plain-English error messages and unit tests for both valid and malformed IRs.
+6. `tools/extractor/ir_validator.nim` (+ strict/widgets validators):
+   - Enforce ALL validation rules in `docs/04_PURE_NIM_CDP_EXTRACTOR_SPEC.md` Section 6 with clear plain-English error messages and unit tests for both valid and malformed IRs, including strict unknown-key/version checks and structured scene/theme validation.
 
 Verification Gate:
 - Every `.nim` file strictly under 350 LOC; 0 warnings, 0 errors under `nim.cfg` (NEVER pass `--hints:off`).

@@ -8,11 +8,12 @@ Automated tests are the deterministic feedback loop that keeps AI-maintained cod
 
 | Layer | Location / Command | Headless (No GPU)? | Speed Target | Purpose |
 |---|---|---|---|---|
-| **1. Static Audit** | `tools/audit/audit.nim` (`nimble audit`) | YES | < 0.5 s | Enforces Ship-of-Theseus import boundaries, zero Node/Python, file LOC limits, no bare `except:`, exhaustive core enum `case`, no `--hints:off`. |
-| **2. Universal Conformance Suite** | `spec/conformance/*.json` + `tests/test_conformance.nim` (`nimble conformance`) | YES | < 1.0 s | Proves exact mathematical and behavioral parity of the `-nim` engine against the frozen spec. |
-| **3. Core & Extractor Unit Tests** | `tests/test_*.nim` (`nimble test`) | YES | < 1.0 s | Tests edge cases in `contracts`, `sha1_pure` (RFC 6455 vector), `ws_client` (0B..70KB framing + fragmentation + Ping/Pong), `anchor_infer`, `ir_validator`, `ir_loader`, `text_utf8`, `virtual_list`, `draw_builder`. |
-| **4. Live Extractor Integration Test** | `tests/test_extractor_cdp.nim` (`nimble test_live`) | YES (headless Chrome) | 2-5 s | Runs `shapeshifter extract ui/main.html` against real Chrome/Chromium and verifies valid IR schema, inferred anchors, `parentClipId`, and distinct `:hover`/`:active`/`:focus` styles. |
-| **5. Visual / Interactive Smoke Test** | `nimble dev` & `nimble release` | Requires desktop GPU | Manual / Phase 7 `render_software` | Verifies SDF rounded borders, HiDPI scaling, live OS IME accents (`ação`), clipboard (`Ctrl+C`/`V`), 10k-row scroll smoothness, idle CPU < 0.5%, and binary < 2.0 MB. |
+| **1. Static Audit** | `tools/audit/audit.nim` (`nimble audit`) | YES | < 0.5 s | Enforces Ship-of-Theseus import boundaries, pure-layer stdlib allowlists, zero Node/Python/shell, JS only in `tools/wasm/`, file LOC limits, no bare `except:`, exhaustive core enum `case`, no `--hints:off`, strict cfg tokens, and anti-drift guards. |
+| **2. Universal Conformance Suite** | `spec/conformance/*.json` + `tests/test_conformance.nim` (`nimble conformance`) | YES | ~1 s | Proves exact mathematical and behavioral parity of the `-nim` engine against the frozen spec (18 JSON suites). |
+| **3. Unit Tests** | `tests/test_all.nim` (`nimble test`, 37 suites) | YES | seconds | Tests contracts, `ws_client`, anchor/IR validators, core engine, phases, widgets parity A–H, backends/software render, app/CLI, document/forms/typography, icons/fonts, audit fixes/scroll, retained state, and `ir_hydrate`; also pulls `test_package_umbrella`. |
+| **4. Gate Extras** | `nimble gate` | YES | seconds | Native `tests/test_wasm_api.nim`, `nim check` of both templates, and compile-only checks of 8 demo app mains (`nimble check_apps_compile`). |
+| **5. Live Extractor Integration Test** | `tests/test_extractor_cdp.nim` (`nimble test_live`) | YES (headless Chrome) | 2-5 s | Runs extraction against real Chrome/Chromium and verifies valid IR schema, inferred anchors, `parentClipId`, pseudo-states, scenes/forms/widgets, and temp-profile cleanup. |
+| **6. Live GPU / Standalone Tests** | `test_native_gl_smoke`, `test_gpu_smoke`, `test_serve`, `nimble test_package`, `nimble test_install`, `test_vulkan_smoke` (orphan) | GPU / Node / Chrome dependent | manual / CI `live`/`wasm` | Live GL/Vulkan smokes, WASM static server, downstream package/install checks. `test_vulkan_smoke.nim` is not wired into any task/CI; `test_install` is not in CI. |
 
 ---
 
@@ -23,9 +24,9 @@ To verify text selection, horizontal scroll, click-to-caret, ellipsis truncation
 ### 2.1 Conformance `TextMeasurer` (Exact Formula)
 Every Unicode code point (rune) — regardless of UTF-8 byte length (`'a'`, `'ç'`, `'ã'`, `'€'`, `'日'`) and regardless of `fontWeight` — has exact logical advance width:
 
-$$\text{width}(\text{text}, \text{fontSize}, \text{fontWeight}) = \text{float32}(\text{runeLen}(\text{text})) \times (\text{fontSize} \times 0.5)$$
+$$\text{width}(\text{text}, \text{fontSize}, \text{fontWeight}, \text{mono}) = \text{float32}(\text{runeLen}(\text{text})) \times (\text{fontSize} \times 0.5)$$
 
-At `fontSize = 16.0'f32`, every Unicode rune is exactly `8.0'f32` logical pixels wide.
+At `fontSize = 16.0'f32`, every Unicode rune is exactly `8.0'f32` logical pixels wide. The mock accepts the optional `mono: bool = false` argument (ADR-013) and ignores it.
 
 ### 2.2 Conformance `ClipboardOps`
 Backed by an in-memory `var clipText: string = ""` string captured by closure (`getText` returns `clipText`, `setText` assigns `clipText`).
@@ -34,7 +35,7 @@ Backed by an in-memory `var clipText: string = ""` string captured by closure (`
 
 ## 3. The Golden Conformance Suites (`spec/conformance/`)
 
-18 suites, regenerated from the files in `spec/conformance/` (count derived in `tests/test_conformance.nim` `main()` and audit-guarded against `README.md`; table regenerated from the spec files):
+18 suites (count derived in `tests/test_conformance.nim` `main()` and audit-guarded against `README.md` and the runner's `Suite()` call count; table summarizes the spec files):
 
 | File | Coverage (generated summary) |
 |---|---|

@@ -6,16 +6,22 @@ Under the Ship-of-Theseus architecture (`adr/ADR-006`), `src/backends/` is the *
 
 ## 1. Abstract `DrawCmd` Contract (`src/contracts/draw_cmd.nim`)
 
-Every rendered frame reduces to a flat painter's-order sequence of four MVP v1 command kinds (defined formally in [spec/draw_cmd_schema_v1.json](../spec/draw_cmd_schema_v1.json)):
+Every rendered frame reduces to a flat painter's-order sequence of command kinds (v1 baseline in [spec/draw_cmd_schema_v1.json](../spec/draw_cmd_schema_v1.json); v2 + ADR-015 fields in [spec/draw_cmd_schema_v2.json](../spec/draw_cmd_schema_v2.json)):
 
 | `DrawCmdKind` | Fields | Exact Rendering Semantics |
 |---|---|---|
-| `cmdRect` | `rect`, `fillColor`, `borderColor`, `borderWidth`, `radius` | Anti-aliased SDF rounded rectangle with optional inward border. |
-| `cmdText` | `x`, `y`, `lineHeight`, `text`, `fontSize`, `fontWeight`, `color` | Single-line UTF-8 text vertically centered within `[y, y + lineHeight]` and rendered from the R8 glyph atlas. |
-| `cmdClipPush` | `clipRect` | Intersect `clipRect` with current clip stack top (if non-empty), push, and update `glScissor`. |
-| `cmdClipPop` | *(none)* | Pop clip stack top; disable `GL_SCISSOR_TEST` when stack empties, else restore new top. |
+| `cmdRect` | `rect`, `fillColor`, `borderColor`, `borderWidth`, `radius`, `radii`, `hasRadii`, `edgeWidths`, `edgeColors`, `hasEdgeBorders` | Anti-aliased SDF rounded rectangle with uniform or per-corner radii and uniform or per-edge borders. |
+| `cmdText` | `x`, `y`, `lineHeight`, `text`, `fontSize`, `fontWeight`, `color`, `italic`, `monospace`, `letterSpacing`, `fontRole` | Single-line UTF-8 text vertically centered within `[y, y + lineHeight]`; optionally italic/monospace/letter-spaced and selecting the icon-font face (`fontRole = 1`). |
+| `cmdClipPush` | `clipRect`, `clipRadii`, `hasClipRadii` | Intersect `clipRect` with current clip stack top, push, and update scissor; optional rounded clip mask. |
+| `cmdClipPop` | *(none)* | Pop clip stack top; disable scissoring when stack empties, else restore new top. |
+| `cmdShadow` | `shadowRect`, `shadowRadii`, `offsetX`, `offsetY`, `blurRadius`, `spreadRadius`, `shadowColor`, `inset` | Analytical Gaussian SDF drop/inset shadow (multiple shadows emitted per style). |
+| `cmdGradient` | `gradRect`, `gradRadii`, `gradient`, `gradEdgeWidths`, `gradEdgeColors` | Linear/radial gradient fill with corner radii and per-edge borders. |
+| `cmdImage` | `imageRect`, `imageRadii`, `imageId`, `tint`, `srcRect`, `hasSrcRect` | Baked image blit with optional UV-normalized source crop (`srcRect` negative width mirrors in RTL). |
+| `cmdPath` | `points`, `closed`, `pathFillColor`, `strokeColor`, `strokeWidth`, `strokeCap`, `strokeJoin`, `dashArray`, `fillRule` | Flattened polyline/polygon path (Bezier/arc flattened in core) with caps, joins, dashes, and fill rule; `blend` carries optional blend mode. |
+| `cmdLayerPush` | `layerRect`, `layerRadii`, `hasLayerRadii`, `layerOpacity`, `backdropBlurRadius` | Starts an offscreen group for true group opacity/frosted backdrop; paired with `cmdLayerPop`. |
+| `cmdLayerPop` | *(none)* | Ends the matching `cmdLayerPush`. |
 
-*(Post-MVP Phase 7 introduces `cmdImage`, `cmdShadow`, `cmdGradient`, and `cmdPath` under `draw_cmd_schema_v2.json`.)*
+ADR-015 fields keep the schema version at `2.0.0` (zero defaults preserve legacy behavior). Headless producers for `cmdLayerPush/Pop`, `backdropBlurRadius`, `dashArray`, and `fillRule` are not complete yet (AUDIT WF-20).
 
 ---
 
@@ -109,32 +115,33 @@ Maintain `clipStack: seq[Rect]` in logical CSS pixels:
 ## 3. UTF-8 Font Engine & Dynamic Glyph Atlas (`src/backends/font_stb.nim`)
 
 ### 3.1 Vendored Dependencies (Zero External Font DLLs)
-- Pin single-header `src/src/vendor/stb_truetype.h` (v1.28, Public Domain / MIT, commit `9f755b604db3492df2cbeb39bf84b81e3e3932e3` from `nothings/stb`) + `src/src/vendor/stb_truetype.LICENSE`. Compile directly into the Nim binary via `{.emit.}` inside `src/backends/font_stb.nim`.
-- Embed open-source Latin + Latin Extended TTF faces in `assets/fonts/` via `staticRead`:
-  - `Inter-Regular.ttf` (used for `fontWeight < 600`)
-  - `Inter-Bold.ttf` (optional; used for `fontWeight >= 600`, falling back to Regular if omitted to stay under the 2.0 MB binary budget — note: full Inter v4.1 Regular is ~411 KB, or subsetted Latin + Latin Extended + symbols is ~90-140 KB).
+- Pin single-header `src/vendor/stb_truetype.h` (v1.28, Public Domain / MIT, commit `9f755b604db3492df2cbeb39bf84b81e3e3932e3` from `nothings/stb`) + `src/vendor/stb_truetype.LICENSE` (and `src/vendor/stb_image.h` + `stb_image.LICENSE` for images; `src/vendor/MANIFEST` pins hashes). Compile directly into the Nim binary (`{.emit.}`/includes inside `src/backends/font_stb.nim`, `image_stb.nim`).
+- Embed open-source fonts in `src/vendor/fonts/` via `staticRead` (Inter Regular TTF + Medium/SemiBold/Bold OTF + `Inter-OFL.txt`; `-d:shapeshifterMinimalFonts`/`-d:shapeshifterTiny` embeds only Regular). System UI/script/icon faces are registered at runtime via `font_system.nim`; deterministic tests/goldens stay pinned to embedded Inter.
+- FreeType hinter (`font_ft_hinter.nim`) + HarfBuzz shaping (`font_harfbuzz.nim`) are wired through `font_metrics_inc.nim` and `app/bootstrap.nim` (enabled by default unless `SHAPESHIFTER_HARFBUZZ=0`). ADR-016 uses unified EM scaling, light hinting, color emoji (`FT_LOAD_COLOR`), variable-font axes, and true italic face selection; `font_stb.nim` provides the no-FreeType fallback.
 
-### 3.2 Lazy Shelf-Packed `GL_R8` Atlas
-- Texture size: `1024 x 1024` single-channel `GL_R8` (`GL_UNPACK_ALIGNMENT = 1`, `GL_LINEAR` filtering, `GL_CLAMP_TO_EDGE`).
-- Cache key: `(codepoint: int32, pixelHeightRounded: int32, isBold: bool)` where `pixelHeightRounded = int32(round(fontSize * dpiScale))`.
+### 3.2 Lazy Shelf-Packed `GL_R8` Banded Atlas
+- Texture size: `2048 x 2048` single-channel `GL_R8` (`GL_UNPACK_ALIGNMENT = 1`, `GL_LINEAR` filtering, `GL_CLAMP_TO_EDGE`) with banded shelf rows.
+- Cache key: `(codepoint: int32, pixelHeightRounded: int32, isBold: bool, isMono: bool)` (plus shaped/color glyph keys where applicable) where `pixelHeightRounded = int32(round(fontSize * dpiScale))`.
 - On cache miss:
-  1. Rasterize with `stbtt_GetCodepointBitmapBox` + `stbtt_MakeCodepointBitmap` using `scale = stbtt_ScaleForPixelHeight(info, float32(pixelHeightRounded))`.
+  1. Rasterize with `stbtt_GetCodepointBitmapBox` + `stbtt_MakeCodepointBitmap` using EM scaling (`stbtt_ScaleForMappingEmToPixels`) or FreeType/HarfBuzz for registered faces.
   2. Pack into the next shelf slot with `1 px` padding on right/bottom to prevent bilinear bleed.
-  3. If the 1024x1024 atlas fills up (e.g., after repeated DPI changes), clear the cache, reset shelf cursors to `(1, 1)`, zero the texture, and re-pack lazily on demand (zero unbounded VRAM growth).
-  4. Upload sub-rect via `glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, w, h, GL_RED, GL_UNSIGNED_BYTE, buf)`.
-  5. Store UVs, physical bitmap `(w, h)`, bearing `(xoff, yoff)`, and logical `advanceWidth = float32(adv) * scale / dpiScale`.
+  3. When shelves fill up, recycle the oldest shelf rows (shelf-LRU: evict glyph entries and re-pack lazily) and only clear/zero the whole atlas when every row is consumed (ADR-016; zero unbounded VRAM growth).
+  4. Upload sub-rect via `glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, w, h, GL_RED, GL_UNSIGNED_BYTE, buf)` (RGBA for LCD/color emoji paths).
+  5. Store UVs, physical bitmap `(w, h)`, bearing `(xoff, yoff)`, and logical `advanceWidth`.
 - **Vertical Baseline Placement**: Given `cmdText(x, y, lineHeight, fontSize, ...)`, read font metrics `ascent`, `descent` scaled to logical `fontSize`, and place baseline at:
-  `baselineY = y + (lineHeight - (ascent - descent)) * 0.5'f32 + ascent`.
+  `baselineY = y + (lineHeight - (ascent - descent)) * 0.5'f32 + ascent`. ADR-016 adds `TextMetricsMeasurer` (ascent/descent/capHeight/xHeight/lineGap/underline metrics) for widget baseline alignment when threaded.
 
 ### 3.3 `TextMeasurer` Implementation
-`font_stb.nim` exports `makeTextMeasurer(): TextMeasurer` implementing the exact Layer 1 contract:
-- Select Regular (`fontWeight < 600`) or Bold (`fontWeight >= 600`) face.
-- Iterate UTF-8 runes via `for r in runes(text):` (NEVER raw bytes!).
-- Sum `advanceWidth * scale` + `stbtt_GetCodepointKernAdvance(prevRune, r) * scale` in logical pixels.
+`font_stb.nim`/FontEngine exports `makeTextMeasurer(): TextMeasurer` implementing the exact Layer 1 contract (`mono: bool = false` selects the monospace face when available):
+- Select the requested weight/family face (embedded Inter Regular/Medium/SemiBold/Bold, system faces, or mono face) with FreeType/HarfBuzz when available, falling back to `stb_truetype`.
+- Iterate UTF-8 runes via `for r in runes(text):` (NEVER raw bytes!) for fallback advances.
+- Sum logical advance widths (plus GPOS/HarfBuzz adjustments when shaped) and return logical pixels.
 
 ---
 
-## 4. Platform Adapter (`src/backends/platform_sdl.nim`)
+## 4. Legacy SDL2 Adapter (`src/backends/platform_sdl.nim`)
+
+**Status**: retained legacy reference path; still imported by `src/app/main.nim`, `showcase_main.nim`, and `pipeline_main.nim` (loads `libSDL2-2.0.so.0` dynamically at runtime). New desktop apps and the native showcase/demos use `platform_native.nim` (§6), and `src/core/` remains completely free of SDL2.
 
 Encapsulates SDL2 behind a clean pure-contract facade:
 
@@ -162,16 +169,16 @@ Encapsulates SDL2 behind a clean pure-contract facade:
 
 ---
 
-## 5. Ship-of-Theseus Backend Swap Roadmap (Post-MVP)
+## 5. Swappable Backend Modules (Current Status)
 
-Because `src/core/` has zero references to SDL2, OpenGL, or `stb_truetype`:
+Because `src/core/` and `src/widgets/` have zero references to SDL2, OpenGL, or `stb_truetype`, backends remain replaceable behind `DrawCmd`:
 
-| Post-MVP Phase | New Backend Module | Replaces / Augments | Core Changes Required |
-|---|---|---|---|
-| Phase 7 / 10 | `src/backends/render_software.nim` | CPU RGBA framebuffer renderer for headless golden pixel regression tests & VMs without GL 3.3 | **0 lines** |
-| Phase 9 | `src/backends/font_harfbuzz.nim` | HarfBuzz + FreeType shaping, Arabic/Hebrew BiDi, emoji & CJK fallback | **0 lines** (`TextMeasurer` unchanged) |
-| Phase 11 | `src/backends/platform_win32.nim`, `platform_wayland.nim`, `platform_cocoa.nim` | Zero-DLL native OS windowing, dialogs, tray, drag-and-drop, Accessibility | **0 lines** |
-| Phase 11 | `src/backends/render_vulkan.nim` / `render_d3d11.nim` / `render_metal.nim` | Modern GPU backends behind `DrawCmd` | **0 lines** |
+| Backend Module(s) | Current Status | Core Changes Required |
+|---|---|---|
+| `render_software.nim`, `render_software_layer.nim` | CPU RGBA framebuffer renderer for headless golden-pixel tests and VMs without GL 3.3 | **0 lines** |
+| `font_harfbuzz.nim`, `font_ft_hinter.nim`, `font_ft_color.nim`, `font_config.nim` | FreeType/HarfBuzz shaping wired via `font_metrics_inc.nim` + `bootstrap.nim` (kill-switch `SHAPESHIFTER_HARFBUZZ=0`); LCD subpixel, emoji, variable axes, true italic; config/OS overrides | **0 lines** (`TextMeasurer` contract unchanged) |
+| `platform_native.nim` + `platform_{wayland,x11,win32,cocoa}.nim` + `wayland_*`/`x11_*`/`*_popup` | Linux Wayland/EGL + X11/GLX live-tested; Win32/Cocoa ABI-checked on Linux only and unverified on physical hardware (ADR-007 D2); native popups implemented; X11 IME sync is a no-op (BE-10) and Wayland key-repeat missing (BE-12); `a11y_linux.nim` is an AT-SPI2 D-Bus announcement bridge, not a full accessibility tree (BE-09) | **0 lines** |
+| `render_vulkan.nim` + `vulkan_*.nim` | Optional partial **Vulkan 1.x** subset (not feature parity; see §7); no D3D11/Metal backends exist | **0 lines** |
 
 ---
 
@@ -181,27 +188,31 @@ Beyond the legacy SDL2 adapter, `src/backends/platform_native.nim` provides zero
 
 1. **Wayland Frame Pacing (`wl_surface.frame`)**:
    - `platform_wayland_win.nim` registers a `wl_surface.frame` callback (`requestWlFrame`) before `eglSwapBuffers` with `eglSwapInterval(0)` when `wl_callback_interface` is present, preventing swap stalls on occluded/minimized surfaces while pacing frames to the compositor.
-2. **Wayland Drag-and-Drop Receive (`wl_data_device`)**:
-   - `wayland_clipboard.nim` and `wayland_descriptors.nim` handle `data_offer`, `enter`, `motion`, `leave`, and `drop`, reading `text/uri-list` over a pipe and decoding UTF-8 percent-escaped `file://` URIs (`parseUriList`) into `popDroppedFiles()`.
+2. **Wayland Drag-and-Drop Receive & Clipboard (`wl_data_device`)**:
+   - `wayland_clipboard.nim` and `wayland_descriptors.nim` handle `data_offer`, `enter`, `motion`, `leave`, and `drop`, reading `text/uri-list` over a pipe and decoding UTF-8 percent-escaped `file://` URIs (`parseUriList`) into `popDroppedFiles()`. Clipboard serving happens during the poll/dispatch loop; external inter-client clipboard and cursor-hover checks remain open per `docs/HARDWARE_VERIFICATION.md`.
 3. **Wayland IME (`zwp_text_input_manager_v3` / `zwp_text_input_v3`)**:
-   - `wayland_text_input.nim` manages `enable`/`disable`, `set_content_type`, `set_cursor_rectangle`, `preedit_string` (converting UTF-8 byte offsets to rune indices via `byteOffsetToRune`), and `commit_string`, reporting `canImeSync` dynamically when the compositor advertises `zwp_text_input_manager_v3`.
+   - `wayland_text_input.nim` manages `enable`/`disable`, `set_content_type` (0/0), `set_cursor_rectangle`, `preedit_string` (converting UTF-8 byte offsets to rune indices via `byteOffsetToRune`), and `commit_string`, reporting `canImeSync` dynamically when the compositor advertises `zwp_text_input_manager_v3`. Surrounding-text/change-cause/delete-surrounding-text are not implemented yet (AUDIT BE-08).
 4. **Cross-Platform Native OS Popups (`NativePopupSpec`)**:
    - `native_popup.nim` + `platform_native.nim` (`openPopup`, `getPopupSizes`, `makeCurrentPopup`, `makeCurrentParent`, `swapPopupBuffers`, `isPopupDismissed`, `closePopup`) open OS-managed popup surfaces sharing the parent OpenGL context:
      - **Wayland**: `xdg_popup` + `xdg_positioner` (`wayland_popup.nim`), with optional `grab`.
      - **X11**: `override_redirect` window (`platform_x11_popup.nim`).
-     - **Windows**: `WS_POPUP` (`platform_win32_popup.nim`).
-     - **macOS**: `NSPanel` (`platform_cocoa_popup.nim`).
+     - **Windows**: `WS_POPUP` (`platform_win32_popup.nim`; currently fails to compile — AUDIT BE-01 — and is omitted from `cross_check`).
+     - **macOS**: `NSPanel` (`platform_cocoa_popup.nim`; ABI-checked on Linux only).
 5. **Showcase Launcher**:
-   - `./scripts/showcase.nim` (`--rebuild`, `--build-only`) builds and launches `src/app/audit_showcase_main.nim` with `-d:release -d:shapeshifterGui`.
+   - `./scripts/showcase.nim` (`--rebuild`, `--build-only`, `--tiny`) builds and launches `src/app/audit_showcase_main.nim` with `-d:release -d:shapeshifterGui` (the script bypasses repository audit and is not compiled by `nimble gate`; see AUDIT CI-06).
 
 ---
 
-## 7. OpenGL 3.3 Core Default & Optional Vulkan 1.x Backend
+## 7. OpenGL 3.3 Core Default & Optional Vulkan 1.x Backend (Partial Subset)
 
-`src/backends/render_backend.nim` + `render_vulkan.nim` default to **OpenGL 3.3 Core** (`gbAuto` / `gbOpenGl`) for desktop UI apps (lower idle RAM, ~2x faster startup, and hardware SDF rounded rects + 3D shadow maps), while offering a modular 5-stage **Vulkan 1.x** backend opt-in via `SHAPESHIFTER_BACKEND=vulkan` with automatic fallback to OpenGL 3.3 Core:
+`src/backends/render_backend.nim` selects **OpenGL 3.3 Core** (`gbAuto` / `gbOpenGl`) by default: hardware SDF rounded rects, multi-shadow/outline, gradients, images, paths, layers, 3D shadow maps/PBR/MSAA. `SHAPESHIFTER_BACKEND=vulkan` opts into the pure-Nim **Vulkan 1.x** backend with transparent fallback to OpenGL 3.3 Core. The selector is wired only in showcase apps that route through `render_backend.nim` (`audit_showcase_main`, `native_popup_host`/`showcase_3d_ext`); `main`, `showcase_main`, `pipeline_main`, `vault_main`, `desk_main`, `hybrid_main`, and `studio_main` hardcode OpenGL (and vault only probes Vulkan for a capability badge).
 
-1. **Dynamic ABI & Device (`vulkan_abi.nim`, `vulkan_abi_wsi.nim`, `vulkan_device.nim`)**: loads `libvulkan.so.1` / `vulkan-1.dll` / `libvulkan.1.dylib` via `std/dynlib`, selects the best GPU (`discrete -> integrated -> virtual -> CPU`), and manages `VkDevice`, `VkQueue`, `VkCommandPool`, and host-visible `VkBuffer` allocations.
-2. **WSI Surface & Swapchain (`vulkan_swapchain.nim`)**: creates `VkSurfaceKHR` (Wayland/X11/Win32), `VkSwapchainKHR` (`VK_FORMAT_B8G8R8A8_SRGB` when supported, with IEC 61966-2-1 sRGB-to-linear `colorToLinearF4` conversion), `VkRenderPass`, `VkFramebuffer`s, double-buffered semaphores/fences, and swapchain recreation on resize.
-3. **Pure-Nim SPIR-V & 2D Pipelines (`vulkan_spirv.nim`, `vulkan_abi_pipe.nim`, `vulkan_pipeline.nim`, `vulkan_renderer.nim`)**: assembles SPIR-V 1.0 vertex/fragment modules in pure Nim (zero `glslangValidator`/`glslc` dependency), builds `solidPipe` and `texPipe`, uploads glyph/image/color-emoji textures, triangulates per-corner `CornerRadii` rounded rects/borders/shadows/gradients in stack buffers, and renders `DrawCmd` streams with `vkCmdSetScissor` clipping and `cmdLayerPush`/`cmdLayerPop` opacity.
-4. **3D Scene Renderer (`vulkan_3d.nim`)**: projects and lights `Scene3DFrame` (`MeshDrawCmd3D`) with directional shading, sRGB-linearized materials, and depth-sorted triangles integrated into `render_backend.nim` frames.
-5. **Unified Backend Selector (`render_backend.nim`)**: `SHAPESHIFTER_BACKEND=gl|auto` (default) uses OpenGL 3.3 Core; `SHAPESHIFTER_BACKEND=vulkan` activates Vulkan 1.x and falls back transparently to OpenGL 3.3 Core on any driver/WSI failure. Live verification: `tests/test_vulkan_smoke.nim`.
+Vulkan modules implemented (stages 1–5):
+
+1. **Dynamic ABI & Device (`vulkan_abi.nim`, `vulkan_abi_wsi.nim`, `vulkan_device.nim`)**: loads `libvulkan.so.1` / `vulkan-1.dll` / `libvulkan.1.dylib` via `std/dynlib`, selects a GPU (`discrete -> integrated -> virtual -> CPU`), and manages `VkDevice`, `VkQueue`, `VkCommandPool`, and host-visible `VkBuffer` allocations.
+2. **WSI Surface & Swapchain (`vulkan_swapchain.nim`)**: creates `VkSurfaceKHR` (Wayland/X11/Win32), `VkSwapchainKHR` (`VK_FORMAT_B8G8R8A8_SRGB` when supported, with IEC 61966-2-1 sRGB-to-linear conversion), `VkRenderPass`, `VkFramebuffer`s, double-buffered semaphores/fences, and swapchain recreation on resize.
+3. **Pure-Nim SPIR-V & 2D Pipelines (`vulkan_spirv.nim`, `vulkan_abi_pipe.nim`, `vulkan_pipeline.nim`, `vulkan_renderer.nim`)**: assembles SPIR-V 1.0 vertex/fragment modules in pure Nim (zero `glslangValidator`/`glslc` dependency), builds `solidPipe` and `texPipe`, uploads glyph/image/color-emoji textures (non-HarfBuzz fallback misses color glyphs, BE-14), triangulates `CornerRadii` rounded rects, and renders `DrawCmd` streams with `vkCmdSetScissor` clipping.
+4. **3D Scene Renderer (`vulkan_3d.nim`)**: projects/lights `Scene3DFrame` with flat directional shading and painter-sorted triangles integrated into `render_backend.nim`.
+5. **Unified Backend Selector (`render_backend.nim`)**: `SHAPESHIFTER_BACKEND=gl|auto` uses OpenGL 3.3 Core; `SHAPESHIFTER_BACKEND=vulkan` activates Vulkan with fallback on driver/WSI failure.
+
+**Known Vulkan gaps (AUDIT BE-03/04/07/13/14 — not feature parity)**: shadows are flat/unblurred (no spread/inset/blur), gradients render only the first stop, per-edge borders/colors are ignored with no AA, `cmdImage` ignores `srcRect`/radii, rounded clip masks are ignored, group opacity multiplies vertex alpha without offscreen isolation, blend modes are ignored, 3D has no depth buffer/shadows/PBR/rim/hemisphere/wireframe; descriptor-set/atlas lifecycle and cross-frame VBO synchronization bugs are open. `tests/test_vulkan_smoke.nim` exists but is not wired into `nimble gate` or CI (manually runnable).

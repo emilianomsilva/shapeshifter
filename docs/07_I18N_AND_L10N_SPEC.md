@@ -6,9 +6,9 @@
 
 ## 1. Runtime Catalog Architecture
 
-UI screens (`ui/*.html`) declare semantic message keys (`data-i18n="nav.allItems"`, `data-i18n-placeholder="search.placeholder"`). Translation files live in `locales/<bcp47>.json` (e.g., `locales/en-US.json`, `locales/pt-BR.json`) and are embedded via `staticRead` (or loaded dynamically from disk for user-provided language packs).
+UI screens (`ui/*.html`) declare semantic message keys (`data-i18n="nav.allItems"`, `data-i18n-placeholder="search.placeholder"`). Translation files live in `locales/<bcp47>.json` (`locales/en-US.json`, `locales/pt-BR.json`, `locales/ar-SA.json` RTL) and are embedded via `staticRead` (or loaded dynamically from disk for user-provided language packs).
 
-Switching language at runtime calls `applyLocale(screen, i18nStore, "pt-BR")`, which updates `node.displayText` and `node.displayPlaceholder` across all nodes in $O(N)$ microseconds and sets `needsRedraw = true` — **no re-extraction, no restart, no layout rebuild**.
+Switching language at runtime sets `i18nStore.activeLocale` and calls `applyLocale(screen, i18nStore)`, which updates `node.displayText` and `node.displayPlaceholder` across all nodes in $O(N)$ microseconds and toggles RTL mirroring when the catalog direction is `rtl`; the application sets `needsRedraw = true` — **no re-extraction, no restart, no layout rebuild**.
 
 ### Catalog JSON Format (`spec/i18n_catalog_schema_v1.json`)
 ```json
@@ -59,7 +59,7 @@ Given `count: int32` and a `mkPlural` message entry:
 3. Else -> choose `entry.other`.
 4. Automatically inject `("count", $count)` into `params` (if the caller did not already provide `"count"`) and run `interpolate`.
 
-*(Post-MVP Phase 9 extends `Message` with optional CLDR `few` and `many` forms for Slavic/Arabic plural rules while keeping `zero`/`one`/`other` 100% backward-compatible.)*
+*(Phase 9 extended `Message` with optional CLDR `zero`/`one`/`two`/`few`/`many`/`other` forms (`hasZero`..`hasMany` flags) for Slavic/Arabic plural rules while keeping `zero`/`one`/`other` 100% backward-compatible. Parsing reads all six keys from `locales/*.json`.)*
 
 ---
 
@@ -78,9 +78,8 @@ Give buttons ~30% extra horizontal breathing room in `ui/main.html` (e.g., `padd
 
 ---
 
-## 5. Bidirectional (RTL) & Complex Script Roadmap
+## 5. Bidirectional (RTL) & Complex Script Support
 
-- **MVP (Phases 0-6)**: Full UTF-8 LTR support for Latin, Latin Extended (`pt-BR`, `es-ES`, `fr-FR`, `de-DE`, `it-IT`), Cyrillic, and Greek via `stb_truetype` (provided the embedded `.ttf` contains those Unicode blocks). Both `ScreenIR` and `LocaleCatalog` already carry `"direction": "ltr" | "rtl"`.
-- **Post-MVP (Phase 9 - WebView Parity)**:
-  - Swap `src/backends/font_stb.nim` for `src/backends/font_harfbuzz.nim` (HarfBuzz + FreeType + Unicode UAX #9 BiDi + UAX #29 grapheme clusters + CJK/emoji fallback).
-  - When `activeCatalog.direction == ldRtl` and `screen.direction == ldLtr`, `anchor_solver` mirrors horizontal rects automatically (`x_rtl = effWinW - (x + w)`) and `draw_builder` flips `taLeft <-> taRight` without requiring separate RTL HTML templates.
+- **Text engine**: UTF-8 rune safety with UAX #29 grapheme clusters (`src/core/text_utf8.nim`), UAX #9 BiDi reordering and RTL bracket mirroring (`src/core/bidi.nim`, `multiline_text.nim`, `rich_text.nim`), CLDR plural categories, and runtime RTL locale switching (`locales/ar-SA.json`).
+- **Fonts/shaping**: `src/backends/font_harfbuzz.nim` (HarfBuzz + FreeType) is wired through `font_metrics_inc.nim` / `app/bootstrap.nim` (disable with `SHAPESHIFTER_HARFBUZZ=0`) with CJK/emoji fallback and variable-font/italic support; `font_stb.nim` remains the no-FreeType fallback. The WASM built-in measurer stays uniform and font-independent.
+- **Runtime RTL mirroring**: when `i18nStore.activeLocale` direction is `ldRtl` and `screen.direction == ldLtr`, `applyLocale`/`resolveAnchors` mirror horizontal rects (`x_rtl = effWinW - (x + w)`) and `draw_builder` flips `taLeft <-> taRight` and mirrors directional icons without requiring separate RTL HTML templates. Screen authoring can also set `<html dir="rtl">` directly.

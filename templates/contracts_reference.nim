@@ -2,13 +2,18 @@
 ## ===========================================================================
 ## Reference pure contracts for shapeshifter IR v1 / DrawCmd v1 / i18n v1.
 ##
-## * Normative source of truth: spec/*.json (this file mirrors it 1:1).
-## * Phase 0 splits this file into src/contracts/{geometry,style,nodes,events,
-##   draw_cmd,i18n_types,target_types}.nim WITHOUT changing any name or type.
+## * Normative source of truth: spec/*.json (this file mirrors the frozen v1
+##   baseline; live contracts have since grown to 15 modules in src/contracts/,
+##   including v2 animation/layout/scene/os/typography/widget/layout_ext types,
+##   ADR-013 monospace + ADR-015 DrawCmd fields, and IconSpec).
+## * Phase 0 split this reference into the original contract modules
+##   {geometry,style,nodes,events,draw_cmd,i18n_types,target_types}.nim
+##   WITHOUT changing any name or type; later phases added the remaining
+##   modules (see docs/10_MULTI_LANGUAGE_TARGET_SPEC.md Layer 1).
 ## * Layer rule: imports nothing except std/tables. No OS, no C FFI.
 ## * Numerics are fixed-width (float32, int32, uint8) for cross-language parity.
 ## * Verified: compiles with zero diagnostics under the repository nim.cfg
-##   (Nim 2.4.2, 2026-12-09).
+##   (Nim 2.4.2) and is checked by `nimble gate`.
 ## ===========================================================================
 
 import std/tables

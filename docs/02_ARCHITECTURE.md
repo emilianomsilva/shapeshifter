@@ -14,19 +14,19 @@ flowchart LR
         HTML["ui/*.html (HTML5 + CSS Grid/Flexbox)"]
         CLI["tools/extractor/ (100% Pure Nim CDP)"]
         Chrome["Local Chrome / Chromium / Edge (--headless=new)"]
-        IR["build/*.ssir.json (Universal IR v1.0.0)"]
-        Val["ir_validator.nim (Schema + Semantic Gate)"]
+        IR["build/*.ssir.json (Universal IR v2.0.0; v1.0.0 compatible)"]
+        Val["ir_validator*.nim (Schema + Strict Semantic Gate)"]
         HTML --> CLI
         CLI <--> Chrome
         CLI --> Val --> IR
     end
 
     subgraph Runtime["Runtime (End-User Native Binary - Zero Browser)"]
-        Embed["staticRead(main.ssir.json + locales/*.json + TTF)"]
-        Core["src/core/ (Anchor Solver, Interaction, UTF-8 Text, i18n, VirtualList, DrawBuilder)"]
+        Embed["staticRead(main.ssir.json + locales/*.json + fonts)"]
+        Core["src/core/ + src/widgets/ (Anchor Solver, Interaction, UTF-8 Text, i18n, VirtualList, Flex/Widgets, DrawBuilder)"]
         DrawCmd["Flat seq[DrawCmd] (Painter's Order)"]
-        Backends["src/backends/ (platform_sdl + render_gl SDF + font_stb)"]
-        GPU["Native OS Window + OpenGL 3.3 Core"]
+        Backends["src/backends/ (platform_native X11/Wayland/Win32/Cocoa or legacy platform_sdl; render_gl SDF or opt-in Vulkan; font_stb/FreeType/HarfBuzz)"]
+        GPU["Native OS Window + OpenGL 3.3 Core (default) / optional Vulkan 1.x"]
         IR -.-> Embed
         Embed --> Core --> DrawCmd --> Backends --> GPU
         Backends -- "UiInputState + TextInputEvent" --> Core
@@ -44,20 +44,21 @@ Every `.nim` module belongs to exactly one layer. Upward or cross-layer imports 
 
 | Directory | Layer | Permitted Imports | Strictly Forbidden Imports |
 |---|---|---|---|
-| `src/contracts/` | Layer 1 (Contracts) | `std/tables` (optional `std/options`) | `core`, `backends`, `app`, `cli`, `tools`, `os`, `osproc`, `net`, `times`, C FFI (`importc`, `passL`, `passC`) |
-| `src/core/` | Layer 2 (Pure Engine) | `src/contracts/*`, pure Nim stdlib (`unicode`, `json`, `tables`, `strutils`, `math`, `algorithm`) | `backends`, `app`, `cli`, `tools`, `os`, `osproc`, `net`, `times`, SDL2, OpenGL, Win32, Wayland, `importc`, `passL`, `passC` |
-| `src/backends/` | Layer 3 (OS/GPU Adapters) | `src/contracts/*`, minimal `{.importc.}` C bindings, `std/unicode` (glyph lookup only) | `src/core/*` internals, `src/app/*`, `src/cli/*`, `tools/*` |
-| `tools/extractor/` | Build Tooling | `src/contracts/*`, Nim stdlib (`os`, `osproc`, `net`, `httpclient`, `json`, `base64`, `bitops`, `strutils`, `strformat`, `times`, `math`, `sysrand`) | `src/backends/*`, SDL2, OpenGL, Python, Node.js, deprecated `std/sha1` |
+| `src/contracts/` | Layer 1 (Contracts) | `std/tables` (optional `std/options`) | `core`, `widgets`, `backends`, `app`, `cli`, `tools`, `os`, `osproc`, `net`, `times`, C FFI (`importc`, `passL`, `passC`) |
+| `src/core/` | Layer 2 (Pure Engine) | `src/contracts/*`, pure Nim stdlib allowlist (`unicode`, `json`, `tables`, `strutils`, `math`, `algorithm`, `sets`, `strformat`, ...) | `widgets`, `backends`, `app`, `cli`, `tools`, `os`, `osproc`, `net`, `times`, SDL2, OpenGL, Win32, Wayland, `importc`, `passL`, `passC` |
+| `src/widgets/` | Layer 2.5 (Pure Widgets) | `src/contracts/*`, `src/core/*`, sibling widget modules, pure Nim stdlib allowlist | `backends`, `app`, `cli`, `tools`, `os`, `osproc`, `net`, `times`, SDL2, OpenGL, `importc`, `passL`, `passC` |
+| `src/backends/` | Layer 3 (OS/GPU Adapters) | `src/contracts/*`, minimal `{.importc.}` / dynlib C bindings, `std/unicode` (glyph lookup only) | `src/core/*` internals, `src/widgets/*`, `src/app/*`, `src/cli/*`, `tools/*` |
+| `tools/extractor/` | Build Tooling | `src/contracts/*`, Nim stdlib (`os`, `osproc`, `net`, `httpclient`, `json`, `base64`, `bitops`, `strutils`, `strformat`, `times`, `math`, `sysrand`) | `src/backends/*`, `src/core/*`, `src/widgets/*`, SDL2, OpenGL, Python, Node.js, deprecated `std/sha1` |
 | `tools/audit/` | Build Tooling | Nim stdlib (`os`, `strutils`, `pegs`/`re`, `sequtils`, `algorithm`) | `src/backends/*`, external packages |
-| `src/cli/` | Build CLI | `src/contracts/target_types`, `tools/extractor/*`, `std/[os, osproc, parseopt, strutils]` | `src/backends/*`, SDL2, OpenGL |
-| `src/app/` | Layer 4 (Composition Root) | `src/contracts/*`, `src/core/*`, `src/backends/*`, `std/[strutils, tables]` | Direct raw OpenGL/SDL2 C calls bypassing `src/backends/` facade |
+| `src/cli/` | Build CLI | `src/contracts/target_types`, `src/core/ir_loader*`, `tools/extractor/*`, `std/[os, osproc, parseopt, strutils]` | `src/backends/*`, `src/app/*`, `src/widgets/*`, SDL2, OpenGL |
+| `src/app/` | Layer 4 (Composition Root) | `src/contracts/*`, `src/core/*`, `src/widgets/*`, `src/backends/*`, `std/[strutils, tables]` | Direct raw OpenGL/SDL2 C calls bypassing `src/backends/` facade |
 
 ### Layer Communication Contracts
-- **Core -> Backend (Rendering)**: flat `openArray[DrawCmd]` (`cmdRect`, `cmdText`, `cmdClipPush`, `cmdClipPop`).
-- **Core -> Backend (Measurement)**: `TextMeasurer = proc (text: string; fontSize: float32; fontWeight: int32): float32 {.closure, gcsafe, raises: [].}`.
+- **Core -> Backend (Rendering)**: flat `openArray[DrawCmd]` (`cmdRect`, `cmdText`, `cmdClipPush`, `cmdClipPop`, `cmdShadow`, `cmdGradient`, `cmdImage`, `cmdPath`, `cmdLayerPush`, `cmdLayerPop`; see `spec/draw_cmd_schema_v2.json`).
+- **Core -> Backend (Measurement)**: `TextMeasurer = proc (text: string; fontSize: float32; fontWeight: int32; mono: bool = false): float32 {.closure, gcsafe, raises: [].}` (plus ADR-016 `TextMetricsMeasurer` for baselines).
 - **Core -> Backend (Clipboard)**: `ClipboardOps` (`getText`, `setText`).
 - **Backend -> Core (Input)**: `UiInputState` (pointer + wheel + press/release edge flags) and `TextInputEvent` (committed UTF-8 string + `KeyAction` + `shiftDown`/`ctrlDown`).
-- **Core -> App (Domain Events)**: `seq[UiEvent]` (`evClick`, `evMouseEnter`, `evMouseLeave`, `evFocus`, `evBlur`, `evChange`, `evSubmit`, `evListSelect`).
+- **Core -> App (Domain Events)**: `seq[UiEvent]` (`evClick`, `evMouseEnter`, `evMouseLeave`, `evFocus`, `evBlur`, `evChange`, `evSubmit`, `evListSelect`, overlay/link/pointer/gesture kinds).
 
 ---
 
@@ -69,19 +70,21 @@ The CLI binary (`build/bin/shapeshifter`) handles target-independent commands an
 |---|---|
 | `shapeshifter extract <in.html> [-o <out.ssir.json>] [--browser=<path>] [--w1=1000 --h1=700 --w2=1200 --h2=800]` | Runs `tools/extractor/extractor_main.nim` + `ir_validator.nim`. |
 | `shapeshifter validate <file.ssir.json>` | Validates JSON structure and all semantic invariants; exits `0` on pass, `1` on failure. |
-| `shapeshifter build -<lang> [--release]` (or `--target=<lang>`) | For `-nim`: builds `src/app/main.nim` under strict `nim.cfg`. For unimplemented targets: prints roadmap pointer (`docs/10_MULTI_LANGUAGE_TARGET_SPEC.md`) and exits `2`. |
-| `shapeshifter check -<lang>` | For `-nim`: runs `nimble audit`, `nimble test`, and `nimble conformance`. |
-| `shapeshifter init <dir> -<lang>` | Scaffolds a clean starter project (post-MVP Phase 6+ / multi-target). |
+| `shapeshifter build -<lang> [--release] [--tiny]` (or `--target=<lang>`) | For `-nim`: builds `src/app/main.nim` under strict `nim.cfg` (auto-extracts `ui/main.html` if `build/main.ssir.json` is missing). For unsupported targets: prints the ADR-007 Nim-only message and exits `2`. |
+| `shapeshifter check -<lang>` | For `-nim`: runs `nimble audit`, `nimble test`, and `nimble conformance` (`nimble gate` adds WASM/template/app compile checks). |
+| `shapeshifter widgets [--json]` | Prints the built-in widget catalog (`spec/widgets_catalog.json` embedded at compile time). |
+
+There is no `shapeshifter init` subcommand in the CLI.
 
 ---
 
 ## 4. Event-Driven Runtime Loop (< 0.5% Idle CPU)
 
-Desktop utilities MUST NOT spin at 100% CPU or burn GPU frames when idle. The application loop in `src/app/main.nim` uses a dirty-flag (`needsRedraw`) and bounded OS event wait (`platform_sdl.waitEventTimeout`):
+Desktop utilities MUST NOT spin at 100% CPU or burn GPU frames when idle. The application loop in `src/app/main.nim` uses a dirty-flag (`needsRedraw`) and bounded OS event wait (`platform_sdl.waitEventTimeout`; native apps use `platform_native.pollEvents` with bounded sleeps):
 
 ```mermaid
 flowchart TD
-    Wait["1. Sleep via waitEventTimeout(timeoutMs)"] --> Poll["2. Drain queued SDL2 events -> UiInputState + TextInputEvent"]
+    Wait["1. Sleep via waitEventTimeout(timeoutMs)"] --> Poll["2. Drain queued platform events -> UiInputState + TextInputEvent"]
     Poll --> Resize{"3. Logical (winW, winH) changed?"}
     Resize -- Yes --> Solve["resolveAnchors(screen, winW, winH); needsRedraw = true"]
     Resize -- No --> Interact
@@ -118,7 +121,7 @@ To guarantee 1:1 visual fidelity with Chrome CSS measurements across 100%, 125%,
 | **Physical Framebuffer Pixels** | `int32`, origin `(0, 0)` bottom-left (OpenGL) | `glViewport`, `glScissor`, `stb_truetype` glyph rasterization | `dpiScale = float32(drawableW) / float32(logicalW)` |
 
 Rules:
-1. Mouse coordinates delivered by `platform_sdl.nim` are always in **logical pixels**.
+1. Mouse coordinates delivered by the platform adapter (`platform_sdl.nim` or `platform_native.nim`) are always in **logical pixels**.
 2. `render_gl.nim` sets its orthographic projection matrix to `[0 .. logicalW] x [logicalH .. 0]` (top-left origin), while calling `glViewport(0, 0, drawableW, drawableH)`.
 3. `glScissor` converts logical `Rect(x, y, w, h)` to physical bottom-left pixels:
    - `sx = int32(floor(r.x * dpiScale))`

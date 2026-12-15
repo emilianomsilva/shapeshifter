@@ -11,7 +11,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=for-the-badge)](#repository-governance)
 
 **Build-time HTML/CSS to native desktop UI compiler and pure-Nim 2D/3D desktop engine.**
-Zero runtime Chromium, zero WebView, zero Node.js, zero Python, and zero `libSDL2` required in native release binaries (`1.1 MB – 1.4 MB` on Linux x86_64).
+Zero runtime Chromium, zero WebView, zero Node.js, and zero Python. Native backends (`platform_native`: Linux X11/GLX and Wayland/EGL, plus Win32/Cocoa ABI adapters) need zero SDL2; the legacy SDL2 demo paths (`main`, `showcase_main`, `pipeline_main`) dynamically load `libSDL2-2.0.so.0` at runtime. Measured Linux x86_64 release binaries are `~0.75–1.4 MB` (see the table below).
 
 ---
 
@@ -58,28 +58,30 @@ Equal 2D and 3D scene capabilities work through **both** the Chrome CLI (`data-s
 
 ## Verified Binaries & Quality Gate
 
-Verified on Linux x86_64 (Nim 2.4.2, zero warnings, zero errors under strict `nim.cfg`); baseline re-verified 2026-12-11 (Phases 15.1 + 16): `nimble gate` + `nimble extract` (7 screens) exit 0, release binaries rebuilt with `-d:release -d:shapeshifterGui`:
+Verified on Linux x86_64 (Nim 2.4.2, zero warnings, zero errors under strict `nim.cfg`); post-v0.5.1 baseline documented in `AUDIT.md` (2026-12-15): `nimble gate` + `nimble extract` (7 screens) exit 0 (fresh extraction needs local Chrome; historical release binaries measured with `-d:release -d:shapeshifterGui`):
 
 | Check / Artifact | Measured Result |
 |---|---|
 | `nimble audit` | **0 violations** (strict `nim.cfg`, layer allowlists, derived enum exhaustiveness) |
-| `nimble test` | **100% passing** headless unit test suites |
+| `nimble test` | **37 unit test suites**, 100% passing headless |
 | `nimble conformance` | **18/18** language-agnostic JSON conformance suites passing |
-| Live GPU & Chrome CDP Suites | `test_native_gl_smoke.nim` (X11/GLX + Wayland/EGL, 4K, 120Hz), `test_gpu_smoke.nim`, `test_extractor_cdp.nim` all passing |
-| `build/bin/shapeshifter_app` | **1,064,736 B (1.02 MiB)** (`-d:release`, `ldd`: only `libm`/`libc`, zero `libSDL2`) |
-| `build/bin/shapeshifter_hybrid` | **1,392,664 B (1.33 MiB)** (`-d:release`, zero `libSDL2`, HTML shell + Flutter widgets + Phase 17 forms/wrap panel + 2D/3D) |
-| `build/bin/shapeshifter_studio` | **1,080,896 B (1.03 MiB)** (`-d:release`, formatted table + form controls + 2D/3D viewport) |
-| `build/bin/shapeshifter_desk` | **1,178,600 B (1.12 MiB)** (`-d:release`, Quant Workbench + `ClassDeltas` + split-docking) |
+| Live GPU & Chrome CDP Suites | `test_native_gl_smoke.nim` (X11/GLX + Wayland/EGL, 4K, 120Hz), `test_gpu_smoke.nim`, `test_extractor_cdp.nim` all passing in the baseline environment (not part of `nimble gate`) |
+| `build/bin/shapeshifter_app` | **1,064,736 B (1.02 MiB)** (`-d:release`; legacy `platform_sdl` path dynamically loads `libSDL2-2.0.so.0` at runtime, so `ldd` does not list it) |
+| `build/bin/shapeshifter_hybrid` | **1,392,664 B (1.33 MiB)** (`-d:release`, `platform_native`, zero SDL2, HTML shell + Flutter widgets + forms/wrap panel + 2D/3D) |
+| `build/bin/shapeshifter_studio` | **1,080,896 B (1.03 MiB)** (`-d:release`, `platform_native`, formatted table + form controls + 2D/3D viewport) |
+| `build/bin/shapeshifter_desk` | **1,178,600 B (1.12 MiB)** (`-d:release`, `platform_native`, Quant Workbench + `ClassDeltas` + split-docking) |
 | `build/bin/shapeshifter` | **788,144 B (0.75 MiB)** release (Unified CLI + Chrome CDP extractor + IR validator; debug builds are larger) |
+
+Stripping note: `nim.cfg` defines the symbol `strip` (`--define:strip`) but does **not** pass a linker strip flag. Explicit linker strip (`-Wl,-s`) is applied by `nimble release_tiny` and `shapeshifter build --tiny`; `nimble release` relies on release flags/dead-section GC only. `--gc-sections` and `-flto=auto` are GNU-ld/GCC assumptions (macOS uses `-Wl,-dead_strip`); see `AUDIT.md` CI-03.
 
 ---
 
 ## Quick Start
 
 ### Prerequisites
-- **Nim >= 2.4.0** (verified on Nim 2.4.2)
+- **Nim >= 2.4.0** (verified on Nim 2.4.2; Nimble package requires `nim >= 2.4.0`)
 - **Google Chrome, Chromium, Brave, or Edge** (used **only** at build time for `extract`)
-- **System dev headers**: OpenGL / X11 / Wayland client headers on Linux (zero `libSDL2` needed for native zero-SDL2 builds; optional SDL2 dev headers for `test_gpu_smoke.nim`)
+- **System runtime libraries**: Linux native backends dynamically load system OpenGL/EGL/GLX (and optional Vulkan loader for `SHAPESHIFTER_BACKEND=vulkan`); pure-Nim ABI declarations mean no C development headers are required to compile. Legacy SDL2 demo paths (`main`, `showcase_main`, `pipeline_main`) dynamically load `libSDL2-2.0.so.0` at runtime; native apps (`audit_showcase_main`, `hybrid_main`, `studio_main`, `desk_main`, `vault_main`) need no SDL2.
 
 ### Build, Verify & Run
 
@@ -87,10 +89,11 @@ Verified on Linux x86_64 (Nim 2.4.2, zero warnings, zero errors under strict `ni
 # 1. Extract all sample HTML/CSS screens via headless Chrome CDP
 nimble extract
 
-# 2. Run static audit + all 16 unit suites + all 18 JSON conformance suites
+# 2. Run static audit + all 37 unit test suites + all 18 JSON conformance suites
+#    (`nimble gate` also runs test_wasm_api, template nim-checks, and 8 app compile checks)
 nimble gate
 
-# 3. Build stripped single-binary release (-nim) or tiny release (~1.2 MB)
+# 3. Build release (-nim) or linker-stripped tiny release (~1.2 MB)
 nimble release
 nimble release_tiny
 
@@ -125,8 +128,9 @@ shapeshifter build -nim --tiny
 
 shapeshifter is publish-ready as a Nimble package (MIT for the code; the bundled
 Inter font stays SIL OFL-1.1 and the vendored stb headers stay public domain —
-see [`LICENSE`](LICENSE)). It is **not yet submitted to the public Nimble
-registry**; install from a local clone:
+see [`LICENSE`](LICENSE)). A registry submission was opened as **Nimble PR
+#3653** (commit `f8fac2d`) and is **awaiting maintainer merge**; until it is
+merged, install from a local clone:
 
 ```bash
 git clone https://github.com/emilianomsilva/shapeshifter.git
@@ -185,9 +189,10 @@ nimble wasm_demo      # Phase D: build + serve http://127.0.0.1:8080 (Ctrl-C to 
 
 Machine-specific paths go through `SS_WASM_SYSROOT` / `SS_WASM_CLANG` /
 `SS_WASM_LD_DIR` / `SS_WASM_RESOURCE_DIR` (see `tools/wasm/wasm_build.nim`);
-the strict repo `nim.cfg` is never weakened. v1 limits: debug-profile wasm,
-deterministic built-in text measurer + empty clipboard inside the module,
-uniform corner radius in the Canvas2D host. Full rationale: `adr/ADR-010-wasm-target.md`.
+the strict repo `nim.cfg` is never weakened. WASM **ABI v2** limits: debug-profile
+wasm, deterministic built-in text measurer + empty clipboard inside the module,
+uniform corner radius in the Canvas2D host, and no `letterSpacing` slot in the
+host (default 0). Full rationale: `adr/ADR-010-wasm-target.md`.
 
 ---
 
@@ -196,9 +201,10 @@ uniform corner radius in the Canvas2D host. Full rationale: `adr/ADR-010-wasm-ta
 Documented transparently in [docs/13_FLUTTER_STYLE_WIDGET_SPEC.md](docs/13_FLUTTER_STYLE_WIDGET_SPEC.md#10-theme-parity-2d3d-engine-parity--current-limitations) and [docs/09_WEBVIEW_PARITY_VISION.md](docs/09_WEBVIEW_PARITY_VISION.md#4-current-implementation-status--known-limitations):
 
 - **Media Formats**: Runtime image decoding (`src/vendor/stb_image.h`) covers **PNG, JPEG, and GIF (first frame only)** (no runtime PDF, WebP, animated GIF playback, or arbitrary SVG XML DOM parsing); GPU image textures use trilinear mipmaps (Phase 18.2), glyph atlases stay un-mipmapped. `<ss-sprite kind="image" src=...>` local/data-URI sources are inlined at bake time (Phase 18.4); remote http(s) sprite sources are not fetched. (For offline/CI builds without Chrome, copy committed fixtures: `mkdir -p build && cp tests/fixtures/*.ssir.json build/`.)
-- **3D & 2D Feature Ceiling**: 3D supports Blinn-Phong + PBR metallic/roughness terms (Phase 20.4), hemisphere/rim lighting, wireframe, directional shadow mapping (Phase 20.3, opt-in `castShadow`/`receiveShadow`), and a 4x MSAA resolve (Phase 20.1) in the GL renderer (software renderer: shadows + PBR terms, no MSAA). Still absent: shadow-casting wireframes, glTF skeletal animation, and spatial audio. `Sprite2DNode.blend` additive/multiply modes are implemented in both renderers (Phase 18.1).
-- **OS Backends**: Native Linux X11/GLX and Wayland/EGL paths run live GPU tests. Wayland clipboard via `wl_data_device` (selection source/offer, `src/backends/wayland_clipboard.nim`) and `wp_cursor_shape_manager_v1` cursor shapes are implemented (Phase 19.1, live-verified on this compositor; serve-on-poll semantics). Win32 and Cocoa adapters remain ABI-checked on Linux and **unverified on physical Windows/macOS hardware** per ADR-007 decision D2 — CI runs them non-blocking (`.github/workflows/ci.yml`).
-- **Widget Event Handling**: Widgets are descriptive trees; events are dispatched by widget `id` from the `seq[UiEvent]` stream. ADR-008 (accepted 2026-12-11, implementation in Phase 17) adds both a portable event-by-ID router and Nim closure sugar (`onPress`-style fields) on top of it.
+- **3D & 2D Feature Ceiling**: 3D supports Blinn-Phong + PBR metallic/roughness terms (Phase 20.4), hemisphere/rim lighting, wireframe, directional shadow mapping (Phase 20.3, opt-in `castShadow`/`receiveShadow`), and a 4x MSAA resolve (Phase 20.1) in the GL renderer (software renderer: shadows + PBR terms, no MSAA). Still absent: shadow-casting wireframes, glTF skeletal animation, and spatial audio. `Sprite2DNode.blend` additive/multiply modes are implemented in both renderers (Phase 18.1). The optional **Vulkan 1.x** backend is a partial subset (flat unblurred shadows, first-stop gradients, no edge borders/srcRect/rounded clip, approximate group opacity, simpler 3D without depth buffer/shadows/PBR/MSAA) and is wired through `render_backend.nim` only in showcase apps; OpenGL 3.3 Core is the default everywhere.
+- **Baseline Alignment (partial)**: `TextMetricsMeasurer` and `flex_leaf.baselineOf` support `caaBaseline`/`wkBaseline`, but default `reconcileAndLayout`/`mountWidgetsInViewport` do not thread metrics yet (EM-proportion fallback) and `wkBaseline` padding handling is incomplete (AUDIT WF-12).
+- **OS Backends**: Native Linux X11/GLX and Wayland/EGL paths run live GPU tests. Wayland clipboard via `wl_data_device` (selection source/offer, `src/backends/wayland_clipboard.nim`) and `wp_cursor_shape_manager_v1` cursor shapes are implemented (Phase 19.1; serve-on-poll semantics). Per `docs/HARDWARE_VERIFICATION.md`, external inter-client clipboard and cursor-hover checks remain open; Win32 and Cocoa adapters remain ABI-checked on Linux and **unverified on physical Windows/macOS hardware** per ADR-007 decision D2 — CI runs them non-blocking (`.github/workflows/ci.yml`). Accessibility is a deterministic `A11yTree` plus a Linux AT-SPI2 D-Bus announcement bridge (`a11y_linux.nim`), not a full native UIA/AT-SPI/NSAccessibility tree.
+- **Widget Event Handling**: Widgets are descriptive trees; events are dispatched by widget `id` from the `seq[UiEvent]` stream. ADR-008 (accepted 2026-12-11, implemented in Phase 17) adds a portable `(id, kind)` event router (`src/widgets/event_router.nim`) and Nim closure sugar (`onPress`/`onEvent` fields) on top of it.
 - **Targets**: Nim only (ADR-007, superseding ADR-003). Other `-<lang>` targets exit 2 by design.
 
 ---
@@ -217,4 +223,5 @@ Documented transparently in [docs/13_FLUTTER_STYLE_WIDGET_SPEC.md](docs/13_FLUTT
 - **Showcase UIs (`ui/`)**: `main.html`, `showcase_phase9.html`, `cloud_pipeline_p10.html`, `media_vault_p11.html`, `quant_desk_p12.html`, `studio_3d_table_p13.html`, `hybrid_widgets_p14.html`.
 
 ### Repository Governance
-- [AGENTS.md](AGENTS.md) · [CONTRIBUTING_LLM.md](CONTRIBUTING_LLM.md) · [PROGRESS.md](PROGRESS.md) · [nim.cfg](nim.cfg) · [shapeshifter.nimble](shapeshifter.nimble) · `adr/ADR-001`..`ADR-011` (ADR-007 supersedes ADR-003: Nim-only) · [`LICENSE`](LICENSE) (MIT; Inter font OFL-1.1, stb headers public domain)
+- [AGENTS.md](AGENTS.md) · [CONTRIBUTING_LLM.md](CONTRIBUTING_LLM.md) · [PROGRESS.md](PROGRESS.md) · [nim.cfg](nim.cfg) · [shapeshifter.nimble](shapeshifter.nimble) · `adr/ADR-001..ADR-018` (18 files: ADR-001..ADR-017 plus a duplicate ADR-013 pair slated for renumbering in STEP-10; ADR-007 supersedes ADR-003: Nim-only) · [`LICENSE`](LICENSE) (MIT; Inter font OFL-1.1, stb headers public domain)
+- **Retired AUDIT references**: ADR-009/015/016/017 cite the retired 2026-12-13 `AUDIT.md` (`IMP-01..34` backlog). The root [`AUDIT.md`](AUDIT.md) is the current post-v0.5.1 audit and continuity playbook; treat older citations as historical.

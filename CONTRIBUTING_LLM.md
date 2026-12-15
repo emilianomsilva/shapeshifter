@@ -2,6 +2,8 @@
 
 `shapeshifter` is engineered so that any AI coding agent - today or years from now - can enter the repository cold, verify every invariant mechanically, and evolve the Nim engine toward full WebView parity with zero architectural drift. The project is **Nim-only** (ADR-007, 2026-12-11, superseding ADR-003): non-Nim targets (`-rust`, `-py`, `-go`, `-odin`, `-zig`, `-c`) are rejected by the CLI and are not to be described as roadmap items. `spec/*.json` + `spec/conformance/*.json` remain the frozen language-agnostic contract reference.
 
+**AUDIT note**: the 2026-12-13 `IMP-01..34` audit backlog is retired; ADRs that still cite it (ADR-009/015/016/017) are historical references. The current post-v0.5.1 audit and continuity playbook is the root `AUDIT.md` (2026-12-15).
+
 ---
 
 ## 1. Anti-Entropy Rules
@@ -44,22 +46,23 @@ Break every feature or phase into vertical slices that leave the repository comp
 
 ---
 
-## 3. Mandatory 6-Gate Pre-Completion Checklist
+## 3. Mandatory Pre-Completion Checklist
 
-Every milestone or agent PR MUST satisfy all 6 gates before reporting `DONE`:
+Every milestone or agent PR MUST satisfy all gates before reporting `DONE`:
 
+0. **Full Automated Gate (`nimble gate`)**: runs `nimble audit`, `nimble test` (37 unit test suites), `nimble conformance` (all 18 suites), native `tests/test_wasm_api.nim`, `nim check templates/contracts_reference.nim`, `nim check templates/cdp_extractor_skeleton.nim`, and `nimble check_apps_compile` (8 demo mains). CI additionally runs the `wasm` job (`wasm_spike`, `wasm_test`, `wasm_host_test`, `test_serve`), `cross_check` (Windows/macOS `nim check`), and a manual/weekly `live` job (`extract`, `test_live`, Xvfb GL smokes). `test_install` and `tests/test_vulkan_smoke.nim` are not wired into CI.
 1. **Static Architecture Audit (`nimble audit`)**:
-   - `src/contracts/` and `src/core/` contain zero OS, SDL2, OpenGL, `importc`, `passL`, or `passC` references.
-   - Repository contains zero Python or Node.js build/runtime files (`*.py`, `*.mjs`, `*.cjs`, `package.json`, `requirements.txt`).
+   - `src/contracts/`, `src/core/`, and `src/widgets/` contain zero OS, SDL2, OpenGL, `importc`, `passL`, or `passC` references and only allowed pure stdlib imports.
+   - Repository contains zero Python or Node.js build/runtime files (`*.py`, `*.mjs`, `*.cjs`, `package.json`, `requirements.txt`), JS only under `tools/wasm/`, no shell scripts.
    - Zero `{.push warning[...]: off.}` outside `src/backends/`; every allowed block in `src/backends/` has a justification comment.
    - Zero bare `except:` statements anywhere in `src/` or `tools/`.
    - Zero `else:` branches on core enum `case` statements.
-   - Every `.nim` file is <= 450 LOC (target <= 350 LOC).
+   - Every `.nim` file in `src/`+`tools/` is <= 450 LOC (target <= 350 LOC; include-expanded overflow currently a note).
 2. **Strict Compiler Gate**: Compiles under repository `nim.cfg` without passing `--hints:off` -> **0 warnings, 0 errors**.
 3. **Headless Unit Test Gate (`nimble test`)**: Passes 100% with no GPU or display server.
 4. **Universal Conformance Gate (`nimble conformance`)**: Passes 100% of all 18 suites in `spec/conformance/*.json` within float tolerance `0.01'f32`.
-5. **Extractor & Schema Gate** *(when HTML/CSS or extractor changes)*: `nimble extract` succeeds cleanly and `shapeshifter validate build/main.ssir.json` exits `0`.
-6. **Binary Budget Gate** *(at phase milestones)*: `nimble release` produces a stripped single binary **< 2.0 MB** (MVP budget).
+5. **Extractor & Schema Gate** *(when HTML/CSS or extractor changes)*: `nimble extract` succeeds cleanly and `shapeshifter validate build/main.ssir.json` exits `0`; run `nimble test_live` when a local Chrome is available.
+6. **Binary Budget Gate** *(at phase milestones)*: release binary **< 2.0 MB** (MVP budget). Note `nimble release` relies on release flags/dead-section GC; `-Wl,-s` linker stripping is explicit only in `nimble release_tiny` / `--tiny` (`--define:strip` in `nim.cfg` is only a symbol definition).
 
 ---
 
@@ -68,14 +71,14 @@ Every milestone or agent PR MUST satisfy all 6 gates before reporting `DONE`:
 When adding a new IR property, `DrawCmd` variant, or i18n feature:
 
 1. **Additive minor change (`1.x.0`)**: Only allowed for optional fields with deterministic defaults that preserve 100% backward compatibility with existing `1.0.0` IR files and conformance suites.
-2. **Breaking change (`2.0.0`)**: Create `spec/ir_schema_v2.json` (never overwrite `v1` in place while v1 targets exist), add v2 conformance vectors, and document the migration in `docs/09_WEBVIEW_PARITY_VISION.md`.
+2. **Breaking change (`2.0.0`)**: Create `spec/ir_schema_v2.json` (never overwrite `v1` in place while v1 targets exist), add v2 conformance vectors, and document the migration in `docs/09_WEBVIEW_PARITY_VISION.md`. ADR-015 additive DrawCmd/VisualStyle fields keep the JSON schema version at `2.0.0` (zero-default fields, appended DrawCmd kinds); the schema documents them explicitly.
 3. **Always update in order**: `adr/` (if architectural) -> `spec/*.json` -> `spec/conformance/*.json` -> `docs/*.md` -> `src/contracts/` -> `src/core/` -> `tools/extractor/` -> `src/backends/`.
 
 ---
 
 ## 5. Tooling Caveat: CodeGraph Does Not Index Nim (Phase 15.4, verified 2026-12-11)
 
-`codegraph index` on this repo reports: *"No supported source files found — 219 file(s) present, none in a language CodeGraph indexes: .nim (138), .md (36), .json (24), .html (13)"*. CodeGraph has no Nim parser, so its index here is empty and `codegraph_explore` returns nothing for Nim symbols. Do **not** rely on CodeGraph for this codebase (the `.codegraph/` directory is local-only and gitignored; re-running `codegraph init` will not help).
+`codegraph index` on this repo reports: *"No supported source files found — 219 file(s) present, none in a language CodeGraph indexes: .nim (138), .md (36), .json (24), .html (13)"* (historical counts as of 2026-12-11; the file tallies have grown since). CodeGraph has no Nim parser, so its index here is empty and `codegraph_explore` returns nothing for Nim symbols. Do **not** rely on CodeGraph for this codebase (the `.codegraph/` directory is local-only and gitignored; re-running `codegraph init` will not help).
 
 Fallback for code comprehension/navigation, in order:
 

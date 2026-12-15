@@ -18,18 +18,15 @@ Direct answers to the most common build, compiler, extractor, rendering, and UTF
 - **Why**: `nim.cfg` sets `--styleCheck:error` to enforce uniform NEP-1 `camelCase` across all LLM sessions.
 - **Fix**: Rename Nim symbols to `camelCase`. For C library functions in `src/backends/`, keep Nim wrapper names `camelCase` and bind the C symbol explicitly via `{.importc: "SDL_Init".}`.
 
-### Q: Linker fails with `cannot find -lSDL2` or `SDL.h: No such file or directory`.
-- **Fix**: Install the SDL2 development headers for your OS:
-  - Ubuntu / Debian: `sudo apt install libsdl2-dev`
-  - Fedora: `sudo dnf install SDL2-devel`
-  - Arch: `sudo pacman -S sdl2`
-  - macOS: `brew install sdl2`
-  - Windows (MSYS2 MinGW64): `pacman -S mingw-w64-x86_64-SDL2`
+### Q: My native app needs `libSDL2-2.0.so.0` at runtime, or the linker cannot find SDL2.
+- **Why**: Native apps (`platform_native`: Linux X11/GLX and Wayland/EGL) use zero SDL2. Only the legacy SDL2 demo paths (`src/app/main.nim`, `showcase_main.nim`, `pipeline_main.nim`, `platform_sdl.nim`) dynamically load `libSDL2-2.0.so.0` via `std/dynlib` at runtime; they do not link `-lSDL2`.
+- **Fix**: Run a native app instead, or install the SDL2 runtime package (Debian/Ubuntu `libsdl2-2.0-0`, Fedora `SDL2`, Arch `sdl2`, macOS `brew install sdl2`, Windows `SDL2.dll` beside the exe). No C development headers are needed to compile the pure-Nim ABI wrappers.
 
 ### Q: My binary is larger than 2.0 MB!
 - **Check**:
-  1. Did you run `nimble release` (not debug `nim c`)? Debug binaries include full debug symbols and stack traces (typically 4-10 MB) — that is expected for debug builds.
-  2. Did you embed multiple full multi-megabyte font files via `staticRead`? Embed a single compact Latin + Latin Extended TTF (`~100-420 KB`, e.g., `Inter-Regular.ttf`).
+  1. Did you run `nimble release` / `nimble release_tiny` (not debug `nim c`)? Debug binaries include full debug symbols and stack traces (typically 4-10 MB) — that is expected for debug builds.
+  2. Note `nim.cfg`'s `--define:strip` only defines a symbol and does not invoke linker stripping; use `nimble release_tiny` or `shapeshifter build -nim --tiny` (passes `-Wl,--gc-sections` and `-Wl,-s`) for explicit linker strip. Those GNU ld flags assume Linux/GCC (macOS uses `-Wl,-dead_strip`; see AUDIT CI-03).
+  3. Did you embed multiple full multi-megabyte font files via `staticRead`? Use `-d:shapeshifterMinimalFonts` / `-d:shapeshifterTiny` (embeds only `Inter-Regular.ttf`, ~411 KB) or a subsetted Latin + Latin Extended face.
 
 ---
 
@@ -69,9 +66,9 @@ Direct answers to the most common build, compiler, extractor, rendering, and UTF
 
 ### Q: Clicking a button feels offset on a 4K / 150% / 200% monitor!
 - **Fix**: HiDPI coordinate mismatch. Confirm:
-  - SDL2 mouse coordinates stay in **logical CSS pixels**.
+  - Platform adapter mouse coordinates (`platform_sdl.nim` or `platform_native.nim`) stay in **logical CSS pixels**.
   - OpenGL orthographic projection uses `(logicalW, logicalH)`.
-  - ONLY `glViewport`, `glScissor`, and `stb_truetype` rasterization pixel height multiply by `dpiScale = float32(drawableW) / float32(logicalW)`.
+  - ONLY `glViewport`, `glScissor`, and glyph rasterization pixel height multiply by `dpiScale = float32(drawableW) / float32(logicalW)`.
 
 ### Q: Text or `VirtualList` rows spill outside their box!
 - **Fix**: Check the Y-flip in `glScissor`! UI coordinates start top-left `(0, 0)`, while OpenGL's scissor origin is **bottom-left**:
@@ -84,14 +81,14 @@ Direct answers to the most common build, compiler, extractor, rendering, and UTF
 ## 4. Frequently Asked Questions
 
 ### Q: Do my end users need Chrome, Nim, Node.js, or Python installed?
-- **No.** End users never need Chrome, Nim, Node.js, or Python. In the MVP, Windows builds ship your ~1-2 MB `.exe` alongside `SDL2.dll` (or statically linked); Linux/macOS use system SDL2. In Phase 11 (native Win32/Wayland/Cocoa backends), even SDL2 disappears completely.
+- **No.** End users never need Chrome, Nim, Node.js, or Python. Native apps use `platform_native` (Linux X11/GLX or Wayland/EGL, plus Win32/Cocoa ABI adapters which remain hardware-unverified per ADR-007 D2) with zero SDL2 dependency. Only apps built on the legacy `platform_sdl.nim` reference path need `libSDL2-2.0.so.0`/`SDL2.dll` present at runtime.
 
 ### Q: Can I use Tailwind CSS or CSS Grid/Flexbox in `ui/main.html`?
 - **Yes.** Chrome computes the final layout rectangles and styles at build time regardless of how you wrote the CSS, as long as your visual styling sticks to the allowlist in [spec/css_supported_subset.md](../spec/css_supported_subset.md) and scales linearly between `R1` (`1000x700`) and `R2` (`1200x800`).
 
 ### Q: Can I reuse `ui/main.html`, `build/main.ssir.json`, and `locales/*.json` with `-rust`, `-odin`, `-go`, `-zig`, or `-py` later?
-- **100% unchanged.** Every IR file, locale catalog, and conformance suite is completely language-agnostic.
+- **No in-repo target exists.** shapeshifter is **Nim-only** per ADR-007 (`-rust`/`-py`/etc. exit 2). The IR files, locale catalogs, schemas, and conformance suites remain frozen and language-agnostic, so an external clean-room implementation could consume them (`docs/10` is retained as the frozen contract reference, not a roadmap).
 
 ### Q: How do Dark/Light themes and 2D/3D scenes stay in sync between HTML (Chrome CLI) and Flutter-style widgets?
-- Define `:root { --bg-app: ... }` and `:root[data-theme="light"] { --bg-app: ... }` (both `--bg-*` and `--ss-bg-*` prefixes are supported); the Chrome CLI extracts both `themeTokens` and `lightThemeTokens` without overwriting omitted Light tokens with Dark fallbacks, and `applyThemeToScreen` re-skins baked HTML panels, `BakedView` cards, `<select>` popups, scrollbars, gutters, and 3D viewports together.
+- Define `:root { --bg-app: ... }` and `:root[data-theme="light"] { --bg-app: ... }` (both `--bg-*` and `--ss-bg-*` prefixes are supported); the Chrome CLI extracts both `themeTokens` and `lightThemeTokens` without overwriting omitted Light tokens with Dark fallbacks. `applyThemeToScreen` re-skins baked HTML panels, `BakedView` cards, borders/gradients, `<select>` popups, table colors, textarea gutters, scrollbars, and 3D viewport colors; rich-text code pills and document styles are not reskinned yet (AUDIT WF-10).
 - For 2D and 3D canvases, declare `data-scene2d` / `<ss-sprite>` or `data-scene3d` / `<ss-mesh>` (`box`, `sphere`, `plane`, `cylinder`, `cone`, `torus`, `icosphere`, `helix`, `customMesh`) in HTML or call `scene2dView` / `scene3dView` in widgets (`src/widgets/catalog.nim`) — both compile through the same `Scene2D` / `Scene3D` pipeline. See `docs/13_FLUTTER_STYLE_WIDGET_SPEC.md` Section 10 for current format and backend limitations.

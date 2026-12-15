@@ -3,7 +3,7 @@
 Copy and paste everything inside the block below into your AI coding agent:
 
 ```text
-Read AGENTS.md, PROGRESS.md, docs/05_INTERACTION_AND_TEXT_ENGINE.md, docs/07_I18N_AND_L10N_SPEC.md, docs/11_TESTING_AND_CONFORMANCE.md, and all 5 JSON files inside `spec/conformance/` completely before writing any code.
+Read AGENTS.md, PROGRESS.md, docs/05_INTERACTION_AND_TEXT_ENGINE.md, docs/07_I18N_AND_L10N_SPEC.md, docs/11_TESTING_AND_CONFORMANCE.md, and all JSON suites inside `spec/conformance/` (18 suites in the current tree; the foundation set is the 5 `*_v1.json` suites listed below) completely before writing any code.
 
 Task (Phase 2 - Pure Headless Core Engine & Universal Conformance):
 Implement the pure, deterministic, zero-OS, zero-C-FFI core engine inside `src/core/` (each file <= 350 LOC):
@@ -17,7 +17,7 @@ Implement the pure, deterministic, zero-OS, zero-C-FFI core engine inside `src/c
 7. `src/core/draw_builder.nim` - Emit painter's-order commands into reusable `var cmds: seq[DrawCmd]` matching `docs/05_INTERACTION_AND_TEXT_ENGINE.md` Section 4 and `spec/draw_cmd_schema_v1.json` verbatim.
 8. `tests/mocks/mock_backends.nim` - Deterministic `TextMeasurer` (`float32(text.runeLen) * (fontSize * 0.5'f32)`) and in-memory `ClipboardOps`.
 9. `tests/test_conformance.nim` & `tests/test_all.nim`:
-   - `test_conformance.nim` MUST load and assert 100% of vectors in ALL 5 files under `spec/conformance/`:
+   - `test_conformance.nim` MUST load and assert 100% of vectors in ALL JSON files under `spec/conformance/` (start with the 5 foundation v1 suites; the current tree has 18 suites and the runner must register everyone):
      - `test_anchor_solver_v1.json`
      - `test_interaction_v1.json`
      - `test_utf8_text_editing_v1.json`
@@ -26,8 +26,8 @@ Implement the pure, deterministic, zero-OS, zero-C-FFI core engine inside `src/c
    - `test_all.nim` MUST run all core and extractor unit tests headlessly.
 
 Verification Gate:
-- Run `nimble gate` (`nimble audit` + `nimble test` + `nimble conformance`).
+- Run `nimble gate` (`nimble audit` + `nimble test` + `nimble conformance` + WASM ABI test + template checks + app compile checks).
 - Confirm ZERO OS/SDL2/OpenGL/`importc` references inside `src/contracts/` and `src/core/`.
-- Confirm 0 warnings, 0 errors, every `.nim` file under 350 LOC, and 100% pass across all unit tests and all 5 conformance suites.
+- Confirm 0 warnings, 0 errors, every `.nim` file under 350 LOC (450 hard), and 100% pass across all unit tests and all conformance suites (18/18 in the current tree).
 - Update `PROGRESS.md` (< 80 lines) and report results in plain English.
 ```
