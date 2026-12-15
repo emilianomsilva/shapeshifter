@@ -2,7 +2,7 @@
 ## `suiteCount` consistency (AUDIT STEP-10/TA-02/TA-06). ADR/doc/WASM/template
 ## checks live in drift_doc_guards.nim, drift_wasm.nim, drift_templates.nim.
 
-import std/[os, sets, strutils]
+import std/[algorithm, json, os, sets, strutils]
 import ./drift_checks
 import ./module_index
 import ./[drift_doc_guards, drift_wasm, drift_templates]
@@ -179,6 +179,165 @@ proc checkConformanceSuiteCount(rootDir: string; confCount: int;
       " `inc suiteCount` increments in main() != " & $confCount &
       " spec/conformance/*.json suites")
 
+const
+  WidgetKindDocFiles = [
+    "docs/13_FLUTTER_STYLE_WIDGET_SPEC.md", "docs/WIDGET_QUICKREF.md",
+    "spec/widgets_catalog.json"
+  ]
+  WidgetCatalogRel = "spec/widgets_catalog.json"
+
+proc derivedWidgetKinds(rootDir: string): HashSet[string] =
+  ## Parse the WidgetKind enum declaration in src/widgets/widget_types.nim.
+  result = initHashSet[string]()
+  let path = rootDir / "src" / "widgets" / "widget_types.nim"
+  if not fileExists(path): return
+  var inEnum = false
+  var enumIndent = 0
+  for rawLine in readFile(path).splitLines():
+    let code = rawLine.split("##")[0].split('#')[0]
+    let stripped = code.strip()
+    if not inEnum:
+      if stripped.startsWith("WidgetKind") and "= enum" in stripped:
+        inEnum = true
+        enumIndent = rawLine.len - rawLine.strip(leading = true, trailing = false).len
+        let after = stripped[(stripped.find("= enum") + 6) .. ^1].strip()
+        for tok in tokenizeIdents(after):
+          if tok.len > 0 and tok != "enum": result.incl(tok)
+      continue
+    if stripped.len == 0: continue
+    let indent = rawLine.len - rawLine.strip(leading = true, trailing = false).len
+    if indent <= enumIndent:
+      inEnum = false
+      continue
+    for tok in tokenizeIdents(stripped.split('=')[0]):
+      if tok.len > 0: result.incl(tok)
+
+func widgetKindTokens(text: string): seq[string] =
+  var seen = initHashSet[string]()
+  for tok in tokenizeIdents(text):
+    if tok.len > 2 and tok.startsWith("wk") and tok notin seen:
+      seen.incl(tok)
+      result.add(tok)
+  result.sort()
+
+proc checkWidgetKindDocs(rootDir: string; derived: HashSet[string];
+                        errors: var seq[string]) =
+  if derived.len == 0: return
+  for rel in WidgetKindDocFiles:
+    let path = rootDir / rel
+    if not fileExists(path): continue
+    for tok in widgetKindTokens(readFile(path)):
+      if tok notin derived:
+        errors.add(rel & ": anti-drift: unknown widget kind token `" & tok &
+          "` (not in derived WidgetKind variants)")
+
+proc collectWidgetProcNames(rootDir: string): HashSet[string] =
+  result = initHashSet[string]()
+  let dir = rootDir / "src" / "widgets"
+  if not dirExists(dir): return
+  for kind, path in walkDir(dir):
+    if kind != pcFile or not path.endsWith(".nim"): continue
+    var inBlock = false
+    for rawLine in readFile(path).splitLines():
+      let line = stripCommentAndStrings(rawLine, inBlock, true).strip()
+      for kw in ["proc ", "func ", "template ", "macro "]:
+        if line.startsWith(kw):
+          var i = kw.len
+          var name = ""
+          while i < line.len and line[i] in {'a'..'z', 'A'..'Z', '0'..'9', '_'}:
+            name.add(line[i]); inc i
+          if name.len > 0: result.incl(name)
+          break
+
+proc constructorProcNames(ctor: string): seq[string] =
+  var seen = initHashSet[string]()
+  for i, ch in ctor:
+    if ch != '(': continue
+    var j = i - 1
+    while j >= 0 and ctor[j] in {' ', '\t'}: dec j
+    let endIdx = j
+    while j >= 0 and ctor[j] in {'a'..'z', 'A'..'Z', '0'..'9', '_'}: dec j
+    if endIdx > j:
+      let name = ctor[j + 1 .. endIdx]
+      if name[0] in {'a'..'z', 'A'..'Z', '_'} and name notin seen:
+        seen.incl(name); result.add(name)
+
+proc checkWidgetCatalog(rootDir: string; derived: HashSet[string];
+                        declaredProcs: HashSet[string];
+                        errors: var seq[string]) =
+  let path = rootDir / WidgetCatalogRel
+  if not fileExists(path): return
+  var doc: JsonNode
+  try:
+    doc = parseJson(readFile(path))
+  except JsonParsingError as e:
+    errors.add(WidgetCatalogRel & ": invalid widgets catalog JSON: " & e.msg)
+    return
+  if doc.kind != JObject:
+    errors.add(WidgetCatalogRel & ": widgets catalog root must be a JSON object")
+    return
+  if not doc.hasKey("groups") or doc["groups"].kind != JArray:
+    errors.add(WidgetCatalogRel & ": widgets catalog must contain a `groups` array")
+    return
+  let groups = doc["groups"]
+  var seenKinds = initHashSet[string]()
+  for gi in 0 ..< groups.len:
+    let group = groups[gi]
+    let groupLabel = "groups[" & $gi & "]"
+    if group.kind != JObject:
+      errors.add(WidgetCatalogRel & ": " & groupLabel & " must be a JSON object")
+      continue
+    var groupName = groupLabel
+    if group.hasKey("name") and group["name"].kind == JString:
+      groupName = group["name"].getStr()
+    if not group.hasKey("items") or group["items"].kind != JArray:
+      errors.add(WidgetCatalogRel & ": group `" & groupName &
+        "` must contain an `items` array")
+      continue
+    let items = group["items"]
+    for ii in 0 ..< items.len:
+      let item = items[ii]
+      let itemLabel = "group `" & groupName & "` item " & $ii
+      if item.kind != JObject:
+        errors.add(WidgetCatalogRel & ": " & itemLabel & " must be a JSON object")
+        continue
+      var kind = ""
+      if not item.hasKey("kind") or item["kind"].kind != JString:
+        errors.add(WidgetCatalogRel & ": " & itemLabel & " missing string `kind`")
+      else:
+        kind = item["kind"].getStr().strip()
+        if kind.len == 0:
+          errors.add(WidgetCatalogRel & ": " & itemLabel & " has empty `kind`")
+        else:
+          if derived.len > 0 and kind notin derived:
+            errors.add(WidgetCatalogRel & ": anti-drift: unknown widget kind `" &
+              kind & "` in " & itemLabel & " (not in derived WidgetKind variants)")
+          if kind in seenKinds:
+            errors.add(WidgetCatalogRel & ": anti-drift: duplicate widget kind `" &
+              kind & "` in " & itemLabel)
+          seenKinds.incl(kind)
+      let kindLabel = if kind.len > 0: kind else: itemLabel
+      var ctorText = ""
+      if not item.hasKey("constructor") or item["constructor"].kind != JString:
+        errors.add(WidgetCatalogRel & ": anti-drift: widget `" & kindLabel &
+          "` missing non-empty `constructor`")
+      else:
+        ctorText = item["constructor"].getStr().strip()
+        if ctorText.len == 0:
+          errors.add(WidgetCatalogRel & ": anti-drift: widget `" & kindLabel & "` missing non-empty `constructor`")
+        elif declaredProcs.len > 0:
+          for procName in constructorProcNames(ctorText):
+            if procName notin declaredProcs:
+              errors.add(WidgetCatalogRel & ": anti-drift: constructor proc `" &
+                procName & "` for widget `" & kindLabel &
+                "` not found in src/widgets")
+
+proc auditWidgetKindGuards*(rootDir: string; errors: var seq[string]) =
+  let derived = derivedWidgetKinds(rootDir)
+  let declaredProcs = collectWidgetProcNames(rootDir)
+  checkWidgetKindDocs(rootDir, derived, errors)
+  checkWidgetCatalog(rootDir, derived, declaredProcs, errors)
+
 proc auditDriftGuards*(rootDir: string; confCount: int; errors: var seq[string]) =
   let unitCount = countUnitSuites(rootDir)
   checkConformanceSuiteCount(rootDir, confCount, errors)
@@ -186,3 +345,4 @@ proc auditDriftGuards*(rootDir: string; confCount: int; errors: var seq[string])
   auditDocGuards(rootDir, confCount, unitCount, errors)
   auditWasmGuards(rootDir, errors)
   auditTemplateGuards(rootDir, errors)
+  auditWidgetKindGuards(rootDir, errors)
