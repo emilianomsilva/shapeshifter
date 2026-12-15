@@ -1,5 +1,8 @@
-## Cached face resolution + HarfBuzz shaping for font_stb (textually included).
-## Shares font_stb's private scope; no per-rune string allocations on cache misses.
+## Cached face resolution + HarfBuzz shaping for the font engine.
+## Layer 3 (backends): imports contracts/*, sibling font modules and std/* ONLY.
+
+import std/[os, strutils, tables, unicode]
+import ./[font_cache_types, font_faces, font_harfbuzz, font_stb_ffi, font_types]
 
 const
   FaceCacheMax = 4096
@@ -36,7 +39,7 @@ proc faceForRequestRaw(eng: FontEngine; cp: int32; weight: int32; mono: bool;
               false, true, -1'i32)
   result = (slotInfo, int32(slotFtIdx), slotFaceIdx, slotBold, false, true, -1'i32)
 
-proc faceForRequest(eng: FontEngine; cp: int32; weight: int32; mono: bool;
+proc faceForRequest*(eng: FontEngine; cp: int32; weight: int32; mono: bool;
                     italic = false): FaceReq {.gcsafe, raises: [].} =
   let key = FaceReqKey(cp: cp, weight: weight, mono: mono, italic: italic)
   try:
@@ -196,3 +199,4 @@ proc shapeRun*(eng: FontEngine; text: string; fontSize: float32;
   let cached = shapeRunCached(eng, text, fontSize, fontWeight, mono, italic)
   if cached != nil: result = cached[]
   else: result = @[]
+

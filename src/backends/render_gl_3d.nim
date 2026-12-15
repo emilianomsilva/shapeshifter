@@ -4,9 +4,8 @@
 ## (zero src/core/ imports). BE-06: optional shared target FBO + linear-light
 ## pipeline (uLinear) let 3D composite in the same sRGB frame as 2D (no
 ## double-encoding; see renderScene3D).
-## Light-space matrix math is duplicated locally (ortho/lookAt) because the
-## audit forbids backends importing src/core; keep formulas in sync with
-## src/core/math3d.nim + scene3d.lightViewProjMatrix.
+## Light-space matrix math stays local because backends cannot import core;
+## formulas mirror src/core/math3d.nim and scene3d.lightViewProjMatrix.
 
 import std/math
 import contracts/[geometry, scene_types]

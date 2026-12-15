@@ -4,7 +4,7 @@
 when defined(macosx):
   import std/[dynlib, math, times]
   import contracts/[events, i18n_types, nodes, style]
-  import ./cocoa_abi
+  import ./[cocoa_abi, platform_common]
 
   type
     CocoaPlatform* = ref object
@@ -196,16 +196,7 @@ when defined(macosx):
     discard objcMsg1Ptr(p.nsWin, selRegisterName("miniaturize:".cstring), nil)
 
   proc syncCursor*(p: CocoaPlatform; hoveredId: string; nodes: openArray[InteractiveNode]) =
-    var want = ckDefault
-    if hoveredId.len > 0:
-      if p.lastHoverIdx >= 0 and p.lastHoverIdx <= nodes.high and
-         nodes[p.lastHoverIdx].id == hoveredId:
-        want = nodes[p.lastHoverIdx].cursor
-      else:
-        p.lastHoverIdx = -1
-        for i in 0 .. nodes.high:
-          if nodes[i].id == hoveredId:
-            p.lastHoverIdx = i; want = nodes[i].cursor; break
+    let want = hoveredCursor(hoveredId, nodes, p.lastHoverIdx)
     if want != p.curKind:
       p.curKind = want
       let cls = objcGetClass("NSCursor".cstring)

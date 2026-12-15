@@ -107,6 +107,53 @@ proc pickGraphicsQueueFam(vl: VulkanLib; phys: VkPtr): int32 =
       return int32(i)
   result = -1'i32
 
+proc probeVulkanDeviceInfo*(apiMajor, apiMinor: var uint32;
+                            primaryName: var string): int32 =
+  ## Probes the Vulkan loader/instance without creating a logical device.
+  ## Returns the physical-device count (0 when unavailable).
+  let vl = loadVulkanLib()
+  if vl == nil: return 0
+  defer: unloadVulkanLib(vl)
+  var rawVer = makeVkVersion(1, 0, 0)
+  if vl.enumVer != nil:
+    discard vl.enumVer(addr rawVer)
+  apiMajor = (rawVer shr 22) and 0x7F'u32
+  apiMinor = (rawVer shr 12) and 0x3FF'u32
+  if vl.createInst == nil: return 0
+  var appInfo = VkApplicationInfo(
+    sType: 0'u32, pApplicationName: "shapeshifter".cstring,
+    applicationVersion: 1'u32, pEngineName: "shapeshifter".cstring,
+    engineVersion: 1'u32, apiVersion: makeVkVersion(1, 0, 0)
+  )
+  var instInfo = VkInstanceCreateInfo(sType: 1'u32, pApplicationInfo: addr appInfo)
+  var inst: VkPtr = nil
+  if vl.createInst(addr instInfo, nil, addr inst) != VkSuccess or inst == nil:
+    return 0
+  if not loadInstProcs(vl, inst):
+    if vl.destroyInst != nil: vl.destroyInst(inst, nil)
+    return 0
+  defer:
+    if vl.destroyInst != nil: vl.destroyInst(inst, nil)
+  var cnt = 0'u32
+  discard vl.enumPhys(inst, addr cnt, nil)
+  result = int32(cnt)
+  if cnt > 0'u32 and vl.getPhysProps != nil:
+    var devs = newSeq[VkPtr](int(cnt))
+    let rc = vl.enumPhys(inst, addr cnt, addr devs[0])
+    if rc == VkSuccess or rc == 5'i32:
+      var bestName = ""
+      for i in 0 ..< int(cnt):
+        var props = VkPhysicalDeviceProperties()
+        vl.getPhysProps(devs[i], addr props)
+        var nameStr = ""
+        for ch in props.deviceName:
+          if ch == '\0': break
+          nameStr.add(ch)
+        if bestName.len == 0 or props.deviceType == 2'u32:
+          bestName = nameStr
+          if props.deviceType == 2'u32: break
+      primaryName = bestName
+
 proc initVulkanDevice*(exts: openArray[string] = []; enableSwapchain = false): VulkanDeviceContext =
   ## Initializes Vulkan instance, best physical GPU, logical device, graphics queue, and command pool.
   let vl = loadVulkanLib()

@@ -1,7 +1,7 @@
 ## Wayland data-device / cursor-shape protocol descriptors (Phase 19.1).
-## Layer 3 (backends): imports wayland_abi types ONLY.
+## Layer 3 (backends): imports wayland_abi types and uri_list.
 
-import ./wayland_abi
+import ./[uri_list, wayland_abi]
 
 proc pickWlClipboardMime*(offered: openArray[string]): string =
   ## Preference order for text selection offers (Phase 19.1 unit-pinned).
@@ -17,44 +17,9 @@ proc pickWlDndMime*(offered: openArray[string]): string =
       if m == cand: return cand
   result = ""
 
-proc hexNibble(c: char): int =
-  if c >= '0' and c <= '9': ord(c) - ord('0')
-  elif c >= 'a' and c <= 'f': ord(c) - ord('a') + 10
-  elif c >= 'A' and c <= 'F': ord(c) - ord('A') + 10
-  else: -1
-
-proc decodeUriPercent(s: string): string =
-  result = newStringOfCap(s.len)
-  var i = 0
-  while i < s.len:
-    if s[i] == '%' and i + 2 < s.len:
-      let hi = hexNibble(s[i + 1])
-      let lo = hexNibble(s[i + 2])
-      if hi >= 0 and lo >= 0:
-        result.add(char((hi shl 4) or lo))
-        i += 3
-        continue
-    result.add(s[i])
-    inc i
-
 proc parseUriList*(raw: string): seq[string] =
   ## Parses RFC 2483 text/uri-list into local filesystem paths.
-  var lineStart = 0
-  for i in 0 .. raw.len:
-    if i == raw.len or raw[i] == '\n':
-      var lineEnd = i
-      if lineEnd > lineStart and raw[lineEnd - 1] == '\r':
-        dec lineEnd
-      if lineEnd > lineStart:
-        let line = raw[lineStart ..< lineEnd]
-        if line[0] != '#':
-          if line.len >= 16 and line[0 ..< 16] == "file://localhost":
-            result.add(decodeUriPercent(line[16 .. ^1]))
-          elif line.len >= 7 and line[0 ..< 7] == "file://":
-            result.add(decodeUriPercent(line[7 .. ^1]))
-          elif line[0] == '/':
-            result.add(line)
-      lineStart = i + 1
+  parseUriLines(raw)
 
 proc initWlDataProtocolDescriptors*(libs: WaylandLibs) =
   ## Hand-built wp_cursor_shape_manager_v1 / _device_v1 descriptors (no

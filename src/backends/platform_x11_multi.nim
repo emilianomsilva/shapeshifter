@@ -3,7 +3,7 @@
 
 import std/math
 import contracts/[events, nodes, style]
-import ./[platform_x11, x11_gl_abi]
+import ./[platform_common, platform_x11, x11_gl_abi]
 
 type
   DetachedX11Window* = ref object
@@ -65,16 +65,7 @@ proc swapDetachedBuffers*(dw: DetachedX11Window) =
 
 proc syncDetachedCursor*(dw: DetachedX11Window; hoveredId: string; nodes: openArray[InteractiveNode]) =
   if dw == nil or dw.parent == nil or dw.parent.dpy == nil or dw.win == 0'u64: return
-  var want = ckDefault
-  if hoveredId.len > 0:
-    if dw.lastHoverIdx >= 0 and dw.lastHoverIdx <= nodes.high and
-       nodes[dw.lastHoverIdx].id == hoveredId:
-      want = nodes[dw.lastHoverIdx].cursor
-    else:
-      dw.lastHoverIdx = -1
-      for i in 0 .. nodes.high:
-        if nodes[i].id == hoveredId:
-          dw.lastHoverIdx = i; want = nodes[i].cursor; break
+  let want = hoveredCursor(hoveredId, nodes, dw.lastHoverIdx)
   if want != dw.curCursor:
     ## Reuse the parent's per-kind cursor cache; never xCreateFontCursor here
     ## (previously leaked one X cursor per cursor-kind change).

@@ -4,7 +4,8 @@
 
 import std/[hashes, math, tables]
 import contracts/geometry
-import ./[font_stb, gl_loader, render_gl_images]
+import ./[font_stb, gl_loader, render_gl_images, visual_math]
+export visual_math.srgbToLinear, visual_math.linearColorF4, visual_math.srgbByteToLinear, visual_math.colorToLinearF4
 
 const
   RectFloats* = 34
@@ -76,18 +77,6 @@ type
     boundFbo*: GlUint
     drawableW*, drawableH*: int32
     logicalW*, logicalH*, dpiScale*, dpiScaleY*: float32
-
-func srgbToLinear*(c: float32): float32 {.inline.} =
-  ## sRGB-encoded 0..1 channel -> linear-light 0..1 (IEC 61966-2-1 curve).
-  if c <= 0.04045'f32: c / 12.92'f32
-  else: pow((c + 0.055'f32) / 1.055'f32, 2.4'f32)
-
-func linearColorF4*(c: Color): array[4, float32] {.inline.} =
-  ## sRGB contract color -> linear-light RGBA for sRGB targets (2D + 3D).
-  result = [float32(c.r) / 255.0'f32, float32(c.g) / 255.0'f32,
-            float32(c.b) / 255.0'f32, float32(c.a) / 255.0'f32]
-  for i in 0 .. 2:
-    result[i] = srgbToLinear(result[i])
 
 func intersectRect*(a, b: Rect): Rect =
   let x0 = max(a.x, b.x); let y0 = max(a.y, b.y)

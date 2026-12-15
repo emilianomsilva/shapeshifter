@@ -3,7 +3,7 @@
 
 import std/math
 import contracts/geometry
-
+import ./visual_math
 const
   CornerSegs* = 6
 
@@ -15,18 +15,8 @@ type
   VkTri* = array[3, VkVertex]
   VkPt* = tuple[x, y: float32]
 
-func srgbByteToLinear*(b: uint8): float32 {.inline.} =
-  let s = float32(b) / 255.0'f32
-  if s <= 0.04045'f32: s / 12.92'f32
-  else: pow((s + 0.055'f32) / 1.055'f32, 2.4'f32)
-
 func vkColorF4*(c: Color; srgbOut: bool): array[4, float32] {.inline.} =
-  if srgbOut:
-    [srgbByteToLinear(c.r), srgbByteToLinear(c.g), srgbByteToLinear(c.b),
-     float32(c.a) / 255.0'f32]
-  else:
-    [float32(c.r) / 255.0'f32, float32(c.g) / 255.0'f32,
-     float32(c.b) / 255.0'f32, float32(c.a) / 255.0'f32]
+  colorToLinearF4(c, srgbOut)
 
 func clampRadii*(rc: Rect; radius: float32; radii: CornerRadii;
                  hasRadii: bool): CornerRadii =

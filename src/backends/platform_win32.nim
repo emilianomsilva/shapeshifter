@@ -2,9 +2,9 @@
 ## Layer 3 (backends): imports contracts/*, win32_abi, and std/* ONLY.
 
 when defined(windows):
-  import std/[dynlib, math, times]
+  import std/[math, times]
   import contracts/[events, i18n_types, nodes, os_types, style]
-  import ./win32_abi
+  import ./[platform_common, win32_abi, win32_gl]
 
   type
     Win32Platform* = ref object
@@ -25,31 +25,6 @@ when defined(windows):
       curKind: CursorKind
       lastHoverIdx: int
       lastNs: int64
-
-    DetachedWin32Window* = ref object
-      parent*: Win32Platform
-      hwnd*: HWND
-      hdc*: HDC
-      winW*, winH*: int32
-      closedByUser*: bool
-
-  proc detectWinDpi(h: HWND): float32 =
-    let u32 = loadLib(User32Lib)
-    if u32 != nil:
-      let getDpi = cast[proc (hwnd: HWND): uint32 {.stdcall.}](u32.symAddr("GetDpiForWindow"))
-      if getDpi != nil and h != nil:
-        let dpi = getDpi(h)
-        unloadLib(u32)
-        if dpi >= 96'u32: return clamp(float32(dpi) / 96.0'f32, 1.0'f32, 4.0'f32)
-      unloadLib(u32)
-    1.0'f32
-
-  proc enablePerMonitorDpi() =
-    let u32 = loadLib(User32Lib)
-    if u32 != nil:
-      let setCtx = cast[proc (v: int): cint {.stdcall.}](u32.symAddr("SetProcessDpiAwarenessContext"))
-      if setCtx != nil: discard setCtx(-4) # PER_MONITOR_AWARE_V2
-      unloadLib(u32)
 
   proc winCursorFor(p: Win32Platform; kind: CursorKind): HCURSOR =
     ## ADR-015 full cursor set; IDC_* shapes are shared system cursors.
@@ -152,34 +127,6 @@ when defined(windows):
     else:
       return winDefWindowProcW(hwnd, msg, wp, lp)
 
-  proc setupWglCoreContext(hdc: HDC): HGLRC =
-    var pfd = PIXELFORMATDESCRIPTOR(
-      nSize: uint16(sizeof(PIXELFORMATDESCRIPTOR)), nVersion: 1'u16,
-      dwFlags: PfdDrawToWindow or PfdSupportOpengl or PfdDoublebuffer,
-      cColorBits: 32'u8, cAlphaBits: 8'u8, cDepthBits: 16'u8
-    )
-    let fmt = winChoosePixelFormat(hdc, addr pfd)
-    if fmt == 0 or winSetPixelFormat(hdc, fmt, addr pfd) == 0:
-      raise newException(IOError, "Win32 SetPixelFormat failed.")
-    let tmpCtx = wglCreateContext(hdc)
-    if tmpCtx == nil or wglMakeCurrent(hdc, tmpCtx) == 0:
-      if tmpCtx != nil: discard wglDeleteContext(tmpCtx)
-      raise newException(IOError, "Win32 initial wglCreateContext failed.")
-    let createArb = cast[WglCreateContextAttribsArbProc](wglGetProcAddress("wglCreateContextAttribsARB".cstring))
-    if createArb == nil:
-      discard wglDeleteContext(tmpCtx)
-      raise newException(IOError, "wglCreateContextAttribsARB unavailable.")
-    var attrs = [WglContextMajorArb, 3, WglContextMinorArb, 3, WglContextProfileMaskArb, WglContextCoreProfileBitArb, 0.cint]
-    let coreCtx = createArb(hdc, nil, addr attrs[0])
-    if coreCtx == nil or wglMakeCurrent(hdc, coreCtx) == 0:
-      if coreCtx != nil: discard wglDeleteContext(coreCtx)
-      discard wglDeleteContext(tmpCtx)
-      raise newException(IOError, "Failed to create OpenGL 3.3 Core WGL context.")
-    discard wglDeleteContext(tmpCtx)
-    let swapExt = cast[WglSwapIntervalExtProc](wglGetProcAddress("wglSwapIntervalEXT".cstring))
-    if swapExt != nil: discard swapExt(1.cint)
-    result = coreCtx
-
   proc win32AppsUseLightTheme(): bool =
     ## HKCU\...\Themes\Personalize AppsUseLightTheme (AUDIT Tier 3 OS sync).
     var sub = utf8ToUtf16Le("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize")
@@ -205,11 +152,6 @@ when defined(windows):
     discard winDwmSetWindowAttribute(hwnd, 20'u32, cast[pointer](addr dark), 4'u32)
     let corner: int32 = 2'i32 ## DWMWCP_ROUND
     discard winDwmSetWindowAttribute(hwnd, 33'u32, cast[pointer](addr corner), 4'u32)
-
-  proc syncWin32TitleBarDark*(p: Win32Platform) =
-    ## Re-apply the OS dark-mode titlebar (call after an app theme toggle).
-    if p != nil and p.hwnd != nil:
-      applyWin32DarkTitleBar(p.hwnd)
 
   proc initWin32Platform*(title: string; width, height, minW, minH: int32; hidden = false): Win32Platform =
     enablePerMonitorDpi()
@@ -367,16 +309,7 @@ when defined(windows):
     result = not p.closed
 
   proc syncCursor*(p: Win32Platform; hoveredId: string; nodes: openArray[InteractiveNode]) =
-    var want = ckDefault
-    if hoveredId.len > 0:
-      if p.lastHoverIdx >= 0 and p.lastHoverIdx <= nodes.high and
-         nodes[p.lastHoverIdx].id == hoveredId:
-        want = nodes[p.lastHoverIdx].cursor
-      else:
-        p.lastHoverIdx = -1
-        for i in 0 .. nodes.high:
-          if nodes[i].id == hoveredId:
-            p.lastHoverIdx = i; want = nodes[i].cursor; break
+    let want = hoveredCursor(hoveredId, nodes, p.lastHoverIdx)
     if want != p.curKind:
       p.curKind = want
       discard winSetCursor(winCursorFor(p, want))

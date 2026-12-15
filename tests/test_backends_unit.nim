@@ -2,9 +2,10 @@
 ## Requires zero GPU or SDL2 window.
 
 import std/[os, strutils, tables, unicode]
-import contracts/[draw_cmd, geometry]
-import backends/[font_stb, gl_loader, platform_sdl, render_gl, render_gl_images,
-                 render_gl_layer, render_gl_types, visual_math]
+import contracts/[draw_cmd, events, geometry, nodes, style]
+import backends/[font_stb, gl_loader, gl_shaders, gl_shaders3d, platform_common, platform_sdl,
+                 render_gl, render_gl_images, render_gl_layer, render_gl_types, uri_list,
+                 visual_math]
 
 const
   EmbeddedInterRegular = staticRead("../src/vendor/fonts/Inter-Regular.ttf")
@@ -397,6 +398,35 @@ proc testSdlDropHelpers() =
   var p: SdlPlatform
   doAssert popDroppedFiles(p).len == 0
 
+proc testSharedBackendHelpers() =
+  doAssert parseUriLines("# c\r\nfile:///tmp/a%20b\r\nfile://localhost/home/u%2Fc\n") ==
+    @["/tmp/a b", "/home/u/c"]
+  doAssert uriLineToPath("/tmp/raw") == "/tmp/raw"
+  doAssert uriLineToPath("file:///tmp/x%20y", decodeBarePaths = true, trimLine = true,
+                         allowBarePaths = true) == "/tmp/x y"
+  doAssert shortcutAction('c', false) == kaCopy
+  doAssert shortcutAction('Z', false) == kaUndo
+  doAssert shortcutAction('z', true) == kaRedo
+  doAssert shortcutAction('q', false) == kaNone
+  let nodes = @[
+    InteractiveNode(id: "a", kind: nkPanel, cursor: ckDefault),
+    InteractiveNode(id: "b", kind: nkButton, cursor: ckPointer)
+  ]
+  var idx = -1
+  doAssert hoveredCursor("b", nodes, idx) == ckPointer and idx == 1
+  doAssert hoveredCursor("missing", nodes, idx) == ckDefault and idx == -1
+  doAssert hoveredCursor("", nodes, idx) == ckDefault
+  doAssert srgbToLinear(0.0'f32) == 0.0'f32
+  doAssert abs(srgbToLinear(1.0'f32) - 1.0'f32) < 0.0001'f32
+  doAssert abs(srgbToLinear01(255.0'f32) - 1.0'f32) < 0.0001'f32
+  doAssert abs(srgbByteToLinear(255'u8) - 1.0'f32) < 0.0001'f32
+  let lc = colorToLinearF4(Color(r: 255'u8, g: 0'u8, b: 0'u8, a: 255'u8), true)
+  doAssert lc[0] == 1.0'f32 and lc[1] == 0.0'f32
+  doAssert RectFragSrc.count("vec3 srgbToLinear3") == 1
+  doAssert ImageFragSrc.count("float sdBox4") == 1
+  doAssert Frag3DSrc.count("vec3 srgbToLinear3") == 1
+  doAssert CopyFragSrc.count("linToSrgb3") == 2
+
 proc runBackendsUnitTests*() =
   testFontStbHeadless()
   testFontMonoMeasurerFallback()
@@ -407,6 +437,7 @@ proc runBackendsUnitTests*() =
   testGlImageMipmapsSrgbAndDump()
   testGlUploadOrphanAndClipCache()
   testSdlDropHelpers()
+  testSharedBackendHelpers()
   echo "test_backends_unit.nim passed (font_stb UTF-8 + atlas eviction + intersectRect + GL frame ordering)."
 
 when isMainModule:

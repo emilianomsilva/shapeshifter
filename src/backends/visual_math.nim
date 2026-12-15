@@ -4,6 +4,59 @@
 import std/[math, tables]
 import contracts/geometry
 
+const
+  SrgbToLinLut: array[256, float32] = block:
+    var t: array[256, float32]
+    for i in 0 .. 255:
+      let c = float32(i) / 255.0'f32
+      t[i] = if c <= 0.04045'f32: c / 12.92'f32 else: pow((c + 0.055'f32) / 1.055'f32, 2.4'f32)
+    t
+
+  LinToSrgbLut: array[4096, float32] = block:
+    var t: array[4096, float32]
+    for i in 0 .. 4095:
+      let c = float32(i) / 4095.0'f32
+      let s = if c <= 0.0031308'f32: c * 12.92'f32
+              else: pow(c, 1.0'f32 / 2.4'f32) * 1.055'f32 - 0.055'f32
+      t[i] = s * 255.0'f32
+    t
+
+func srgbToLinear*(c: float32): float32 {.inline.} =
+  ## sRGB-encoded 0..1 channel -> linear-light 0..1 (IEC 61966-2-1 curve).
+  if c <= 0.04045'f32: c / 12.92'f32
+  else: pow((c + 0.055'f32) / 1.055'f32, 2.4'f32)
+
+func srgbByteToLinear*(u: uint8): float32 {.inline.} =
+  ## sRGB-encoded byte -> linear-light 0..1.
+  srgbToLinear(float32(u) / 255.0'f32)
+
+func colorToLinearF4*(c: Color; srgb = true): array[4, float32] {.inline.} =
+  ## Contract color -> linear-light RGBA (linear or already-encoded bytes).
+  if srgb:
+    [srgbByteToLinear(c.r), srgbByteToLinear(c.g), srgbByteToLinear(c.b),
+     float32(c.a) / 255.0'f32]
+  else:
+    [float32(c.r) / 255.0'f32, float32(c.g) / 255.0'f32,
+     float32(c.b) / 255.0'f32, float32(c.a) / 255.0'f32]
+
+func linearColorF4*(c: Color): array[4, float32] {.inline.} =
+  ## sRGB contract color -> linear-light RGBA for sRGB targets (2D + 3D).
+  colorToLinearF4(c, true)
+
+func srgbToLinear01*(v: float32): float32 {.inline.} =
+  ## Phase 3 / IMP-22: exact O(1) LUT for integer byte inputs; fallback for fractional.
+  let iv = int(v)
+  if float32(iv) == v and iv >= 0 and iv <= 255:
+    return SrgbToLinLut[iv]
+  let c = clamp(v / 255.0'f32, 0.0'f32, 1.0'f32)
+  if c <= 0.04045'f32: c / 12.92'f32
+  else: pow((c + 0.055'f32) / 1.055'f32, 2.4'f32)
+
+func linearToSrgb255*(v: float32): float32 {.inline.} =
+  ## Phase 3 / IMP-22: 4096-entry LUT inverse EOTF (zero per-pixel pow).
+  let idx = clamp(int(v * 4095.0'f32 + 0.5'f32), 0, 4095)
+  result = LinToSrgbLut[idx]
+
 const VisualGeomCacheMax = 128
 type
   TriCacheEntry = object
@@ -94,28 +147,6 @@ func boxShadowCoverage2*(lx, ly, offX, offY, hw, hh: float32; radii: CornerRadii
   let inside = 1.0'f32 - clamp((dBox + 0.5'f32) / 1.0'f32, 0.0'f32, 1.0'f32)
   result = if inset: inside * (1.0'f32 - acc) else: acc * (1.0'f32 - inside)
   result = clamp(result, 0.0'f32, 1.0'f32)
-
-func boxShadowCoverage*(lx, ly, hw, hh, rad, blurRadius: float32): float32 =
-  ## Legacy single-radius signature (kept for existing callers/tests); the
-  ## tall-box banding is fixed via the clamped window, but without cutout.
-  let sigma = max(0.5'f32, blurRadius * 0.5'f32)
-  let low = max(-hh, ly - 3.0'f32 * sigma)
-  let high = min(hh, ly + 3.0'f32 * sigma)
-  var acc = 0.0'f32
-  if high > low:
-    let stepY = (high - low) / 8.0'f32
-    let r = min(rad, min(hw, hh))
-    for i in 0 ..< 8:
-      let sampleY = low + (float32(i) + 0.5'f32) * stepY
-      let delta = min(hh - r - abs(sampleY), 0.0'f32)
-      let curved = hw - r + sqrt(max(0.0'f32, r * r - delta * delta))
-      let invRoot2Sig = 0.70710678'f32 / sigma
-      let bx0 = 0.5'f32 + 0.5'f32 * erfApproxF32((lx - curved) * invRoot2Sig)
-      let bx1 = 0.5'f32 + 0.5'f32 * erfApproxF32((lx + curved) * invRoot2Sig)
-      let dy = ly - sampleY
-      let weight = exp(-0.5'f32 * (dy * dy) / (sigma * sigma)) / (2.506628'f32 * sigma)
-      acc += (bx1 - bx0) * weight * stepY
-  result = clamp(acc, 0.0'f32, 1.0'f32)
 
 func cross2d(ax, ay, bx, by, cx, cy: float32): float32 {.inline.} =
   (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)

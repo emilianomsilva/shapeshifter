@@ -2,6 +2,7 @@
 ## Cross-platform mac keycode & Retina scaling helpers compile cleanly on Linux too.
 
 import contracts/events
+import ./platform_common
 
 const
   NsPfaDoubleBuffer* = 5'u32
@@ -20,14 +21,15 @@ const
 
 func mapMacKeyCode*(vk: uint16; cmd, shift: bool): KeyAction =
   if cmd:
-    case vk
-    of 0x08'u16: return kaCopy   # 'C'
-    of 0x07'u16: return kaCut    # 'X'
-    of 0x09'u16: return kaPaste  # 'V'
-    of 0x00'u16: return kaSelectAll # 'A'
-    of 0x06'u16: return if shift: kaRedo else: kaUndo # 'Z'
-    of 0x10'u16: return kaRedo   # 'Y'
-    else: discard
+    let ch = case vk
+      of 0x08'u16: 'c'
+      of 0x07'u16: 'x'
+      of 0x09'u16: 'v'
+      of 0x00'u16: 'a'
+      of 0x06'u16: 'z'
+      of 0x10'u16: 'y'
+      else: '\0'
+    if ch != '\0': return shortcutAction(ch, shift)
   case vk
   of 0x33'u16: kaBackspace
   of 0x75'u16: kaDelete

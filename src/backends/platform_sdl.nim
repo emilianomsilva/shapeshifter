@@ -3,7 +3,7 @@
 
 import contracts/[events, i18n_types, nodes, os_types, style]
 import ./sdl_abi
-import ./gl_loader
+import ./[gl_loader, platform_common]
 
 export sdl_abi.sdlGlGetProcAddress
 
@@ -80,58 +80,6 @@ proc setWindowTitle*(p: SdlPlatform; title: string) =
   if p != nil and p.window != nil:
     sdlSetWindowTitle(p.window, title.cstring)
 
-proc setWindowBordered*(p: SdlPlatform; bordered: bool) =
-  ## Toggles the OS window decorations at runtime (`SDL_SetWindowBordered`,
-  ## SDL2 >= 2.0.5). Borderless apps normally pass `borderless = true` to
-  ## `initPlatformWindow` instead; this re-applies the frame without
-  ## recreating the window.
-  if p != nil and p.window != nil:
-    sdlSetWindowBordered(p.window, if bordered: 1.cint else: 0.cint)
-
-proc showWindow*(p: SdlPlatform) =
-  ## Makes a hidden window visible (`SDL_ShowWindow`).
-  if p != nil and p.window != nil:
-    sdlShowWindow(p.window)
-
-proc minimizeWindow*(p: SdlPlatform) =
-  ## Minimizes the window to the taskbar/dock (`SDL_MinimizeWindow`,
-  ## SDL2 >= 2.0.5).
-  if p != nil and p.window != nil:
-    discard sdlMinimizeWindow(p.window)
-
-proc toggleMaximizeWindow*(p: SdlPlatform) =
-  ## Maximizes the window, or restores it when already maximized
-  ## (`SDL_MaximizeWindow` / `SDL_RestoreWindow`, SDL2 >= 2.0.5). The
-  ## decision reads `SDL_GetWindowFlags`, so maximize changes made by
-  ## the window manager itself are honored.
-  if p == nil or p.window == nil:
-    return
-  if (sdlGetWindowFlags(p.window) and SdlWindowMaximized) != 0'u32:
-    discard sdlRestoreWindow(p.window)
-  else:
-    discard sdlMaximizeWindow(p.window)
-
-proc isMaximized*(p: SdlPlatform): bool =
-  ## Whether the window is currently maximized, per `SDL_GetWindowFlags`.
-  p != nil and p.window != nil and
-    (sdlGetWindowFlags(p.window) and SdlWindowMaximized) != 0'u32
-
-proc moveWindowTo*(p: SdlPlatform; x, y: int32) =
-  ## Moves the window to an absolute logical position
-  ## (`SDL_SetWindowPosition`). Borderless titlebar drags drive this
-  ## from the app side (SDL2 has no portable draggable-area API on
-  ## every platform); the window manager clamps as it sees fit.
-  if p != nil and p.window != nil:
-    sdlSetWindowPosition(p.window, cint(x), cint(y))
-
-proc getWindowPosition*(p: SdlPlatform): tuple[x, y: int32] =
-  ## Current absolute logical window position (`SDL_GetWindowPosition`);
-  ## `(0, 0)` for a nil platform/window.
-  var gx, gy: cint
-  if p != nil and p.window != nil:
-    sdlGetWindowPosition(p.window, addr gx, addr gy)
-  result = (x: int32(gx), y: int32(gy))
-
 proc getSizes*(p: SdlPlatform): tuple[logicalW, logicalH, drawableW, drawableH: int32] =
   var lw, lh, dw, dh: cint
   sdlGetWindowSize(p.window, addr lw, addr lh)
@@ -159,28 +107,11 @@ proc mapKeyDown(ev: SdlKeyboardEv; keyEv: var TextInputEvent) =
   let mods = sdlGetModState()
   keyEv.shiftDown = (mods and KmodShift) != 0'u16
   keyEv.ctrlDown = (mods and KmodPrimaryCtrl) != 0'u16
-  if keyEv.ctrlDown:
-    case ev.sym
-    of SdlkC:
-      keyEv.keyAction = kaCopy
+  if keyEv.ctrlDown and ev.sym >= 0'i32 and ev.sym <= 0xFF'i32:
+    let act = shortcutAction(char(ev.sym), keyEv.shiftDown)
+    if act != kaNone:
+      keyEv.keyAction = act
       return
-    of SdlkX:
-      keyEv.keyAction = kaCut
-      return
-    of SdlkV:
-      keyEv.keyAction = kaPaste
-      return
-    of SdlkA:
-      keyEv.keyAction = kaSelectAll
-      return
-    of SdlkZ:
-      keyEv.keyAction = if keyEv.shiftDown: kaRedo else: kaUndo
-      return
-    of SdlkY:
-      keyEv.keyAction = kaRedo
-      return
-    else:
-      discard
   case ev.sym
   of SdlkBackspace, SdlkKpBackspace: keyEv.keyAction = kaBackspace
   of SdlkDelete: keyEv.keyAction = kaDelete
@@ -296,16 +227,7 @@ proc pollEvents*(p: SdlPlatform; timeoutMs: int32;
   result = not quitRequested
 
 proc syncCursor*(p: SdlPlatform; hoveredId: string; nodes: openArray[InteractiveNode]) =
-  var want = ckDefault
-  if hoveredId.len > 0:
-    if p.lastHoverIdx >= 0 and p.lastHoverIdx <= nodes.high and
-       nodes[p.lastHoverIdx].id == hoveredId:
-      want = nodes[p.lastHoverIdx].cursor
-    else:
-      p.lastHoverIdx = -1
-      for i in 0 .. nodes.high:
-        if nodes[i].id == hoveredId:
-          p.lastHoverIdx = i; want = nodes[i].cursor; break
+  let want = hoveredCursor(hoveredId, nodes, p.lastHoverIdx)
   if want != p.currentCursor:
     p.currentCursor = want
     if p.cursorCache[want] == nil:
@@ -371,19 +293,11 @@ proc destroy*(p: SdlPlatform) =
 when isMainModule:
   ## Headless self-check (`nim c -r src/backends/platform_sdl.nim`):
   ## the window-flag constants carry their `SDL_video.h` values and
-  ## every nil-platform call above is a no-op (real borderless /
-  ## minimize / maximize behavior needs a display + window manager
-  ## and is exercised by the desktop apps' titlebars, not here).
+  ## nil-platform helpers are safe no-ops.
   doAssert SdlWindowBorderless == 0x00000010'u32
   doAssert SdlWindowMinimized == 0x00000040'u32
   doAssert SdlWindowMaximized == 0x00000080'u32
   var p: SdlPlatform
-  setWindowBordered(p, true)
-  setWindowBordered(p, false)
-  showWindow(p)
-  minimizeWindow(p)
-  toggleMaximizeWindow(p)
-  doAssert not isMaximized(p)
-  moveWindowTo(p, 10, 20)
-  doAssert getWindowPosition(p) == (x: 0'i32, y: 0'i32)
+  setWindowTitle(p, "noop")
+  doAssert popDroppedFiles(p).len == 0
   echo "platform_sdl self-check passed"

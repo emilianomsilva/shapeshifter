@@ -2,9 +2,9 @@
 ## Layer 3 (backends): imports wayland_abi, wayland_clipboard,
 ## wayland_keyrepeat, platform_wayland_win, contracts/*, and std/* ONLY.
 
-import std/[posix, strutils, times]
+import std/[posix, times]
 import contracts/events
-import ./[wayland_abi, wayland_clipboard, wayland_keyrepeat, platform_wayland_win]
+import ./[platform_common, wayland_abi, wayland_clipboard, wayland_keyrepeat, platform_wayland_win]
 
 proc onPtrEnter*(data, pr: pointer; ser: uint32; surf: pointer; fx, fy: int32) {.cdecl.} =
   discard pr; discard surf
@@ -106,14 +106,7 @@ proc buildWaylandKeyEvent*(wp: WaylandPlatform; key: uint32; ev: var TextInputEv
   let sym = wp.libs.xkb.xkbKeySym(wp.xkbState, key + 8'u32)
   if sym == 0xFFC9'u32: wp.f12Pressed = true; wp.redrawn = true; return false
   if wp.ctrlHeld and sym <= 0xFF'u32:
-    case toLowerAscii(char(sym))
-    of 'c': ev.keyAction = kaCopy
-    of 'x': ev.keyAction = kaCut
-    of 'v': ev.keyAction = kaPaste
-    of 'a': ev.keyAction = kaSelectAll
-    of 'z': ev.keyAction = if wp.shiftHeld: kaRedo else: kaUndo
-    of 'y': ev.keyAction = kaRedo
-    else: discard
+    ev.keyAction = shortcutAction(char(sym), wp.shiftHeld)
     if ev.keyAction != kaNone: return true
   case sym
   of 0xFF08'u32: ev.keyAction = kaBackspace

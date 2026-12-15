@@ -1,6 +1,8 @@
 ## GLSL 330 Core shaders for the hardware 3D renderer (split from
 ## render_gl_3d for the audit line cap).
-## Layer 3 (backends): zero imports.
+## Layer 3 (backends): imports ./gl_shaders_common only.
+
+import ./gl_shaders_common
 
 const
   Vert3DSrc* = """
@@ -48,13 +50,7 @@ uniform float uShadowEnabled;
 uniform float uLinear;
 uniform sampler2D uShadowMap;
 out vec4 FragColor;
-vec3 srgbToLinear3(vec3 c) {
-  if (uLinear < 0.5) return c;
-  vec3 lo = c / 12.92;
-  vec3 hi = pow((c + 0.055) / 1.055, vec3(2.4));
-  return mix(lo, hi, step(vec3(0.04045), c));
-}
-float shadowFactor(vec3 proj) {
+""" & GlslSrgbToLinear3 & """float shadowFactor(vec3 proj) {
   vec2 uv = proj.xy * 0.5 + 0.5;
   float depth = proj.z * 0.5 + 0.5;
   if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || depth > 1.0) return 1.0;
