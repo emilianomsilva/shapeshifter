@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://shapeshifter.dev/schemas/draw-cmd/v2.0.0",
-  "title": "shapeshifter DrawCmd Frame v2.0.0 (Phase 7 Rich Visuals & Media)",
-  "description": "Backward-compatible extension of draw_cmd_schema_v1 adding shadows, linear/radial gradients, images, vector paths, per-side borders, and per-corner radii. Optional per-command blend modes (Phase 18.1) apply to rect/image/path.",
+  "title": "shapeshifter DrawCmd Frame v2.0.0 (Phases 7-20 + ADR-015 Additive Extensions)",
+  "description": "Backward-compatible extension of draw_cmd_schema_v1 adding shadows, gradients, images, vector paths, per-side borders, per-corner radii, layer push/pop group opacity/backdrop blur, rounded clips, multi-shadow/outline fields, BoxFit srcRect, fontRole, and path caps/joins/dashes/fillRule. ADR-015 fields are zero-default and keep schemaVersion 2.0.0. Optional blend modes apply to rect/image/path.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -32,6 +32,18 @@
         "y": { "type": "number" },
         "w": { "type": "number", "minimum": 0 },
         "h": { "type": "number", "minimum": 0 }
+      }
+    },
+    "SrcRect": {
+      "type": "object",
+      "description": "UV-normalized source crop (0..1); negative width/height mirror the image (RTL).",
+      "additionalProperties": false,
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "w": { "type": "number" },
+        "h": { "type": "number" }
       }
     },
     "Color": {
@@ -117,8 +129,10 @@
             "borderWidth": { "type": "number", "minimum": 0 },
             "radius": { "type": "number", "minimum": 0 },
             "radii": { "$ref": "#/$defs/CornerRadii" },
+            "hasRadii": { "type": "boolean" },
             "edgeWidths": { "$ref": "#/$defs/EdgeBorders" },
-            "edgeColors": { "$ref": "#/$defs/EdgeColors" }
+            "edgeColors": { "$ref": "#/$defs/EdgeColors" },
+            "hasEdgeBorders": { "type": "boolean" }
           }
         },
         {
@@ -135,7 +149,9 @@
             "fontWeight": { "type": "integer", "minimum": 100, "maximum": 900 },
             "color": { "$ref": "#/$defs/Color" },
             "italic": { "type": "boolean" },
-            "monospace": { "type": "boolean" }
+            "monospace": { "type": "boolean" },
+            "letterSpacing": { "type": "number", "description": "ADR-015: extra px after each glyph (0 = normal)." },
+            "fontRole": { "type": "integer", "minimum": 0, "description": "ADR-015: 0=primary family, 1=icon-font face." }
           }
         },
         {
@@ -144,7 +160,9 @@
           "required": ["kind", "clipRect"],
           "properties": {
             "kind": { "const": "clipPush" },
-            "clipRect": { "$ref": "#/$defs/Rect" }
+            "clipRect": { "$ref": "#/$defs/Rect" },
+            "clipRadii": { "$ref": "#/$defs/CornerRadii" },
+            "hasClipRadii": { "type": "boolean" }
           }
         },
         {
@@ -194,7 +212,9 @@
             "rect": { "$ref": "#/$defs/Rect" },
             "radii": { "$ref": "#/$defs/CornerRadii" },
             "imageId": { "type": "string", "minLength": 1 },
-            "tint": { "$ref": "#/$defs/Color" }
+            "tint": { "$ref": "#/$defs/Color" },
+            "srcRect": { "$ref": "#/$defs/SrcRect" },
+            "hasSrcRect": { "type": "boolean" }
           }
         },
         {
@@ -211,7 +231,14 @@
             "closed": { "type": "boolean" },
             "fillColor": { "$ref": "#/$defs/Color" },
             "strokeColor": { "$ref": "#/$defs/Color" },
-            "strokeWidth": { "type": "number", "minimum": 0 }
+            "strokeWidth": { "type": "number", "minimum": 0 },
+            "strokeCap": { "type": "string", "enum": ["butt", "round", "square"] },
+            "strokeJoin": { "type": "string", "enum": ["miter", "round", "bevel"] },
+            "dashArray": {
+              "type": "array",
+              "items": { "type": "number", "minimum": 0 }
+            },
+            "fillRule": { "type": "string", "enum": ["nonzero", "evenodd"] }
           }
         },
         {

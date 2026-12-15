@@ -100,7 +100,7 @@ proc extractPseudoStates(cdp: CdpClient; nodes: JsonNode) =
   for i in 0 ..< nodes.len:
     let node = nodes[i]
     let kind = node["kind"].getStr()
-    if kind notin ["button", "textInput", "textArea"]:
+    if kind notin ["button", "textInput", "textArea", "checkbox", "radio", "select", "slider"]:
       continue
 
     let qRes = cdp.sendCdp("DOM.querySelector", %*{
@@ -115,11 +115,11 @@ proc extractPseudoStates(cdp: CdpClient; nodes: JsonNode) =
       let hoverSt = cdp.forceAndSampleStyle(targetNodeId, i, @["hover"])
       if hoverSt.kind == JObject:
         node["styleHover"] = hoverSt
-      if kind == "button":
+      if kind != "textInput":
         let activeSt = cdp.forceAndSampleStyle(targetNodeId, i, @["hover", "active"])
         if activeSt.kind == JObject:
           node["styleActive"] = activeSt
-      let focusSt = cdp.forceAndSampleStyle(targetNodeId, i, @["focus"])
+      let focusSt = cdp.forceAndSampleStyle(targetNodeId, i, @["focus", "focus-visible"])
       if focusSt.kind == JObject:
         node["styleFocus"] = focusSt
     finally:

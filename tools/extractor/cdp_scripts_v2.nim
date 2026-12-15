@@ -21,9 +21,7 @@ function ssSplitTopLevel(str, delim) {
   return out;
 }
 
-function ssParseShadow(raw) {
-  if (!raw || raw === "none") return null;
-  const first = ssSplitTopLevel(raw, ",")[0];
+function ssParseOneShadow(first) {
   if (!first) return null;
   const colorMatch = first.match(/rgba?\([^)]+\)/i);
   const col = colorMatch ? ssParseRgba(colorMatch[0], { r: 0, g: 0, b: 0, a: 0 }) : { r: 0, g: 0, b: 0, a: 128 };
@@ -38,6 +36,21 @@ function ssParseShadow(raw) {
     color: col,
     inset
   };
+}
+
+function ssParseShadowList(raw) {
+  if (!raw || raw === "none") return [];
+  const out = [];
+  for (const first of ssSplitTopLevel(raw, ",")) {
+    const sh = ssParseOneShadow(first);
+    if (sh) out.push(sh);
+  }
+  return out;
+}
+
+function ssParseShadow(raw) {
+  const list = ssParseShadowList(raw);
+  return list.length > 0 ? list[0] : null;
 }
 
 function ssParseGradient(rawBgImg) {
@@ -145,8 +158,13 @@ function ssFlattenSvgShapes(el, nodeRect, sel) {
       const fill = cs.fill === "none" ? { r: 0, g: 0, b: 0, a: 0 } : ssParseRgba(cs.fill, { r: 0, g: 0, b: 0, a: 0 });
       const stroke = cs.stroke === "none" ? { r: 0, g: 0, b: 0, a: 0 } : ssParseRgba(cs.stroke, { r: 0, g: 0, b: 0, a: 0 });
       const sw = stroke.a > 0 ? Math.max(0, parseFloat(cs.strokeWidth) || 1) : 0;
+      const capRaw = (cs.strokeLinecap || "butt").trim().toLowerCase();
+      const cap = ["butt", "round", "square"].includes(capRaw) ? capRaw : "butt";
+      const joinRaw = (cs.strokeLinejoin || "miter").trim().toLowerCase();
+      const join = ["miter", "round", "bevel"].includes(joinRaw) ? joinRaw : "miter";
       if (fill.a > 0 || (stroke.a > 0 && sw > 0)) {
-        ops.push({ points: pts, closed, fillColor: fill, strokeColor: stroke, strokeWidth: sw });
+        ops.push({ opKind: "polyline", points: pts, closed, fillColor: fill,
+                   strokeColor: stroke, strokeWidth: sw, strokeCap: cap, strokeJoin: join });
       }
     }
   }

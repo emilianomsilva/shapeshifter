@@ -3,7 +3,7 @@
 ## and all 13 validation rules in docs/04_PURE_NIM_CDP_EXTRACTOR_SPEC.md Section 6.
 
 import std/[json, os, strutils, times]
-import contracts/[geometry, nodes]
+import contracts/[geometry, nodes, style]
 import core/ir_loader
 import extractor/[anchor_infer, browser_detect, ir_validator]
 
@@ -152,6 +152,75 @@ proc testMalformedIrDoesNotCrash() =
   doAssert screen.nodes[0].flexItem.colSpan == 1024'i32
   doAssert screen.nodes[0].flexItem.order == high(int32)
 
+proc testLoaderRoundTripV2Fields() =
+  let conf = parseJson(readFile("spec/conformance/test_virtual_list_and_draw_v1.json"))
+  var ir = conf["drawFrameScenario"]["screenIR"]
+  ir["schemaVersion"] = %"2.0.0"
+  let node = ir["nodes"][0]
+  node["cursor"] = %"grabbing"
+  node["readOnly"] = %true
+  node["a11yHint"] = %"ação hint"
+  node["a11yValue"] = %"€100 日本語"
+  node["styleNormal"]["letterSpacing"] = %1.5
+  node["styleNormal"]["monospace"] = %true
+  node["styleNormal"]["shadows"] = parseJson("""[
+    {"offsetX":0,"offsetY":2,"blurRadius":8,"spreadRadius":0,"color":{"r":0,"g":0,"b":0,"a":89},"inset":false},
+    {"offsetX":1,"offsetY":0,"blurRadius":2,"spreadRadius":0,"color":{"r":0,"g":0,"b":0,"a":40},"inset":true}]""")
+  node["styleNormal"]["outlineColor"] = parseJson("""{"r":59,"g":130,"b":246,"a":255}""")
+  node["styleNormal"]["outlineWidth"] = %2.0
+  node["styleNormal"]["outlineOffset"] = %3.0
+  node["styleNormal"]["transform"] = parseJson("""{"translateX":4,"translateY":5,
+    "scaleX":1.5,"scaleY":0.5,"rotationRad":0.25,"originX":12,"originY":8}""")
+  node["svgPaths"] = parseJson("""[{"opKind":"quad","points":[0,0,0.5,0,1,1],
+    "closed":false,"fillColor":{"r":0,"g":0,"b":0,"a":0},
+    "strokeColor":{"r":255,"g":255,"b":255,"a":255},"strokeWidth":2,
+    "strokeCap":"round","strokeJoin":"bevel"}]""")
+  node["textArea"] = parseJson("""{"showLineNumbers":true,"wordWrap":true,
+    "gutterWidth":36,"lineNumberBgColor":{"r":1,"g":2,"b":3,"a":255},
+    "lineNumberColor":{"r":4,"g":5,"b":6,"a":255},"currentLineHighlight":true}""")
+  node["icon"] = parseJson("""{"kind":"ikSearch","source":"iksVector","codepoint":0,
+    "fontRole":0,"viewBoxW":24,"viewBoxH":24,"imageId":"","useCurrentColor":true,
+    "mirrorRtl":false,"paths":[{"opKind":"cubic","points":[0,0,0.2,0,0.8,1,1,1],
+    "closed":false,"fillColor":{"r":0,"g":0,"b":0,"a":0},
+    "strokeColor":{"r":255,"g":255,"b":255,"a":255},"strokeWidth":2,
+    "strokeCap":"round","strokeJoin":"round"}]}""")
+  node["widgetHint"] = parseJson("""{"widgetKind":"row","action":"openAction",
+    "variant":"primary","gap":8,"wrap":true,"scrollY":true,"flexGrow":1,
+    "crossAlign":"center","mainAlign":"spaceBetween"}""")
+  let valErrs = validateIrJson(ir)
+  doAssert valErrs.len == 0, valErrs.join("; ")
+  let screen = parseScreenIrJson(ir)
+  let id = node["id"].getStr()
+  var parsed = InteractiveNode()
+  var found = false
+  for n in screen.nodes:
+    if n.id == id:
+      parsed = n; found = true
+  doAssert found
+  doAssert parsed.cursor == ckGrabbing
+  doAssert parsed.readOnly
+  doAssert parsed.a11yHint == "ação hint"
+  doAssert parsed.a11yValue == "€100 日本語"
+  doAssert abs(parsed.styleNormal.letterSpacing - 1.5'f32) < 0.001'f32
+  doAssert parsed.styleNormal.monospace
+  doAssert parsed.styleNormal.shadows.len == 2
+  doAssert parsed.styleNormal.shadows[1].inset
+  doAssert abs(parsed.styleNormal.outlineWidth - 2.0'f32) < 0.001'f32
+  doAssert abs(parsed.styleNormal.outlineOffset - 3.0'f32) < 0.001'f32
+  doAssert parsed.styleNormal.outlineColor.b == 246'u8
+  doAssert abs(parsed.styleNormal.transform.rotationRad - 0.25'f32) < 0.001'f32
+  doAssert abs(parsed.styleNormal.transform.originX - 12.0'f32) < 0.001'f32
+  doAssert parsed.svgPaths.len == 1
+  doAssert parsed.svgPaths[0].opKind == voQuad
+  doAssert parsed.svgPaths[0].strokeCap == 1'i32
+  doAssert parsed.svgPaths[0].strokeJoin == 2'i32
+  doAssert parsed.textArea.currentLineHighlight
+  doAssert parsed.icon.kind == ikSearch and parsed.icon.source == iksVector
+  doAssert parsed.icon.paths.len == 1 and parsed.icon.paths[0].opKind == voCubic
+  doAssert parsed.icon.viewBoxW == 24.0'f32 and parsed.icon.useCurrentColor
+  doAssert parsed.widgetHint.hasHint and parsed.widgetHint.action == "openAction"
+  doAssert parsed.widgetHint.widgetKind == "row" and parsed.widgetHint.gap == 8.0'f32
+
 proc testAnchorResidualCheck() =
   let r1 = Rect(x: 10.0'f32, y: 20.0'f32, w: 100.0'f32, h: 40.0'f32)
   let r2 = Rect(x: 10.0'f32, y: 20.0'f32, w: 300.0'f32, h: 40.0'f32)
@@ -165,9 +234,10 @@ proc runIrAndAnchorTests*() =
   testAnchorInferenceConformance()
   testAnchorResidualCheck()
   testMalformedIrDoesNotCrash()
+  testLoaderRoundTripV2Fields()
   testBrowserDetectGuards()
   testIrValidatorRules()
-  echo "test_ir_and_anchor.nim passed (anchor_infer, browser_detect, ir_validator)."
+  echo "test_ir_and_anchor.nim passed (anchor_infer, browser_detect, ir_validator, loader v2 fields)."
 
 when isMainModule:
   runIrAndAnchorTests()

@@ -28,7 +28,10 @@ proc parseTransform2D*(n: JsonNode): Transform2D =
     translateX: numF32(n["translateX"]),
     translateY: numF32(n["translateY"]),
     scaleX: numF32(n["scaleX"]),
-    scaleY: numF32(n["scaleY"])
+    scaleY: numF32(n["scaleY"]),
+    rotationRad: (if n.hasKey("rotationRad"): numF32(n["rotationRad"]) else: 0.0'f32),
+    originX: (if n.hasKey("originX"): numF32(n["originX"]) else: 0.0'f32),
+    originY: (if n.hasKey("originY"): numF32(n["originY"]) else: 0.0'f32)
   )
 
 proc parseCubicBezier*(n: JsonNode): CubicBezier =
@@ -161,7 +164,8 @@ proc parseTextAreaSpec*(n: JsonNode): TextAreaSpec =
     wordWrap: n.getOrDefault("wordWrap").getBool(true),
     gutterWidth: (if n.hasKey("gutterWidth"): max(0.0'f32, numF32(n["gutterWidth"])) else: 0.0'f32),
     lineNumberBgColor: parseColor(n["lineNumberBgColor"]),
-    lineNumberColor: parseColor(n["lineNumberColor"])
+    lineNumberColor: parseColor(n["lineNumberColor"]),
+    currentLineHighlight: n.getOrDefault("currentLineHighlight").getBool(false)
   )
 
 proc parseRichSpans*(arr: JsonNode): seq[RichSpan] =

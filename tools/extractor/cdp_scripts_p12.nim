@@ -43,12 +43,26 @@ function ssExtractClassDeltas(el, probe) {
 
 function ssApplyP11AndP12(el, out, probe) {
   const rawRole = (el.getAttribute("role") || "").trim().toLowerCase();
-  const roleMap = ["group", "button", "textbox", "list", "dialog", "link", "heading"];
-  const tagRole = /^H[1-6]$/.test(el.tagName) ? "heading" : "";
+  const roleMap = ["window", "group", "button", "textbox", "list", "listitem", "dialog",
+                   "link", "heading", "slider", "switch", "progressbar", "tab", "image"];
+  let tagRole = "";
+  if (/^H[1-6]$/.test(el.tagName)) tagRole = "heading";
+  else if (el.tagName === "A") tagRole = "link";
+  else if (el.tagName === "IMG") tagRole = "image";
+  else if (el.tagName === "PROGRESS" || el.getAttribute("role") === "progressbar") tagRole = "progressbar";
   const a11yRole = roleMap.includes(rawRole) ? rawRole : tagRole;
   if (a11yRole) out.a11yRole = a11yRole;
   const a11yLabel = (el.getAttribute("aria-label") || el.getAttribute("alt") || "").trim();
   if (a11yLabel) out.a11yLabel = a11yLabel;
+  const a11yHint = (el.getAttribute("aria-description") || el.getAttribute("data-a11y-hint") || "").trim();
+  if (a11yHint) out.a11yHint = a11yHint;
+  const a11yValue = (el.getAttribute("aria-valuetext") || el.getAttribute("data-a11y-value") || "").trim();
+  if (a11yValue) out.a11yValue = a11yValue;
+  const roAttr = el.getAttribute("readonly");
+  if (roAttr !== null || el.readOnly === true || el.getAttribute("aria-readonly") === "true" ||
+      el.getAttribute("data-readonly") === "true") {
+    out.readOnly = true;
+  }
 
   const bindKey = (el.getAttribute("data-bind") || "").trim();
   if (bindKey) {
@@ -83,6 +97,23 @@ function ssIsInteractiveKind(kind) {
   return ["button", "textInput", "textArea", "checkbox", "radio", "select", "slider"].includes(kind);
 }
 
+function ssMapCursor(raw) {
+  const c = (raw || "").trim().toLowerCase();
+  if (c === "pointer") return "pointer";
+  if (c === "text") return "text";
+  if (c === "ew-resize" || c === "col-resize") return "resizeEW";
+  if (c === "ns-resize" || c === "row-resize") return "resizeNS";
+  if (c === "nwse-resize") return "resizeNWSE";
+  if (c === "nesw-resize") return "resizeNESW";
+  if (c === "grab") return "grab";
+  if (c === "grabbing") return "grabbing";
+  if (c === "not-allowed" || c === "no-drop") return "notAllowed";
+  if (c === "wait" || c === "progress") return "wait";
+  if (c === "crosshair") return "crosshair";
+  if (c === "move" || c === "all-scroll") return "move";
+  return "default";
+}
+
 function ssCollectExtractionWarnings() {
   const warnings = [];
   for (const el of document.querySelectorAll("*")) {
@@ -90,12 +121,15 @@ function ssCollectExtractionWarnings() {
       warnings.push("Shadow DOM root ignored on '" + ssNodeDesc(el) + "' (shadow DOM content is not extracted)");
     }
     const cs = getComputedStyle(el);
-    if (cs.boxShadow && cs.boxShadow !== "none" && ssSplitTopLevel(cs.boxShadow, ",").length > 1) {
-      warnings.push("Multiple box-shadows on '" + ssNodeDesc(el) + "': only the first shadow is extracted");
-    }
     if (cs.backgroundImage && cs.backgroundImage !== "none" &&
         !/^(linear|radial)-gradient\(/i.test(cs.backgroundImage.trim())) {
       warnings.push("Unsupported background-image on '" + ssNodeDesc(el) + "': " + cs.backgroundImage.slice(0, 48));
+    }
+    if (/gradient\(/i.test(cs.backgroundImage || "") && ssSplitTopLevel(cs.backgroundImage, ",").length > 1) {
+      warnings.push("Multiple gradient/background layers on '" + ssNodeDesc(el) + "': only the first gradient is extracted");
+    }
+    if (cs.strokeDasharray && cs.strokeDasharray !== "none" && cs.strokeDasharray.trim() !== "") {
+      warnings.push("SVG stroke-dasharray on '" + ssNodeDesc(el) + "' not extracted (paths flatten to solid polylines)");
     }
     if (cs.transform && cs.transform !== "none") {
       const m2 = cs.transform.match(/^matrix\(([^)]+)\)$/);
@@ -124,6 +158,14 @@ function ssCollectExtractionWarnings() {
   for (const cv of document.querySelectorAll("canvas")) {
     if (!cv.hasAttribute("data-scene2d") && !cv.hasAttribute("data-scene3d")) {
       warnings.push("Canvas bitmap ignored on '" + ssNodeDesc(cv) + "' (use data-scene2d/data-scene3d or <img>)");
+    }
+  }
+  for (const svg of document.querySelectorAll("svg")) {
+    if (svg.querySelector("text")) {
+      warnings.push("SVG <text> ignored on '" + ssNodeDesc(svg) + "' (flattened shapes only)");
+    }
+    if (svg.querySelector("defs, use")) {
+      warnings.push("SVG <defs>/<use> ignored on '" + ssNodeDesc(svg) + "' (flattened shapes only)");
     }
   }
   return warnings;

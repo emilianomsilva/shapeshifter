@@ -2,8 +2,8 @@
 ## committed fixtures plus negative cases for unknown keys, cross-references,
 ## non-finite numbers, empty node lists and v1-label consistency.
 
-import std/[json, strutils]
-import extractor/ir_validator
+import std/[algorithm, json, strutils, tables]
+import extractor/[ir_validator, ir_validator_strict, ir_validator_widgets]
 
 const ScreenFixtures = [
   "main", "showcase_phase9", "cloud_pipeline_p10", "media_vault_p11",
@@ -122,6 +122,147 @@ proc testStructuralRanges() =
   expectErr(ir, "duplicate keyframe name", "duplicate keyframe name")
   expectErr(ir, "stops[0].offset", "keyframe offset out of range")
 
+proc jsonKeys(n: JsonNode): seq[string] =
+  for k in n.keys: result.add(k)
+  result.sort()
+
+proc sameKeys(label: string; actual: openArray[string]; schemaObj: JsonNode) =
+  var a: seq[string] = @[]
+  for x in actual: a.add(x)
+  a.sort()
+  let b = jsonKeys(schemaObj)
+  doAssert a == b, label & " keys drift:\n  validator=" & $a & "\n  schema=" & $b
+
+proc inStringArray(arr: JsonNode; value: string): bool =
+  for item in arr:
+    if item.kind == JString and item.getStr() == value: return true
+  false
+
+proc testSchemaParity() =
+  let irSchema = parseJson(readFile("spec/ir_schema_v2.json"))
+  let defs = irSchema["$defs"]
+  sameKeys("NodeKeys", NodeKeys, defs["InteractiveNode"]["properties"])
+  sameKeys("StyleKeys", StyleKeys, defs["VisualStyle"]["properties"])
+  sameKeys("VectorOpKeys", VectorOpKeys, defs["VectorPathOp"]["properties"])
+  sameKeys("TransformKeys", TransformKeys, defs["Transform2D"]["properties"])
+  sameKeys("TextAreaKeys", TextAreaKeys, defs["TextAreaSpec"]["properties"])
+  sameKeys("WidgetHintKeys", WidgetHintKeys, defs["WidgetHint"]["properties"])
+  sameKeys("DocBlockHintKeys", DocBlockHintKeys, defs["DocBlockHint"]["properties"])
+  sameKeys("IconKeys", IconKeys, defs["IconSpec"]["properties"])
+  for kindName in ["panel", "button", "textInput", "viewport", "textArea", "richText",
+                   "table", "checkbox", "radio", "select", "slider", "switch",
+                   "progress", "icon", "document"]:
+    doAssert inStringArray(defs["InteractiveNode"]["properties"]["kind"]["enum"], kindName)
+  for role in ["window", "group", "button", "textbox", "list", "listitem", "dialog",
+               "link", "heading", "slider", "switch", "progressbar", "tab", "image"]:
+    doAssert inStringArray(defs["InteractiveNode"]["properties"]["a11yRole"]["enum"], role)
+  doAssert "readOnly" in defs["InteractiveNode"]["properties"]
+  doAssert "a11yHint" in defs["InteractiveNode"]["properties"]
+  doAssert "a11yValue" in defs["InteractiveNode"]["properties"]
+  doAssert "icon" in defs["InteractiveNode"]["properties"]
+  doAssert "letterSpacing" in defs["VisualStyle"]["properties"]
+  doAssert "monospace" in defs["VisualStyle"]["properties"]
+  doAssert "shadows" in defs["VisualStyle"]["properties"]
+  doAssert "rotationRad" in defs["Transform2D"]["properties"]
+  doAssert "currentLineHighlight" in defs["TextAreaSpec"]["properties"]
+  doAssert "scene2d" in defs["InteractiveNode"]["properties"]
+  doAssert "scene3d" in defs["InteractiveNode"]["properties"]
+  doAssert defs["Scene2DSpec"]["additionalProperties"] == %false
+  doAssert defs["Scene3DSpec"]["additionalProperties"] == %false
+  doAssert defs["ThemeTokens"]["additionalProperties"] == %false
+
+  let dcSchema = parseJson(readFile("spec/draw_cmd_schema_v2.json"))["$defs"]["DrawCmd"]["oneOf"]
+  var byKind = initTable[string, JsonNode]()
+  for branch in dcSchema:
+    let k = branch["properties"]["kind"]
+    if k.hasKey("const"): byKind[k["const"].getStr()] = branch["properties"]
+  for k in ["rect", "text", "clipPush", "clipPop", "shadow", "gradient", "image",
+            "path", "layerPush", "layerPop"]:
+    doAssert k in byKind, "DrawCmd schema missing branch " & k
+  for f in ["hasRadii", "hasEdgeBorders"]: doAssert f in byKind["rect"]
+  for f in ["letterSpacing", "fontRole"]: doAssert f in byKind["text"]
+  for f in ["clipRadii", "hasClipRadii"]: doAssert f in byKind["clipPush"]
+  for f in ["srcRect", "hasSrcRect"]: doAssert f in byKind["image"]
+  for f in ["strokeCap", "strokeJoin", "dashArray", "fillRule"]:
+    doAssert f in byKind["path"]
+
+proc testNewFieldsAndEnums() =
+  var ir = baseIr()
+  let node = ir["nodes"][0]
+  node["cursor"] = %"resizeEW"
+  node["a11yRole"] = %"slider"
+  node["a11yHint"] = %"ação hint"
+  node["a11yValue"] = %"€100 日本語"
+  node["readOnly"] = %true
+  node["styleNormal"]["letterSpacing"] = %1.5
+  node["styleNormal"]["monospace"] = %true
+  node["styleNormal"]["shadows"] = parseJson("""[
+    {"offsetX":0,"offsetY":2,"blurRadius":8,"spreadRadius":0,
+     "color":{"r":0,"g":0,"b":0,"a":89},"inset":false},
+    {"offsetX":0,"offsetY":0,"blurRadius":0,"spreadRadius":2,
+     "color":{"r":59,"g":130,"b":246,"a":255},"inset":false}]""")
+  node["styleNormal"]["outlineColor"] = parseJson("""{"r":59,"g":130,"b":246,"a":255}""")
+  node["styleNormal"]["outlineWidth"] = %2.0
+  node["styleNormal"]["outlineOffset"] = %2.0
+  node["styleNormal"]["transform"] = parseJson(
+    """{"translateX":1,"translateY":2,"scaleX":1,"scaleY":1,
+        "rotationRad":0.5,"originX":10,"originY":20}""")
+  node["svgPaths"] = parseJson("""[
+    {"opKind":"cubic","points":[0,0,0.25,0,0.75,1,1,1],"closed":false,
+     "fillColor":{"r":0,"g":0,"b":0,"a":0},"strokeColor":{"r":255,"g":255,"b":255,"a":255},
+     "strokeWidth":2,"strokeCap":"round","strokeJoin":"bevel"}]""")
+  node["textArea"] = parseJson(
+    """{"showLineNumbers":true,"wordWrap":true,"gutterWidth":36,
+        "lineNumberBgColor":{"r":1,"g":2,"b":3,"a":255},
+        "lineNumberColor":{"r":4,"g":5,"b":6,"a":255},
+        "currentLineHighlight":true}""")
+  node["icon"] = parseJson("""{"kind":"ikSearch","source":"iksVector","codepoint":0,
+    "fontRole":0,"viewBoxW":24,"viewBoxH":24,"imageId":"","useCurrentColor":true,
+    "mirrorRtl":false,"paths":[{"opKind":"quad","points":[0,0,0.5,0,1,1],"closed":false,
+    "fillColor":{"r":0,"g":0,"b":0,"a":0},"strokeColor":{"r":255,"g":255,"b":255,"a":255},
+    "strokeWidth":2,"strokeCap":"round","strokeJoin":"round"}]}""")
+  let errs = validateIrJson(ir)
+  doAssert errs.len == 0, "new v2 fields must validate clean: " & errs.join("; ")
+
+  # Enum / widgetHint / icon / scene / theme negative cases.
+  ir = baseIr()
+  ir["nodes"][0]["cursor"] = %"bogus-cursor"
+  expectErr(ir, "cursor", "invalid cursor")
+  ir = baseIr()
+  ir["nodes"][0]["a11yRole"] = %"bogusrole"
+  expectErr(ir, "a11yRole", "invalid a11yRole")
+  ir = baseIr()
+  ir["nodes"][0]["widgetHint"] = parseJson("""{"widgetKind":"bogus","variant":"purple",
+    "crossAlign":"middle","mainAlign":"left","action":"bad action!"}""")
+  let whMsg = validateIrJson(ir).join("\n")
+  doAssert "widgetKind" in whMsg and "variant" in whMsg and "crossAlign" in whMsg and
+    "mainAlign" in whMsg and "action" in whMsg, whMsg
+  ir = baseIr()
+  ir["nodes"][0]["widgetHint"] = parseJson("""{"docBlocks":[{"kind":"bogus",
+    "spans":[{"text":"x","bogusSpan":1}]}]}""")
+  let docMsg = validateIrJson(ir).join("\n")
+  doAssert "docBlocks[0].kind" in docMsg and "unknown key" in docMsg, docMsg
+  ir = baseIr()
+  ir["nodes"][0]["icon"] = parseJson("""{"kind":"ikNotReal","source":"iksVector","bogus":1}""")
+  let iconMsg = validateIrJson(ir).join("\n")
+  doAssert "icon.kind" in iconMsg and "unknown key" in iconMsg, iconMsg
+  ir = baseIr()
+  ir["nodes"][0]["scene2d"] = parseJson("""{"root":{"id":"r","kind":"rect","bogus":1}}""")
+  expectErr(ir, "unknown key", "scene2d unknown key")
+  ir = baseIr()
+  ir["nodes"][0]["scene3d"] = parseJson("""{"meshes":[{"id":"m","geometry":"box","bogus":1}]}""")
+  expectErr(ir, "unknown key", "scene3d unknown key")
+  ir = baseIr()
+  ir["themeTokens"] = parseJson("""{"bogusToken":{"r":0,"g":0,"b":0,"a":255}}""")
+  expectErr(ir, "unknown theme token key", "theme unknown key")
+  ir = baseIr()
+  ir["themeTokens"] = parseJson("""{"bgApp":{"r":0,"g":0,"b":0,"a":255},"fontSizeBase":99}""")
+  expectErr(ir, "fontSizeBase", "theme numeric range")
+  ir = baseIr()
+  ir["schemaVersion"] = %"1.0.0"
+  ir["nodes"][0]["readOnly"] = %true
+  expectErr(ir, "v2-only field", "v1 with readOnly")
+
 proc runIrValidatorStrictTests*() =
   testFixturesValidateClean()
   testUnknownKeysRejected()
@@ -129,7 +270,9 @@ proc runIrValidatorStrictTests*() =
   testNonFiniteAndEmptyNodes()
   testVersionConsistency()
   testStructuralRanges()
-  echo "test_ir_validator_strict.nim passed (schema parity, unknown keys, cross-refs, v1 consistency)."
+  testSchemaParity()
+  testNewFieldsAndEnums()
+  echo "test_ir_validator_strict.nim passed (schema parity, unknown keys, cross-refs, v1 consistency, v2 fields)."
 
 when isMainModule:
   runIrValidatorStrictTests()
