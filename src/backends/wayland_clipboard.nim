@@ -9,11 +9,13 @@
 ## advertised, behavior falls back to the in-process clipText cache.
 ## Cursor shapes use wp_cursor_shape_manager_v1 when advertised.
 
-import std/posix
+import std/[os, posix, times]
 import contracts/[i18n_types, os_types, style]
 import ./[wayland_abi, wayland_descriptors]
 
 proc ensureWlDataDevice*(wp: WaylandPlatform)
+proc startOfferRead(wp: WaylandPlatform; offer: pointer; mime: string; forDrop: bool): bool
+proc cancelOfferRead(wp: WaylandPlatform)
 
 proc wlBindDataManager*(wp: WaylandPlatform; name, ver: uint32) =
   let v = min(ver, 3'u32)
@@ -58,36 +60,167 @@ proc onWlDataSelection(data, dev, offer: pointer) {.cdecl.} =
     wp.offeredMimes.setLen(0)
   if oldOffer != nil and oldOffer != offer:
     wp.libs.wl.wlProxyDestroy(oldOffer)
+  if oldOffer != offer:
+    wp.clipFetchedOffer = nil
+    if wp.offerReadActive and not wp.offerReadForDrop:
+      cancelOfferRead(wp)
+  if offer != nil:
+    let mime = pickWlClipboardMime(wp.offeredMimes)
+    if mime.len > 0: discard startOfferRead(wp, offer, mime, false)
 
-proc readOfferPipe(wp: WaylandPlatform; offer: pointer; mime: string): tuple[ok: bool, data: string] {.gcsafe, raises: [].} =
+const
+  WlClipMaxBytes* = 16 * 1024 * 1024
+  WlOfferReadTimeoutMs = 2000
+
+proc setNonBlocking(fd: cint) =
+  discard fcntl(fd, F_SETFL, O_NONBLOCK)
+
+proc startOfferRead(wp: WaylandPlatform; offer: pointer; mime: string; forDrop: bool): bool =
+  ## Initiates an asynchronous wl_data_offer.receive into a non-blocking pipe.
+  ## Never blocks or dispatches; pollEvents/pumpWlClipboard drains the pipe.
+  if wp == nil or offer == nil or mime.len == 0 or wp.offerReadActive: return false
+  if wp.dpy == nil or wp.libs == nil or wp.libs.wl.ifaceDataOffer == nil: return false
   var fds: array[2, cint]
-  if pipe(fds) != 0:
-    return (false, "")
+  if pipe(fds) != 0: return false
+  setNonBlocking(fds[0])
   var args = [wlArgS(mime.cstring), WlArgument(raw: uint64(fds[1]))]
   discard wp.wlMarshal(offer, WlDataOfferReceive,
                  wp.libs.wl.ifaceDataOffer, wp.libs.wl.wlProxyVersion(offer), 0'u32, addr args[0])
   discard close(fds[1])
   discard wp.libs.wl.wlFlush(wp.dpy)
-  var outText = ""
-  var buf = newString(4096)
-  var idleRounds = 0
-  while idleRounds < 50:
-    discard wp.libs.wl.wlDispatchPending(wp.dpy)
-    var pfd = TPollfd(fd: fds[0], events: POLLIN)
-    if poll(addr pfd, 1, 50) > 0:
-      let n = read(fds[0], addr buf[0], 4096)
-      if n == 0: break
-      if n < 0:
-        inc idleRounds
-        continue
-      let room = max(0, 16 * 1024 * 1024 - outText.len)
-      outText.add(buf[0 ..< min(int(n), room)])
-      if room <= int(n): break
-      idleRounds = 0
-      continue
-    inc idleRounds
-  discard close(fds[0])
-  result = (true, outText)
+  wp.offerReadActive = true
+  wp.offerReadFd = fds[0]
+  wp.offerReadData = ""
+  wp.offerReadForDrop = forDrop
+  wp.offerReadOffer = offer
+  wp.offerReadDeadlineMs = int64(epochTime() * 1000.0) + WlOfferReadTimeoutMs
+  result = true
+
+proc cancelOfferRead(wp: WaylandPlatform) =
+  if wp == nil or not wp.offerReadActive: return
+  discard close(wp.offerReadFd)
+  wp.offerReadActive = false
+  wp.offerReadData = ""
+  wp.offerReadForDrop = false
+  wp.offerReadOffer = nil
+
+proc finishDndOffer(wp: WaylandPlatform; offer: pointer) =
+  if offer == nil: return
+  if wp.libs.wl.wlProxyVersion(offer) >= 3'u32:
+    discard wp.wlMarshal(offer, WlDataOfferFinish, wp.libs.wl.ifaceDataOffer,
+                   wp.libs.wl.wlProxyVersion(offer), 0'u32, nil)
+  if offer != wp.selectionOffer:
+    wp.libs.wl.wlProxyDestroy(offer)
+
+proc finishOfferRead(wp: WaylandPlatform) =
+  let forDrop = wp.offerReadForDrop
+  let raw = wp.offerReadData
+  let offer = wp.offerReadOffer
+  let dropOffer = wp.pendingDropOffer
+  discard close(wp.offerReadFd)
+  wp.offerReadActive = false
+  wp.offerReadData = ""
+  wp.offerReadForDrop = false
+  wp.offerReadOffer = nil
+  wp.pendingDropOffer = nil
+  if forDrop:
+    if raw.len > 0:
+      let paths = parseUriList(raw)
+      if paths.len > 0:
+        wp.pendingDrops.add(DropFileEvent(paths: paths, mouseX: wp.pendingDropX, mouseY: wp.pendingDropY))
+    finishDndOffer(wp, dropOffer)
+    wp.dndMimes.setLen(0)
+  else:
+    wp.clipText = raw
+    if offer != nil and offer == wp.selectionOffer:
+      wp.clipFetchedOffer = offer
+  wp.redrawn = true
+
+proc pumpOfferRead(wp: WaylandPlatform) =
+  if wp == nil or not wp.offerReadActive: return
+  var done = wp.offerReadData.len >= WlClipMaxBytes
+  if not done:
+    var buf = newString(4096)
+    while true:
+      let n = read(wp.offerReadFd, addr buf[0], 4096)
+      if n > 0:
+        let room = WlClipMaxBytes - wp.offerReadData.len
+        wp.offerReadData.add(buf[0 ..< min(n, room)])
+        if wp.offerReadData.len >= WlClipMaxBytes:
+          done = true
+          break
+      elif n == 0:
+        done = true
+        break
+      else:
+        let e = int(osLastError())
+        if e == int(EINTR): continue
+        if e == int(EAGAIN) or e == int(EWOULDBLOCK): break
+        done = true
+        break
+  if not done and int64(epochTime() * 1000.0) >= wp.offerReadDeadlineMs:
+    done = true
+  if done: finishOfferRead(wp)
+
+proc flushPendingSends(wp: WaylandPlatform) =
+  if wp == nil or wp.pendingSends.len == 0: return
+  var i = 0
+  while i < wp.pendingSends.len:
+    var keep = false
+    while wp.pendingSends[i].off < wp.pendingSends[i].data.len:
+      let fd = wp.pendingSends[i].fd
+      let off = wp.pendingSends[i].off
+      let n = write(fd, unsafeAddr wp.pendingSends[i].data[off],
+                    wp.pendingSends[i].data.len - off)
+      if n > 0:
+        wp.pendingSends[i].off += n
+      elif n == 0:
+        keep = false
+        break
+      else:
+        let e = int(osLastError())
+        if e == int(EINTR): continue
+        if e == int(EAGAIN) or e == int(EWOULDBLOCK):
+          keep = true
+          break
+        keep = false
+        break
+    if wp.pendingSends[i].off >= wp.pendingSends[i].data.len: keep = false
+    if keep:
+      inc i
+    else:
+      discard close(wp.pendingSends[i].fd)
+      wp.pendingSends.delete(i)
+
+proc queueWlSourceSend*(wp: WaylandPlatform; fd: cint; data: string) =
+  ## Queues a clipboard source write without blocking the event thread.
+  setNonBlocking(fd)
+  wp.pendingSends.add(WlPipeSend(fd: fd, data: data, off: 0))
+  flushPendingSends(wp)
+
+proc pumpWlClipboard*(wp: WaylandPlatform) =
+  ## Non-blocking progress step called from pollEvents (never from callbacks):
+  ## drains an in-flight offer pipe read and flushes queued source-send pipes.
+  if wp == nil: return
+  pumpOfferRead(wp)
+  flushPendingSends(wp)
+
+proc wlClipboardHasPendingWork*(wp: WaylandPlatform): bool =
+  wp != nil and (wp.offerReadActive or wp.pendingSends.len > 0)
+
+proc shutdownWlClipboard*(wp: WaylandPlatform) =
+  ## Closes any pending transfer fds during platform teardown.
+  if wp == nil: return
+  if wp.offerReadActive:
+    discard close(wp.offerReadFd)
+    wp.offerReadActive = false
+    wp.offerReadData = ""
+    wp.offerReadForDrop = false
+    wp.offerReadOffer = nil
+    wp.pendingDropOffer = nil
+  for ps in wp.pendingSends:
+    discard close(ps.fd)
+  wp.pendingSends.setLen(0)
 
 proc acceptDndOffer(wp: WaylandPlatform) {.gcsafe, raises: [].} =
   if wp == nil or wp.dndOffer == nil: return
@@ -142,19 +275,13 @@ proc onWlDndDrop(data, dev: pointer) {.cdecl.} =
   if wp == nil or wp.dndOffer == nil: return
   let offer = wp.dndOffer
   let mime = pickWlDndMime(wp.dndMimes)
-  if mime.len > 0:
-    let (ok, raw) = readOfferPipe(wp, offer, mime)
-    if ok and raw.len > 0:
-      let paths = parseUriList(raw)
-      if paths.len > 0:
-        wp.pendingDrops.add(DropFileEvent(paths: paths, mouseX: wp.dndX, mouseY: wp.dndY))
-        wp.redrawn = true
-  if wp.libs.wl.wlProxyVersion(offer) >= 3'u32:
-    discard wp.wlMarshal(offer, WlDataOfferFinish, wp.libs.wl.ifaceDataOffer,
-                   wp.libs.wl.wlProxyVersion(offer), 0'u32, nil)
-  if offer != wp.selectionOffer:
-    wp.libs.wl.wlProxyDestroy(offer)
   wp.dndOffer = nil
+  if mime.len > 0 and startOfferRead(wp, offer, mime, true):
+    wp.pendingDropOffer = offer
+    wp.pendingDropX = wp.dndX
+    wp.pendingDropY = wp.dndY
+    return
+  finishDndOffer(wp, offer)
   wp.dndMimes.setLen(0)
 
 proc onWlSourceSend(data, source: pointer; mime: cstring; fd: cint) {.cdecl.} =
@@ -163,13 +290,8 @@ proc onWlSourceSend(data, source: pointer; mime: cstring; fd: cint) {.cdecl.} =
   if wp == nil:
     discard close(fd)
     return
-  let bytes = wp.clipText
-  var off = 0
-  while off < bytes.len:
-    let n = write(fd, unsafeAddr bytes[off], bytes.len - off)
-    if n <= 0: break
-    off += int(n)
-  discard close(fd)
+  ## Non-blocking: queue the write; pollEvents flushes EAGAIN remainders.
+  queueWlSourceSend(wp, fd, wp.clipText)
 
 proc onWlSourceCancelled(data, source: pointer) {.cdecl.} =
   let wp = cast[WaylandPlatform](data)
@@ -235,16 +357,17 @@ proc syncWaylandCursor*(wp: WaylandPlatform; kind: CursorKind) =
   discard wp.libs.wl.wlFlush(wp.dpy)
 
 proc wlClipGetFor(wp: WaylandPlatform): string {.gcsafe, raises: [].} =
-  if wp.selectionOffer == nil or wp.dataDevice == nil:
-    return wp.clipText
-  let mime = pickWlClipboardMime(wp.offeredMimes)
-  if mime.len == 0:
-    return wp.clipText
-  let (ok, outText) = readOfferPipe(wp, wp.selectionOffer, mime)
-  if not ok:
-    return wp.clipText
-  wp.clipText = outText
-  result = outText
+  ## Non-blocking clipboard read: returns the latest cached text, progressing
+  ## any in-flight async receive without dispatching/re-entering callbacks.
+  if wp == nil: return ""
+  pumpWlClipboard(wp)
+  if wp.selectionOffer != nil and wp.dataDevice != nil:
+    let mime = pickWlClipboardMime(wp.offeredMimes)
+    if mime.len > 0 and not wp.offerReadActive and
+       wp.clipFetchedOffer != wp.selectionOffer:
+      if startOfferRead(wp, wp.selectionOffer, mime, false):
+        pumpWlClipboard(wp)
+  result = wp.clipText
 
 proc wlClipSetFor(wp: WaylandPlatform; t: string) {.gcsafe, raises: [].} =
   wp.clipText = t

@@ -12,6 +12,18 @@ proc loadSym[T](hw: LibHandle; name: string; dst: var T): bool =
   dst = cast[T](raw)
   result = true
 
+proc unloadWaylandLibs*(libs: WaylandLibs) =
+  ## Closes this platform's per-instance dlopen handles (dlopen refcounting
+  ## keeps shared libraries alive for other platforms).
+  if libs == nil: return
+  if libs.wl != nil and libs.wl.hWl != nil:
+    unloadLib(libs.wl.hWl); libs.wl.hWl = nil
+  if libs.egl != nil:
+    if libs.egl.hWlEgl != nil: unloadLib(libs.egl.hWlEgl); libs.egl.hWlEgl = nil
+    if libs.egl.hEgl != nil: unloadLib(libs.egl.hEgl); libs.egl.hEgl = nil
+  if libs.xkb != nil and libs.xkb.hXkb != nil:
+    unloadLib(libs.xkb.hXkb); libs.xkb.hXkb = nil
+
 proc loadWaylandLibs*(): WaylandLibs =
   let hw = loadLib("libwayland-client.so.0")
   let hwe = loadLib("libwayland-egl.so.1")
@@ -77,8 +89,7 @@ proc loadWaylandLibs*(): WaylandLibs =
   else:
     stderr.writeLine("shapeshifter: libxkbcommon.so.0 not found; Wayland keyboard input disabled")
   if not ok:
-    unloadLib(hw); unloadLib(hwe); unloadLib(he)
-    if libs.xkb.hXkb != nil: unloadLib(libs.xkb.hXkb)
+    unloadWaylandLibs(libs)
     return nil
   gWaylandEglGetProc = libs.egl.eglGetProc
   initXdgProtocolDescriptors(libs)

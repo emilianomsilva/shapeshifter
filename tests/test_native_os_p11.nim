@@ -2,13 +2,13 @@
 ## Scrollbar thumb drag & track click, parent visibility culling, flexbox resize,
 ## Xdnd URI drop list, Vulkan/Wayland/AT-SPI2 probes, A11y Tab cycle, AetherVault CPU render.
 
-import std/[json, os, strutils]
+import std/[json, os, posix, strutils, times]
 import contracts/[animation_types, draw_cmd, events, geometry, layout_types, nodes, os_types]
 import core/[a11y_tree, draw_builder, flex_solver, interaction, overlay, virtual_list]
 import backends/[a11y_linux, cocoa_abi, font_stb, os_services, platform_cocoa,
                  platform_native, platform_wayland, wayland_probe, platform_win32, popup_math,
                  render_backend, render_software, render_vulkan, wayland_abi, wayland_clipboard,
-                 wayland_descriptors, wayland_popup, wayland_text_input, win32_abi]
+                 wayland_descriptors, wayland_keyrepeat, wayland_popup, wayland_text_input, win32_abi]
 import app/vault_state
 import ./mocks/mock_backends
 
@@ -306,6 +306,72 @@ proc testWaylandAndPopupHelpers() =
   let caps = PlatformCapabilities(canNativePopup: true, canDropFiles: true, canImeSync: true)
   doAssert caps.canNativePopup and caps.canDropFiles and caps.canImeSync
 
+proc testWaylandKeyRepeatAndClipboardPump() =
+  ## BE-12: repeat_info timing state machine (pure, no compositor).
+  var st = WlKeyRepeatState()
+  setRepeatInfo(st, 25, 400)
+  doAssert st.rateHz == 25'i32 and st.delayMs == 400'i32 and not st.active
+  startRepeat(st, 42'u32, 1_000_000_000'i64)
+  doAssert st.active and st.keyCode == 42'u32 and st.nextNs == 1_400_000_000'i64
+  doAssert repeatTimeoutMs(st, 1_000_000_000'i64) == 400'i32
+  doAssert repeatTimeoutMs(st, 1_400_000_000'i64) == 0'i32
+  doAssert not repeatDue(st, 1_399_999_999'i64)
+  doAssert repeatDue(st, 1_400_000_000'i64)
+  advanceRepeat(st, 1_400_000_000'i64)
+  doAssert st.nextNs == 1_440_000_000'i64
+  advanceRepeat(st, 1_500_000_000'i64) # lagging: skips missed ticks, next from now
+  doAssert st.nextNs == 1_540_000_000'i64
+  stopRepeat(st, 7'u32)
+  doAssert st.active
+  stopRepeat(st, 42'u32)
+  doAssert not st.active
+  setRepeatInfo(st, 0, 500)
+  doAssert not st.active and st.rateHz == 0'i32
+  setRepeatInfo(st, -5, 500)
+  doAssert not st.active
+  setRepeatInfo(st, 250, 9999)
+  doAssert st.rateHz == 100'i32 and st.delayMs == 2000'i32
+  startRepeat(st, 9'u32, 0'i64)
+  doAssert st.nextNs == 2_000_000_000'i64
+  stopAnyRepeat(st)
+  doAssert not st.active
+
+  ## BE-15: async clipboard pipe pump (data arrives out-of-band, no dispatch),
+  ## and non-blocking source-send queue that survives a full pipe.
+  var wp = WaylandPlatform()
+  var fds: array[2, cint]
+  doAssert pipe(fds) == 0
+  let payload = "ação €100 日本語"
+  doAssert write(fds[1], unsafeAddr payload[0], payload.len) == payload.len
+  discard close(fds[1])
+  wp.offerReadActive = true
+  wp.offerReadFd = fds[0]
+  wp.offerReadDeadlineMs = int64(epochTime() * 1000.0) + 1000
+  pumpWlClipboard(wp)
+  doAssert not wp.offerReadActive and wp.clipText == payload and wp.redrawn
+
+  var fds2: array[2, cint]
+  doAssert pipe(fds2) == 0
+  var big = newString(200 * 1024)
+  for i in 0 ..< big.len: big[i] = char(ord('a') + (i mod 26))
+  wp.redrawn = false
+  queueWlSourceSend(wp, fds2[1], big)
+  doAssert wp.pendingSends.len == 1, "pipe buffer filled -> remainder stays queued"
+  var received = ""
+  var chunk = newString(64 * 1024)
+  while received.len < big.len:
+    let n = read(fds2[0], addr chunk[0], chunk.len)
+    if n > 0: received.add(chunk[0 ..< n])
+    pumpWlClipboard(wp)
+    if n <= 0 and wp.pendingSends.len == 0: break
+  discard close(fds2[0])
+  doAssert received == big, "queued send must flush the full payload"
+  doAssert wp.pendingSends.len == 0
+  wp.offerReadActive = true
+  wp.offerReadFd = -1
+  shutdownWlClipboard(wp)
+  doAssert not wp.offerReadActive
+
 proc testVulkanStage1() =
   ## Vulkan Stages 1..5: SPIR-V builders, backend selector, probe, VkInstance/VkDevice/VkBuffer.
   doAssert parseGpuBackend("vulkan") == gbVulkan
@@ -335,6 +401,7 @@ proc runNativeOsP11Tests*() =
   testAuditHardeningRegressions()
   testNativeAbisAndHelpers()
   testWaylandAndPopupHelpers()
+  testWaylandKeyRepeatAndClipboardPump()
   testVulkanStage1()
   echo "test_native_os_p11.nim passed (zero-SDL2 probes, Win32/Cocoa/Wayland ABIs, Xdnd drops, A11y, audit)."
 

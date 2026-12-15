@@ -2,27 +2,12 @@
 ## Dynamically loads libwayland-client.so.0, libwayland-egl.so.1, libEGL.so.1, libxkbcommon.so.0.
 ## Layer 3 (backends): imports contracts/*, wayland_abi, and std/* ONLY.
 
-import std/[dynlib, math, os, posix, strutils, times]
+import std/[math, os, posix, strutils, times]
 import contracts/events
-import ./[wayland_abi, wayland_clipboard, wayland_load, wayland_text_input, platform_wayland_win, gl_loader]
+import ./[gl_loader, platform_wayland_win, wayland_abi, wayland_clipboard,
+  wayland_input, wayland_keyrepeat, wayland_load, wayland_text_input]
 
 
-
-proc onPtrEnter(data, pr: pointer; ser: uint32; surf: pointer; fx, fy: int32) {.cdecl.} =
-  discard pr; discard surf
-  let wp = cast[WaylandPlatform](data)
-  wp.lastSerial = ser; wp.enterSerial = ser
-  wp.lastX = float32(fx) / 256.0'f32; wp.lastY = float32(fy) / 256.0'f32; wp.redrawn = true
-
-proc onPtrLeave(data, pr: pointer; ser: uint32; surf: pointer) {.cdecl.} =
-  discard pr; discard ser; discard surf
-  let wp = cast[WaylandPlatform](data)
-  wp.lastX = -1.0'f32; wp.lastY = -1.0'f32; wp.redrawn = true
-
-proc onPtrMotion(data, pr: pointer; tm: uint32; fx, fy: int32) {.cdecl.} =
-  discard pr; discard tm
-  let wp = cast[WaylandPlatform](data)
-  wp.lastX = float32(fx) / 256.0'f32; wp.lastY = float32(fy) / 256.0'f32; wp.redrawn = true
 
 proc onOutputScale(data, o: pointer; factor: int32) {.cdecl.} =
   discard o
@@ -45,141 +30,6 @@ proc onFracPreferred(data, obj: pointer; scale: uint32) {.cdecl.} =
     applyWlScale(wp)
 
 proc onOutputNoop(data, o: pointer) {.cdecl.} = discard data; discard o
-
-proc wlEdgeAt(wp: WaylandPlatform): uint32 =
-  ## xdg resize-edge bits for the current pointer position (8px margins).
-  if wp.winW <= 0'i32 or wp.winH <= 0'i32: return 0'u32
-  let m = 8.0'f32
-  result = 0'u32
-  if wp.lastY <= m: result = result or 1'u32
-  if wp.lastY >= float32(wp.winH) - m: result = result or 2'u32
-  if wp.lastX <= m: result = result or 4'u32
-  if wp.lastX >= float32(wp.winW) - m: result = result or 8'u32
-
-proc onPtrButton(data, pr: pointer; ser, tm, btn, st: uint32) {.cdecl.} =
-  discard pr; discard tm
-  let wp = cast[WaylandPlatform](data)
-  wp.lastSerial = ser
-  if st == 0'u32:
-    wp.moveStarted = false; wp.resizing = false
-  if btn == 0x110'u32 and st == 1'u32 and not wp.resizing:
-    ## AUDIT Tier 3: press on a window edge starts compositor resize
-    ## (the press is consumed, never delivered to widgets).
-    let edges = wlEdgeAt(wp)
-    if edges != 0'u32:
-      wp.resizing = true
-      discard startWindowResizeWl(wp, edges)
-      wp.redrawn = true
-      return
-  if wp.resizing: return
-  if btn == 0x110'u32: ## BTN_LEFT
-    if st == 1'u32: wp.mouseDown = true; wp.pendPress = true else: wp.mouseDown = false; wp.pendRelease = true
-    wp.redrawn = true
-  elif btn == 0x111'u32 and st == 1'u32: ## BTN_RIGHT (context menus)
-    wp.pendRightPress = true; wp.redrawn = true
-  elif btn == 0x112'u32 and st == 1'u32: ## BTN_MIDDLE
-    wp.pendMiddlePress = true; wp.redrawn = true
-
-proc onPtrAxis(data, pr: pointer; tm, axis: uint32; val: int32) {.cdecl.} =
-  discard pr; discard tm
-  if axis == 0'u32:
-    let wp = cast[WaylandPlatform](data)
-    wp.pendWheelY -= (float32(val) / 256.0'f32) / 10.0'f32; wp.redrawn = true
-  elif axis == 1'u32: ## WL_POINTER_AXIS_HORIZONTAL_SCROLL
-    let wp = cast[WaylandPlatform](data)
-    wp.pendWheelX -= (float32(val) / 256.0'f32) / 10.0'f32; wp.redrawn = true
-
-proc onPtrFrame(data, pr: pointer) {.cdecl.} = (discard data; discard pr)
-proc onPtrAxisSrc(data, pr: pointer; src: uint32) {.cdecl.} = (discard data; discard pr; discard src)
-proc onPtrAxisStop(data, pr: pointer; tm, ax: uint32) {.cdecl.} = (discard data; discard pr; discard tm; discard ax)
-proc onPtrAxisDisc(data, pr: pointer; ax: uint32; d: int32) {.cdecl.} = (discard data; discard pr; discard ax; discard d)
-
-proc onKbdKeymap(data, k: pointer; fmt: uint32; fd: cint; sz: uint32) {.cdecl.} =
-  discard k
-  let wp = cast[WaylandPlatform](data)
-  if wp.libs.xkb.xkbCtxNew != nil and fmt == 1'u32 and sz > 0'u32:
-    let mapPtr = mmap(nil, int(sz), PROT_READ, MAP_PRIVATE, fd, 0)
-    if mapPtr != MAP_FAILED:
-      if wp.xkbState != nil: wp.libs.xkb.xkbStateUnref(wp.xkbState); wp.xkbState = nil
-      if wp.xkbKeymap != nil: wp.libs.xkb.xkbKeymapUnref(wp.xkbKeymap); wp.xkbKeymap = nil
-      if wp.xkbCtx == nil: wp.xkbCtx = wp.libs.xkb.xkbCtxNew(0)
-      if wp.xkbCtx != nil:
-        wp.xkbKeymap = wp.libs.xkb.xkbKeymapStr(wp.xkbCtx, cast[cstring](mapPtr), 1, 0)
-        if wp.xkbKeymap != nil: wp.xkbState = wp.libs.xkb.xkbStateNew(wp.xkbKeymap)
-      discard munmap(mapPtr, int(sz))
-  discard close(fd)
-
-proc onKbdEnter(data, k: pointer; s: uint32; surf: pointer; keys: ptr WlArrayObj) {.cdecl.} =
-  discard k; discard surf; discard keys
-  let wp = cast[WaylandPlatform](data)
-  if wp != nil: wp.lastSerial = s
-
-proc onKbdLeave(data, k: pointer; s: uint32; surf: pointer) {.cdecl.} =
-  discard data; discard k; discard s; discard surf
-
-proc onKbdKey(data, k: pointer; ser, tm, key, st: uint32) {.cdecl.} =
-  discard k; discard ser; discard tm
-  if st == 0'u32: return
-  let wp = cast[WaylandPlatform](data)
-  var ev = TextInputEvent(shiftDown: wp.shiftHeld, ctrlDown: wp.ctrlHeld)
-  if wp.xkbState != nil:
-    let sym = wp.libs.xkb.xkbKeySym(wp.xkbState, key + 8'u32)
-    if sym == 0xFFC9'u32: wp.f12Pressed = true; wp.redrawn = true; return
-    if wp.ctrlHeld and sym <= 0xFF'u32:
-      case toLowerAscii(char(sym))
-      of 'c': ev.keyAction = kaCopy
-      of 'x': ev.keyAction = kaCut
-      of 'v': ev.keyAction = kaPaste
-      of 'a': ev.keyAction = kaSelectAll
-      of 'z': ev.keyAction = if wp.shiftHeld: kaRedo else: kaUndo
-      of 'y': ev.keyAction = kaRedo
-      else: discard
-      if ev.keyAction != kaNone: wp.keyQueue.add(ev); wp.redrawn = true; return
-    case sym
-    of 0xFF08'u32: ev.keyAction = kaBackspace
-    of 0xFFFF'u32: ev.keyAction = kaDelete
-    of 0xFF51'u32: ev.keyAction = kaLeft
-    of 0xFF53'u32: ev.keyAction = kaRight
-    of 0xFF52'u32: ev.keyAction = kaUp
-    of 0xFF54'u32: ev.keyAction = kaDown
-    of 0xFF50'u32: ev.keyAction = kaHome
-    of 0xFF57'u32: ev.keyAction = kaEnd
-    of 0xFF0D'u32: ev.keyAction = kaEnter
-    of 0xFF09'u32: ev.keyAction = kaTab
-    of 0xFF1B'u32: ev.keyAction = kaEscape
-    else:
-      var buf = newString(32)
-      let n = wp.libs.xkb.xkbKeyUtf8(wp.xkbState, key + 8'u32, buf.cstring, 31)
-      if n > 0:
-        var clean = ""
-        for bi in 0 ..< min(int(n), 31):
-          if uint8(buf[bi]) >= 32'u8 and uint8(buf[bi]) != 127'u8: clean.add(buf[bi])
-        ev.textInput = clean
-    wp.keyQueue.add(ev); wp.redrawn = true
-
-proc onKbdMods(data, k: pointer; ser, dep, lat, loc, grp: uint32) {.cdecl.} =
-  discard k; discard ser
-  let wp = cast[WaylandPlatform](data)
-  wp.shiftHeld = (dep and 1'u32) != 0'u32
-  wp.ctrlHeld = (dep and 4'u32) != 0'u32
-  if wp.xkbState != nil: discard wp.libs.xkb.xkbUpdateMask(wp.xkbState, dep, lat, loc, 0'u32, 0'u32, grp)
-
-proc onKbdRepeat(data, k: pointer; r, d: int32) {.cdecl.} = (discard data; discard k; discard r; discard d)
-
-proc onSeatCaps(data, seat: pointer; caps: uint32) {.cdecl.} =
-  let wp = cast[WaylandPlatform](data)
-  if (caps and WlSeatCapPointer) != 0'u32 and wp.pointerObj == nil:
-    var args = [wlArgP(nil)]
-    wp.pointerObj = wp.wlMarshal(seat, WlSeatGetPointer, wp.libs.wl.ifacePointer, wp.libs.wl.wlProxyVersion(seat), 0'u32, addr args[0])
-    if wp.pointerObj != nil: discard wp.libs.wl.wlAddListener(wp.pointerObj, addr wp.ptrL, cast[pointer](wp))
-  if (caps and WlSeatCapKeyboard) != 0'u32 and wp.kbdObj == nil:
-    var args = [wlArgP(nil)]
-    wp.kbdObj = wp.wlMarshal(seat, WlSeatGetKeyboard, wp.libs.wl.ifaceKeyboard, wp.libs.wl.wlProxyVersion(seat), 0'u32, addr args[0])
-    if wp.kbdObj != nil: discard wp.libs.wl.wlAddListener(wp.kbdObj, addr wp.kbdL, cast[pointer](wp))
-
-  ensureWlDataDevice(wp)
-
-proc onSeatName(data, s: pointer; n: cstring) {.cdecl.} = (discard data; discard s; discard n)
 
 proc onWmPing(data, base: pointer; ser: uint32) {.cdecl.} =
   let wp = cast[WaylandPlatform](data)
@@ -251,7 +101,9 @@ proc initWaylandPlatform*(title: string; width, height, minW, minH: int32; hidde
   let libs = loadWaylandLibs()
   if libs == nil: raise newException(IOError, "Wayland/EGL runtime libraries unavailable.")
   let dpy = libs.wl.wlConnect(nil)
-  if dpy == nil: raise newException(IOError, "wl_display_connect failed.")
+  if dpy == nil:
+    unloadWaylandLibs(libs)
+    raise newException(IOError, "wl_display_connect failed.")
   var scale = 1.0'f32
   var envScaleSet = false
   for ek in ["SHAPESHIFTER_SCALE", "GDK_SCALE", "QT_SCALE_FACTOR"]:
@@ -284,7 +136,7 @@ proc initWaylandPlatform*(title: string; width, height, minW, minH: int32; hidde
   discard libs.wl.wlAddListener(wp.reg, addr wp.regL, cast[pointer](wp))
   discard libs.wl.wlRoundtrip(dpy)
   if wp.compositor == nil or wp.wmBase == nil:
-    libs.wl.wlProxyDestroy(wp.reg); libs.wl.wlDisconnect(dpy)
+    wp.destroy()
     raise newException(IOError, "Wayland compositor missing wl_compositor or xdg_wm_base.")
   var surfArgs = [wlArgP(nil)]
   wp.wlSurf = wp.wlMarshal(wp.compositor, WlCompositorCreateSurface, libs.wl.ifaceSurface, libs.wl.wlProxyVersion(wp.compositor), 0'u32, addr surfArgs[0])
@@ -401,12 +253,24 @@ proc pollEvents*(wp: WaylandPlatform; timeoutMs: int32; input: var UiInputState;
   input.mouseJustPressed = false; input.mouseJustReleased = false; input.wheelDeltaY = 0.0'f32
   input.wheelDeltaX = 0.0'f32; input.rightMouseDown = false; input.middleMouseDown = false
   keyEv = TextInputEvent(); wp.redrawn = false
+  pumpWlClipboard(wp)
   discard wp.libs.wl.wlFlush(wp.dpy)
+  let waitStartNs = int64(epochTime() * 1e9)
+  var waitMs = timeoutMs
+  let repWait = repeatTimeoutMs(wp.keyRepeat, waitStartNs)
+  if repWait >= 0'i32 and (waitMs < 0'i32 or repWait < waitMs): waitMs = repWait
+  if wlClipboardHasPendingWork(wp) and (waitMs < 0'i32 or waitMs > 20'i32): waitMs = 20'i32
   if wp.keyQueue.len == 0 and wp.libs.wl.wlPrepareRead(wp.dpy) == 0:
     var pfd = TPollfd(fd: wp.libs.wl.wlGetFd(wp.dpy), events: POLLIN)
-    if poll(addr pfd, 1, cint(timeoutMs)) > 0: discard wp.libs.wl.wlReadEvents(wp.dpy)
+    if poll(addr pfd, 1, cint(max(0'i32, waitMs))) > 0: discard wp.libs.wl.wlReadEvents(wp.dpy)
     else: wp.libs.wl.wlCancelRead(wp.dpy)
   discard wp.libs.wl.wlDispatchPending(wp.dpy)
+  pumpWlClipboard(wp)
+  let repNow = int64(epochTime() * 1e9)
+  if repeatDue(wp.keyRepeat, repNow) and wp.keyQueue.len == 0:
+    wp.keyQueue.add(wp.repeatEvent)
+    advanceRepeat(wp.keyRepeat, repNow)
+    wp.redrawn = true
   input.mouseX = wp.lastX; input.mouseY = wp.lastY; input.mouseDown = wp.mouseDown
   input.mouseJustPressed = wp.pendPress; input.mouseJustReleased = wp.pendRelease
   input.wheelDeltaY = wp.pendWheelY
@@ -422,25 +286,32 @@ proc pollEvents*(wp: WaylandPlatform; timeoutMs: int32; input: var UiInputState;
   wp.lastNs = nowNs; result = not wp.closed
 
 proc destroy*(wp: WaylandPlatform) =
-  if wp == nil or wp.dpy == nil: return
+  if wp == nil: return
   gWaylandEglGetProc = nil
   let L = wp.libs
-  cancelWlFrame(wp)
-  if wp.eglDpy != nil:
-    discard L.egl.eglMakeCurrent(wp.eglDpy, nil, nil, nil)
-    if wp.eglSurf != nil: discard L.egl.eglDestroySurf(wp.eglDpy, wp.eglSurf)
-    if wp.eglCtx != nil: discard L.egl.eglDestroyCtx(wp.eglDpy, wp.eglCtx)
-    discard L.egl.eglTerminate(wp.eglDpy)
-  if wp.eglWin != nil: L.egl.eglWinDestroy(wp.eglWin)
-  for p in [wp.dndOffer, wp.textInputObj, wp.textInputMgr, wp.clipSource, wp.selectionOffer, wp.dataDevice, wp.dataManager, wp.cursorDevice, wp.cursorManager, wp.decorationObj, wp.viewportObj, wp.fracScaleObj, wp.fracManager, wp.viewporter, wp.decorationMgr, wp.outputObj, wp.xdgTop, wp.xdgSurf, wp.wlSurf, wp.pointerObj, wp.kbdObj, wp.seat, wp.wmBase, wp.compositor, wp.reg]:
-    if p != nil: L.wl.wlProxyDestroy(p)
-  if wp.xkbState != nil: L.xkb.xkbStateUnref(wp.xkbState)
-  if wp.xkbKeymap != nil: L.xkb.xkbKeymapUnref(wp.xkbKeymap)
-  if wp.xkbCtx != nil: L.xkb.xkbCtxUnref(wp.xkbCtx)
-  L.wl.wlDisconnect(wp.dpy); wp.dpy = nil
-  # Release this platform's library handles (per-instance loadLib calls;
-  # dlopen refcounting keeps shared libraries alive for other platforms).
-  if L.wl.hWl != nil: unloadLib(L.wl.hWl); L.wl.hWl = nil
-  if L.egl.hWlEgl != nil: unloadLib(L.egl.hWlEgl); L.egl.hWlEgl = nil
-  if L.egl.hEgl != nil: unloadLib(L.egl.hEgl); L.egl.hEgl = nil
-  if L.xkb.hXkb != nil: unloadLib(L.xkb.hXkb); L.xkb.hXkb = nil
+  if wp.dpy != nil and L != nil and L.wl != nil:
+    cancelWlFrame(wp)
+    shutdownWlClipboard(wp)
+    if wp.eglDpy != nil and L.egl != nil:
+      discard L.egl.eglMakeCurrent(wp.eglDpy, nil, nil, nil)
+      if wp.eglSurf != nil: discard L.egl.eglDestroySurf(wp.eglDpy, wp.eglSurf)
+      if wp.eglCtx != nil: discard L.egl.eglDestroyCtx(wp.eglDpy, wp.eglCtx)
+    ## Tear down the wl_egl_window before terminating the EGL display.
+    if wp.eglWin != nil and L.egl != nil and L.egl.eglWinDestroy != nil:
+      L.egl.eglWinDestroy(wp.eglWin)
+      wp.eglWin = nil
+    if wp.eglDpy != nil and L.egl != nil and L.egl.eglTerminate != nil:
+      discard L.egl.eglTerminate(wp.eglDpy)
+      wp.eglDpy = nil
+    if L.wl.wlProxyDestroy != nil:
+      for p in [wp.dndOffer, wp.textInputObj, wp.textInputMgr, wp.clipSource, wp.selectionOffer, wp.dataDevice, wp.dataManager, wp.cursorDevice, wp.cursorManager, wp.decorationObj, wp.viewportObj, wp.fracScaleObj, wp.fracManager, wp.viewporter, wp.decorationMgr, wp.outputObj, wp.xdgTop, wp.xdgSurf, wp.wlSurf, wp.pointerObj, wp.kbdObj, wp.seat, wp.wmBase, wp.compositor, wp.reg]:
+        if p != nil: L.wl.wlProxyDestroy(p)
+    if L.wl.wlDisconnect != nil:
+      L.wl.wlDisconnect(wp.dpy)
+    wp.dpy = nil
+  if L != nil and L.xkb != nil:
+    if wp.xkbState != nil: L.xkb.xkbStateUnref(wp.xkbState)
+    if wp.xkbKeymap != nil: L.xkb.xkbKeymapUnref(wp.xkbKeymap)
+    if wp.xkbCtx != nil: L.xkb.xkbCtxUnref(wp.xkbCtx)
+    wp.xkbState = nil; wp.xkbKeymap = nil; wp.xkbCtx = nil
+  unloadWaylandLibs(L)
