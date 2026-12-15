@@ -1,7 +1,7 @@
-## C ABI drift guard: `include/shapeshifter_abi.h` must declare exactly the
-## `{.exportc.}` procs in `tools/wasm/shapeshifter_wasm.nim` and keep every
-## `#define` and wire-enum ordinal in sync with the Nim contracts,
-## `tools/wasm/wasm_serialize.nim`, and `tools/wasm/host/host.js`.
+## C ABI drift guard: `include/shapeshifter_abi.h` must declare every
+## `{.exportc.}` proc in `tools/wasm/shapeshifter_wasm.nim` plus only the
+## documented runtime helpers (NimMain, NimDestroyGlobals) and WASI allocator
+## exports, and keep `#define`/enum ordinals in sync with Nim contracts and host.js.
 import std/[os, strutils, tables, sets]
 import ./drift_checks
 const
@@ -9,7 +9,7 @@ const
   WasmPath = "tools/wasm/shapeshifter_wasm.nim"
   SerializePath = "tools/wasm/wasm_serialize.nim"
   HostJsPath = "tools/wasm/host/host.js"
-  RuntimePrototypes = ["malloc", "free"]
+  RuntimePrototypes = ["malloc", "free", "NimMain", "NimDestroyGlobals"]
   EnumSpecs = [
     (path: "src/contracts/draw_cmd.nim", nimEnum: "DrawCmdKind", nimPrefix: "cmd", tag: "ss_drawcmd_kind", cPrefix: "SS_DRAWCMD_"),
     (path: "src/contracts/events.nim", nimEnum: "UiEventKind", nimPrefix: "ev", tag: "ss_event_kind", cPrefix: "SS_EVENT_"),

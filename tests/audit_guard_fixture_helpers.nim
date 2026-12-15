@@ -249,6 +249,8 @@ typedef enum ss_a11y_role {
 } ss_a11y_role;
 int32_t ss_abi_version(void);
 int32_t ss_other(int32_t x);
+void NimMain(void);
+void NimDestroyGlobals(void);
 #endif
 """
   let headerPath = root / "include" / "shapeshifter_abi.h"
@@ -273,6 +275,11 @@ int32_t ss_other(int32_t x);
   doAssert ("include/shapeshifter_abi.h: stale prototype `ss_stale` " &
     "(no {.exportc.} proc in tools/wasm/shapeshifter_wasm.nim)") in staleProto,
     staleProto
+  writeFile(headerPath, header.replace("#endif", "void NimUnknown(void);\n#endif"))
+  let unknownHelper = auditRepo(root).errors.join("\n")
+  doAssert ("include/shapeshifter_abi.h: stale prototype `NimUnknown` " &
+    "(no {.exportc.} proc in tools/wasm/shapeshifter_wasm.nim)") in unknownHelper,
+    unknownHelper
   writeFile(headerPath, header)
 
   writeFile(headerPath, header.replace("#define SS_EVENT_FLOATS 9",
