@@ -7,7 +7,9 @@ type
   VulkanPipelines* = ref object
     descLayout*, descPool*, pipeLayout*, sampler*: VkHandle
     vertMod*, solidFragMod*, texFragMod*: VkHandle
-    solidPipe*, texPipe*, renderPass*: VkHandle
+    solidPipes*, texPipes*: array[3, VkHandle] ## 0 normal, 1 additive, 2 multiply
+    renderPass*: VkHandle
+    pp: VkPipeProcs
 
   VulkanTexture* = ref object
     image*, mem*, view*, descSet*, descPool*: VkHandle
@@ -22,7 +24,8 @@ proc createShaderMod(ctx: VulkanDeviceContext; pp: VkPipeProcs; words: seq[uint3
   )
   discard pp.createShaderMod(ctx.dev, addr info, nil, addr result)
 
-proc buildPipe(ctx: VulkanDeviceContext; pp: VkPipeProcs; rp, layout, vertMod, fragMod: VkHandle): VkHandle =
+proc buildPipe(ctx: VulkanDeviceContext; pp: VkPipeProcs; rp, layout, vertMod, fragMod: VkHandle;
+               blendMode: int32): VkHandle =
   var stages = [
     VkPipelineShaderStageCreateInfo(sType: VkStructureTypePipelineShaderStageCreate,
       stage: VkShaderStageVertexBit, module: vertMod, pName: "main".cstring),
@@ -54,11 +57,24 @@ proc buildPipe(ctx: VulkanDeviceContext; pp: VkPipeProcs; rp, layout, vertMod, f
     sType: VkStructureTypePipelineMsaaCreate, rasterizationSamples: 1'i32
   )
   var blendAtt = VkPipelineColorBlendAttachmentState(
-    blendEnable: 1'u32,
-    srcColorBlendFactor: 6'i32, dstColorBlendFactor: 7'i32, colorBlendOp: 0'i32, # SRC_ALPHA, ONE_MINUS_SRC_ALPHA
-    srcAlphaBlendFactor: 1'i32, dstAlphaBlendFactor: 7'i32, alphaBlendOp: 0'i32,
-    colorWriteMask: 0xF'u32
+    blendEnable: 1'u32, colorBlendOp: 0'i32, alphaBlendOp: 0'i32, colorWriteMask: 0xF'u32
   )
+  ## Vulkan blend factors: 0 ZERO, 1 ONE, 4 DST_COLOR, 6 SRC_ALPHA, 7 ONE_MINUS_SRC_ALPHA.
+  if blendMode == 1'i32: # additive: SRC_ALPHA / ONE
+    blendAtt.srcColorBlendFactor = 6'i32
+    blendAtt.dstColorBlendFactor = 1'i32
+    blendAtt.srcAlphaBlendFactor = 1'i32
+    blendAtt.dstAlphaBlendFactor = 1'i32
+  elif blendMode == 2'i32: # multiply: DST_COLOR / ZERO (dst alpha preserved)
+    blendAtt.srcColorBlendFactor = 4'i32
+    blendAtt.dstColorBlendFactor = 0'i32
+    blendAtt.srcAlphaBlendFactor = 0'i32
+    blendAtt.dstAlphaBlendFactor = 1'i32
+  else: # normal: SRC_ALPHA / ONE_MINUS_SRC_ALPHA
+    blendAtt.srcColorBlendFactor = 6'i32
+    blendAtt.dstColorBlendFactor = 7'i32
+    blendAtt.srcAlphaBlendFactor = 1'i32
+    blendAtt.dstAlphaBlendFactor = 7'i32
   var blend = VkPipelineColorBlendStateCreateInfo(
     sType: VkStructureTypePipelineColorBlendCreate,
     attachmentCount: 1'u32, pAttachments: addr blendAtt
@@ -78,11 +94,37 @@ proc buildPipe(ctx: VulkanDeviceContext; pp: VkPipeProcs; rp, layout, vertMod, f
   )
   discard pp.createGraphicsPipes(ctx.dev, 0'u64, 1'u32, addr gpInfo, nil, addr result)
 
+proc destroyPipelines(pipes: VulkanPipelines; ctx: VulkanDeviceContext) =
+  let dev = ctx.dev
+  for mode in 0 .. 2:
+    if pipes.solidPipes[mode] != 0'u64:
+      pipes.pp.destroyPipe(dev, pipes.solidPipes[mode], nil)
+      pipes.solidPipes[mode] = 0'u64
+    if pipes.texPipes[mode] != 0'u64:
+      pipes.pp.destroyPipe(dev, pipes.texPipes[mode], nil)
+      pipes.texPipes[mode] = 0'u64
+
+proc createAllPipes(pipes: VulkanPipelines; ctx: VulkanDeviceContext;
+                    rp: VkHandle): bool =
+  for mode in 0 .. 2:
+    pipes.solidPipes[mode] = buildPipe(ctx, pipes.pp, rp, pipes.pipeLayout,
+                                       pipes.vertMod, pipes.solidFragMod, int32(mode))
+    pipes.texPipes[mode] = buildPipe(ctx, pipes.pp, rp, pipes.pipeLayout,
+                                     pipes.vertMod, pipes.texFragMod, int32(mode))
+    if pipes.solidPipes[mode] == 0'u64 or pipes.texPipes[mode] == 0'u64:
+      destroyPipelines(pipes, ctx)
+      return false
+  result = true
+
+proc pipelineFor*(pipes: VulkanPipelines; textured: bool; blend: int32): VkHandle =
+  if pipes == nil: return 0'u64
+  let mode = clamp(int(blend), 0, 2)
+  if textured: pipes.texPipes[mode] else: pipes.solidPipes[mode]
+
 proc destroy*(pipes: VulkanPipelines; ctx: VulkanDeviceContext; pp: VkPipeProcs) =
   if pipes == nil or ctx == nil or ctx.dev == nil or pp == nil: return
+  if pipes.pp != nil: destroyPipelines(pipes, ctx)
   let dev = ctx.dev
-  if pipes.solidPipe != 0'u64: pp.destroyPipe(dev, pipes.solidPipe, nil)
-  if pipes.texPipe != 0'u64: pp.destroyPipe(dev, pipes.texPipe, nil)
   if pipes.pipeLayout != 0'u64: pp.destroyPipeLayout(dev, pipes.pipeLayout, nil)
   if pipes.descPool != 0'u64: pp.destroyDescPool(dev, pipes.descPool, nil)
   if pipes.descLayout != 0'u64: pp.destroyDescLayout(dev, pipes.descLayout, nil)
@@ -90,9 +132,8 @@ proc destroy*(pipes: VulkanPipelines; ctx: VulkanDeviceContext; pp: VkPipeProcs)
   if pipes.vertMod != 0'u64: pp.destroyShaderMod(dev, pipes.vertMod, nil)
   if pipes.solidFragMod != 0'u64: pp.destroyShaderMod(dev, pipes.solidFragMod, nil)
   if pipes.texFragMod != 0'u64: pp.destroyShaderMod(dev, pipes.texFragMod, nil)
-  pipes.solidPipe = 0'u64; pipes.texPipe = 0'u64
   pipes.pipeLayout = 0'u64; pipes.descPool = 0'u64; pipes.descLayout = 0'u64
-  pipes.sampler = 0'u64; pipes.renderPass = 0'u64
+  pipes.sampler = 0'u64; pipes.renderPass = 0'u64; pipes.pp = nil
   pipes.vertMod = 0'u64; pipes.solidFragMod = 0'u64; pipes.texFragMod = 0'u64
 
 proc retargetRenderPass*(pipes: VulkanPipelines; ctx: VulkanDeviceContext;
@@ -100,27 +141,24 @@ proc retargetRenderPass*(pipes: VulkanPipelines; ctx: VulkanDeviceContext;
   ## Rebuilds only the graphics pipelines after a swapchain render-pass change.
   if pipes == nil or ctx == nil or ctx.dev == nil or pp == nil or renderPass == 0'u64:
     return false
-  if pipes.renderPass == renderPass and pipes.solidPipe != 0'u64 and pipes.texPipe != 0'u64:
-    return true
-  let dev = ctx.dev
-  if pipes.solidPipe != 0'u64:
-    pp.destroyPipe(dev, pipes.solidPipe, nil); pipes.solidPipe = 0'u64
-  if pipes.texPipe != 0'u64:
-    pp.destroyPipe(dev, pipes.texPipe, nil); pipes.texPipe = 0'u64
-  pipes.solidPipe = buildPipe(ctx, pp, renderPass, pipes.pipeLayout, pipes.vertMod, pipes.solidFragMod)
-  pipes.texPipe = buildPipe(ctx, pp, renderPass, pipes.pipeLayout, pipes.vertMod, pipes.texFragMod)
-  if pipes.solidPipe == 0'u64 or pipes.texPipe == 0'u64:
-    if pipes.solidPipe != 0'u64:
-      pp.destroyPipe(dev, pipes.solidPipe, nil); pipes.solidPipe = 0'u64
-    if pipes.texPipe != 0'u64:
-      pp.destroyPipe(dev, pipes.texPipe, nil); pipes.texPipe = 0'u64
+  var allOk = pipes.renderPass == renderPass
+  if allOk:
+    for mode in 0 .. 2:
+      if pipes.solidPipes[mode] == 0'u64 or pipes.texPipes[mode] == 0'u64:
+        allOk = false
+        break
+  if allOk: return true
+  if pipes.pp != nil: destroyPipelines(pipes, ctx)
+  pipes.pp = pp
+  if not createAllPipes(pipes, ctx, renderPass):
+    pipes.renderPass = 0'u64
     return false
   pipes.renderPass = renderPass
   result = true
 
 proc initVulkanPipelines*(ctx: VulkanDeviceContext; pp: VkPipeProcs; renderPass: VkHandle): VulkanPipelines =
   if ctx == nil or pp == nil or renderPass == 0'u64: return nil
-  let pipes = VulkanPipelines()
+  let pipes = VulkanPipelines(pp: pp)
   var b0 = VkDescriptorSetLayoutBinding(
     binding: 0'u32, descriptorType: VkDescriptorTypeCombinedImageSampler,
     descriptorCount: 1'u32, stageFlags: VkShaderStageFragmentBit
@@ -156,9 +194,7 @@ proc initVulkanPipelines*(ctx: VulkanDeviceContext; pp: VkPipeProcs; renderPass:
   pipes.texFragMod = createShaderMod(ctx, pp, buildTexturedFragSpirv())
   if pipes.vertMod == 0'u64 or pipes.solidFragMod == 0'u64 or pipes.texFragMod == 0'u64:
     pipes.destroy(ctx, pp); return nil
-  pipes.solidPipe = buildPipe(ctx, pp, renderPass, pipes.pipeLayout, pipes.vertMod, pipes.solidFragMod)
-  pipes.texPipe = buildPipe(ctx, pp, renderPass, pipes.pipeLayout, pipes.vertMod, pipes.texFragMod)
-  if pipes.solidPipe == 0'u64 or pipes.texPipe == 0'u64:
+  if not createAllPipes(pipes, ctx, renderPass):
     pipes.destroy(ctx, pp); return nil
   pipes.renderPass = renderPass
   result = pipes

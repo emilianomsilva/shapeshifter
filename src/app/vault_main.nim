@@ -1,11 +1,12 @@
 ## Phase 11 Zero-SDL2 Native OS Desktop App: AetherVault Media & Accessibility Studio (-nim).
-## Layer 4 (app): wires pure-Nim platform_native (X11/GLX + Xdnd + Clipboard, 0% SDL2), Vulkan probe,
-## OS file/folder/save dialogs, AT-SPI2 DBus Accessibility bridge, and OpenGL 3.3 Core.
+## Layer 4 (app): wires pure-Nim platform_native (X11/GLX + Xdnd + Clipboard, 0% SDL2),
+## OS file/folder/save dialogs, AT-SPI2 DBus Accessibility bridge, and the unified
+## render_backend selector (OpenGL 3.3 Core default, opt-in Vulkan via env).
 
 import std/[os, strformat]
 import contracts/[events, os_types]
 import core/[animator, draw_builder, flex_solver]
-import backends/[a11y_linux, os_services, platform_native, render_gl, render_vulkan]
+import backends/[a11y_linux, os_services, platform_native, render_backend, render_vulkan]
 import ./[bootstrap, vault_state]
 
 const
@@ -65,19 +66,22 @@ proc runVaultApp() =
   )
   defer: plat.destroy()
 
-  let vk = probeVulkanSupport()
   let a11y = initA11yBridge()
   defer: a11y.destroy()
   let tray = buildVaultTraySpec()
 
-  let vkLabel = if vk.available: fmt"Vulkan {vk.apiMajor}.{vk.apiMinor}: {vk.primaryGpuName}" else: "OpenGL 3.3 Core"
+  let renderer = initRenderBackend(plat, font)
+  defer: renderer.destroy()
+  renderer.registerImages(app.screen.images)
+  let vkLabel =
+    if renderer.activeKind == gbVulkan:
+      let vk = probeVulkanSupport()
+      if vk.available: fmt"Vulkan {vk.apiMajor}.{vk.apiMinor}: {vk.primaryGpuName}"
+      else: "Vulkan 1.x"
+    else: "OpenGL 3.3 Core"
   let a11yLabel = if a11y.atspiAvailable: "A11y Announcement Bridge (DBus)" else: "A11y Tree (Local Only)"
   app.setHardwareBadges(fmt"Display: {plat.backendSummary}", vkLabel, a11yLabel)
   a11y.publishA11ySnapshot(app.latestA11yTree, app.latestAnnouncement)
-
-  let renderer = initGlRenderer(nativeGlGetProcAddress, font)
-  renderer.registerImages(app.screen.images)
-  defer: renderer.destroy()
 
   let clipboard = makeClipboardOps(plat)
   var keyEv = TextInputEvent()
@@ -99,9 +103,8 @@ proc runVaultApp() =
     if needsRedraw:
       buildFrameDrawCmds(app.screen, app.input, app.listRows, app.animator, app.overlays,
                          measure, app.cmds, float32(sizes.logicalW), float32(sizes.logicalH))
-      renderer.renderFrame(sizes.logicalW, sizes.logicalH, sizes.drawableW, sizes.drawableH,
+      renderer.renderFrame(plat, sizes.logicalW, sizes.logicalH, sizes.drawableW, sizes.drawableH,
                            app.screen.backgroundColor, app.cmds)
-      plat.swapBuffers()
       needsRedraw = false
 
     let timeoutMs =
