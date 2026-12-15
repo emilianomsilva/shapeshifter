@@ -46,6 +46,7 @@ proc frame*(t: var WidgetTester; dt = 0.016'f32) =
     processTextInput(t.nodes, t.input, t.pendingKey, ClipboardOps(), dt, t.events)
   updateInteraction(t.nodes, t.input, t.events)
   discard updateFormWidgets(t.nodes, t.input, t.pendingKey, t.events)
+  applyRetainedWidgetEvents(t.nodes, t.retained, t.events)
   syncRetainedState(t.nodes, t.retained, t.input.hoveredId, dt)
   t.input.mouseJustPressed = false
   t.input.mouseJustReleased = false

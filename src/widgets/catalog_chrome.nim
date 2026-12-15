@@ -93,13 +93,15 @@ proc tabBar*(id: string; labels: seq[string]; selectedIndex = 0'i32;
          hasTabSel: true, tabSel: selectedIndex, visible: true,
          children: @[row(id = id & ":row", gap = 4.0'f32, padding = padAll(6.0'f32), children = btns)])
 
-proc tabView*(id: string; selectedIndex: int32; pages: seq[Widget]): Widget =
+proc tabView*(id: string; selectedIndex: int32; pages: seq[Widget];
+              onEvent: proc (ev: UiEvent) {.closure.} = nil): Widget =
   requireWidgetId(id, "tabView")
   var ch: seq[Widget] = @[]
   if selectedIndex >= 0'i32 and int(selectedIndex) < pages.len:
     ch = @[pages[int(selectedIndex)]]
   Widget(id: id, kind: wkTabView, fixedW: -1.0'f32, fixedH: -1.0'f32,
-         hasTabSel: true, tabSel: selectedIndex, visible: true, children: ch)
+         hasTabSel: true, tabSel: selectedIndex, pages: pages, onEvent: onEvent,
+         visible: true, children: ch)
 
 proc switchCtl*(id: string; on: bool; label = ""; disabled = false;
                 onEvent: proc (ev: UiEvent) {.closure.} = nil;

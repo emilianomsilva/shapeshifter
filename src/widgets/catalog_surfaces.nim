@@ -63,12 +63,13 @@ proc card*(id: string; child: Widget; theme = defaultDarkTheme()): Widget =
          children: @[padding(padAll(16.0'f32), child)])
 
 proc expansionTile*(id: string; header: Widget; body: Widget; initiallyExpanded = false;
-                    theme = defaultDarkTheme()): Widget =
+                    theme = defaultDarkTheme();
+                    onEvent: proc (ev: UiEvent) {.closure.} = nil): Widget =
   requireWidgetId(id, "expansionTile")
   let sty = baseVisualStyle(theme, theme.bgElevated, theme.border, theme.textMain,
                             400'i32, 0.0'f32, 1.0'f32, theme.radiusMd)
   Widget(id: id, kind: wkExpansionTile, fixedW: -1.0'f32, fixedH: -1.0'f32,
-         styleNormal: sty, hasExplicitStyle: true,
+         styleNormal: sty, hasExplicitStyle: true, onEvent: onEvent,
          expandedInit: initiallyExpanded, hasExpandedInit: true, visible: true,
          children: @[header, body])
 
@@ -97,7 +98,9 @@ proc carousel*(id: string; pageIndex: int32; pages: seq[Widget];
   if pageIndex >= 0'i32 and int(pageIndex) < pages.len:
     ch = @[pages[int(pageIndex)]]
   Widget(id: id, kind: wkCarousel, fixedW: fixedW, fixedH: fixedH,
-         listItemCount: int32(pages.len), visible: true, children: ch)
+         listItemCount: int32(pages.len), pages: pages,
+         pageIndex: pageIndex, axis: axHorizontal, scrollPhys: spClamping,
+         visible: true, children: ch)
 
 func isLeapYear(y: int32): bool {.inline.} =
   (y mod 4'i32 == 0'i32) and ((y mod 100'i32 != 0'i32) or (y mod 400'i32 == 0'i32))

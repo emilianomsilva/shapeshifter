@@ -159,6 +159,9 @@ type
     scrollTargetY*: float32 ## runtime-only smooth-wheel chase target (AUDIT §6.2)
     scrollTargetX*: float32
     hasScrollTarget*: bool
+    draggingPage*: bool ## runtime-only swipe/drag paging state (WF-07)
+    pageDragStartX*: float32
+    pageDragStartScroll*: float32
 
   DocBlockHint* = object
     kind*: string

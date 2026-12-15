@@ -166,12 +166,13 @@ proc switcherOpacity*(retained: var RetainedStateStore; id: string;
                       ownerScope: string; childId: string;
                       duration: float32): float32 =
   ## Fade-in opacity for the switcher's current child; restarts from 0
-  ## when the child id changes. `routeResult` stores the current child id.
+  ## when the child id changes. `switcherChildId` stores the current child key
+  ## (separate from navigator `routeResult`, WF-08).
   let dur = max(0.0'f32, duration)
   if id notin retained:
     retained[id] = RetainedWidgetState(
       ownerScope: ownerScope, seenInFrame: true, hasFormInit: true,
-      routeResult: childId,
+      switcherChildId: childId,
       animFrom: 1.0'f32, animTo: 1.0'f32, animElapsed: 0.0'f32,
       animDurationR: dur, animActive: false)
     return 1.0'f32
@@ -180,14 +181,14 @@ proc switcherOpacity*(retained: var RetainedStateStore; id: string;
   st.seenInFrame = true
   if not st.hasFormInit:
     st.hasFormInit = true
-    st.routeResult = childId
+    st.switcherChildId = childId
     st.animFrom = 1.0'f32
     st.animTo = 1.0'f32
     st.animElapsed = 0.0'f32
     st.animDurationR = dur
     st.animActive = false
-  elif st.routeResult != childId:
-    st.routeResult = childId
+  elif st.switcherChildId != childId:
+    st.switcherChildId = childId
     st.animTo = 1.0'f32
     st.animElapsed = 0.0'f32
     st.animDurationR = dur
@@ -205,11 +206,72 @@ proc stepAnimState*(st: var RetainedWidgetState; dt: float32) =
     st.animElapsed = st.animDurationR
     st.animActive = false
 
+proc stepRetainedController*(st: var RetainedWidgetState; dt: float32) =
+  ## Advances a retained wkAnimatedBuilder controller by explicit `dt` seconds.
+  if not st.hasCtrlInit or not st.ctrlPlaying:
+    return
+  st.ctrlElapsed += max(0.0'f32, dt)
+  let dur = max(0.0001'f32, st.ctrlDuration)
+  st.ctrlValue = clamp(st.ctrlElapsed / dur, 0.0'f32, 1.0'f32)
+  if st.ctrlValue >= 1.0'f32:
+    st.ctrlValue = 1.0'f32
+    st.ctrlPlaying = false
+
+proc syncBuilderController*(retained: var RetainedStateStore; ownerScope: string;
+                            w: Widget): float32 =
+  ## Seeds/updates the retained controller for `wkAnimatedBuilder` and returns
+  ## the curved value the builder should run with this reconcile. A changed
+  ## widget controller snapshot wins (external controller driving); otherwise
+  ## the retained controller keeps ticking via explicit `dt` in syncRetainedState.
+  let id = w.id
+  let dur = max(0.0001'f32, w.animDuration)
+  if id notin retained or not retained[id].hasCtrlInit:
+    var st = if id in retained: retained[id] else: RetainedWidgetState()
+    st.ownerScope = ownerScope
+    st.seenInFrame = true
+    st.ctrlValue = clamp(w.ctrlValue, 0.0'f32, 1.0'f32)
+    st.ctrlElapsed = max(0.0'f32, w.ctrlElapsed)
+    st.ctrlDuration = dur
+    st.ctrlPlaying = w.ctrlPlaying
+    st.ctrlCurve = w.ctrlCurve
+    st.ctrlPropValue = w.ctrlValue
+    st.ctrlPropElapsed = w.ctrlElapsed
+    st.ctrlPropDuration = w.animDuration
+    st.ctrlPropPlaying = w.ctrlPlaying
+    st.ctrlPropCurve = w.ctrlCurve
+    st.hasCtrlInit = true
+    retained[id] = st
+    return curveValue(st.ctrlCurve, st.ctrlValue)
+  var st = retained[id]
+  st.ownerScope = ownerScope
+  st.seenInFrame = true
+  let propChanged = w.ctrlValue != st.ctrlPropValue or
+                    w.ctrlElapsed != st.ctrlPropElapsed or
+                    w.animDuration != st.ctrlPropDuration or
+                    w.ctrlPlaying != st.ctrlPropPlaying or
+                    w.ctrlCurve != st.ctrlPropCurve
+  if propChanged:
+    st.ctrlValue = clamp(w.ctrlValue, 0.0'f32, 1.0'f32)
+    st.ctrlElapsed = max(0.0'f32, w.ctrlElapsed)
+    st.ctrlDuration = dur
+    st.ctrlPlaying = w.ctrlPlaying
+    st.ctrlCurve = w.ctrlCurve
+    st.ctrlPropValue = w.ctrlValue
+    st.ctrlPropElapsed = w.ctrlElapsed
+    st.ctrlPropDuration = w.animDuration
+    st.ctrlPropPlaying = w.ctrlPlaying
+    st.ctrlPropCurve = w.ctrlCurve
+  retained[id] = st
+  curveValue(st.ctrlCurve, st.ctrlValue)
+
 proc animatedBuilder*(id: string; controller: AnimationController;
                       builder: proc (v: float32): Widget {.closure.}): Widget =
   requireWidgetId(id, "animatedBuilder")
   Widget(id: id, kind: wkAnimatedBuilder, fixedW: -1.0'f32, fixedH: -1.0'f32,
          animDuration: controller.duration, visible: true,
+         animBuilder: builder, ctrlValue: controller.value,
+         ctrlElapsed: controller.elapsed, ctrlPlaying: controller.playing,
+         ctrlCurve: controller.curve,
          children: @[builder(controllerValue(controller))])
 
 proc animatedOpacity*(id: string; child: Widget; opacity: float32;

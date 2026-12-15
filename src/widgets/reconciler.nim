@@ -4,7 +4,7 @@
 import std/[math, tables]
 import contracts/[animation_types, events, geometry, i18n_types, nodes, style, widget_types]
 import core/[flex_solver, i18n, interaction]
-import ./[animation, catalog_icons, constraints, document_widget, flex_layout, flex_leaf, navigator, scope, theme, widget_types]
+import ./[animation, catalog_icons, constraints, document_widget, flex_layout, flex_leaf, navigator, scope, theme, widget_runtime, widget_types]
 
 import ./reconciler_state
 export reconciler_state
@@ -193,13 +193,16 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
         ## page could never scroll (showcase report).
         let contentH = max(0.0'f32, laidContentBottom(ln) - ln.rect.y)
         vpCount = int32(ceil(contentH / vpRowH))
+      let isPage = w.kind in {wkPageView, wkCarousel}
       n.list = VirtualListState(itemCount: vpCount, selectedIndex: NoRow,
-                                hoveredIndex: NoRow, axisHorizontal: w.axis == axHorizontal,
+                                hoveredIndex: NoRow,
+                                axisHorizontal: w.axis == axHorizontal or isPage,
                                 crossCount: w.crossCount, crossSpacing: w.crossSpacing,
-                                childAspect: w.childAspect,
-                                isPageView: w.kind == wkPageView,
+                                childAspect: w.childAspect, isPageView: isPage,
                                 hasScrollContent: w.kind == wkSingleChildScroll,
                                 physics: w.scrollPhys)
+      if isPage and ln.autoId in retained:
+        n.list.pageIndex = retained[ln.autoId].pageIdx
     if w.kind == wkCheckbox:
       n.form = FormControlSpec(checked: w.checked, accentColor: if w.accentColor.a > 0'u8: w.accentColor else: theme.accent)
     elif w.kind in {wkVirtualList, wkDocument}:
@@ -209,7 +212,8 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
         scrollbarThumbColor: if w.accentColor.a > 0'u8: w.accentColor else: theme.accent,
         scrollbarTrackColor: theme.bgApp, scrollbarWidth: 8.0'f32, scrollbarRadius: 4.0'f32
       )
-      n.list = VirtualListState(itemCount: max(0'i32, w.listItemCount), selectedIndex: NoRow, hoveredIndex: NoRow)
+      n.list = VirtualListState(itemCount: max(0'i32, w.listItemCount), selectedIndex: NoRow,
+                                hoveredIndex: NoRow, physics: w.scrollPhys)
     elif w.kind == wkTable:
       n.table = w.tableSpec
       n.tableState = TableState(selectedRow: NoRow, hoveredRow: NoRow, sortCol: -1'i32)
@@ -261,6 +265,10 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
       n.transitions = defaultWidgetTransitions()
     ## AUDIT §5.2: overlay surfaces wire the core OverlaySpec system
     ## (backdrop scrim, slide/scale entrance, Esc/outside-click metadata).
+    let overlayInit = if ln.autoId in retained and retained[ln.autoId].hasOverlayInit:
+                        retained[ln.autoId].overlayOpenR
+                      elif w.hasOverlayOpen: w.overlayOpen
+                      else: w.kind != wkTooltip
     if w.kind == wkDialog:
       n.overlay = OverlaySpec(kind: okModal, triggerId: w.triggerId,
                               closeOnClickOutside: true, closeOnEsc: true,
@@ -271,7 +279,7 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
                               closedTransform: Transform2D(translateX: 0.0'f32, translateY: 12.0'f32,
                                                            scaleX: 0.96'f32, scaleY: 0.96'f32,
                                                            rotationRad: 0.0'f32, originX: 0.0'f32, originY: 0.0'f32))
-      n.overlayInitialOpen = if w.hasOverlayOpen: w.overlayOpen else: true
+      n.overlayInitialOpen = overlayInit
     elif w.kind == wkBottomSheet:
       n.overlay = OverlaySpec(kind: okDrawer, triggerId: w.triggerId,
                               closeOnClickOutside: true, closeOnEsc: true,
@@ -282,7 +290,7 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
                               closedTransform: Transform2D(translateX: 0.0'f32, translateY: 240.0'f32,
                                                            scaleX: 1.0'f32, scaleY: 1.0'f32,
                                                            rotationRad: 0.0'f32, originX: 0.0'f32, originY: 0.0'f32))
-      n.overlayInitialOpen = if w.hasOverlayOpen: w.overlayOpen else: true
+      n.overlayInitialOpen = overlayInit
     elif w.kind == wkPopupMenu:
       n.overlay = OverlaySpec(kind: okPopover, triggerId: w.triggerId,
                               closeOnClickOutside: true, closeOnEsc: true,
@@ -293,8 +301,21 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
                               closedTransform: Transform2D(translateX: 0.0'f32, translateY: -4.0'f32,
                                                            scaleX: 0.96'f32, scaleY: 0.96'f32,
                                                            rotationRad: 0.0'f32, originX: 0.0'f32, originY: 0.0'f32))
-      n.overlayInitialOpen = if w.hasOverlayOpen: w.overlayOpen else: true
+      n.overlayInitialOpen = overlayInit
     outNodes.add(n)
+    if w.kind == wkExpansionTile and ln.children.len > 0:
+      let hdr = ln.children[0]
+      let hRect = Rect(x: ln.rect.x, y: hdr.rect.y, w: max(0.0'f32, ln.rect.w - 28.0'f32),
+                       h: hdr.rect.h)
+      var hb = InteractiveNode(
+        id: ln.autoId & ":header", kind: nkButton, zOrder: int32(outNodes.len),
+        parentClipId: nextClip, parentId: ln.autoId, baseRect: hRect, rect: hRect,
+        visible: true, baseVisible: true, cursor: ckPointer,
+        styleNormal: baseVisualStyle(theme, Color(), Color(), theme.textMain, 400'i32,
+                                     0.0'f32, 0.0'f32, 0.0'f32))
+      hb.icon = emptyIconSpec()
+      hb.excludeSemantics = true
+      outNodes.add(hb)
     if w.clipChildren: nextClip = ln.autoId
     nodeParent = ln.autoId
 
@@ -316,14 +337,6 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
       outNodes.add(mn)
       nodeParent = ln.autoId
 
-  if w.kind == wkTabBar:
-    # Later tabSel prop changes are ignored once initialized (Flutter-like state);
-    # apps update retained[autoId].tabIndex directly to change the selection.
-    if ln.autoId in retained:
-      var stT = retained[ln.autoId]; stT.seenInFrame = true; retained[ln.autoId] = stT
-    else:
-      retained[ln.autoId] = RetainedWidgetState(ownerScope: ownerScope,
-        tabIndex: (if w.hasTabSel: w.tabSel else: 0'i32), seenInFrame: true, hasFormInit: true)
   ## AUDIT §5.2: single-child scroll clips to its bounds and offsets the
   ## laid-out child by the retained scrollY (clamped to the content extent).
   var scScrollY = 0.0'f32
@@ -340,8 +353,11 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
         scScrollY = retained[ln.autoId].scrollY
       let contentB = laidContentBottom(ln)
       scScrollY = clamp(scScrollY, 0.0'f32, max(0.0'f32, contentB - (ln.rect.y + ln.rect.h)))
-  for ch0 in ln.children:
+  for ci, ch0 in ln.children:
     var ch = ch0
+    let childParent = if w.kind == wkExpansionTile and ci == 0:
+                        ln.autoId & ":header"
+                      else: nodeParent
     if w.kind == wkSemantics:
       ## Raw wkSemantics wrappers propagate label/hint/value/role to children.
       if w.semLabel.len > 0: ch.widget.semLabel = w.semLabel
@@ -356,7 +372,7 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
       let childKey = if ch.widget.id.len > 0: ch.widget.id else: ch.autoId
       let swVal = switcherOpacity(retained, ln.autoId, ownerScope, childKey, w.animDuration)
       let beforeIdx = outNodes.len
-      emitNodeFromWidget(ch, theme, ownerScope, nextClip, nodeParent, retained, store,
+      emitNodeFromWidget(ch, theme, ownerScope, nextClip, childParent, retained, store,
                          bakedScreens, outNodes, layoutRects, curGroup, curSkip, curExcl)
       if outNodes.len > beforeIdx:
         outNodes[beforeIdx].styleNormal.opacity *= swVal
@@ -365,10 +381,10 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
         var fitted = ch
         fitted.widget.fit = w.fit
         fitted.rect = ln.rect
-        emitNodeFromWidget(fitted, theme, ownerScope, nextClip, nodeParent, retained, store,
+        emitNodeFromWidget(fitted, theme, ownerScope, nextClip, childParent, retained, store,
                            bakedScreens, outNodes, layoutRects, curGroup, curSkip, curExcl)
       else:
-        emitNodeFromWidget(ch, theme, ownerScope, nextClip, nodeParent, retained, store,
+        emitNodeFromWidget(ch, theme, ownerScope, nextClip, childParent, retained, store,
                            bakedScreens, outNodes, layoutRects, curGroup, curSkip, curExcl)
 
   emitPostChildChrome(w, ln, theme, ownerScope, nextClip, retained, outNodes)
@@ -383,20 +399,27 @@ proc reconcileAndLayout*(root: Widget; winW, winH: float32; retained: var Retain
                          scope: InheritedScope = defaultScope();
                          metrics: TextMetricsMeasurer = nil) =
   ## Reconciles widget tree against scope-isolated RetainedStateStore entries into outNodes.
-  ## `scope` (Phase 1): only its theme override is consumed in v1; direction,
-  ## window size and text scale are recorded for later phases.
+  ## `scope` consumes theme override, textScale (font/line measurement + draw
+  ## scale), direction (RTL row mirroring + text alignment) and is recorded on
+  ## the prepared widget copy; window size is informational.
   var keys: seq[string] = @[]
   for k, v in retained.pairs:
     if v.ownerScope == ownerScope: keys.add(k)
   for k in keys:
     var st = retained[k]; st.seenInFrame = false; retained[k] = st
+  var effTheme = themeOf(scope, theme)
+  let ts = max(0.0'f32, scope.textScale)
+  if ts != 1.0'f32 and ts > 0.0'f32:
+    effTheme.fontSizeBase = max(1.0'f32, effTheme.fontSizeBase * ts)
+    effTheme.fontSizeTitle = max(1.0'f32, effTheme.fontSizeTitle * ts)
+  let preparedRoot = prepareRetainedWidgets(root, retained, ownerScope, effTheme,
+                                            scope.direction, ts)
   ## AUDIT IMP-07: mark every widget-tree id as live before the sweep, so only
   ## ids that left the tree are collected (hidden/offstage/route state kept).
-  markTreeRetainedSeen(root, rootPath, ownerScope, retained)
+  markTreeRetainedSeen(preparedRoot, rootPath, ownerScope, retained)
 
-  let laid = layoutWidgetTree(root, tight(winW, winH), measure, store, bakedScreens, rootPath,
+  let laid = layoutWidgetTree(preparedRoot, tight(winW, winH), measure, store, bakedScreens, rootPath,
                               metrics = metrics)
-  let effTheme = themeOf(scope, theme)
   outNodes.setLen(0)
   emitNodeFromWidget(laid, effTheme, ownerScope, "", "", retained, store, bakedScreens, outNodes, layoutRects)
 
