@@ -73,6 +73,7 @@ when defined(windows):
     of WmClose:
       wpRef.closed = true; return 0
     of WmSize:
+      if (wp and 0xFFFF'u64) == 1'u64: return 0 ## SIZE_MINIMIZED: keep last size
       wpRef.winW = max(1'i32, int32(lp and 0xFFFF'i64))
       wpRef.winH = max(1'i32, int32((lp shr 16) and 0xFFFF'i64))
       wpRef.redrawn = true; return 0
@@ -89,8 +90,8 @@ when defined(windows):
         discard winSetWindowPos(hwnd, nil, sug.left, sug.top, sug.right - sug.left, sug.bottom - sug.top, 0x0014'u32)
       wpRef.redrawn = true; return 0
     of WmMouseMove:
-      wpRef.lastMouseX = float32(int16(lp and 0xFFFF'i64)) * invS
-      wpRef.lastMouseY = float32(int16((lp shr 16) and 0xFFFF'i64)) * invS
+      wpRef.lastMouseX = float32(winSignedWord(uint64(lp))) * invS
+      wpRef.lastMouseY = float32(winSignedWord(uint64(lp) shr 16)) * invS
       wpRef.redrawn = true; return 0
     of WmLButtonDown:
       discard winSetCapture(hwnd)
@@ -100,10 +101,11 @@ when defined(windows):
       wpRef.mouseDown = false; wpRef.pendRelease = true; wpRef.redrawn = true; return 0
     of WmRButtonDown:
       wpRef.pendRightPress = true; wpRef.redrawn = true; return 0
+    of WmRButtonUp, WmMButtonUp: return 0
     of WmMButtonDown:
       wpRef.pendMiddlePress = true; wpRef.redrawn = true; return 0
     of WmMouseHWheel:
-      wpRef.pendWheelX += float32(int16((wp shr 16) and 0xFFFF'u64)) / 120.0'f32
+      wpRef.pendWheelX += float32(winSignedWord(wp shr 16)) / 120.0'f32
       wpRef.redrawn = true; return 0
     of WmSetCursor:
       if (lp and 0xFFFF'i64) == 1'i64:
@@ -111,7 +113,7 @@ when defined(windows):
         return 1
       return winDefWindowProcW(hwnd, msg, wp, lp)
     of WmMouseWheel:
-      wpRef.pendWheel += float32(int16((wp shr 16) and 0xFFFF'u64)) / 120.0'f32
+      wpRef.pendWheel += float32(winSignedWord(wp shr 16)) / 120.0'f32
       wpRef.redrawn = true; return 0
     of WmKeyDown:
       let vk = uint32(wp and 0xFFFF'u64)
@@ -125,18 +127,16 @@ when defined(windows):
       return 0
     of WmChar:
       let ch = uint16(wp and 0xFFFF'u64)
-      if ch >= 0xD800'u16 and ch <= 0xDBFF'u16:
-        wpRef.highSurrogate = ch
-      elif wpRef.highSurrogate != 0'u16:
-        let s = utf16LeToUtf8([wpRef.highSurrogate, ch])
-        wpRef.highSurrogate = 0'u16
-        wpRef.keyQueue.add(TextInputEvent(textInput: s)); wpRef.redrawn = true
-      elif ch >= 32'u16 and ch != 127'u16:
-        wpRef.keyQueue.add(TextInputEvent(textInput: utf16LeToUtf8([ch]))); wpRef.redrawn = true
+      var text = ""
+      if feedWin32CharUnit(wpRef.highSurrogate, ch, text):
+        wpRef.keyQueue.add(TextInputEvent(textInput: text)); wpRef.redrawn = true
       return 0
+    of WmKillFocus:
+      wpRef.highSurrogate = 0'u16
+      return winDefWindowProcW(hwnd, msg, wp, lp)
     of WmDropFiles:
       let hDrop = cast[pointer](wp)
-      let cnt = winDragQueryFileW(hDrop, 0xFFFFFFFF'u32, nil, 0)
+      let cnt = min(winDragQueryFileW(hDrop, 0xFFFFFFFF'u32, nil, 0), 4096'u32)
       var paths: seq[string] = @[]
       for i in 0'u32 ..< cnt:
         let ln = winDragQueryFileW(hDrop, i, nil, 0)
@@ -259,6 +259,46 @@ when defined(windows):
   proc swapBuffers*(p: Win32Platform) = discard winSwapBuffers(p.hdc)
   proc setWindowTitle*(p: Win32Platform; title: string) =
     var t = utf8ToUtf16Le(title); discard winSetWindowTextW(p.hwnd, addr t[0])
+
+  proc setWindowMaximizedWin32*(p: Win32Platform; on: bool) =
+    if p == nil or p.hwnd == nil: return
+    discard winShowWindow(p.hwnd, if on: SwMaximize else: SwRestore)
+
+  proc minimizeWindowWin32*(p: Win32Platform) =
+    if p == nil or p.hwnd == nil: return
+    discard winShowWindow(p.hwnd, SwMinimize)
+
+  proc moveResizeWindowWin32*(p: Win32Platform; x, y, w, h: int32): bool =
+    if p == nil or p.hwnd == nil or w <= 0'i32 or h <= 0'i32: return false
+    discard winSetWindowPos(p.hwnd, nil, cint(x), cint(y), cint(w), cint(h),
+                            SwpNoZOrder or SwpNoActivate)
+    true
+
+  proc startWindowMoveWin32*(p: Win32Platform): bool =
+    if p == nil or p.hwnd == nil: return false
+    discard winReleaseCapture()
+    discard winSendMessageW(p.hwnd, WmNcLButtonDown, uint64(HtCaption), 0'i64)
+    true
+
+  proc startWindowResizeWin32*(p: Win32Platform; edges: uint32): bool =
+    if p == nil or p.hwnd == nil or edges == 0'u32: return false
+    let top = (edges and 1'u32) != 0'u32
+    let bottom = (edges and 2'u32) != 0'u32
+    let left = (edges and 4'u32) != 0'u32
+    let right = (edges and 8'u32) != 0'u32
+    var ht = 0'i32
+    if top and left: ht = HtTopLeft
+    elif top and right: ht = HtTopRight
+    elif bottom and left: ht = HtBottomLeft
+    elif bottom and right: ht = HtBottomRight
+    elif left: ht = HtLeft
+    elif right: ht = HtRight
+    elif top: ht = HtTop
+    elif bottom: ht = HtBottom
+    if ht == 0'i32: return false
+    discard winReleaseCapture()
+    discard winSendMessageW(p.hwnd, WmNcLButtonDown, uint64(ht), 0'i64)
+    true
 
   proc makeWin32ClipboardOps*(p: Win32Platform): ClipboardOps =
     # Closure captures the platform (no threadvar): a second platform must

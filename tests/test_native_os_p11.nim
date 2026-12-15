@@ -72,8 +72,10 @@ proc testOsProbesAndDrops() =
 
   let bridge = initA11yBridge()
   defer: bridge.destroy()
+  doAssert A11yBridgeKind == "d-bus-announcement-signal"
   bridge.publishA11ySnapshot(A11yTree(rootTitle: "Test", focusedId: "b1", nodes: @[]), "Hello")
   doAssert bridge.lastAnnouncement == "Hello"
+  doAssert bridge.publishedNodeCount == 0
 
 proc testVaultFlowScrollbarDragAndA11y() =
   let measure = makeMockTextMeasurer()
@@ -222,10 +224,37 @@ proc testNativeAbisAndHelpers() =
   doAssert utf8ToUtf16Le("€100")[0] == 0x20AC'u16
   when defined(windows):
     doAssert PfdTypeRgba == 0'u8
+  doAssert winSignedWord(0xFFFF'u64) == -1'i32
+  doAssert winSignedWord(0x7FFF'u64) == 32767'i32
+  doAssert winSignedWord(0x8000'u64) == -32768'i32
+  ## WM_CHAR UTF-16 streaming: surrogate pairs, lone/stray surrogates,
+  ## and control filtering (no silently dropped following character).
+  var high: uint16 = 0'u16
+  var text = ""
+  doAssert not feedWin32CharUnit(high, 0xD83D'u16, text) and high == 0xD83D'u16
+  doAssert feedWin32CharUnit(high, 0xDE80'u16, text)
+  doAssert text == "🚀" and high == 0'u16
+  doAssert not feedWin32CharUnit(high, 0xD83D'u16, text)
+  doAssert feedWin32CharUnit(high, 0x41'u16, text)
+  doAssert text == "�A" and high == 0'u16
+  doAssert not feedWin32CharUnit(high, 0xDE80'u16, text) # stray low surrogate
+  doAssert text.len == 0
+  doAssert not feedWin32CharUnit(high, 0x09'u16, text) and text.len == 0
   doAssert mapWinVkToKeyAction(0x43'u32, true, false) == kaCopy
   doAssert mapWinVkToKeyAction(0x5A'u32, true, true) == kaRedo
   doAssert mapMacKeyCode(0x08'u16, true, false) == kaCopy
   doAssert mapMacKeyCode(0x33'u16, false, false) == kaBackspace
+  ## Cocoa pixel format: 24-bit color + 8-bit alpha + 24-bit depth.
+  doAssert CocoaPixelFormatAttrs.len == 11
+  doAssert CocoaPixelFormatAttrs[0] == NsPfaOpenGlProfile
+  doAssert CocoaPixelFormatAttrs[1] == NsProfileVersion32Core
+  doAssert CocoaPixelFormatAttrs[2] == NsPfaColorSize
+  doAssert CocoaPixelFormatAttrs[3] == 24'u32
+  doAssert CocoaPixelFormatAttrs[4] == NsPfaAlphaSize
+  doAssert CocoaPixelFormatAttrs[5] == 8'u32
+  doAssert CocoaPixelFormatAttrs[6] == NsPfaDepthSize
+  doAssert CocoaPixelFormatAttrs[7] == 24'u32
+  doAssert CocoaPixelFormatAttrs[8] == NsPfaDoubleBuffer
 
 proc testWaylandAndPopupHelpers() =
   ## Wayland DnD URI-list parsing, text-input-v3 UTF-8 byte->rune cursor, and native popup geometry.

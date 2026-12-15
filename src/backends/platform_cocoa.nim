@@ -10,7 +10,7 @@ when defined(macosx):
     CocoaPlatform* = ref object
       nsApp*, nsWin*, nsView*, glCtx*: ObcId
       dpiScale*: float32
-      closed*, f12Pressed*, mouseDown*: bool
+      closed*, f12Pressed*, mouseDown*, wasVisible*: bool
       lastNs: int64
       curKind: CursorKind
       keyQueue*: seq[TextInputEvent]
@@ -42,9 +42,9 @@ when defined(macosx):
     if win == nil or view == nil:
       raise newException(IOError, "Cocoa NSWindow/contentView creation failed.")
     discard objcMsg1U64(view, selRegisterName("setWantsBestResolutionOpenGLSurface:".cstring), 1'u64)
-    var pAttrs = [99'u32, 0x3200'u32, 73'u32, 12'u32, 8'u32, 8'u32, 11'u32, 8'u32, 5'u32, 0'u32] # Core 3.2+, DoubleBuffer, RGBA
+    let pAttrs = CocoaPixelFormatAttrs
     let pfAlloc = objcMsg0(objcGetClass("NSOpenGLPixelFormat".cstring), selRegisterName("alloc".cstring))
-    let pf = objcMsg1Ptr(pfAlloc, selRegisterName("initWithAttributes:".cstring), addr pAttrs[0])
+    let pf = objcMsg1Ptr(pfAlloc, selRegisterName("initWithAttributes:".cstring), unsafeAddr pAttrs[0])
     if pf == nil:
       raise newException(IOError, "Cocoa NSOpenGLPixelFormat creation failed.")
     let ctxAlloc = objcMsg0(objcGetClass("NSOpenGLContext".cstring), selRegisterName("alloc".cstring))
@@ -123,7 +123,18 @@ when defined(macosx):
       if et == 1'u64: input.mouseDown = true; input.mouseJustPressed = true
       elif et == 2'u64: input.mouseDown = false; input.mouseJustReleased = true
       elif et == 3'u64: input.rightMouseDown = true ## NSRightMouseDown
+      elif et == 4'u64: input.rightMouseDown = false ## NSRightMouseUp
       elif et == 25'u64: ## NSOtherMouseDown (button 0 = middle)
+        if objcMsgGetU64(ev, selRegisterName("buttonNumber".cstring)) == 0'u64:
+          input.middleMouseDown = true
+      elif et == 26'u64: ## NSOtherMouseUp
+        if objcMsgGetU64(ev, selRegisterName("buttonNumber".cstring)) == 0'u64:
+          input.middleMouseDown = false
+      elif et == 6'u64: ## NSLeftMouseDragged
+        input.mouseDown = true
+      elif et == 7'u64: ## NSRightMouseDragged
+        input.rightMouseDown = true
+      elif et == 27'u64: ## NSOtherMouseDragged
         if objcMsgGetU64(ev, selRegisterName("buttonNumber".cstring)) == 0'u64:
           input.middleMouseDown = true
       elif et == 22'u64:
@@ -147,13 +158,35 @@ when defined(macosx):
           p.keyQueue.add(k)
       discard objcMsg1Ptr(p.nsApp, selRegisterName("sendEvent:".cstring), ev)
     if p.keyQueue.len > 0: keyEv = p.keyQueue[0]; p.keyQueue.delete(0); hadInput = true
-    if objcMsgGetU8(p.nsWin, selRegisterName("isVisible".cstring)) == 0'u8 and
-       objcMsgGetU8(p.nsWin, selRegisterName("isMiniaturized".cstring)) == 0'u8 and
-       objcMsgGetU8(p.nsApp, selRegisterName("isHidden".cstring)) == 0'u8: p.closed = true
+    ## Hidden-start windows (hidden=true) must not look like user closes; only
+    ## a window that was visible and then vanished (not minimized/app-hidden) closes.
+    if objcMsgGetU8(p.nsWin, selRegisterName("isVisible".cstring)) != 0'u8:
+      p.wasVisible = true
+    elif p.wasVisible and
+         objcMsgGetU8(p.nsWin, selRegisterName("isMiniaturized".cstring)) == 0'u8 and
+         objcMsgGetU8(p.nsApp, selRegisterName("isHidden".cstring)) == 0'u8:
+      p.closed = true
     discard objcMsg0(pool, selRegisterName("drain".cstring))
     let nowNs = int64(epochTime() * 1e9)
     dt = clamp(float32(nowNs - p.lastNs) / 1.0e9'f32, 0.0'f32, 0.1'f32); p.lastNs = nowNs
     result = not p.closed
+
+  proc setWindowMaximized*(p: CocoaPlatform; on: bool) =
+    if p == nil or p.nsWin == nil: return
+    let zoomed = objcMsgGetU8(p.nsWin, selRegisterName("isZoomed".cstring)) != 0'u8
+    if zoomed != on:
+      discard objcMsg1Ptr(p.nsWin, selRegisterName("zoom:".cstring), nil)
+
+  proc setWindowFullscreen*(p: CocoaPlatform; on: bool) =
+    if p == nil or p.nsWin == nil: return
+    let mask = objcMsgGetU64(p.nsWin, selRegisterName("styleMask".cstring))
+    let full = (mask and (1'u64 shl 14)) != 0'u64 # NSWindowStyleMaskFullScreen
+    if full != on:
+      discard objcMsg1Ptr(p.nsWin, selRegisterName("toggleFullScreen:".cstring), nil)
+
+  proc minimizeWindow*(p: CocoaPlatform) =
+    if p == nil or p.nsWin == nil: return
+    discard objcMsg1Ptr(p.nsWin, selRegisterName("miniaturize:".cstring), nil)
 
   proc syncCursor*(p: CocoaPlatform; hoveredId: string; nodes: openArray[InteractiveNode]) =
     var want = ckDefault

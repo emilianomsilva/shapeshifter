@@ -3,6 +3,21 @@
 
 import contracts/events
 
+const
+  NsPfaDoubleBuffer* = 5'u32
+  NsPfaColorSize* = 8'u32
+  NsPfaAlphaSize* = 11'u32
+  NsPfaDepthSize* = 12'u32
+  NsPfaOpenGlProfile* = 99'u32
+  NsProfileVersion32Core* = 0x3200'u32
+  ## NSOpenGLPixelFormat attribute list: 3.2 Core, 24-bit color + 8-bit alpha
+  ## (previously ColorSize=8, which could yield a low-color buffer), 24-bit
+  ## depth, double buffered.
+  CocoaPixelFormatAttrs*: array[11, uint32] = [
+    NsPfaOpenGlProfile, NsProfileVersion32Core,
+    NsPfaColorSize, 24'u32, NsPfaAlphaSize, 8'u32,
+    NsPfaDepthSize, 24'u32, NsPfaDoubleBuffer, 1'u32, 0'u32]
+
 func mapMacKeyCode*(vk: uint16; cmd, shift: bool): KeyAction =
   if cmd:
     case vk

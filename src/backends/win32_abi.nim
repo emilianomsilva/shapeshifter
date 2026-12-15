@@ -37,6 +37,39 @@ proc utf16LeToUtf8*(units: openArray[uint16]): string =
       result.add(Rune(int32(u)).toUTF8())
     inc i
 
+func winSignedWord*(v: uint64): int32 =
+  ## LOWORD/HIWORD from lParam as a signed 16-bit coordinate/delta (no
+  ## RangeDefect on negative values; plain int16() conversions can raise).
+  int32(cast[int16](uint16(v and 0xFFFF'u64)))
+
+proc feedWin32CharUnit*(pendingHigh: var uint16; unit: uint16; outText: var string): bool =
+  ## Streams WM_CHAR UTF-16 code units into UTF-8 text. Handles surrogate
+  ## pairs, stray/lone surrogates, and printable filtering deterministically.
+  ## Returns true when outText should be queued as a TextInputEvent.
+  outText = ""
+  if unit >= 0xD800'u16 and unit <= 0xDBFF'u16:
+    pendingHigh = unit
+    return false
+  if unit >= 0xDC00'u16 and unit <= 0xDFFF'u16:
+    if pendingHigh == 0'u16: return false # stray low surrogate
+    outText = utf16LeToUtf8([pendingHigh, unit])
+    pendingHigh = 0'u16
+    return true
+  if pendingHigh != 0'u16:
+    ## Lone high surrogate followed by a BMP/control unit: keep both, never
+    ## silently drop the following character.
+    let lone = utf16LeToUtf8([0xFFFD'u16])
+    pendingHigh = 0'u16
+    if unit >= 32'u16 and unit != 127'u16:
+      outText = lone & utf16LeToUtf8([unit])
+    else:
+      outText = lone
+    return true
+  if unit >= 32'u16 and unit != 127'u16:
+    outText = utf16LeToUtf8([unit])
+    return true
+  false
+
 func mapWinVkToKeyAction*(vk: uint32; ctrl, shift: bool): KeyAction =
   if ctrl:
     case vk
@@ -71,7 +104,9 @@ when defined(windows):
     AdvapiLib* = "advapi32.dll"
     DwmApiLib* = "dwmapi.dll"
     WmSize* = 0x0005'u32
+    WmKillFocus* = 0x0008'u32
     WmClose* = 0x0010'u32
+    WmNcLButtonDown* = 0x00A1'u32
     WmQuit* = 0x0012'u32
     WmSetCursor* = 0x0020'u32
     WmGetMinMaxInfo* = 0x0024'u32
@@ -99,6 +134,20 @@ when defined(windows):
     PfdDrawToWindow* = 0x00000004'u32
     PfdSupportOpengl* = 0x00000020'u32
     PfdDoublebuffer* = 0x00000001'u32
+    SwMaximize* = 3'i32
+    SwMinimize* = 6'i32
+    SwRestore* = 9'i32
+    SwpNoZOrder* = 0x0004'u32
+    SwpNoActivate* = 0x0010'u32
+    HtCaption* = 2'i32
+    HtLeft* = 10'i32
+    HtRight* = 11'i32
+    HtTop* = 12'i32
+    HtTopLeft* = 13'i32
+    HtTopRight* = 14'i32
+    HtBottom* = 15'i32
+    HtBottomLeft* = 16'i32
+    HtBottomRight* = 17'i32
     WglContextMajorArb* = 0x2091.cint
     WglContextMinorArb* = 0x2092.cint
     WglContextProfileMaskArb* = 0x9126.cint
@@ -171,6 +220,7 @@ when defined(windows):
   proc winClientToScreen*(h: HWND; pt: ptr WINPOINT): cint {.importc: "ClientToScreen", stdcall, dynlib: User32Lib.}
   proc winDestroyWindow*(h: HWND): cint {.importc: "DestroyWindow", stdcall, dynlib: User32Lib.}
   proc winSetWindowPos*(h, after: HWND; x, y, cx, cy: cint; flags: uint32): cint {.importc: "SetWindowPos", stdcall, dynlib: User32Lib.}
+  proc winSendMessageW*(h: HWND; m: uint32; wp: uint64; lp: int64): int64 {.importc: "SendMessageW", stdcall, dynlib: User32Lib.}
   proc winSetCapture*(h: HWND): HWND {.importc: "SetCapture", stdcall, dynlib: User32Lib.}
   proc winReleaseCapture*(): cint {.importc: "ReleaseCapture", stdcall, dynlib: User32Lib.}
   proc winShowWindow*(h: HWND; cmd: cint): cint {.importc: "ShowWindow", stdcall, dynlib: User32Lib.}

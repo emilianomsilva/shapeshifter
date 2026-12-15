@@ -3,7 +3,8 @@
 
 import std/[os, strutils, tables, unicode]
 import contracts/[draw_cmd, geometry]
-import backends/[font_stb, gl_loader, render_gl, render_gl_images, render_gl_layer, render_gl_types, visual_math]
+import backends/[font_stb, gl_loader, platform_sdl, render_gl, render_gl_images,
+                 render_gl_layer, render_gl_types, visual_math]
 
 const
   EmbeddedInterRegular = staticRead("../src/vendor/fonts/Inter-Regular.ttf")
@@ -342,6 +343,14 @@ proc testGlImageMipmapsSrgbAndDump() =
            content.len == "P6\n2 2\n255\n".len + 12
   removeFile(dumpPath)
 
+proc testSdlDropHelpers() =
+  doAssert sdlDropPaths(nil).len == 0
+  let emptyPath: cstring = ""
+  doAssert sdlDropPaths(emptyPath).len == 0
+  doAssert sdlDropPaths(cstring("/tmp/ação €100.png")) == @["/tmp/ação €100.png"]
+  var p: SdlPlatform
+  doAssert popDroppedFiles(p).len == 0
+
 proc runBackendsUnitTests*() =
   testFontStbHeadless()
   testFontMonoMeasurerFallback()
@@ -350,6 +359,7 @@ proc runBackendsUnitTests*() =
   testSrgbLinearHelpers()
   testGlFrameOrderingAndEncodeOnce()
   testGlImageMipmapsSrgbAndDump()
+  testSdlDropHelpers()
   echo "test_backends_unit.nim passed (font_stb UTF-8 + atlas eviction + intersectRect + GL frame ordering)."
 
 when isMainModule:
