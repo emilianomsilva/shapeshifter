@@ -124,12 +124,16 @@ proc renderFrame*(rb: RenderBackend; plat: NativePlatform;
         var ok = false
         when Has3DBackend:
           if scenes3d.len > 0 and rb.vk3d != nil:
-            let sc3d = @scenes3d
+            ## preDrawCb runs synchronously inside renderFrame; borrow the
+            ## openArray via pointer instead of deep-copying every Scene3DFrame.
+            type SceneItem = tuple[frame: Scene3DFrame, clipRect: Rect]
+            let p3d = cast[ptr UncheckedArray[SceneItem]](unsafeAddr scenes3d[0])
+            let n3d = scenes3d.len
             ok = rb.vk.renderFrame(rb.vkSw, logicalW, logicalH, drawableW, drawableH, clearColor, cmds,
               proc (vr: VulkanRenderer) {.closure.} =
-                for s in sc3d:
-                  if s.clipRect.w > 2.0'f32 and s.clipRect.h > 2.0'f32:
-                    rb.vk3d.renderScene3D(vr, s.frame, s.clipRect))
+                for i in 0 ..< n3d:
+                  if p3d[i].clipRect.w > 2.0'f32 and p3d[i].clipRect.h > 2.0'f32:
+                    rb.vk3d.renderScene3D(vr, p3d[i].frame, p3d[i].clipRect))
           else:
             ok = rb.vk.renderFrame(rb.vkSw, logicalW, logicalH, drawableW, drawableH, clearColor, cmds)
         else:

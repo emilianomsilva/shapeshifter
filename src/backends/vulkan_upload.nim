@@ -8,6 +8,7 @@ type
     dirtyRects*: seq[VkRect2D]
     stagingBuf*, stagingMem*: VkHandle
     stagingCap*: uint64
+    stagingMapped*: pointer ## persistent host mapping of the staging buffer
     copies: seq[VkBufferImageCopy]
 
 proc addDirtyRect*(up: var VulkanTextureUpload; x, y, w, h, texW, texH: int32) =
@@ -56,6 +57,9 @@ proc stage*(ctx: VulkanDeviceContext; up: var VulkanTextureUpload;
     total += uint64(r.extent.width) * uint64(r.extent.height) * 4'u64
   if total == 0'u64: return false
   if up.stagingBuf == 0'u64 or total > up.stagingCap:
+    if up.stagingMapped != nil:
+      ctx.vl.unmapMem(ctx.dev, up.stagingMem)
+      up.stagingMapped = nil
     ctx.destroyVulkanBuffer(up.stagingBuf, up.stagingMem)
     up.stagingBuf = 0'u64
     up.stagingMem = 0'u64
@@ -66,11 +70,14 @@ proc stage*(ctx: VulkanDeviceContext; up: var VulkanTextureUpload;
         up.stagingBuf, up.stagingMem):
       return false
     up.stagingCap = cap
-  var mapped: pointer = nil
-  if ctx.vl.mapMem(ctx.dev, up.stagingMem, 0'u64, total, 0'u32, addr mapped) != VkSuccess or
-     mapped == nil:
-    return false
-  let dst = cast[ptr UncheckedArray[uint8]](mapped)
+    if ctx.vl.mapMem(ctx.dev, up.stagingMem, 0'u64, cap, 0'u32, addr up.stagingMapped) != VkSuccess or
+       up.stagingMapped == nil:
+      up.stagingMapped = nil
+      ctx.destroyVulkanBuffer(up.stagingBuf, up.stagingMem)
+      up.stagingBuf = 0'u64; up.stagingMem = 0'u64; up.stagingCap = 0'u64
+      return false
+  let dst = cast[ptr UncheckedArray[uint8]](up.stagingMapped)
+  if dst == nil: return false
   up.copies.setLen(up.dirtyRects.len)
   var off = 0'u64
   for i in 0 ..< up.dirtyRects.len:
@@ -92,7 +99,6 @@ proc stage*(ctx: VulkanDeviceContext; up: var VulkanTextureUpload;
       imageOffset: VkOffset3D(x: int32(rx), y: int32(ry), z: 0'i32),
       imageExtent: VkExtent3D(width: uint32(rw), height: uint32(rh), depth: 1'u32))
     off += uint64(rowBytes * rh)
-  ctx.vl.unmapMem(ctx.dev, up.stagingMem)
   result = true
 
 proc submit*(ctx: VulkanDeviceContext; pp: VkPipeProcs; tex: VulkanTexture;
@@ -139,7 +145,10 @@ proc submit*(ctx: VulkanDeviceContext; pp: VkPipeProcs; tex: VulkanTexture;
 
 proc destroyUpload*(up: var VulkanTextureUpload; ctx: VulkanDeviceContext) =
   if ctx != nil and ctx.dev != nil:
+    if up.stagingMapped != nil and up.stagingMem != 0'u64:
+      ctx.vl.unmapMem(ctx.dev, up.stagingMem)
     ctx.destroyVulkanBuffer(up.stagingBuf, up.stagingMem)
+  up.stagingMapped = nil
   up.stagingBuf = 0'u64
   up.stagingMem = 0'u64
   up.stagingCap = 0'u64

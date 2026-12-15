@@ -8,13 +8,15 @@ import contracts/[geometry, scene_types]
 import ./[vulkan_abi, vulkan_renderer, vulkan_shapes, visual_math]
 
 type
-  Vulkan3DRenderer* = ref object
-    ready*: bool
-
   Tri3D = object
     x0, y0, x1, y1, x2, y2, depth: float32
     c0, c1, c2: array[4, float32]
     wire: bool
+
+  Vulkan3DRenderer* = ref object
+    ready*: bool
+    tris: seq[Tri3D]
+    wireQuads: seq[float32]
 
 func vSub(a, b: Vec3): Vec3 {.inline.} =
   Vec3(x: a.x - b.x, y: a.y - b.y, z: a.z - b.z)
@@ -110,7 +112,7 @@ proc renderScene3D*(vr3: Vulkan3DRenderer; vr: VulkanRenderer; frame: Scene3DFra
   let lightLin = vkColorF4(lightCol, vr.srgbOut)
   let ambLin = vkColorF4(ambCol, vr.srgbOut)
   let lightIntensity = max(0.0'f32, light.intensity)
-  var tris: seq[Tri3D] = @[]
+  vr3.tris.setLen(0)
   for d in frame.draws:
     if d.indices.len < 3 or d.verts.len == 0: continue
     let vCount = uint32(d.verts.len)
@@ -145,8 +147,8 @@ proc renderScene3D*(vr3: Vulkan3DRenderer; vr: VulkanRenderer; frame: Scene3DFra
           Vec3(x: va.nx + vb.nx + vc.nx, y: va.ny + vb.ny + vc.ny, z: va.nz + vb.nz + vc.nz))
         let col = shade3D(d.material, center, avgNorm, lDir, lightLin, ambLin,
                           frame.camPos, vr.srgbOut, lightIntensity)
-        tris.add(Tri3D(x0: x0, y0: y0, x1: x1, y1: y1, x2: x2, y2: y2, depth: depth,
-                       c0: col, c1: col, c2: col, wire: true))
+        vr3.tris.add(Tri3D(x0: x0, y0: y0, x1: x1, y1: y1, x2: x2, y2: y2, depth: depth,
+                           c0: col, c1: col, c2: col, wire: true))
       else:
         let wa = xform4(model, va.px, va.py, va.pz, 1.0'f32)
         let wb = xform4(model, vb.px, vb.py, vb.pz, 1.0'f32)
@@ -160,9 +162,9 @@ proc renderScene3D*(vr3: Vulkan3DRenderer; vr: VulkanRenderer; frame: Scene3DFra
         let c0 = shade3D(d.material, wpa, wnA, lDir, lightLin, ambLin, frame.camPos, vr.srgbOut, lightIntensity)
         let c1 = shade3D(d.material, wpb, wnB, lDir, lightLin, ambLin, frame.camPos, vr.srgbOut, lightIntensity)
         let c2 = shade3D(d.material, wpc, wnC, lDir, lightLin, ambLin, frame.camPos, vr.srgbOut, lightIntensity)
-        tris.add(Tri3D(x0: x0, y0: y0, x1: x1, y1: y1, x2: x2, y2: y2, depth: depth,
-                       c0: c0, c1: c1, c2: c2, wire: false))
-  tris.sort(proc (a, b: Tri3D): int = cmp(b.depth, a.depth))
+        vr3.tris.add(Tri3D(x0: x0, y0: y0, x1: x1, y1: y1, x2: x2, y2: y2, depth: depth,
+                           c0: c0, c1: c1, c2: c2, wire: false))
+  vr3.tris.sort(proc (a, b: Tri3D): int = cmp(b.depth, a.depth))
   let savedScissor = vr.curScissor
   let savedBlend = vr.curBlend
   let sx0 = max(savedScissor.offset.x, int32(floor(clipRect.x * vr.dpiX)))
@@ -174,16 +176,16 @@ proc renderScene3D*(vr3: Vulkan3DRenderer; vr: VulkanRenderer; frame: Scene3DFra
   vr.curScissor = VkRect2D(offset: VkOffset2D(x: sx0, y: sy0),
     extent: VkExtent2D(width: uint32(max(0'i32, sx1 - sx0)), height: uint32(max(0'i32, sy1 - sy0))))
   vr.curBlend = 0
-  for t in tris:
+  for t in vr3.tris:
     if t.wire:
       let pts = [t.x0, t.y0, t.x1, t.y1, t.x2, t.y2, t.x0, t.y0]
-      let quads = buildStrokeQuads(pts, true, 1.2'f32)
+      buildStrokeQuadsInto(vr3.wireQuads, pts, true, 1.2'f32)
       let col = t.c0
       var i = 0
-      while i + 5 < quads.len:
-        vr.addTri(quads[i], quads[i + 1], 0.0'f32, 0.0'f32,
-                  quads[i + 2], quads[i + 3], 0.0'f32, 0.0'f32,
-                  quads[i + 4], quads[i + 5], 0.0'f32, 0.0'f32, col, false, 0'u64)
+      while i + 5 < vr3.wireQuads.len:
+        vr.addTri(vr3.wireQuads[i], vr3.wireQuads[i + 1], 0.0'f32, 0.0'f32,
+                  vr3.wireQuads[i + 2], vr3.wireQuads[i + 3], 0.0'f32, 0.0'f32,
+                  vr3.wireQuads[i + 4], vr3.wireQuads[i + 5], 0.0'f32, 0.0'f32, col, false, 0'u64)
         i += 6
     else:
       let tri: VkTri = [
