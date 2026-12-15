@@ -86,6 +86,10 @@ task test_live, "Run live Chrome CDP extractor tests (requires a local Chrome/Ch
 task test_package, "Run downstream umbrella-module smoke test (import shapeshifter, headless)":
   exec "nim c -r tests/test_package_umbrella.nim"
 
+task test_watchdog, "Run suite_watchdog self-test (timeout override/env exit 124, healthy/disabled exit 0)":
+  mkDir("build/bin")
+  exec "nim c -r -o:" & hostBinPath("suite_watchdog") & " tests/suite_watchdog.nim -- --self-test"
+
 task wasm_spike, "Phase B (ADR-010): build the toolchain spike to wasm32-wasi and run the Node harness":
   exec "nim c -r tools/wasm/wasm_build.nim -- module=tools/wasm/spike/ss_spike.nim out=build/wasm/ss_spike.wasm exports=ssAdd,ssFscale,ssSinSum nimcache=build/wasm-nimcache-spike"
   exec "node tools/wasm/spike/test_spike.js build/wasm/ss_spike.wasm"
@@ -161,10 +165,11 @@ task wasm_demo, "Phase D (ADR-010): stage and serve the browser demo (blocks; Ct
   cpFile("tests/fixtures/main.ssir.json", "build/wasm-demo/main.ssir.json")
   exec "nim c -r tools/wasm/serve.nim 8080 build/wasm-demo"
 
-task gate, "Run full toolchain-free quality gate (audit + unit/conformance + native WASM ABI + native shared-library smoke + host/server tests + templates/showcase checks + app type-check)":
+task gate, "Run full toolchain-free quality gate (audit + unit/conformance + watchdog self-test + native WASM ABI + native shared-library smoke + host/server tests + templates/showcase checks + app type-check)":
   exec "nimble audit"
   exec "nimble test"
   exec "nimble conformance"
+  exec "nimble test_watchdog"
   exec "nim c -r tests/test_wasm_api.nim"
   exec "nimble test_so"
   exec "nim check templates/contracts_reference.nim"

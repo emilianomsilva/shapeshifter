@@ -58,13 +58,14 @@ shapeshifter/
 ├── shapeshifter.nimble            # Standardized tasks (gate, test_live, extract, release, ...)
 ├── AGENTS.md / CONTRIBUTING_LLM.md / PROGRESS.md (< 80 lines)
 ├── adr/                           # Eighteen ADR files (ADR-001..018; ADR-007 supersedes ADR-003)
-├── docs/                          # Human & LLM specifications (00..13)
+├── docs/                          # Human & LLM specifications (00..15; docs/14 Python .so, docs/15 C ABI v2)
 ├── spec/                          # JSON Schemas (IR v1/v2, DrawCmd v1/v2, i18n) + conformance suites (18, count audit-guarded)
 ├── prompts/                       # Copy-paste LLM prompt recipes (01..07 + PLAYBOOK)
 ├── templates/                     # Verified starter Nim contracts, CDP skeleton, HTML, locales
 ├── ui/                            # User HTML/CSS screens (7 showcases: main, phase9, p10..p14)
 ├── locales/                       # Runtime i18n JSON catalogs (en-US, pt-BR, ar-SA)
 ├── src/vendor/fonts/              # Embedded open-source fonts (Inter Regular/Medium/SemiBold/Bold + OFL); stb headers in src/vendor/
+├── include/                       # shapeshifter_abi.h (portable C11 declarations for C ABI v2, docs/15)
 ├── .github/workflows/ci.yml       # CI gate matrix (Linux blocking; Win/macOS non-blocking per ADR-007 D2)
 ├── tools/
 │   ├── audit/
