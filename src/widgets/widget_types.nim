@@ -159,6 +159,8 @@ type
     # ---- Parity extensions (Phases 2-11; additive, defaults preserve v1) ----
     minW*: float32            ## wkConstrainedBox minimum width (0 = none)
     minH*: float32            ## wkConstrainedBox minimum height (0 = none)
+    maxW*: float32            ## wkConstrainedBox maximum width (0 = none)
+    maxH*: float32            ## wkConstrainedBox maximum height (0 = none)
     aspect*: float32          ## wkAspectRatio w/h ratio (0 = unset)
     fit*: BoxFit              ## wkFittedBox / wkImage fit policy
     fracW*: float32           ## wkFractionallySized width factor (-1 = unset)

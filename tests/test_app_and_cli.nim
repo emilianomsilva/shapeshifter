@@ -1,6 +1,6 @@
 ## Headless unit & Phase 5 stress tests for CLI and MVP Demo App.
 
-import std/[math, strutils, tables]
+import std/[json, math, strutils, tables]
 import contracts/[events, target_types]
 import core/[anchor_solver, interaction]
 import cli/shapeshifter_cli
@@ -52,6 +52,19 @@ proc testCliCommands() =
   doAssert okRust and lRust == tlRust
   let (okBad, _) = parseTargetLang("unknownlang")
   doAssert not okBad
+
+proc testWidgetsCatalogOutput() =
+  let raw = readFile("spec/widgets_catalog.json")
+  let doc = parseJson(raw)
+  doAssert doc["groups"].len == 5
+  for token in ["constrainedBox(", "aspectRatio(", "fittedBox(", "fractionallySized(",
+                "overflowBox(", "offstage(", "baselineBox(", "intrinsicWidthBox(",
+                "intrinsicHeightBox(", "paddingBox(", "imageBox(", "toolTip(",
+                "snapshotHost(id, kind, loading, content, error)",
+                "textArea(id, text, placeholder, placeholderI18nKey, showLineNumbers"]:
+    doAssert token in raw, "widgets catalog missing " & token
+  doAssert runCli(@["widgets", "--json"]) == 0
+  doAssert runCli(@["widgets"]) == 0
 
 proc testDemoAppAndStress() =
   let measure = makeMockTextMeasurer()
@@ -142,8 +155,9 @@ proc testDemoAppAndStress() =
 
 proc runAppAndCliTests*() =
   testCliCommands()
+  testWidgetsCatalogOutput()
   testDemoAppAndStress()
-  echo "test_app_and_cli.nim passed (CLI, 10k rows, UTF-8, CRLF paste, resize, locales)."
+  echo "test_app_and_cli.nim passed (CLI, widgets catalog, 10k rows, UTF-8, CRLF paste, resize, locales)."
 
 when isMainModule:
   runAppAndCliTests()

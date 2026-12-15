@@ -59,6 +59,59 @@ proc padding*(pad: EdgeInsets; child: Widget; id = ""): Widget =
   Widget(id: id, kind: wkPadding, padding: pad, fixedW: -1.0'f32, fixedH: -1.0'f32,
          visible: true, children: @[child])
 
+proc paddingBox*(pad: EdgeInsets; child: Widget; id = ""): Widget =
+  ## Alias for `padding(pad, child, id)` (matches documented widget catalog name).
+  padding(pad, child, id)
+
+proc positioned*(posL = -1.0'f32; posT = -1.0'f32; posR = -1.0'f32; posB = -1.0'f32;
+                child: Widget; id = ""): Widget =
+  Widget(id: id, kind: wkPositioned, posL: posL, posT: posT, posR: posR, posB: posB,
+         fixedW: -1.0'f32, fixedH: -1.0'f32, visible: true, children: @[child])
+
+proc constrainedBox*(minW = 0.0'f32; maxW = -1.0'f32; minH = 0.0'f32;
+                     maxH = -1.0'f32; child: Widget; id = ""): Widget =
+  Widget(id: id, kind: wkConstrainedBox,
+         minW: (if minW > 0.0'f32: minW else: 0.0'f32),
+         maxW: (if maxW > 0.0'f32: maxW else: 0.0'f32),
+         minH: (if minH > 0.0'f32: minH else: 0.0'f32),
+         maxH: (if maxH > 0.0'f32: maxH else: 0.0'f32),
+         fixedW: -1.0'f32, fixedH: -1.0'f32, visible: true, children: @[child])
+
+proc aspectRatio*(ratio = 1.0'f32; child: Widget; id = ""): Widget =
+  Widget(id: id, kind: wkAspectRatio, aspect: ratio,
+         fixedW: -1.0'f32, fixedH: -1.0'f32, visible: true, children: @[child])
+
+proc fittedBox*(fit = bfContain; child: Widget; id = ""): Widget =
+  Widget(id: id, kind: wkFittedBox, fit: fit,
+         fixedW: -1.0'f32, fixedH: -1.0'f32, visible: true, children: @[child])
+
+proc fractionallySized*(wFactor = -1.0'f32; hFactor = -1.0'f32;
+                        child: Widget; id = ""): Widget =
+  Widget(id: id, kind: wkFractionallySized, fracW: wFactor, fracH: hFactor,
+         fixedW: -1.0'f32, fixedH: -1.0'f32, visible: true, children: @[child])
+
+proc overflowBox*(maxW = -1.0'f32; maxH = -1.0'f32; child: Widget; id = ""): Widget =
+  Widget(id: id, kind: wkOverflowBox,
+         maxW: (if maxW > 0.0'f32: maxW else: 0.0'f32),
+         maxH: (if maxH > 0.0'f32: maxH else: 0.0'f32),
+         fixedW: -1.0'f32, fixedH: -1.0'f32, visible: true, children: @[child])
+
+proc intrinsicWidthBox*(child: Widget; id = ""): Widget =
+  Widget(id: id, kind: wkIntrinsicWidth, fixedW: -1.0'f32, fixedH: -1.0'f32,
+         visible: true, children: @[child])
+
+proc intrinsicHeightBox*(child: Widget; id = ""): Widget =
+  Widget(id: id, kind: wkIntrinsicHeight, fixedW: -1.0'f32, fixedH: -1.0'f32,
+         visible: true, children: @[child])
+
+proc offstage*(offstage = true; child: Widget; id = ""): Widget =
+  Widget(id: id, kind: wkOffstage, offstage: offstage,
+         fixedW: -1.0'f32, fixedH: -1.0'f32, visible: true, children: @[child])
+
+proc baselineBox*(child: Widget; id = ""): Widget =
+  Widget(id: id, kind: wkBaseline, fixedW: -1.0'f32, fixedH: -1.0'f32,
+         visible: true, children: @[child])
+
 proc align*(alignX = 0.5'f32; alignY = 0.5'f32; child: Widget; id = "";
             fixedW = -1.0'f32; fixedH = -1.0'f32): Widget =
   Widget(id: id, kind: wkAlign, alignX: alignX, alignY: alignY, fixedW: fixedW, fixedH: fixedH,

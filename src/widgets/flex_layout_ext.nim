@@ -186,6 +186,8 @@ proc intrinsicSize(w: Widget; measure: TextMeasurer; store: I18nStore): Size =
     var cs = singleChildSize(w, measure, store)
     if w.minW > 0.0'f32: cs.w = max(cs.w, w.minW)
     if w.minH > 0.0'f32: cs.h = max(cs.h, w.minH)
+    if w.maxW > 0.0'f32: cs.w = min(cs.w, max(w.minW, w.maxW))
+    if w.maxH > 0.0'f32: cs.h = min(cs.h, max(w.minH, w.maxH))
     if w.hasExplicitWidth(): cs.w = w.fixedW
     if w.hasExplicitHeight(): cs.h = w.fixedH
     return cs
@@ -222,8 +224,12 @@ proc layoutParityKind*(w: Widget; path: string; aid: string; ec: BoxConstraints;
   case w.kind
   of wkConstrainedBox:
     var cc = ec
-    if w.minW > 0.0'f32: cc.minW = max(cc.minW, min(w.minW, cc.maxW))
-    if w.minH > 0.0'f32: cc.minH = max(cc.minH, min(w.minH, cc.maxH))
+    if w.minW > 0.0'f32: cc.minW = max(cc.minW, w.minW)
+    if w.maxW > 0.0'f32: cc.maxW = min(cc.maxW, w.maxW)
+    if cc.maxW < cc.minW: cc.maxW = cc.minW
+    if w.minH > 0.0'f32: cc.minH = max(cc.minH, w.minH)
+    if w.maxH > 0.0'f32: cc.maxH = min(cc.maxH, w.maxH)
+    if cc.maxH < cc.minH: cc.maxH = cc.minH
     if w.hasExplicitWidth(): cc.maxW = min(cc.maxW, w.fixedW); cc.minW = min(cc.minW, cc.maxW)
     if w.hasExplicitHeight(): cc.maxH = min(cc.maxH, w.fixedH); cc.minH = min(cc.minH, cc.maxH)
     if w.children.len > 0 and w.children[0].visible:
@@ -293,7 +299,17 @@ proc layoutParityKind*(w: Widget; path: string; aid: string; ec: BoxConstraints;
       return (true, LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h), children: @[ch]))
     let sz = constrain(ec, Size())
     return (true, LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h)))
-  of wkOverflowBox, wkBaseline:
+  of wkOverflowBox:
+    if w.children.len > 0 and w.children[0].visible:
+      let childC = loose(if w.maxW > 0.0'f32: w.maxW else: Unbounded,
+                         if w.maxH > 0.0'f32: w.maxH else: Unbounded)
+      var ch = recurse(w.children[0], path & "_0", childC, measure, store, bakedScreens)
+      ch.rect.x = 0.0'f32; ch.rect.y = 0.0'f32
+      let sz = constrain(ec, Size(w: ch.rect.w, h: ch.rect.h))
+      return (true, LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h), children: @[ch]))
+    let sz = constrain(ec, Size())
+    return (true, LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h)))
+  of wkBaseline:
     # wkBaseline passthrough: top-aligned fallback (width-only measurer).
     if w.children.len > 0 and w.children[0].visible:
       var ch = recurse(w.children[0], path & "_0", loose(Unbounded, Unbounded),
