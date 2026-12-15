@@ -17,10 +17,12 @@ nimcache/
 /tests/test_*
 !/tests/*.nim
 /tests/suite_watchdog
+/tools/abi_stress
 /tools/audit/audit
 /tools/audit/drift_checks
 /tools/extractor/extractor_main
 /tools/install_smoke
+/tools/so_smoke
 /tools/check_size
 /tools/golden_update
 /tools/wasm/serve
