@@ -16,7 +16,7 @@ You only need **three free tools** installed on your build computer (your end us
 1. **Nim 2.x** (the compiler that creates the tiny native app):
    - Linux/macOS: `curl https://nim-lang.org/choosenim/init.sh -sSf | sh`
    - Windows: download installer from `https://nim-lang.org/install_windows.html`
-   - Verify by running: `nim --version` (must show `2.4.0` or newer; verified on `2.4.2`).
+   - Verify by running: `nim --version` (must show `2.4.2` or newer; verified on `2.4.2`).
 2. **Google Chrome, Chromium, Brave, or Microsoft Edge** (used only during `nimble extract` to measure your HTML layout — zero Python, zero Node.js required).
 3. **Graphics runtime for running desktop apps** (not needed to build or test):
    - Native Linux apps use the distribution's X11/GLX or Wayland/EGL libraries (loaded at runtime) and need **no SDL2**.

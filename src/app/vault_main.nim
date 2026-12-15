@@ -1,7 +1,8 @@
 ## Phase 11 Zero-SDL2 Native OS Desktop App: AetherVault Media & Accessibility Studio (-nim).
 ## Layer 4 (app): wires pure-Nim platform_native (X11/GLX + Xdnd + Clipboard, 0% SDL2),
-## OS file/folder/save dialogs, AT-SPI2 DBus Accessibility bridge, and the unified
-## render_backend selector (OpenGL 3.3 Core default, opt-in Vulkan via env).
+## OS file/folder/save dialogs, D-Bus accessibility announcement bridge (not an
+## AT-SPI2 accessible tree), and the unified render_backend selector (OpenGL 3.3
+## Core default, opt-in Vulkan via env).
 
 import std/[os, strformat]
 import contracts/[events, os_types]

@@ -1,7 +1,7 @@
 # 10 - Multi-Language Target Specification (`docs/10_MULTI_LANGUAGE_TARGET_SPEC.md`)
 
 **Status**: **FROZEN CONTRACT REFERENCE (schema v2.0.0)** (Updated for 18 conformance suites, ADR-015 DrawCmd fields, Tables/Forms, Cross-Platform Zero-SDL2 Backends & 2D/3D Engines)  
-**Active Implementation Language**: **Nim 2.x (`-nim`)** following incremental **Ship-of-Theseus** modular refinement (contracts 15, core 46, widgets 27, extractor 17, backends 64 modules).  
+**Active Implementation Language**: **Nim 2.x (`-nim`)** following incremental **Ship-of-Theseus** modular refinement (contracts 15, core 46, widgets 28, extractor 18, backends 74 modules).
 **Multi-Language Policy**: **Superseded by ADR-007 (2026-12-11): Nim is the only target.** No other language target (`-rust`, `-go`, `-odin`, `-zig`, `-c`, `-py`) is planned; the CLI rejects them explicitly with exit code 2. This document is retained as the frozen, language-agnostic contract reference (schemas + conformance suites) that any future external port would implement 1:1 with zero cross-language FFI bindings. The remainder of this spec describes that frozen contract, not an active roadmap; `targets/<lang>/` trees are not part of this repository.
 
 ---
@@ -66,12 +66,12 @@ Must compile and pass all tests with zero display server, GPU, C FFI, or wall-cl
 - **2D (PixiJS-style) & 3D (Three.js-style) Scene Engines**: `math3d`, `mesh3d_forms`, `mesh_builders`, `scene2d`, `scene3d`, `art2d`
 - **Icons & Text Include**: `icon_draw`, `icon_fallback`, `icon_vec_a`, `icon_vec_b`, `text_area_scrollbars_inc` (include-expanded into `multiline_text`)
 
-### Layer 2.5: Pure Flutter-Style Declarative Widget Layer (`src/widgets/`, 27 modules)
+### Layer 2.5: Pure Flutter-Style Declarative Widget Layer (`src/widgets/`, 28 modules)
 Runs strictly inside the pure headless boundary (`contracts/` + `core/` only; `docs/13_FLUTTER_STYLE_WIDGET_SPEC.md`):
 - `constraints`, `widget_types`, `theme`, `theme_ext`, `flex_leaf`, `flex_layout`, `flex_layout_ext`, `reconciler`, `reconciler_mount`, `reconciler_state`, `event_router`, `scope`, `catalog`, `catalog_chrome`, `catalog_surfaces`, `catalog_media`, `catalog_icons`, `scroll_widgets`, `gesture_dispatch`, `animation`, `navigator`, `notifier`, `semantics_widgets`, `document_widget`, `ir_hydrate`, `widgets_core`, `widgets`
 
-### Layer 3: Swappable Zero-SDL2 Native Backends (`src/backends/`, 64 modules)
-- **Display & Windowing (Zero SDL2)**: Linux Wayland (`wayland_abi`, `platform_wayland`, `platform_wayland_win`, `wayland_{load,probe,descriptors,clipboard,popup,text_input}` + `EGL`), Linux X11/GLX (`platform_x11`, `platform_x11_multi`, `platform_x11_win`, `platform_x11_popup`, `x11_clipboard_dnd`, `x11_gl_abi`), Windows (`win32_abi`, `platform_win32` + `WGL`; popup module currently broken pending BE-01), macOS (`cocoa_abi`, `platform_cocoa` + `NSOpenGL`), dispatched uniformly by `platform_native.nim`; legacy `platform_sdl`/`sdl_abi` retained for three demo apps.
+### Layer 3: Swappable Zero-SDL2 Native Backends (`src/backends/`, 74 modules)
+- **Display & Windowing (Zero SDL2)**: Linux Wayland (`wayland_abi`, `platform_wayland`, `platform_wayland_win`, `wayland_{load,input,keyrepeat,probe,descriptors,clipboard,popup,text_input}` + `EGL`; full text-input-v3, key repeat, fractional scaling, async clipboard), Linux X11/GLX (`platform_x11`, `platform_x11_multi`, `platform_x11_win`, `platform_x11_popup`, `x11_clipboard_dnd`, `x11_gl_abi`; `canImeSync=false`), Windows (`win32_abi`, `platform_win32`, `platform_win32_popup` + `WGL`), macOS (`cocoa_abi`, `platform_cocoa`, `platform_cocoa_popup` + `NSOpenGL`), dispatched uniformly by `platform_native.nim`; Win32/Cocoa popup modules are ABI/compile-checked on Linux only and runtime-unverified on physical hardware (ADR-007 D2); legacy `platform_sdl`/`sdl_abi` retained for three demo apps.
 - **4K HiDPI & 120Hz Rendering Contract**: Support fractional/integer DPI scales up to `4.0x` (`3840x2160+`), adaptive swap interval (`setSwapInterval`), FreeType light hinting + stem darkening + HarfBuzz shaping (`font_ft_hinter.nim`, `font_harfbuzz.nim` wired via `font_metrics_inc.nim`/bootstrap; `font_faces_inc.nim`, `font_metrics_inc.nim`, `2048x2048` banded atlas in `font_stb.nim`), pixel-snapped OpenGL 3.3 Core 2D SDF (`render_gl.nim`, `gl_shaders*.nim`, `render_gl_layer.nim`), hardware Blinn-Phong + PBR 3D mesh/depth pipeline with shadows/MSAA (`render_gl_3d.nim`), headless CPU software renderer (`render_software.nim`), and optional partial Vulkan 1.x subset (`vulkan_*.nim`, `render_vulkan.nim`; see `docs/06` §7).
 
 ---
