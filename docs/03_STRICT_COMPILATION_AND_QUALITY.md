@@ -37,7 +37,7 @@ Empirical verification against **Nim 2.4.2** established three facts that every 
 | `--warningAsError:ImplicitCyclicImport:on` | Rejects cyclic module imports | Tangled architecture graphs |
 | `--warningAsError:UnknownNotes:on` | Rejects invalid warning/hint names in configs/pragmas | Silent typos in warning flags |
 | Debug: `--checks:on --assertions:on --stackTrace:on --lineTrace:on --debugger:native` | Full runtime bounds/overflow/nil checks + symbols | Immediate failure with exact line trace during tests |
-| Release: `--opt:size --checks:off --assertions:off --stackTrace:off --lineTrace:off --define:strip` + non-macOS GCC `-flto=auto -ffunction-sections -fdata-sections` / `-Wl,--gc-sections` (macOS Apple-clang-safe: `-ffunction-sections -fdata-sections` / `-Wl,-dead_strip`, no `-flto=auto`) | Whole-program dead-code elimination and size optimization; `--define:strip` in project `nim.cfg` is only a symbol definition (verified on Nim 2.4.2: toolchain config's linker `strip` hook runs before the project cfg is read), so `nimble release`, `release_tiny`, `check_size`, `scripts/showcase.nim`, and `shapeshifter build --tiny` add explicit linker stripping (`--passL:-s`); `scripts/showcase.nim`, `nimble check_size`, and `shapeshifter build --tiny` also select per-OS section-GC/dead-strip flags (`-Wl,--gc-sections` on GNU ld/MinGW, `-Wl,-dead_strip` on macOS). `-flto=auto` requires GCC 10+, so older MinGW-w64 GCC toolchains may reject it (portability caution; macOS omits it for Apple clang). Budgets are asserted by `tools/check_size.nim`: tiny builds (`nimble check_size` / `release_tiny`) must be **<= 2,000,000 bytes (2.0 MB decimal)**; the full `nimble release` embeds all four Inter weights (Regular TTF + Medium/SemiBold/Bold OTF, ~3.6 MiB) and is guarded by a **4 MiB (4,194,304-byte)** regression budget |
+| Release: `--opt:size --checks:off --assertions:off --stackTrace:off --lineTrace:off --define:strip` + non-macOS GCC `-flto=auto -ffunction-sections -fdata-sections` / `-Wl,--gc-sections` (macOS Apple-clang-safe: `-ffunction-sections -fdata-sections` / `-Wl,-dead_strip`, no `-flto=auto`) | Whole-program dead-code elimination and size optimization; `--define:strip` in project `nim.cfg` is only a symbol definition (verified on Nim 2.4.2: toolchain config's linker `strip` hook runs before the project cfg is read), so `nimble release`, `release_tiny`, `check_size`, `scripts/showcase.nim`, and `shapeshifter build --tiny` add explicit linker stripping (`--passL:-s`), while `nimble build_so` adds per-host linker strip/SONAME flags (`-s` + `-Wl,-soname,libshapeshifter.so` on Linux, `-Wl,-x` + install name on macOS, `-s` on Windows); `scripts/showcase.nim`, `nimble check_size`, and `shapeshifter build --tiny` also select per-OS section-GC/dead-strip flags (`-Wl,--gc-sections` on GNU ld/MinGW, `-Wl,-dead_strip` on macOS). `-flto=auto` requires GCC 10+, so older MinGW-w64 GCC toolchains may reject it (portability caution; macOS omits it for Apple clang). Budgets are asserted by `tools/check_size.nim`: tiny builds (`nimble check_size` / `release_tiny`) must be **<= 2,000,000 bytes (2.0 MB decimal)**; the full `nimble release` embeds all four Inter weights (Regular TTF + Medium/SemiBold/Bold OTF, ~3.6 MiB) and is guarded by a **4 MiB (4,194,304-byte)** regression budget |
 
 ---
 
@@ -45,7 +45,7 @@ Empirical verification against **Nim 2.4.2** established three facts that every 
 
 Two rules cannot be enforced reliably by the Nim compiler alone (verified empirically on Nim 2.4.2): rejecting bare `except:` blocks and rejecting `else:` catch-all branches on core enums. In addition, layer boundaries, file length ceilings, anti-drift claims, and zero-Node/Python rules are repository-level invariants.
 
-`tools/audit/audit.nim` (split into `cfg_checks.nim`, `module_index.nim`, `layer_rules.nim`, `enum_variants.nim`, `drift_checks.nim`, `drift_guards.nim`, `drift_doc_guards.nim`, `drift_wasm.nim`, and `drift_templates.nim`) is invoked by `nimble audit` and `nimble gate`. It scans the repository and exits `1` with file + line number on ANY violation:
+`tools/audit/audit.nim` (split into `cfg_checks.nim`, `module_index.nim`, `layer_rules.nim`, `enum_variants.nim`, `drift_checks.nim`, `drift_guards.nim`, `drift_doc_guards.nim`, `drift_wasm.nim`, `drift_templates.nim`, and `drift_abi.nim`) is invoked by `nimble audit` and `nimble gate`. It scans the repository and exits `1` with file + line number on ANY violation:
 
 | Audit Check | Scope | Hard Failure Condition |
 |---|---|---|
@@ -56,7 +56,7 @@ Two rules cannot be enforced reliably by the Nim compiler alone (verified empiri
 | **5. Exhaustive Core Enum `case`** | `src/`, `tools/` | Any `case` block switching on a core enum (variants derived from contract enum declarations + explicit registry) that contains an `else:` branch. |
 | **6. File Size Ceiling** | `src/`, `tools/`, `scripts/`, `templates/`, `tests/` `*.nim` files | **Error (exit 1)** if any `src/`/`tools/`/`scripts/`/`templates/` `.nim` file or any test `.nim` file exceeds **450 lines**. **Advisory note** printed if a `src/`/`tools/`/`scripts/`/`templates/` file exceeds **350 lines** (split before adding features); `tests/` has only the hard cap. Include-expanded units (resolved `include` chains of `src/`/`tools/`/`scripts/`/`templates/` modules) exceeding **450 lines** are also a hard error, and unresolved includes fail the audit. |
 | **7. Strict Config & Tooling Guards** | `nim.cfg`, `shapeshifter.nimble`, `tools/wasm/nim_wasm.cfg` | Missing/weakened required `nim.cfg` strictness tokens or `:off` demotions; `--hints:off` anywhere outside docs comments; third-party `requires`; `nim_wasm.cfg` missing load-bearing builder tokens. |
-| **8. Anti-Drift Guards** | Docs/spec/runner/fixtures/templates | Every `wk*` widget kind present in `docs/13`, `docs/WIDGET_QUICKREF.md`, `spec/widgets_catalog.json`; README conformance/unit fractions validated on every line (incl. `%2F`, spaces, bold/backtick formatting); suite counts in README, AGENTS, CONTRIBUTING, docs/03 and docs/11 match derived unit (42) and conformance (18) counts; every `tests/test_*.nim` is registered in `test_all.nim` (import + called `run*Tests`) or in the explicit standalone allowlist; conformance `inc suiteCount` and `Suite()` call counts match `spec/conformance/*.json`; ADR files numbered contiguously with matching headings and README/AGENTS ranges (backtick-safe); AGENTS module counts for contracts/core/widgets/backends/extractor match actual; every committed file under `tests/fixtures/` + `ui/` matches `tests/fixtures/MANIFEST.txt` (FNV-1a) and `build/` live-extraction drift is checked; `shapeshifter.nimble` wasm_build exports match `{.exportc.}` procs (+ malloc/free), wasm_test coverage uses `-` hash pin, pins file has both hashes; template locale JSON parses with required fields/key parity and starter HTML matches `ui/main.html` + references existing i18n keys. |
+| **8. Anti-Drift Guards** | Docs/spec/runner/fixtures/templates | Every `wk*` widget kind present in `docs/13`, `docs/WIDGET_QUICKREF.md`, `spec/widgets_catalog.json`; README conformance/unit fractions validated on every line (incl. `%2F`, spaces, bold/backtick formatting); suite counts in README, AGENTS, CONTRIBUTING, docs/03 and docs/11 match derived unit (42) and conformance (18) counts; every `tests/test_*.nim` is registered in `test_all.nim` (import + called `run*Tests`) or in the explicit standalone allowlist; conformance `inc suiteCount` and `Suite()` call counts match `spec/conformance/*.json`; ADR files numbered contiguously with matching headings and README/AGENTS ranges (backtick-safe); AGENTS module counts for contracts/core/widgets/backends/extractor match actual; every committed file under `tests/fixtures/` + `ui/` matches `tests/fixtures/MANIFEST.txt` (FNV-1a) and `build/` live-extraction drift is checked; `shapeshifter.nimble` wasm_build exports match `{.exportc.}` procs (+ malloc/free), wasm_test coverage uses `-` hash pin, pins file has both hashes; template locale JSON parses with required fields/key parity and starter HTML matches `ui/main.html` + references existing i18n keys; `drift_abi.nim` guards `include/shapeshifter_abi.h` prototypes, constants, and enum ordinals against exported procs and wasm/host serialization. |
 
 ---
 
@@ -82,16 +82,19 @@ Two rules cannot be enforced reliably by the Nim compiler alone (verified empiri
 `nimble gate` is the single blocking local gate (toolchain-free; no wasm32 compiler, GPU, or Chrome needed). It runs:
 
 ```bash
-nimble audit                              # 1. static architecture + anti-drift + template/fixture hash audit
+nimble audit                              # 1. static architecture + anti-drift + template/fixture hash + C ABI header audit
 nimble test                               # 2. 42 unit test suites under tests/test_all.nim
 nimble conformance                        # 3. all 18 JSON conformance suites
-nim c -r tests/test_wasm_api.nim          # 4. native WASM ABI logic test
+nimble test_watchdog                      # 4. watchdog self-test (timeout/env exit 124; healthy/disabled exit 0)
+nimble test_abi_stress                    # 5. C ABI v2 stress/boundary/UTF-8/determinism checks -> build/bin/abi_stress
+nim c -r tests/test_wasm_api.nim          # 6. native WASM ABI logic test
+nimble test_so                            # 7. native shared-library build + tools/so_smoke.nim via std/dynlib
 nim check templates/contracts_reference.nim
 nim check templates/cdp_extractor_skeleton.nim
 nim check scripts/showcase.nim
-nimble check_apps_compile                 # 5. nim check of 8 demo app mains against committed fixtures
-nimble wasm_host_test                     # 6. Node mock-canvas Canvas2D host tests
-nimble test_serve                         # 7. loopback static-server regression test
+nimble check_apps_compile                 # 8. nim check of 8 demo app mains against committed fixtures
+nimble wasm_host_test                     # 9. Node mock-canvas Canvas2D host tests
+nimble test_serve                         # 10. loopback static-server regression test
 ```
 
 Separate (not part of `nimble gate`) verification commands:

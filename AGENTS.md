@@ -12,7 +12,7 @@ You are building and maintaining **shapeshifter** - a build-time baked HTML/CSS 
 The human project owner may have little or no programming background:
 - **Never** leave `TODO`, unimplemented stubs, placeholder returns, or half-wired code for the human to finish.
 - **Never** dump raw compiler stack traces onto the human without fixing them first.
-- **Always** run `nimble gate` (which runs `nimble audit`, `nimble test`, `nimble conformance`, `tests/test_wasm_api.nim`, template + showcase `nim check`s, `nimble check_apps_compile`, `nimble wasm_host_test`, and `nimble test_serve`; audit also validates template locale JSON/HTML and fixture hashes) after every edit and confirm **0 warnings, 0 errors, 100% audit & test pass** before replying.
+- **Always** run `nimble gate` (which runs `nimble audit`, `nimble test`, `nimble conformance`, `nimble test_watchdog`, `nimble test_abi_stress`, `tests/test_wasm_api.nim`, `nimble test_so`, template + showcase `nim check`s, `nimble check_apps_compile`, `nimble wasm_host_test`, and `nimble test_serve`; audit also validates template locale JSON/HTML, fixture hashes, and C ABI header/export/constant sync) after every edit and confirm **0 warnings, 0 errors, 100% audit & test pass** before replying.
 - **Always** report results in clear, plain language alongside the exact single command to run or verify.
 
 ### Quick Widget Discovery (AI-Friendly)
@@ -71,7 +71,7 @@ shapeshifter/
 │   ├── audit/
 │   │   ├── audit.nim              # Static gate: layers, LOC, enums, pragmas, anti-drift checks
 │   │   ├── drift_checks.nim       # Drift rules: docs/13 kinds, fixture MANIFEST hashes, conformance calls
-│   │   └── drift_{guards,doc_guards,wasm,templates}.nim  # test registration, suite/ADR/header counts, WASM exports, templates
+│   │   └── drift_{guards,doc_guards,wasm,templates,abi}.nim  # test registration, suite/ADR/header counts, WASM exports, templates, C ABI header sync
 │   ├── golden_lib.nim               # Shared golden-case builders (conformance runner + golden_update tool)
 │   ├── golden_update.nim            # Golden hash recomputation tool (requires --confirm)
 │   ├── wasm/                        # WASM32/WASI engine + builder + Canvas2D host + static server (ADR-010; only place JS lives)
@@ -124,6 +124,6 @@ shapeshifter/
 2. **Plan Atomic Scope**: Touch at most 3-5 files per atomic step. Keep every `.nim` file under 350 LOC.
 3. **Write Tests First or Alongside**: Cover normal paths, boundary conditions, empty inputs, and multi-byte UTF-8 (`"ação"`, `"coração"`, `"über"`, `"€100"`, `"日本語"`).
 4. **Implement Under Strict Mode**: Follow all 12 invariants and the Nim 2.x checklist above.
-5. **Run Full Quality Gate**: Execute `nimble gate` (`audit` + `test` + `conformance` + WASM ABI/host/server/template/app checks). Confirm **0 warnings, 0 errors, 100% pass**.
+5. **Run Full Quality Gate**: Execute `nimble gate` (`audit` + `test` + `conformance` + `test_watchdog` + `test_abi_stress` + `test_so` + WASM ABI/host/server/template/app checks). Confirm **0 warnings, 0 errors, 100% pass**.
 6. **Update `PROGRESS.md` & Report Plainly**: Rewrite `PROGRESS.md` (< 80 lines), report what changed in plain language, state `"0 warnings, 0 errors, X/X tests passed"`, and name the single next atomic task.
 7. **Single-Copy Local Nimble Policy**: Whenever installing `shapeshifter` locally via `nimble install -y`, prune older `~/.nimble/pkgs2/shapeshifter-*` directories so only the latest local build remains installed (`nimble path shapeshifter` resolves unambiguously).
