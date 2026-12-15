@@ -24,15 +24,17 @@ SOFTWARE.
 
 Third-party components (NOT covered by the MIT license above):
 
-1. assets/fonts/Inter-Regular.ttf and assets/fonts/OFL.txt
+1. src/vendor/fonts/Inter-Regular.ttf, src/vendor/fonts/Inter-Medium.otf,
+   src/vendor/fonts/Inter-SemiBold.otf, src/vendor/fonts/Inter-Bold.otf,
+   and src/vendor/fonts/Inter-OFL.txt
    - Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)
    - Licensed under the SIL Open Font License, Version 1.1 (OFL-1.1).
-     The full license text is bundled in assets/fonts/OFL.txt and must
-     accompany any redistribution of the font. The font itself must not be
-     sold on its own; derivative fonts must be renamed.
+     The full license text is bundled in src/vendor/fonts/Inter-OFL.txt and
+     must accompany any redistribution of the fonts. The fonts themselves
+     must not be sold on their own; derivative fonts must be renamed.
 
 2. src/vendor/stb_truetype.h and src/vendor/stb_image.h
    - Copyright (c) Sean Barrett / RAD Game Tools (nothings/stb)
    - Public domain (also available under the MIT license at the copyright
-     holder's option; see src/vendor/stb_truetype.LICENSE, which ships the
-     full texts for both headers).
+     holder's option; see src/vendor/stb_truetype.LICENSE and
+     src/vendor/stb_image.LICENSE for the full license texts).
