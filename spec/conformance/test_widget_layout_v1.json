@@ -236,5 +236,201 @@
         "btnSmall": { "x": 352.0, "y": 173, "w": 46.0, "h": 30 }
       }
     }
-  ]
+  ],
+  "adr013": {
+    "description": "ADR-013 icon fallback specs and nkIcon draw emission vectors (vector/glyph/image, currentColor, RTL mirroring).",
+    "fallbackCases": [
+      { "kind": "ikNone", "expectedPaths": 0, "expectedMirrorRtl": false },
+      { "kind": "ikSearch", "expectedPathsMin": 1, "expectedMirrorRtl": false },
+      { "kind": "ikArrowLeft", "expectedPathsMin": 1, "expectedMirrorRtl": true },
+      { "kind": "ikChevronRight", "expectedPathsMin": 1, "expectedMirrorRtl": true },
+      { "kind": "ikDownload", "expectedPathsMin": 1, "expectedMirrorRtl": false }
+    ],
+    "drawCases": [
+      {
+        "name": "vector_current_color_ltr",
+        "direction": "ltr",
+        "rect": { "x": 10, "y": 10, "w": 48, "h": 24 },
+        "textColor": { "r": 255, "g": 0, "b": 0, "a": 255 },
+        "spec": {
+          "kind": "ikArrowLeft", "source": "iksVector", "codepoint": 0, "fontRole": 0,
+          "viewBoxW": 24, "viewBoxH": 24, "imageId": "", "useCurrentColor": true, "mirrorRtl": true,
+          "paths": [
+            { "opKind": "polyline", "points": [0.25, 0.5, 0.75, 0.5], "closed": false,
+              "fillColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+              "strokeColor": { "r": 255, "g": 255, "b": 255, "a": 255 },
+              "strokeWidth": 0.075, "strokeCap": 1, "strokeJoin": 1 }
+          ]
+        },
+        "expectedCommands": ["path"],
+        "expectedPath": { "pointsLen": 4, "firstX": 28, "firstY": 22, "strokeWidth": 1.8, "strokeColor": { "r": 255, "g": 0, "b": 0, "a": 255 }, "closed": false }
+      },
+      {
+        "name": "vector_current_color_rtl_mirrors",
+        "direction": "rtl",
+        "rect": { "x": 10, "y": 10, "w": 48, "h": 24 },
+        "textColor": { "r": 255, "g": 0, "b": 0, "a": 255 },
+        "spec": {
+          "kind": "ikArrowLeft", "source": "iksVector", "codepoint": 0, "fontRole": 0,
+          "viewBoxW": 24, "viewBoxH": 24, "imageId": "", "useCurrentColor": true, "mirrorRtl": true,
+          "paths": [
+            { "opKind": "polyline", "points": [0.25, 0.5, 0.75, 0.5], "closed": false,
+              "fillColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+              "strokeColor": { "r": 255, "g": 255, "b": 255, "a": 255 },
+              "strokeWidth": 0.075, "strokeCap": 1, "strokeJoin": 1 }
+          ]
+        },
+        "expectedCommands": ["path"],
+        "expectedPath": { "pointsLen": 4, "firstX": 40, "firstY": 22, "strokeWidth": 1.8, "strokeColor": { "r": 255, "g": 0, "b": 0, "a": 255 }, "closed": false }
+      },
+      {
+        "name": "glyph_font_role_emission",
+        "direction": "ltr",
+        "rect": { "x": 10, "y": 10, "w": 24, "h": 24 },
+        "textColor": { "r": 237, "g": 242, "b": 247, "a": 255 },
+        "spec": { "kind": "ikSettings", "source": "iksGlyph", "codepoint": 59155, "fontRole": 1, "viewBoxW": 24, "viewBoxH": 24, "imageId": "", "useCurrentColor": true, "mirrorRtl": false },
+        "expectedCommands": ["text"],
+        "expectedText": { "text": "\uE713", "x": 15.88, "y": 10, "lineHeight": 24, "fontSize": 20.4, "fontWeight": 400, "fontRole": 1, "monospace": false, "letterSpacing": 0, "color": { "r": 237, "g": 242, "b": 247, "a": 255 } }
+      },
+      {
+        "name": "image_icon_centered_square_full_color",
+        "direction": "ltr",
+        "rect": { "x": 10, "y": 10, "w": 48, "h": 24 },
+        "textColor": { "r": 255, "g": 0, "b": 0, "a": 255 },
+        "spec": { "kind": "ikSearch", "source": "iksImage", "codepoint": 0, "fontRole": 0, "viewBoxW": 24, "viewBoxH": 24, "imageId": "sysicon:/icons/acao.png", "useCurrentColor": false, "mirrorRtl": false },
+        "expectedCommands": ["image"],
+        "expectedImage": { "imageId": "sysicon:/icons/acao.png", "rect": { "x": 22, "y": 10, "w": 24, "h": 24 }, "srcRect": { "x": 0, "y": 0, "w": 1, "h": 1 }, "hasSrcRect": true, "whiteTint": true }
+      }
+    ]
+  },
+  "boxFitWidgetCases": [
+    {
+      "name": "image_widget_cover_emits_src_rect",
+      "mode": "imageWidget", "fit": "cover", "imgId": "pic", "w": 100, "h": 100,
+      "imageAsset": { "width": 400, "height": 200 },
+      "expectedNodeRect": { "x": 0, "y": 0, "w": 100, "h": 100 },
+      "expectedCommands": ["rect", "image"],
+      "expectedImage": { "rect": { "x": 0, "y": 0, "w": 100, "h": 100 }, "srcRect": { "x": 0.25, "y": 0, "w": 0.5, "h": 1 }, "hasSrcRect": true }
+    },
+    {
+      "name": "image_widget_contain",
+      "mode": "imageWidget", "fit": "contain", "imgId": "pic", "w": 100, "h": 100,
+      "imageAsset": { "width": 400, "height": 200 },
+      "expectedNodeRect": { "x": 0, "y": 0, "w": 100, "h": 100 },
+      "expectedCommands": ["rect", "image"],
+      "expectedImage": { "rect": { "x": 0, "y": 25, "w": 100, "h": 50 }, "srcRect": { "x": 0, "y": 0, "w": 1, "h": 1 }, "hasSrcRect": false }
+    },
+    {
+      "name": "image_widget_missing_asset_legacy_stretch",
+      "mode": "imageWidget", "fit": "cover", "imgId": "missing", "w": 100, "h": 50,
+      "imageAsset": null,
+      "expectedNodeRect": { "x": 0, "y": 0, "w": 100, "h": 50 },
+      "expectedCommands": ["rect", "image"],
+      "expectedImage": { "rect": { "x": 0, "y": 0, "w": 100, "h": 50 }, "srcRect": { "x": 0, "y": 0, "w": 1, "h": 1 }, "hasSrcRect": false }
+    },
+    {
+      "name": "fitted_box_applies_fit_and_rect_to_image_child",
+      "mode": "fittedBox", "fit": "contain", "imgId": "pic",
+      "boxW": 120, "boxH": 80, "imageAsset": { "width": 400, "height": 200 },
+      "expectedNodeRect": { "x": 0, "y": 0, "w": 120, "h": 80 },
+      "expectedCommands": ["rect", "image"],
+      "expectedImage": { "rect": { "x": 0, "y": 10, "w": 120, "h": 60 }, "srcRect": { "x": 0, "y": 0, "w": 1, "h": 1 }, "hasSrcRect": false }
+    }
+  ],
+  "hydrationCase": {
+    "screen": {
+      "schemaVersion": "2.0.0", "screenId": "hydrateVectors", "title": "Hydrate Vectors", "titleI18nKey": "",
+      "direction": "ltr", "backgroundColor": { "r": 15, "g": 23, "b": 42, "a": 255 }, "fontFamily": "Inter",
+      "refW1": 900, "refH1": 700, "refW2": 1200, "refH2": 800, "minWindowW": 320, "minWindowH": 240,
+      "nodes": [
+        {
+          "id": "rootCol", "kind": "panel", "zOrder": 0, "parentClipId": "",
+          "baseRect": { "x": 0, "y": 0, "w": 400, "h": 300 },
+          "anchor": { "ax": 0, "ay": 0, "aw": 0, "ah": 0, "minW": 0, "minH": 0 },
+          "styleNormal": { "bgColor": { "r": 15, "g": 23, "b": 42, "a": 255 }, "borderColor": { "r": 51, "g": 65, "b": 85, "a": 255 }, "textColor": { "r": 248, "g": 250, "b": 252, "a": 255 }, "selectionColor": { "r": 59, "g": 130, "b": 246, "a": 96 }, "borderWidth": 1, "radius": 8, "fontSize": 14, "lineHeight": 20, "fontWeight": 500, "opacity": 1, "padding": { "top": 8, "right": 12, "bottom": 8, "left": 12 }, "textAlign": "left" },
+          "text": "", "i18nKey": "", "placeholder": "", "placeholderI18nKey": "",
+          "placeholderColor": { "r": 148, "g": 163, "b": 184, "a": 255 }, "overflowPolicy": "ellipsis", "minFontSize": 10,
+          "textVAlign": "center", "cursor": "default", "disabled": false, "visible": true,
+          "widgetHint": { "widgetKind": "column", "gap": 8, "scrollY": true, "crossAlign": "start" }
+        },
+        {
+          "id": "topRow", "kind": "panel", "zOrder": 1, "parentId": "rootCol", "parentClipId": "",
+          "baseRect": { "x": 0, "y": 0, "w": 300, "h": 44 },
+          "anchor": { "ax": 0, "ay": 0, "aw": 0, "ah": 0, "minW": 0, "minH": 0 },
+          "styleNormal": { "bgColor": { "r": 0, "g": 0, "b": 0, "a": 0 }, "borderColor": { "r": 0, "g": 0, "b": 0, "a": 0 }, "textColor": { "r": 248, "g": 250, "b": 252, "a": 255 }, "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 }, "borderWidth": 0, "radius": 0, "fontSize": 14, "lineHeight": 20, "fontWeight": 500, "opacity": 1, "padding": { "top": 0, "right": 0, "bottom": 0, "left": 0 }, "textAlign": "left" },
+          "text": "", "i18nKey": "", "placeholder": "", "placeholderI18nKey": "",
+          "placeholderColor": { "r": 148, "g": 163, "b": 184, "a": 255 }, "overflowPolicy": "ellipsis", "minFontSize": 10,
+          "textVAlign": "center", "cursor": "default", "disabled": false, "visible": true,
+          "widgetHint": { "widgetKind": "row", "gap": 6, "mainAlign": "spaceBetween", "crossAlign": "center" }
+        },
+        {
+          "id": "btnSave", "kind": "button", "zOrder": 2, "parentId": "topRow", "parentClipId": "",
+          "baseRect": { "x": 0, "y": 0, "w": 120, "h": 40 },
+          "anchor": { "ax": 0, "ay": 0, "aw": 0, "ah": 0, "minW": 0, "minH": 0 },
+          "styleNormal": { "bgColor": { "r": 37, "g": 99, "b": 235, "a": 255 }, "borderColor": { "r": 37, "g": 99, "b": 235, "a": 255 }, "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 }, "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 }, "borderWidth": 1, "radius": 6, "fontSize": 14, "lineHeight": 20, "fontWeight": 600, "opacity": 1, "padding": { "top": 8, "right": 16, "bottom": 8, "left": 16 }, "textAlign": "center" },
+          "text": "Salvar ação", "i18nKey": "", "placeholder": "", "placeholderI18nKey": "",
+          "placeholderColor": { "r": 148, "g": 163, "b": 184, "a": 255 }, "overflowPolicy": "ellipsis", "minFontSize": 10,
+          "textVAlign": "center", "cursor": "pointer", "disabled": false, "visible": true,
+          "widgetHint": { "action": "saveAction", "variant": "primary", "flexGrow": 1 }
+        },
+        {
+          "id": "lblUtf8", "kind": "panel", "zOrder": 3, "parentId": "topRow", "parentClipId": "",
+          "baseRect": { "x": 0, "y": 0, "w": 180, "h": 30 },
+          "anchor": { "ax": 0, "ay": 0, "aw": 0, "ah": 0, "minW": 0, "minH": 0 },
+          "styleNormal": { "bgColor": { "r": 0, "g": 0, "b": 0, "a": 0 }, "borderColor": { "r": 0, "g": 0, "b": 0, "a": 0 }, "textColor": { "r": 248, "g": 250, "b": 252, "a": 255 }, "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 }, "borderWidth": 0, "radius": 0, "fontSize": 14, "lineHeight": 20, "fontWeight": 500, "opacity": 1, "padding": { "top": 0, "right": 0, "bottom": 0, "left": 0 }, "textAlign": "left" },
+          "text": "coração €100 日本語", "i18nKey": "", "placeholder": "", "placeholderI18nKey": "",
+          "placeholderColor": { "r": 148, "g": 163, "b": 184, "a": 255 }, "overflowPolicy": "ellipsis", "minFontSize": 10,
+          "textVAlign": "center", "cursor": "default", "disabled": false, "visible": true
+        },
+        {
+          "id": "chkA", "kind": "checkbox", "zOrder": 4, "parentId": "rootCol", "parentClipId": "",
+          "baseRect": { "x": 0, "y": 0, "w": 120, "h": 28 },
+          "anchor": { "ax": 0, "ay": 0, "aw": 0, "ah": 0, "minW": 0, "minH": 0 },
+          "styleNormal": { "bgColor": { "r": 17, "g": 23, "b": 33, "a": 255 }, "borderColor": { "r": 100, "g": 116, "b": 139, "a": 255 }, "textColor": { "r": 248, "g": 250, "b": 252, "a": 255 }, "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 }, "borderWidth": 1, "radius": 4, "fontSize": 14, "lineHeight": 20, "fontWeight": 500, "opacity": 1, "padding": { "top": 4, "right": 8, "bottom": 4, "left": 4 }, "textAlign": "left" },
+          "text": "Aceito", "i18nKey": "", "placeholder": "", "placeholderI18nKey": "",
+          "placeholderColor": { "r": 148, "g": 163, "b": 184, "a": 255 }, "overflowPolicy": "ellipsis", "minFontSize": 10,
+          "textVAlign": "center", "cursor": "pointer", "disabled": false, "visible": true,
+          "form": { "checked": true }
+        },
+        {
+          "id": "prog", "kind": "panel", "zOrder": 5, "parentId": "rootCol", "parentClipId": "",
+          "baseRect": { "x": 0, "y": 0, "w": 200, "h": 16 },
+          "anchor": { "ax": 0, "ay": 0, "aw": 0, "ah": 0, "minW": 0, "minH": 0 },
+          "styleNormal": { "bgColor": { "r": 17, "g": 23, "b": 33, "a": 255 }, "borderColor": { "r": 100, "g": 116, "b": 139, "a": 255 }, "textColor": { "r": 248, "g": 250, "b": 252, "a": 255 }, "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 }, "borderWidth": 1, "radius": 4, "fontSize": 14, "lineHeight": 20, "fontWeight": 500, "opacity": 1, "padding": { "top": 0, "right": 0, "bottom": 0, "left": 0 }, "textAlign": "left" },
+          "text": "", "i18nKey": "", "placeholder": "", "placeholderI18nKey": "",
+          "placeholderColor": { "r": 148, "g": 163, "b": 184, "a": 255 }, "overflowPolicy": "ellipsis", "minFontSize": 10,
+          "textVAlign": "center", "cursor": "default", "disabled": false, "visible": true,
+          "form": { "sliderValue": 0.75 },
+          "widgetHint": { "widgetKind": "progress" }
+        },
+        {
+          "id": "docArt", "kind": "panel", "zOrder": 6, "parentId": "rootCol", "parentClipId": "",
+          "baseRect": { "x": 0, "y": 0, "w": 360, "h": 180 },
+          "anchor": { "ax": 0, "ay": 0, "aw": 0, "ah": 0, "minW": 0, "minH": 0 },
+          "styleNormal": { "bgColor": { "r": 17, "g": 23, "b": 33, "a": 255 }, "borderColor": { "r": 100, "g": 116, "b": 139, "a": 255 }, "textColor": { "r": 248, "g": 250, "b": 252, "a": 255 }, "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 }, "borderWidth": 1, "radius": 6, "fontSize": 14, "lineHeight": 20, "fontWeight": 500, "opacity": 1, "padding": { "top": 8, "right": 8, "bottom": 8, "left": 8 }, "textAlign": "left" },
+          "text": "", "i18nKey": "", "placeholder": "", "placeholderI18nKey": "",
+          "placeholderColor": { "r": 148, "g": 163, "b": 184, "a": 255 }, "overflowPolicy": "ellipsis", "minFontSize": 10,
+          "textVAlign": "top", "cursor": "default", "disabled": false, "visible": true,
+          "widgetHint": {
+            "widgetKind": "document",
+            "docBlocks": [
+              { "kind": "heading", "headingLevel": 2, "spans": [{ "text": "Documentação ação €100" }] },
+              { "kind": "paragraph", "spans": [{ "text": "Texto com über e 日本語", "bold": true }] },
+              { "kind": "taskItem", "taskChecked": true, "taskId": "t1", "spans": [{ "text": "Tarefa concluída" }] },
+              { "kind": "code", "spans": [{ "text": "nimble gate", "code": true }] }
+            ]
+          }
+        }
+      ]
+    },
+    "expected": {
+      "rootKind": "wkContainer", "rootId": "rootCol", "scrollId": "rootCol:scroll",
+      "buttonId": "btnSave", "actionId": "saveAction", "docNodeId": "docArt",
+      "docBlockCount": 4,
+      "docTexts": ["Documentação ação €100", "Texto com über e 日本語"],
+      "taskId": "t1", "taskChecked": true,
+      "checkboxId": "chkA", "checked": true,
+      "progressId": "prog", "progressValue": 0.75
+    }
+  }
 }

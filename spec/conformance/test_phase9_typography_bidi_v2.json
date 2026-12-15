@@ -108,5 +108,81 @@
         "textVAlign": "top", "cursor": "text", "disabled": false, "visible": true
       }
     ]
+  },
+  "adr016": {
+    "description": "ADR-016 text metrics/shaping/expansion vectors: monospace + letterSpacing measurement/emission, currentLineHighlight focused band, readOnly selectable copy semantics.",
+    "fitCases": [
+      { "name": "letter_spacing_ellipsis_utf8", "text": "Ação€100", "maxWidth": 40, "fontSize": 14, "fontWeight": 400, "letterSpacing": 2, "policy": "ellipsis", "minFontSize": 10, "expected": { "fittedText": "A...", "fittedFontSize": 14, "needsClip": false } },
+      { "name": "letter_spacing_shrink_to_fit", "text": "Ação", "maxWidth": 30, "fontSize": 14, "fontWeight": 400, "letterSpacing": 2, "policy": "shrinkToFit", "minFontSize": 10, "expected": { "fittedText": "Ação", "fittedFontSize": 12, "needsClip": false } }
+    ],
+    "runeIndexCases": [
+      { "name": "mono_letter_spacing_click", "text": "ação", "rectX": 20, "fontSize": 14, "fontWeight": 400, "letterSpacing": 4, "monospace": true, "paddingLeft": 10, "scrollOffsetX": 0, "mouseX": 45, "expectedRuneIdx": 2 },
+      { "name": "utf8_euro_letter_spacing_click", "text": "€100", "rectX": 20, "fontSize": 16, "fontWeight": 400, "letterSpacing": 2, "monospace": false, "paddingLeft": 8, "scrollOffsetX": 0, "mouseX": 38, "expectedRuneIdx": 1 },
+      { "name": "scroll_offset_zero_edge", "text": "日本語", "rectX": 20, "fontSize": 14, "fontWeight": 400, "letterSpacing": 0, "monospace": false, "paddingLeft": 10, "scrollOffsetX": 0, "mouseX": 25, "expectedRuneIdx": 0 }
+    ],
+    "textareaNodes": [
+      {
+        "id": "hlTa", "kind": "textArea", "text": "ação\ncoração",
+        "rect": { "x": 0, "y": 0, "w": 260, "h": 120 },
+        "style": {
+          "bgColor": { "r": 250, "g": 250, "b": 250, "a": 255 },
+          "borderColor": { "r": 120, "g": 120, "b": 120, "a": 255 },
+          "textColor": { "r": 16, "g": 16, "b": 16, "a": 255 },
+          "selectionColor": { "r": 70, "g": 110, "b": 230, "a": 110 },
+          "borderWidth": 1, "radius": 4, "fontSize": 14, "lineHeight": 20, "fontWeight": 400,
+          "monospace": true, "letterSpacing": 0.5, "opacity": 1, "textAlign": "left",
+          "padding": { "top": 6, "right": 8, "bottom": 6, "left": 8 }
+        },
+        "textArea": {
+          "showLineNumbers": true, "wordWrap": true, "gutterWidth": 24,
+          "lineNumberBgColor": { "r": 235, "g": 235, "b": 235, "a": 255 },
+          "lineNumberColor": { "r": 110, "g": 110, "b": 110, "a": 255 },
+          "currentLineHighlight": true
+        }
+      },
+      {
+        "id": "plainTa", "kind": "textArea", "text": "über €100",
+        "rect": { "x": 0, "y": 140, "w": 260, "h": 120 },
+        "style": {
+          "bgColor": { "r": 250, "g": 250, "b": 250, "a": 255 },
+          "borderColor": { "r": 120, "g": 120, "b": 120, "a": 255 },
+          "textColor": { "r": 16, "g": 16, "b": 16, "a": 255 },
+          "selectionColor": { "r": 70, "g": 110, "b": 230, "a": 110 },
+          "borderWidth": 1, "radius": 4, "fontSize": 14, "lineHeight": 20, "fontWeight": 400,
+          "monospace": false, "letterSpacing": 0, "opacity": 1, "textAlign": "left",
+          "padding": { "top": 6, "right": 8, "bottom": 6, "left": 8 }
+        },
+        "textArea": {
+          "showLineNumbers": false, "wordWrap": true, "gutterWidth": 0,
+          "lineNumberBgColor": { "r": 235, "g": 235, "b": 235, "a": 255 },
+          "lineNumberColor": { "r": 110, "g": 110, "b": 110, "a": 255 },
+          "currentLineHighlight": false
+        }
+      }
+    ],
+    "textareaExpectedBand": {
+      "rect": { "x": 32, "y": 8, "w": 220, "h": 16 },
+      "fillColor": { "r": 70, "g": 110, "b": 230, "a": 39 }
+    },
+    "textareaScenarios": [
+      { "name": "highlight_focused", "focusedId": "hlTa", "expectedBands": 1 },
+      { "name": "plain_focused_no_band", "focusedId": "plainTa", "expectedBands": 0 },
+      { "name": "none_focused_no_band", "focusedId": "", "expectedBands": 0 }
+    ],
+    "textareaTextStyles": [
+      { "id": "hlTa", "texts": ["ação", "coração"], "monospace": true, "letterSpacing": 0.5 },
+      { "id": "plainTa", "texts": ["über €100"], "monospace": false, "letterSpacing": 0 }
+    ],
+    "readOnlyCases": [
+      {
+        "name": "select_copy_then_type_blocked",
+        "initialText": "ação €100",
+        "steps": [
+          { "name": "select_all", "keyAction": "selectAll", "textInput": "", "expectedText": "ação €100", "expectedCaretRuneIdx": 9, "expectedSelectionAnchor": 0, "expectedClipboard": "", "expectedEvents": [] },
+          { "name": "copy", "keyAction": "copy", "textInput": "", "expectedText": "ação €100", "expectedCaretRuneIdx": 9, "expectedSelectionAnchor": 0, "expectedClipboard": "ação €100", "expectedEvents": [] },
+          { "name": "type_blocked", "keyAction": "none", "textInput": "xyz", "expectedText": "ação €100", "expectedCaretRuneIdx": 9, "expectedSelectionAnchor": 0, "expectedClipboard": "ação €100", "expectedEvents": [] }
+        ]
+      }
+    ]
   }
 }

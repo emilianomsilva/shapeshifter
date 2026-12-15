@@ -6,6 +6,9 @@ import contracts/[animation_types, draw_cmd, events, geometry, nodes, os_types]
 import core/[a11y_tree, anchor_solver, animator, bidi, draw_builder, flex_solver, i18n, ir_loader,
              multiline_text, overlay, rich_text, text_utf8, virtual_list]
 import ./mocks/mock_backends
+import ./conformance_vectors_visual
+import ./conformance_vectors_runtime
+import ./conformance_vectors_motion
 
 const
   Tol = 0.01'f32
@@ -78,6 +81,7 @@ proc runPhase7VisualsV2Suite*() =
   case c11.kind
   of cmdRect: doAssert near(c11.radius, jF(a["scrollbarThumbRadius"]))
   of cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdPath, cmdLayerPush, cmdLayerPop: doAssert false
+  runPhase7Adr015Vectors(suite)
   echo "  phase7_visuals_v2 passed"
 
 proc runPhase8MotionAndOverlayV2Suite*() =
@@ -156,6 +160,7 @@ proc runPhase8MotionAndOverlayV2Suite*() =
   doAssert outRes.consumedClick
   doAssert not overlays.isOverlayOpen("settingsModal")
   doAssert ovInput.focusedId == "bgBtn"
+  runPhase8VectorExtensions(suite)
   echo "  phase8_animation_and_overlay_v2 passed"
 
 proc runPhase9TypographyBidiV2Suite*() =
@@ -214,6 +219,7 @@ proc runPhase9TypographyBidiV2Suite*() =
   doAssert not screen.nodes[1].text.endsWith("\n")
   processTextAreaInput(screen.nodes[1], taState, TextInputEvent(keyAction: kaRedo, ctrlDown: true), clipOps, measure, evs)
   doAssert screen.nodes[1].text.endsWith("\n")
+  runPhase9Adr016Vectors(suite)
   echo "  phase9_typography_bidi_v2 passed"
 
 proc findNode(screen: ScreenIR; id: string): InteractiveNode =
@@ -310,4 +316,5 @@ proc runA11yAndOsV2Suite*() =
   inp.mouseJustPressed = false; inp.mouseY = jF(sdc["dragEndY"])
   updateVirtualList(scr.nodes[3], inp, evs)
   doAssert scr.nodes[3].list.scrollY >= jF(sdc["minExpectedScrollY"])
+  runA11yOsVectorExtensions(suite)
   echo "  a11y_and_os_v2 passed"

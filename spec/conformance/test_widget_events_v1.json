@@ -28,5 +28,1186 @@
         { "do": "expectFired", "labels": ["second"] }
       ]
     }
-  ]
+  ],
+  "gestureCases":   [
+    {
+      "name": "tap_then_double_tap",
+      "steps": [
+        {
+          "hitId": "btnB",
+          "x": 50,
+          "y": 50,
+          "prevX": 50,
+          "prevY": 50,
+          "down": true,
+          "justPressed": true,
+          "dt": 0.016,
+          "expectedEvents": []
+        },
+        {
+          "hitId": "btnB",
+          "x": 50,
+          "y": 50,
+          "prevX": 50,
+          "prevY": 50,
+          "justReleased": true,
+          "dt": 0.016,
+          "expectedEvents": [
+            {
+              "kind": "tap",
+              "targetId": "btnB"
+            }
+          ]
+        },
+        {
+          "hitId": "btnB",
+          "x": 50,
+          "y": 50,
+          "prevX": 50,
+          "prevY": 50,
+          "down": true,
+          "justPressed": true,
+          "dt": 0.016,
+          "expectedEvents": []
+        },
+        {
+          "hitId": "btnB",
+          "x": 50,
+          "y": 50,
+          "prevX": 50,
+          "prevY": 50,
+          "justReleased": true,
+          "dt": 0.016,
+          "expectedEvents": [
+            {
+              "kind": "tap",
+              "targetId": "btnB"
+            },
+            {
+              "kind": "doubleTap",
+              "targetId": "btnB"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "double_tap_window_lapses",
+      "steps": [
+        {
+          "hitId": "btnB",
+          "x": 50,
+          "y": 50,
+          "prevX": 50,
+          "prevY": 50,
+          "down": true,
+          "justPressed": true,
+          "dt": 0.016,
+          "expectedEvents": []
+        },
+        {
+          "hitId": "btnB",
+          "x": 50,
+          "y": 50,
+          "prevX": 50,
+          "prevY": 50,
+          "justReleased": true,
+          "dt": 0.016,
+          "expectedEvents": [
+            {
+              "kind": "tap",
+              "targetId": "btnB"
+            }
+          ]
+        },
+        {
+          "hitId": "btnB",
+          "x": 50,
+          "y": 50,
+          "prevX": 50,
+          "prevY": 50,
+          "dt": 0.2,
+          "expectedEvents": []
+        },
+        {
+          "hitId": "btnB",
+          "x": 50,
+          "y": 50,
+          "prevX": 50,
+          "prevY": 50,
+          "dt": 0.2,
+          "expectedEvents": []
+        },
+        {
+          "hitId": "btnB",
+          "x": 50,
+          "y": 50,
+          "prevX": 50,
+          "prevY": 50,
+          "down": true,
+          "justPressed": true,
+          "dt": 0.016,
+          "expectedEvents": []
+        },
+        {
+          "hitId": "btnB",
+          "x": 50,
+          "y": 50,
+          "prevX": 50,
+          "prevY": 50,
+          "justReleased": true,
+          "dt": 0.016,
+          "expectedEvents": [
+            {
+              "kind": "tap",
+              "targetId": "btnB"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "pan_slop_press_target_and_release",
+      "steps": [
+        {
+          "hitId": "panB",
+          "x": 50,
+          "y": 50,
+          "prevX": 50,
+          "prevY": 50,
+          "down": true,
+          "justPressed": true,
+          "dt": 0.016,
+          "expectedEvents": []
+        },
+        {
+          "hitId": "panB",
+          "x": 80,
+          "y": 50,
+          "prevX": 50,
+          "prevY": 50,
+          "down": true,
+          "dt": 0.016,
+          "expectedEvents": [
+            {
+              "kind": "panStart",
+              "targetId": "panB",
+              "deltaX": 30
+            },
+            {
+              "kind": "panUpdate",
+              "targetId": "panB",
+              "deltaX": 30
+            },
+            {
+              "kind": "pointerMove",
+              "targetId": "panB",
+              "deltaX": 30
+            }
+          ]
+        },
+        {
+          "hitId": "otherB",
+          "x": 95,
+          "y": 50,
+          "prevX": 80,
+          "prevY": 50,
+          "down": true,
+          "dt": 0.016,
+          "expectedEvents": [
+            {
+              "kind": "panUpdate",
+              "targetId": "panB",
+              "deltaX": 15
+            },
+            {
+              "kind": "pointerMove",
+              "targetId": "otherB",
+              "deltaX": 15
+            }
+          ]
+        },
+        {
+          "hitId": "otherB",
+          "x": 95,
+          "y": 50,
+          "prevX": 95,
+          "prevY": 50,
+          "justReleased": true,
+          "dt": 0.016,
+          "expectedEvents": [
+            {
+              "kind": "panEnd",
+              "targetId": "panB",
+              "deltaX": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "long_press_fires_once_no_tap",
+      "steps": [
+        {
+          "hitId": "lpB",
+          "x": 50,
+          "y": 50,
+          "prevX": 50,
+          "prevY": 50,
+          "down": true,
+          "justPressed": true,
+          "dt": 0.016,
+          "expectedEvents": []
+        },
+        {
+          "hitId": "lpB",
+          "x": 50,
+          "y": 50,
+          "prevX": 50,
+          "prevY": 50,
+          "down": true,
+          "dt": 0.25,
+          "expectedEvents": []
+        },
+        {
+          "hitId": "lpB",
+          "x": 50,
+          "y": 50,
+          "prevX": 50,
+          "prevY": 50,
+          "down": true,
+          "dt": 0.25,
+          "expectedEvents": [
+            {
+              "kind": "longPress",
+              "targetId": "lpB"
+            }
+          ]
+        },
+        {
+          "hitId": "lpB",
+          "x": 50,
+          "y": 50,
+          "prevX": 50,
+          "prevY": 50,
+          "down": true,
+          "dt": 0.25,
+          "expectedEvents": []
+        },
+        {
+          "hitId": "lpB",
+          "x": 50,
+          "y": 50,
+          "prevX": 50,
+          "prevY": 50,
+          "justReleased": true,
+          "dt": 0.016,
+          "expectedEvents": []
+        }
+      ]
+    },
+    {
+      "name": "pointer_cancel_resets_press",
+      "steps": [
+        {
+          "hitId": "cxB",
+          "x": 50,
+          "y": 50,
+          "prevX": 50,
+          "prevY": 50,
+          "down": true,
+          "justPressed": true,
+          "dt": 0.016,
+          "expectedEvents": []
+        },
+        {
+          "hitId": "cxB",
+          "x": 50,
+          "y": 50,
+          "prevX": 50,
+          "prevY": 50,
+          "down": true,
+          "pointerCancelled": true,
+          "dt": 0.016,
+          "expectedEvents": [
+            {
+              "kind": "pointerCancel",
+              "targetId": "cxB"
+            }
+          ]
+        },
+        {
+          "hitId": "cxB",
+          "x": 50,
+          "y": 50,
+          "prevX": 50,
+          "prevY": 50,
+          "justReleased": true,
+          "dt": 0.016,
+          "expectedEvents": []
+        }
+      ]
+    },
+    {
+      "name": "pinch_scale_and_hover_move",
+      "steps": [
+        {
+          "hitId": "pinchB",
+          "x": 0,
+          "y": 0,
+          "prevX": 0,
+          "prevY": 0,
+          "down": true,
+          "justPressed": true,
+          "dt": 0.016,
+          "expectedEvents": []
+        },
+        {
+          "hitId": "pinchB",
+          "x": 0,
+          "y": 0,
+          "prevX": 0,
+          "prevY": 0,
+          "down": true,
+          "pointerCount": 2,
+          "secondX": 100,
+          "secondY": 0,
+          "dt": 0.016,
+          "expectedEvents": []
+        },
+        {
+          "hitId": "pinchB",
+          "x": 0,
+          "y": 0,
+          "prevX": 0,
+          "prevY": 0,
+          "down": true,
+          "pointerCount": 2,
+          "secondX": 150,
+          "secondY": 0,
+          "dt": 0.016,
+          "expectedEvents": [
+            {
+              "kind": "scaleUpdate",
+              "targetId": "pinchB",
+              "scaleFactor": 1.5
+            }
+          ]
+        },
+        {
+          "hitId": "pinchB",
+          "x": 0,
+          "y": 0,
+          "prevX": 0,
+          "prevY": 0,
+          "down": true,
+          "pointerCount": 2,
+          "secondX": 150,
+          "secondY": 0,
+          "dt": 0.016,
+          "expectedEvents": []
+        }
+      ]
+    },
+    {
+      "name": "hover_pointer_move",
+      "steps": [
+        {
+          "hitId": "mvB",
+          "x": 60,
+          "y": 50,
+          "prevX": 50,
+          "prevY": 50,
+          "dt": 0.016,
+          "expectedEvents": [
+            {
+              "kind": "pointerMove",
+              "targetId": "mvB",
+              "deltaX": 10
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "arenaCases":   [
+    {
+      "name": "accept_wins_and_rejects_others",
+      "ops": [
+        {
+          "do": "add",
+          "pointer": 0,
+          "member": "tap"
+        },
+        {
+          "do": "add",
+          "pointer": 0,
+          "member": "long"
+        },
+        {
+          "do": "add",
+          "pointer": 0,
+          "member": "pan"
+        },
+        {
+          "do": "close",
+          "pointer": 0
+        },
+        {
+          "do": "accept",
+          "pointer": 0,
+          "member": "pan"
+        }
+      ],
+      "expectedAccepted": [
+        "pan"
+      ],
+      "expectedRejected": [
+        "tap",
+        "long"
+      ]
+    },
+    {
+      "name": "reject_when_closed_leaves_single_winner",
+      "ops": [
+        {
+          "do": "add",
+          "pointer": 0,
+          "member": "tap"
+        },
+        {
+          "do": "add",
+          "pointer": 0,
+          "member": "long"
+        },
+        {
+          "do": "close",
+          "pointer": 0
+        },
+        {
+          "do": "reject",
+          "pointer": 0,
+          "member": "tap"
+        }
+      ],
+      "expectedAccepted": [
+        "long"
+      ],
+      "expectedRejected": [
+        "tap"
+      ]
+    },
+    {
+      "name": "reject_before_close_waits_for_sweep",
+      "ops": [
+        {
+          "do": "add",
+          "pointer": 0,
+          "member": "a"
+        },
+        {
+          "do": "add",
+          "pointer": 0,
+          "member": "b"
+        },
+        {
+          "do": "reject",
+          "pointer": 0,
+          "member": "a"
+        },
+        {
+          "do": "close",
+          "pointer": 0
+        },
+        {
+          "do": "sweep",
+          "pointer": 0
+        }
+      ],
+      "expectedAccepted": [
+        "b"
+      ],
+      "expectedRejected": [
+        "a"
+      ]
+    },
+    {
+      "name": "hold_defers_sweep_until_release",
+      "ops": [
+        {
+          "do": "add",
+          "pointer": 0,
+          "member": "tap"
+        },
+        {
+          "do": "add",
+          "pointer": 0,
+          "member": "long"
+        },
+        {
+          "do": "add",
+          "pointer": 0,
+          "member": "pan"
+        },
+        {
+          "do": "close",
+          "pointer": 0
+        },
+        {
+          "do": "hold",
+          "pointer": 0
+        },
+        {
+          "do": "sweep",
+          "pointer": 0
+        },
+        {
+          "do": "release",
+          "pointer": 0
+        }
+      ],
+      "expectedAccepted": [
+        "tap"
+      ],
+      "expectedRejected": [
+        "long",
+        "pan"
+      ]
+    }
+  ],
+  "dispatchCases":   [
+    {
+      "name": "plain_detector_tap_fires_onTap",
+      "layout": "plain",
+      "detectorId": "gdÇ",
+      "childId": "gdChild",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 100,
+        "h": 40
+      },
+      "point": {
+        "x": 50,
+        "y": 20
+      },
+      "expectedHandled": 1,
+      "expectedTapCalls": 1,
+      "expectedGestureCalls": 0,
+      "expectedEventKinds": [
+        "tap"
+      ]
+    },
+    {
+      "name": "gesture_only_routes_tap_to_onGesture",
+      "layout": "plain",
+      "detectorId": "gdGest",
+      "childId": "gdGestChild",
+      "noTap": true,
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 100,
+        "h": 40
+      },
+      "point": {
+        "x": 50,
+        "y": 20
+      },
+      "expectedHandled": 1,
+      "expectedTapCalls": 0,
+      "expectedGestureCalls": 1,
+      "expectedEventKinds": [
+        "tap"
+      ]
+    },
+    {
+      "name": "absorb_pointer_suppresses_child_detector",
+      "layout": "absorb",
+      "detectorId": "gdAbs",
+      "absId": "absOuter",
+      "childId": "absChild",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 100,
+        "h": 40
+      },
+      "point": {
+        "x": 50,
+        "y": 20
+      },
+      "expectedHandled": 0,
+      "expectedTapCalls": 0,
+      "expectedGestureCalls": 0,
+      "expectedEventKinds": []
+    },
+    {
+      "name": "ignore_pointer_is_transparent",
+      "layout": "ignore",
+      "detectorId": "gdIgn",
+      "ignId": "ignTop",
+      "childId": "ignChild",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 100,
+        "h": 40
+      },
+      "point": {
+        "x": 50,
+        "y": 20
+      },
+      "expectedHandled": 1,
+      "expectedTapCalls": 1,
+      "expectedGestureCalls": 0,
+      "expectedEventKinds": [
+        "tap"
+      ]
+    }
+  ],
+  "routeStackCases":   [
+    {
+      "name": "push_pop_replace",
+      "initial": "home",
+      "ops": [
+        {
+          "do": "push",
+          "value": "detail"
+        },
+        {
+          "do": "push",
+          "value": ""
+        },
+        {
+          "do": "pop"
+        },
+        {
+          "do": "replace",
+          "value": "settings"
+        },
+        {
+          "do": "top"
+        },
+        {
+          "do": "pop"
+        },
+        {
+          "do": "pop"
+        }
+      ],
+      "expectedPopResults": [
+        "detail",
+        "settings",
+        ""
+      ],
+      "expectedTops": [
+        "settings"
+      ],
+      "expectedStack": []
+    },
+    {
+      "name": "empty_initial_replace",
+      "initial": "",
+      "ops": [
+        {
+          "do": "top"
+        },
+        {
+          "do": "replace",
+          "value": "first"
+        },
+        {
+          "do": "top"
+        },
+        {
+          "do": "pop"
+        }
+      ],
+      "expectedPopResults": [
+        "first"
+      ],
+      "expectedTops": [
+        "",
+        "first"
+      ],
+      "expectedStack": []
+    }
+  ],
+  "navigatorFlow":   {
+    "navigatorId": "nav1",
+    "pages": [
+      {
+        "id": "pageHome",
+        "text": "Home"
+      },
+      {
+        "id": "pageDetail",
+        "text": "Detail"
+      }
+    ],
+    "initialRoute": "pageHome",
+    "pushRoute": "pageDetail"
+  },
+  "catalogCases":   [
+    {
+      "name": "chrome_basics",
+      "widgets": [
+        {
+          "ctor": "appBar",
+          "id": "ab1",
+          "title": "Ação €100",
+          "leadingText": "Voltar",
+          "actions": [
+            "Salvar"
+          ]
+        },
+        {
+          "ctor": "navigationBar",
+          "id": "nb1",
+          "labels": [
+            "Início",
+            "Buscar"
+          ],
+          "selectedIndex": 1
+        },
+        {
+          "ctor": "navigationRail",
+          "id": "nr1",
+          "labels": [
+            "Um",
+            "Dois"
+          ],
+          "selectedIndex": 0
+        },
+        {
+          "ctor": "tabBar",
+          "id": "tabs1",
+          "labels": [
+            "A",
+            "B",
+            "C"
+          ],
+          "selectedIndex": 2
+        },
+        {
+          "ctor": "tabView",
+          "id": "tv1",
+          "selectedIndex": 1,
+          "pages": [
+            {
+              "id": "page0",
+              "text": "Zero"
+            },
+            {
+              "id": "page1",
+              "text": "Um"
+            }
+          ]
+        },
+        {
+          "ctor": "switchCtl",
+          "id": "sw1",
+          "on": false,
+          "label": "WiFi"
+        },
+        {
+          "ctor": "chip",
+          "id": "chip1",
+          "label": "Tag",
+          "selected": true
+        },
+        {
+          "ctor": "progressLinear",
+          "id": "pl1",
+          "value": 0.25
+        },
+        {
+          "ctor": "progressCircular",
+          "id": "pc1",
+          "value": 0.5
+        },
+        {
+          "ctor": "rangeSlider",
+          "id": "rs1",
+          "minValue": 0,
+          "maxValue": 100,
+          "lo": 20,
+          "hi": 80
+        },
+        {
+          "ctor": "segmented",
+          "id": "sg1",
+          "options": [
+            "Dia",
+            "Semana"
+          ],
+          "selectedIndex": 1
+        },
+        {
+          "ctor": "badge",
+          "id": "bd1",
+          "label": "3"
+        },
+        {
+          "ctor": "avatar",
+          "id": "av1",
+          "initials": "AB"
+        },
+        {
+          "ctor": "searchBar",
+          "id": "sb1",
+          "hint": "Buscar..."
+        },
+        {
+          "ctor": "card",
+          "id": "card1",
+          "childText": "Corpo"
+        },
+        {
+          "ctor": "expansionTile",
+          "id": "ex1",
+          "headerText": "Cabeçalho",
+          "bodyText": "Conteúdo",
+          "initiallyExpanded": false
+        }
+      ],
+      "checks": [
+        {
+          "id": "ab1:title",
+          "present": true,
+          "text": "Ação €100"
+        },
+        {
+          "id": "ab1Lead",
+          "present": true,
+          "kind": "nkButton"
+        },
+        {
+          "id": "nb1:tab:1",
+          "present": true,
+          "kind": "nkButton",
+          "bg": "accent",
+          "role": "tab"
+        },
+        {
+          "id": "nb1:tab:0",
+          "present": true,
+          "kind": "nkButton",
+          "bg": "bgElevated"
+        },
+        {
+          "id": "nr1:tab:0",
+          "present": true,
+          "kind": "nkButton",
+          "bg": "accent",
+          "role": "tab"
+        },
+        {
+          "id": "page1",
+          "present": true,
+          "text": "Um"
+        },
+        {
+          "id": "page0",
+          "present": false
+        },
+        {
+          "id": "sw1",
+          "present": true,
+          "kind": "nkSwitch"
+        },
+        {
+          "id": "chip1",
+          "present": true,
+          "kind": "nkButton",
+          "bg": "accent",
+          "text": "Tag"
+        },
+        {
+          "id": "pl1",
+          "present": true,
+          "kind": "nkProgress"
+        },
+        {
+          "id": "pc1",
+          "present": true,
+          "kind": "nkProgress"
+        },
+        {
+          "id": "rs1",
+          "present": true,
+          "kind": "nkSlider"
+        },
+        {
+          "id": "sg1:opt:1",
+          "present": true,
+          "kind": "nkButton",
+          "bg": "accent",
+          "role": "tab"
+        },
+        {
+          "id": "bd1",
+          "present": true,
+          "kind": "nkPanel",
+          "bg": "danger",
+          "text": "3"
+        },
+        {
+          "id": "av1",
+          "present": true,
+          "text": "AB"
+        },
+        {
+          "id": "sb1",
+          "present": true,
+          "kind": "nkTextInput",
+          "placeholder": "Buscar..."
+        },
+        {
+          "id": "card1",
+          "present": true,
+          "kind": "nkPanel",
+          "bg": "bgElevated"
+        },
+        {
+          "id": "ex1:body",
+          "present": false
+        }
+      ],
+      "retainedTabIndex": {
+        "tabs1": 2
+      },
+      "switchToggle": {
+        "id": "sw1",
+        "expectedCheckedAfterClick": true
+      },
+      "progressChecks": {
+        "pl1": 0.25,
+        "pc1": 0.5,
+        "pc1Circular": true
+      },
+      "rangeCheck": {
+        "id": "rs1",
+        "min": 20,
+        "max": 80,
+        "isRange": true
+      }
+    },
+    {
+      "name": "expansion_tile_expanded_below_header",
+      "widgets": [
+        {
+          "ctor": "expansionTile",
+          "id": "ex2",
+          "headerText": "Cabeçalho",
+          "bodyText": "Conteúdo",
+          "initiallyExpanded": true
+        }
+      ],
+      "checks": [
+        {
+          "id": "ex2:body",
+          "present": true
+        }
+      ],
+      "below": {
+        "id": "ex2:body",
+        "aboveId": "ex2:head"
+      }
+    }
+  ],
+  "pickerCase":   {
+    "datePicker": {
+      "id": "dp",
+      "year": 2024,
+      "month": 2,
+      "day": 15
+    },
+    "timePicker": {
+      "id": "tp",
+      "hour": 9,
+      "minute": 5
+    },
+    "expectedTimeValue": "09:05",
+    "expectedLeapDayId": "dp:day:29",
+    "clickDay": {
+      "id": "dp:day:15"
+    },
+    "clickMinute": {
+      "id": "tp:min:15",
+      "expectedRow": 555
+    }
+  },
+  "notifierCases":   [
+    {
+      "name": "int_always_notify_update_clear",
+      "initial": 0,
+      "ops": [
+        {
+          "do": "add",
+          "label": "a"
+        },
+        {
+          "do": "set",
+          "value": 5
+        },
+        {
+          "do": "add",
+          "label": "b"
+        },
+        {
+          "do": "set",
+          "value": 5
+        },
+        {
+          "do": "update",
+          "delta": 10
+        },
+        {
+          "do": "clear"
+        },
+        {
+          "do": "set",
+          "value": 99
+        }
+      ],
+      "expectedValue": 99,
+      "expectedListenerCount": 0,
+      "expectedSeen": {
+        "a": [
+          5,
+          5,
+          15
+        ],
+        "b": [
+          5,
+          15
+        ]
+      }
+    },
+    {
+      "name": "string_utf8_always_notify",
+      "initial": "a",
+      "string": true,
+      "ops": [
+        {
+          "do": "add",
+          "label": "s"
+        },
+        {
+          "do": "setString",
+          "value": "ação €100 日本語"
+        },
+        {
+          "do": "setString",
+          "value": "coração"
+        }
+      ],
+      "expectedValue": "coração",
+      "expectedListenerCount": 1,
+      "expectedSeenString": {
+        "s": [
+          "ação €100 日本語",
+          "coração"
+        ]
+      }
+    }
+  ],
+  "snapshotCases":   {
+    "hostCases": [
+      {
+        "kind": 0,
+        "expectedChild": "snapLoad"
+      },
+      {
+        "kind": 1,
+        "expectedChild": "snapData"
+      },
+      {
+        "kind": 2,
+        "expectedChild": "snapErr"
+      },
+      {
+        "kind": 9,
+        "expectedChild": "snapLoad"
+      }
+    ],
+    "stringCases": [
+      {
+        "kind": "loading",
+        "expectedSnapKind": 0,
+        "expectedChildId": "snapS:loadingrow",
+        "expectedText": "Loading...",
+        "textNodeId": "snapS:loading"
+      },
+      {
+        "kind": "data",
+        "data": "Payload ação",
+        "expectedSnapKind": 1,
+        "expectedChildId": "snapS:data",
+        "expectedText": "Payload ação",
+        "textNodeId": "snapS:data"
+      },
+      {
+        "kind": "error",
+        "error": "falha 日本語",
+        "expectedSnapKind": 2,
+        "expectedChildId": "snapS:error",
+        "expectedText": "falha 日本語",
+        "textNodeId": "snapS:error",
+        "expectedDanger": true
+      }
+    ]
+  },
+  "semanticsWidgetCase":   {
+    "tree": [
+      {
+        "kind": "semantics",
+        "id": "semWrap",
+        "label": "Salvar ação",
+        "hint": "dica 日本語",
+        "value": "€100",
+        "child": {
+          "id": "semBtn",
+          "kind": "button",
+          "text": "Save"
+        }
+      },
+      {
+        "kind": "mergeSemantics",
+        "id": "merge1",
+        "label": "Grupo 日本語",
+        "children": [
+          {
+            "id": "mTxt",
+            "kind": "text",
+            "text": "Dentro"
+          },
+          {
+            "id": "mBtn",
+            "kind": "button",
+            "text": "Go"
+          }
+        ]
+      },
+      {
+        "kind": "excludeSemantics",
+        "id": "exWrap",
+        "child": {
+          "id": "exBtn",
+          "kind": "button",
+          "text": "Hidden"
+        }
+      }
+    ],
+    "expected": {
+      "semBtnLabel": "Salvar ação",
+      "semBtnHint": "dica 日本語",
+      "semBtnValue": "€100",
+      "mergeLabel": "Grupo 日本語",
+      "excludedNodeId": "exBtn",
+      "excludedPresentInTree": false
+    }
+  }
 }

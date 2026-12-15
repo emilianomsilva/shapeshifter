@@ -196,5 +196,243 @@
     "scrollbarTrackX": 327.0,
     "scrollbarTrackW": 10.0,
     "scrollbarThumbRadius": 5.0
+  },
+  "adr015": {
+    "description": "ADR-015 visual/draw contract vectors: Bezier flattening, stroke caps/joins, path/layer contract fields, multi-shadow + exterior outline, rotation AABB transforms, BoxFit srcRect, glyph fontRole + letterSpacing, rounded clip popup masks.",
+    "flattenCases": [
+      { "name": "quad_parabola", "opKind": 1, "points": [0, 0, 0.5, 1, 1, 0], "closed": false, "expectedCount": 34, "first": [0, 0], "last": [1, 0], "midIndex": 16, "mid": [0.5, 0.5] },
+      { "name": "cubic_arch", "opKind": 2, "points": [0, 0, 0, 1, 1, 1, 1, 0], "closed": false, "expectedCount": 50, "first": [0, 0], "last": [1, 0], "midIndex": 24, "mid": [0.5, 0.75] },
+      { "name": "arc_semicircle", "opKind": 3, "points": [0.5, 0.5, 0.5, 0.5, 0, 180], "closed": false, "expectedCount": 66, "first": [1, 0.5], "last": [0, 0.5], "midIndex": 32, "mid": [0.5, 1] },
+      { "name": "polyline_passthrough", "opKind": 0, "points": [0.1, 0.2, 0.3, 0.4], "closed": true, "expectedCount": 4, "first": [0.1, 0.2], "last": [0.3, 0.4] },
+      { "name": "quad_degenerate_empty", "opKind": 1, "points": [0, 0], "closed": false, "expectedCount": 0 }
+    ],
+    "capJoinCases": [
+      { "kind": "cap", "input": 0, "expected": "butt" },
+      { "kind": "cap", "input": 1, "expected": "round" },
+      { "kind": "cap", "input": 2, "expected": "square" },
+      { "kind": "cap", "input": 7, "expected": "butt" },
+      { "kind": "join", "input": 0, "expected": "miter" },
+      { "kind": "join", "input": 1, "expected": "round" },
+      { "kind": "join", "input": 2, "expected": "bevel" },
+      { "kind": "join", "input": 9, "expected": "miter" }
+    ],
+    "pathContract": {
+      "dashArray": [4.0, 2.0, 1.0],
+      "fillRuleOrdinal": 1,
+      "strokeCapOrdinal": 1,
+      "strokeJoinOrdinal": 2
+    },
+    "layerContract": {
+      "rect": { "x": 10, "y": 20, "w": 120, "h": 80 },
+      "opacity": 0.6,
+      "backdropBlur": 8.0,
+      "radii": { "topLeft": 4, "topRight": 8, "bottomRight": 12, "bottomLeft": 16 }
+    },
+    "styleEmissionCases": [
+      {
+        "name": "multi_shadow_outline_opacity",
+        "nodes": [{
+          "id": "focusCard", "kind": "panel", "text": "",
+          "rect": { "x": 40, "y": 40, "w": 200, "h": 100 },
+          "style": {
+            "bgColor": { "r": 20, "g": 30, "b": 40, "a": 255 },
+            "borderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+            "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 },
+            "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+            "borderWidth": 0, "radius": 12, "fontSize": 14, "lineHeight": 20, "fontWeight": 500,
+            "opacity": 0.5, "textAlign": "left",
+            "padding": { "top": 0, "right": 0, "bottom": 0, "left": 0 },
+            "radii": { "topLeft": 12, "topRight": 6, "bottomRight": 12, "bottomLeft": 6 },
+            "shadows": [
+              { "offsetX": 0, "offsetY": 2, "blurRadius": 8, "spreadRadius": 0, "color": { "r": 0, "g": 0, "b": 0, "a": 100 }, "inset": false },
+              { "offsetX": 1, "offsetY": 4, "blurRadius": 20, "spreadRadius": 1, "color": { "r": 0, "g": 0, "b": 0, "a": 120 }, "inset": false }
+            ],
+            "outlineColor": { "r": 59, "g": 130, "b": 246, "a": 255 },
+            "outlineWidth": 2, "outlineOffset": 3
+          }
+        }],
+        "expectedCommands": ["shadow", "shadow", "rect", "rect"],
+        "expectedShadows": [
+          { "index": 0, "rect": { "x": 40, "y": 40, "w": 200, "h": 100 }, "offsetX": 0, "offsetY": 2, "blurRadius": 8, "spreadRadius": 0, "alpha": 50 },
+          { "index": 1, "rect": { "x": 40, "y": 40, "w": 200, "h": 100 }, "offsetX": 1, "offsetY": 4, "blurRadius": 20, "spreadRadius": 1, "alpha": 60 }
+        ],
+        "expectedOutline": {
+          "index": 2,
+          "rect": { "x": 35, "y": 35, "w": 210, "h": 110 },
+          "borderWidth": 2, "radius": 17,
+          "radii": { "topLeft": 17, "topRight": 11, "bottomRight": 17, "bottomLeft": 11 },
+          "color": { "r": 59, "g": 130, "b": 246, "a": 128 },
+          "hasRadii": true, "hasEdgeBorders": true
+        },
+        "expectedRects": [
+          { "index": 3, "rect": { "x": 40, "y": 40, "w": 200, "h": 100 }, "fillColor": { "r": 20, "g": 30, "b": 40, "a": 128 }, "borderWidth": 0, "radius": 12, "hasRadii": true }
+        ]
+      },
+      {
+        "name": "rotation_transform_aabb",
+        "nodes": [{
+          "id": "rotCard", "kind": "panel", "text": "",
+          "rect": { "x": 300, "y": 40, "w": 100, "h": 40 },
+          "style": {
+            "bgColor": { "r": 37, "g": 99, "b": 235, "a": 255 },
+            "borderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+            "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 },
+            "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+            "borderWidth": 0, "radius": 6, "fontSize": 14, "lineHeight": 20, "fontWeight": 500,
+            "opacity": 1, "textAlign": "left",
+            "padding": { "top": 0, "right": 0, "bottom": 0, "left": 0 },
+            "transform": { "translateX": 0, "translateY": 0, "scaleX": 1, "scaleY": 1, "rotationRad": 1.5707964, "originX": 0, "originY": 0 }
+          }
+        }],
+        "expectedCommands": ["rect"],
+        "expectedRects": [
+          { "index": 0, "rect": { "x": 330, "y": 10, "w": 40, "h": 100 }, "fillColor": { "r": 37, "g": 99, "b": 235, "a": 255 }, "borderWidth": 0, "radius": 6, "hasRadii": false }
+        ]
+      },
+      {
+        "name": "glyph_font_role_and_letter_spacing",
+        "nodes": [
+          {
+            "id": "iconGlyph", "kind": "icon", "text": "",
+            "rect": { "x": 40, "y": 300, "w": 24, "h": 24 },
+            "style": {
+              "bgColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+              "borderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+              "textColor": { "r": 237, "g": 242, "b": 247, "a": 255 },
+              "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+              "borderWidth": 0, "radius": 0, "fontSize": 14, "lineHeight": 20, "fontWeight": 400,
+              "opacity": 1, "textAlign": "left",
+              "padding": { "top": 0, "right": 0, "bottom": 0, "left": 0 }
+            },
+            "icon": { "kind": "ikSettings", "source": "iksGlyph", "codepoint": 59155, "fontRole": 1, "useCurrentColor": true }
+          },
+          {
+            "id": "spacingBtn", "kind": "button", "text": "Ação",
+            "rect": { "x": 80, "y": 300, "w": 160, "h": 40 },
+            "style": {
+              "bgColor": { "r": 37, "g": 99, "b": 235, "a": 255 },
+              "borderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+              "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 },
+              "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+              "borderWidth": 0, "radius": 6, "fontSize": 14, "lineHeight": 20, "fontWeight": 500,
+              "letterSpacing": 2, "monospace": false, "opacity": 1, "textAlign": "left",
+              "padding": { "top": 0, "right": 12, "bottom": 0, "left": 12 }
+            }
+          }
+        ],
+        "expectedCommands": ["text", "rect", "text"],
+        "expectedTexts": [
+          { "index": 0, "text": "\uE713", "x": 45.88, "y": 300, "lineHeight": 24, "fontSize": 20.4, "fontWeight": 400, "letterSpacing": 0, "fontRole": 1, "monospace": false, "color": { "r": 237, "g": 242, "b": 247, "a": 255 } },
+          { "index": 2, "text": "Ação", "x": 92, "y": 310, "lineHeight": 20, "fontSize": 14, "fontWeight": 500, "letterSpacing": 2, "fontRole": 0, "monospace": false, "color": { "r": 255, "g": 255, "b": 255, "a": 255 } }
+        ],
+        "expectedRects": [
+          { "index": 1, "rect": { "x": 80, "y": 300, "w": 160, "h": 40 }, "fillColor": { "r": 37, "g": 99, "b": 235, "a": 255 }, "borderWidth": 0, "radius": 6, "hasRadii": false }
+        ]
+      },
+      {
+        "name": "path_ops_caps_joins",
+        "nodes": [{
+          "id": "bezPanel", "kind": "panel", "text": "",
+          "rect": { "x": 10, "y": 20, "w": 100, "h": 50 },
+          "style": {
+            "bgColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+            "borderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+            "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 },
+            "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+            "borderWidth": 0, "radius": 0, "fontSize": 14, "lineHeight": 20, "fontWeight": 400,
+            "opacity": 1, "textAlign": "left",
+            "padding": { "top": 0, "right": 0, "bottom": 0, "left": 0 }
+          },
+          "svgPaths": [
+            {
+              "opKind": "quad", "points": [0, 0, 0.5, 1, 1, 0], "closed": false,
+              "fillColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+              "strokeColor": { "r": 255, "g": 255, "b": 255, "a": 255 },
+              "strokeWidth": 2, "strokeCap": "round", "strokeJoin": "bevel"
+            },
+            {
+              "opKind": "arc", "points": [0.5, 0.5, 0.5, 0.5, 0, 180], "closed": false,
+              "fillColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+              "strokeColor": { "r": 220, "g": 38, "b": 38, "a": 255 },
+              "strokeWidth": 1, "strokeCap": "square", "strokeJoin": "miter"
+            }
+          ]
+        }],
+        "expectedCommands": ["path", "path"],
+        "expectedPaths": [
+          { "index": 0, "pointsLen": 34, "first": [10, 20], "midIndex": 16, "mid": [60, 45], "closed": false, "strokeWidth": 2, "cap": "round", "join": "bevel", "strokeColor": { "r": 255, "g": 255, "b": 255, "a": 255 } },
+          { "index": 1, "pointsLen": 66, "first": [110, 45], "midIndex": 32, "mid": [60, 70], "closed": false, "strokeWidth": 1, "cap": "square", "join": "miter", "strokeColor": { "r": 220, "g": 38, "b": 38, "a": 255 } }
+        ]
+      },
+      {
+        "name": "image_fit_cover_src_rect",
+        "images": [
+          { "id": "wide", "mimeType": "image/png", "dataBase64": "", "width": 400, "height": 200 }
+        ],
+        "nodes": [{
+          "id": "imgCover", "kind": "panel", "text": "",
+          "imageId": "wide", "fit": "cover",
+          "rect": { "x": 10, "y": 20, "w": 100, "h": 100 },
+          "style": {
+            "bgColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+            "borderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+            "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 },
+            "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+            "borderWidth": 0, "radius": 0, "fontSize": 14, "lineHeight": 20, "fontWeight": 400,
+            "opacity": 1, "textAlign": "left",
+            "padding": { "top": 0, "right": 0, "bottom": 0, "left": 0 }
+          }
+        }],
+        "expectedCommands": ["image"],
+        "expectedImages": [
+          { "index": 0, "imageId": "wide", "rect": { "x": 10, "y": 20, "w": 100, "h": 100 }, "hasSrcRect": true, "srcRect": { "x": 0.25, "y": 0, "w": 0.5, "h": 1 }, "tintWhite": true }
+        ]
+      }
+    ],
+    "imageFitCases": [
+      { "name": "fill", "dst": { "x": 10, "y": 20, "w": 100, "h": 100 }, "srcW": 400, "srcH": 200, "fit": "fill", "expectedRect": { "x": 10, "y": 20, "w": 100, "h": 100 }, "expectedSrcRect": { "x": 0, "y": 0, "w": 1, "h": 1 }, "expectedHasSrcRect": false },
+      { "name": "contain", "dst": { "x": 10, "y": 20, "w": 100, "h": 100 }, "srcW": 400, "srcH": 200, "fit": "contain", "expectedRect": { "x": 10, "y": 45, "w": 100, "h": 50 }, "expectedSrcRect": { "x": 0, "y": 0, "w": 1, "h": 1 }, "expectedHasSrcRect": false },
+      { "name": "cover_square_from_wide", "dst": { "x": 10, "y": 20, "w": 100, "h": 100 }, "srcW": 400, "srcH": 200, "fit": "cover", "expectedRect": { "x": 10, "y": 20, "w": 100, "h": 100 }, "expectedSrcRect": { "x": 0.25, "y": 0, "w": 0.5, "h": 1 }, "expectedHasSrcRect": true },
+      { "name": "cover_wide_from_tall", "dst": { "x": 0, "y": 0, "w": 100, "h": 200 }, "srcW": 100, "srcH": 400, "fit": "cover", "expectedRect": { "x": 0, "y": 0, "w": 100, "h": 200 }, "expectedSrcRect": { "x": 0, "y": 0.25, "w": 1, "h": 0.5 }, "expectedHasSrcRect": true },
+      { "name": "fit_width", "dst": { "x": 10, "y": 20, "w": 100, "h": 100 }, "srcW": 400, "srcH": 200, "fit": "fitWidth", "expectedRect": { "x": 10, "y": 45, "w": 100, "h": 50 }, "expectedSrcRect": { "x": 0, "y": 0, "w": 1, "h": 1 }, "expectedHasSrcRect": false },
+      { "name": "fit_height", "dst": { "x": 10, "y": 20, "w": 100, "h": 100 }, "srcW": 400, "srcH": 200, "fit": "fitHeight", "expectedRect": { "x": -40, "y": 20, "w": 200, "h": 100 }, "expectedSrcRect": { "x": 0, "y": 0, "w": 1, "h": 1 }, "expectedHasSrcRect": false },
+      { "name": "none_crops_source", "dst": { "x": 10, "y": 20, "w": 100, "h": 100 }, "srcW": 400, "srcH": 200, "fit": "none", "expectedRect": { "x": 10, "y": 20, "w": 100, "h": 100 }, "expectedSrcRect": { "x": 0.375, "y": 0.25, "w": 0.25, "h": 0.5 }, "expectedHasSrcRect": true },
+      { "name": "scale_down", "dst": { "x": 10, "y": 20, "w": 100, "h": 100 }, "srcW": 400, "srcH": 200, "fit": "scaleDown", "expectedRect": { "x": 10, "y": 45, "w": 100, "h": 50 }, "expectedSrcRect": { "x": 0, "y": 0, "w": 1, "h": 1 }, "expectedHasSrcRect": false },
+      { "name": "missing_dims_legacy_stretch", "dst": { "x": 10, "y": 20, "w": 100, "h": 100 }, "srcW": 0, "srcH": 0, "fit": "cover", "expectedRect": { "x": 10, "y": 20, "w": 100, "h": 100 }, "expectedSrcRect": { "x": 0, "y": 0, "w": 1, "h": 1 }, "expectedHasSrcRect": false }
+    ],
+    "rotationCases": [
+      { "name": "rotate90_center", "rect": { "x": 10, "y": 20, "w": 100, "h": 40 }, "transform": { "translateX": 0, "translateY": 0, "scaleX": 1, "scaleY": 1, "rotationRad": 1.5707964, "originX": 0, "originY": 0 }, "expectedRect": { "x": 40, "y": -10, "w": 40, "h": 100 } },
+      { "name": "rotate90_origin_offset", "rect": { "x": 10, "y": 20, "w": 100, "h": 40 }, "transform": { "translateX": 0, "translateY": 0, "scaleX": 1, "scaleY": 1, "rotationRad": 1.5707964, "originX": 10, "originY": -5 }, "expectedRect": { "x": 50, "y": -15, "w": 40, "h": 100 } },
+      { "name": "translate_scale", "rect": { "x": 10, "y": 20, "w": 100, "h": 40 }, "transform": { "translateX": 5, "translateY": -3, "scaleX": 2, "scaleY": 0.5, "rotationRad": 0, "originX": 0, "originY": 0 }, "expectedRect": { "x": -35, "y": 27, "w": 200, "h": 20 } }
+    ],
+    "composeCases": [
+      { "name": "scale_outer_translate_inner", "outer": { "translateX": 10, "translateY": 20, "scaleX": 2, "scaleY": 2, "rotationRad": 0, "originX": 0, "originY": 0 }, "inner": { "translateX": 3, "translateY": 4, "scaleX": 1, "scaleY": 1, "rotationRad": 0, "originX": 0, "originY": 0 }, "expectedTranslateX": 16, "expectedTranslateY": 28, "expectedScaleX": 2, "expectedScaleY": 2, "expectedRotationRad": 0 },
+      { "name": "rotate90_outer_translate_inner", "outer": { "translateX": 0, "translateY": 0, "scaleX": 1, "scaleY": 1, "rotationRad": 1.5707964, "originX": 0, "originY": 0 }, "inner": { "translateX": 1, "translateY": 0, "scaleX": 1, "scaleY": 1, "rotationRad": 0, "originX": 0, "originY": 0 }, "expectedTranslateX": 0, "expectedTranslateY": 1, "expectedScaleX": 1, "expectedScaleY": 1, "expectedRotationRad": 1.5707964 }
+    ],
+    "selectPopup": {
+      "node": {
+        "id": "selPop", "kind": "select", "text": "Ação",
+        "rect": { "x": 40, "y": 100, "w": 160, "h": 32 },
+        "style": {
+          "bgColor": { "r": 15, "g": 23, "b": 42, "a": 252 },
+          "borderColor": { "r": 59, "g": 130, "b": 246, "a": 255 },
+          "textColor": { "r": 237, "g": 242, "b": 247, "a": 255 },
+          "selectionColor": { "r": 59, "g": 130, "b": 246, "a": 110 },
+          "borderWidth": 1, "radius": 8, "fontSize": 14, "lineHeight": 20, "fontWeight": 400,
+          "opacity": 1, "textAlign": "left",
+          "padding": { "top": 6, "right": 10, "bottom": 6, "left": 10 }
+        },
+        "form": {
+          "options": ["Ação", "€100", "日本語"],
+          "selectedIndex": 1,
+          "open": true,
+          "accentColor": { "r": 37, "g": 99, "b": 235, "a": 255 }
+        }
+      },
+      "maxWinH": 700,
+      "expectedPopupRect": { "x": 40, "y": 136, "w": 160, "h": 96 },
+      "expectedClipRadius": 8,
+      "expectedTexts": ["Ação", "€100", "日本語"]
+    }
   }
 }
