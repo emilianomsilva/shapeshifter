@@ -927,5 +927,38 @@
         }
       ]
     }
-  }
+  },
+  "scrollPhysicsCases": [
+    { "name": "clamp_negative", "kind": "clamp", "offset": -5, "maxScroll": 100, "physics": "spClamping", "expected": 0 },
+    { "name": "clamp_over_max", "kind": "clamp", "offset": 150, "maxScroll": 100, "physics": "spClamping", "expected": 100 },
+    { "name": "clamp_within", "kind": "clamp", "offset": 50, "maxScroll": 100, "physics": "spClamping", "expected": 50 },
+    { "name": "bounce_negative_clamped", "kind": "clamp", "offset": -200, "maxScroll": 100, "physics": "spBouncing", "expected": -64 },
+    { "name": "bounce_over_max", "kind": "clamp", "offset": 200, "maxScroll": 100, "physics": "spBouncing", "expected": 164 },
+    { "name": "never_keeps_large", "kind": "clamp", "offset": 999, "maxScroll": 100, "physics": "spNeverScroll", "expected": 999 },
+    { "name": "wheel_up", "kind": "wheel", "offset": 100, "wheelDelta": 1, "maxScroll": 1000, "physics": "spClamping", "notchStep": 28, "expectedOffset": 72, "expectedConsumed": true },
+    { "name": "wheel_down", "kind": "wheel", "offset": 100, "wheelDelta": -1, "maxScroll": 1000, "physics": "spClamping", "notchStep": 28, "expectedOffset": 128, "expectedConsumed": true },
+    { "name": "wheel_top_not_consumed", "kind": "wheel", "offset": 0, "wheelDelta": 1, "maxScroll": 1000, "physics": "spClamping", "notchStep": 28, "expectedOffset": 0, "expectedConsumed": false },
+    { "name": "wheel_never_not_consumed", "kind": "wheel", "offset": 100, "wheelDelta": 1, "maxScroll": 1000, "physics": "spNeverScroll", "notchStep": 28, "expectedOffset": 100, "expectedConsumed": false },
+    { "name": "wheel_bounce_top", "kind": "wheel", "offset": 0, "wheelDelta": 1, "maxScroll": 1000, "physics": "spBouncing", "notchStep": 28, "expectedOffset": -28, "expectedConsumed": true },
+    { "name": "decay_zero_dt", "kind": "decay", "offset": -100, "maxScroll": 500, "dt": 0, "expected": -100 },
+    { "name": "decay_negative_step", "kind": "decay", "offset": -100, "maxScroll": 500, "dt": 0.016, "expected": -84 },
+    { "name": "decay_over_max", "kind": "decay", "offset": 600, "maxScroll": 500, "dt": 0.016, "expected": 584 },
+    { "name": "decay_in_range_unchanged", "kind": "decay", "offset": 250, "maxScroll": 500, "dt": 0.016, "expected": 250 }
+  ],
+  "scrollContextCases": [
+    {
+      "name": "wheel_over_child_scrolls_ancestor_viewport",
+      "nodes": [
+        { "id": "vpCtx", "kind": "viewport", "rect": { "x": 0, "y": 0, "w": 300, "h": 100 }, "viewport": { "rowHeight": 20, "rowPaddingX": 8 }, "list": { "itemCount": 100, "selectedIndex": -1 } },
+        { "id": "kidBtn", "kind": "button", "parentId": "vpCtx", "rect": { "x": 10, "y": 10, "w": 80, "h": 30 }, "text": "Kid" }
+      ],
+      "viewportIndex": 0,
+      "hoveredId": "kidBtn",
+      "mouseX": 15,
+      "mouseY": 15,
+      "wheelDeltaY": -1,
+      "dt": 0,
+      "minExpectedScrollY": 50
+    }
+  ]
 }

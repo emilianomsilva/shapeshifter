@@ -8,7 +8,7 @@ import contracts/[draw_cmd, events, geometry, nodes, style]
 import core/[anchor_solver, draw_builder, i18n, interaction, ir_loader, text_input, virtual_list]
 import extractor/anchor_infer
 import ./mocks/mock_backends
-import ./[conformance_v2, conformance_v2_p12, conformance_v2_p13, conformance_v2_widgets, conformance_golden]
+import ./[conformance_v2, conformance_v2_p12, conformance_v2_p13, conformance_v2_widgets, conformance_golden, conformance_vectors_motion, conformance_vectors_widgets, conformance_vectors_catalog]
 
 const
   FloatTol = 0.01'f32
@@ -357,6 +357,7 @@ proc runVirtualListAndDrawSuite() =
       doAssert ec["kind"].getStr() == "layerPush", ctx
     of cmdLayerPop:
       doAssert ec["kind"].getStr() == "layerPop", ctx
+  runVirtualListVectorExtensions(suite)
   echo "  virtual_list_and_draw_v1 passed"
 
 proc main() =
@@ -375,9 +376,13 @@ proc main() =
   inc suiteCount; runPhase12ReactiveV2Suite()
   inc suiteCount; runPhase13TablesFormsV2Suite()
   inc suiteCount; runWidgetLayoutV1Suite()
+  runWidgetLayoutVectorExtensions(parseJson(readFile("spec/conformance/test_widget_layout_v1.json")))
   inc suiteCount; runWidgetReconcilerV1Suite()
   inc suiteCount; runWidgetFormsV1Suite()
   inc suiteCount; runWidgetEventsV1Suite()
+  let widgetEventsDoc = parseJson(readFile("spec/conformance/test_widget_events_v1.json"))
+  runWidgetEventsVectorExtensions(widgetEventsDoc)
+  runCatalogVectorExtensions(widgetEventsDoc)
   inc suiteCount; runWidgetWrapV1Suite()
   inc suiteCount; runGoldenPixelsV1Suite()
   echo "ALL " & $suiteCount & " CONFORMANCE SUITES PASSED 100%."

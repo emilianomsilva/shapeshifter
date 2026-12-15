@@ -89,5 +89,153 @@
     "dragStartY": 118,
     "dragEndY": 280,
     "minExpectedScrollY": 1800
+  },
+  "extensions": {
+    "description": "STEP-14 a11y roles/semantics/activation/focus groups + ADR-017 OS appearance/popup/input contract vectors.",
+    "roleCases": [
+      { "label": "window", "kind": "panel", "expected": "window" },
+      { "label": "group", "kind": "panel", "expected": "group" },
+      { "label": "button", "kind": "button", "expected": "button" },
+      { "label": "textbox", "kind": "textInput", "expected": "textbox" },
+      { "label": "list", "kind": "viewport", "expected": "list" },
+      { "label": "listitem", "kind": "panel", "expected": "listitem" },
+      { "label": "dialog", "kind": "panel", "expected": "dialog" },
+      { "label": "link", "kind": "panel", "expected": "link" },
+      { "label": "heading", "kind": "panel", "expected": "heading" },
+      { "label": "slider", "kind": "slider", "expected": "slider" },
+      { "label": "switch", "kind": "switch", "expected": "switch" },
+      { "label": "progressbar", "kind": "progress", "expected": "progressbar" },
+      { "label": "tab", "kind": "button", "expected": "tab" },
+      { "label": "image", "kind": "icon", "expected": "image" },
+      { "kind": "panel", "expected": "group" },
+      { "kind": "button", "expected": "button" },
+      { "kind": "textInput", "expected": "textbox" },
+      { "kind": "textArea", "expected": "textbox" },
+      { "kind": "viewport", "expected": "list" },
+      { "kind": "table", "expected": "list" },
+      { "kind": "checkbox", "expected": "button" },
+      { "kind": "radio", "expected": "button" },
+      { "kind": "select", "expected": "button" },
+      { "kind": "slider", "expected": "slider" },
+      { "kind": "switch", "expected": "switch" },
+      { "kind": "progress", "expected": "progressbar" },
+      { "kind": "icon", "expected": "image" },
+      { "kind": "document", "expected": "group" },
+      { "kind": "richText", "expected": "group" },
+      { "kind": "richText", "href": true, "expected": "link" },
+      { "kind": "panel", "overlay": { "kind": "modal" }, "expected": "dialog" },
+      { "kind": "panel", "overlay": { "kind": "drawer" }, "expected": "dialog" },
+      { "kind": "panel", "overlay": { "kind": "popover" }, "expected": "group" },
+      { "kind": "panel", "overlay": { "kind": "tooltip" }, "expected": "group" },
+      { "label": "bogus", "kind": "button", "expected": "button" }
+    ],
+    "semanticsCase": {
+      "nodes": [
+        { "id": "btnA", "kind": "button", "text": "Save ação", "a11yLabel": "Salvar ação", "a11yHint": "dica 日本語", "a11yValue": "€100", "rect": { "x": 0, "y": 0, "w": 120, "h": 32 } },
+        { "id": "exWrap", "kind": "panel", "excludeSemantics": true, "rect": { "x": 0, "y": 40, "w": 120, "h": 60 } },
+        { "id": "exChild", "kind": "button", "parentId": "exWrap", "text": "Hidden", "rect": { "x": 0, "y": 50, "w": 100, "h": 30 } },
+        { "id": "imgNode", "kind": "icon", "a11yLabel": "Foto", "rect": { "x": 140, "y": 0, "w": 24, "h": 24 }, "icon": { "kind": "ikSearch", "source": "iksVector", "viewBoxW": 24, "viewBoxH": 24 } },
+        { "id": "richLink", "kind": "richText", "text": "", "spans": [{ "text": "docs", "href": "https://shapeshifter.dev/docs" }], "rect": { "x": 0, "y": 110, "w": 200, "h": 24 } },
+        { "id": "richPlain", "kind": "richText", "text": "", "spans": [{ "text": "plain text" }], "rect": { "x": 0, "y": 140, "w": 200, "h": 24 } }
+      ],
+      "expectedRoles": { "btnA": "button", "imgNode": "image", "richLink": "link", "richPlain": "group" },
+      "expectedNames": { "btnA": "Salvar ação", "imgNode": "Foto", "richLink": "docs" },
+      "expectedHints": { "btnA": "dica 日本語" },
+      "expectedValues": { "btnA": "€100" },
+      "excludedIds": ["exWrap", "exChild"],
+      "describeFocused": { "focusedId": "btnA", "expected": "Salvar ação, button: €100, dica 日本語" }
+    },
+    "activationCase": {
+      "nodes": [
+        { "id": "swA", "kind": "switch", "text": "WiFi ação", "rect": { "x": 0, "y": 0, "w": 120, "h": 28 }, "form": { "checked": true } },
+        { "id": "btnB", "kind": "button", "text": "Go", "rect": { "x": 0, "y": 40, "w": 80, "h": 30 } },
+        { "id": "linkC", "kind": "panel", "text": "Docs", "a11yRole": "link", "rect": { "x": 0, "y": 80, "w": 80, "h": 30 } },
+        { "id": "sldD", "kind": "slider", "text": "Volume", "rect": { "x": 0, "y": 120, "w": 200, "h": 28 }, "form": { "sliderMin": 0, "sliderMax": 100, "sliderStep": 10, "sliderValue": 50 } },
+        { "id": "listE", "kind": "viewport", "rect": { "x": 0, "y": 160, "w": 200, "h": 80 }, "viewport": { "rowHeight": 20 }, "list": { "itemCount": 10, "scrollY": 0, "selectedIndex": -1 } },
+        { "id": "tabF", "kind": "button", "text": "Tab", "a11yRole": "tab", "rect": { "x": 0, "y": 250, "w": 80, "h": 30 } },
+        { "id": "btnDis", "kind": "button", "text": "Disabled", "disabled": true, "rect": { "x": 0, "y": 290, "w": 100, "h": 30 } }
+      ],
+      "steps": [
+        { "name": "switch_enter_click_then_forms_toggle", "focusedId": "swA", "keyAction": "enter", "textInput": "", "applyForms": true, "expectedHandled": true, "expectedEvents": [{ "kind": "click", "targetId": "swA", "rowIndex": -1 }, { "kind": "change", "targetId": "swA", "rowIndex": 0 }], "expectedChecked": { "swA": false } },
+        { "name": "button_space_click", "focusedId": "btnB", "keyAction": "none", "textInput": " ", "expectedHandled": true, "expectedEvents": [{ "kind": "click", "targetId": "btnB", "rowIndex": -1 }] },
+        { "name": "link_enter_click", "focusedId": "linkC", "keyAction": "enter", "textInput": "", "expectedHandled": true, "expectedEvents": [{ "kind": "click", "targetId": "linkC", "rowIndex": -1 }] },
+        { "name": "tab_enter_click", "focusedId": "tabF", "keyAction": "enter", "textInput": "", "expectedHandled": true, "expectedEvents": [{ "kind": "click", "targetId": "tabF", "rowIndex": -1 }] },
+        { "name": "slider_right_quantized", "focusedId": "sldD", "keyAction": "right", "textInput": "", "expectedHandled": true, "expectedEvents": [{ "kind": "change", "targetId": "sldD", "rowIndex": 600 }], "expectedSliderValue": 60 },
+        { "name": "list_down_from_none", "focusedId": "listE", "keyAction": "down", "textInput": "", "expectedHandled": true, "expectedEvents": [{ "kind": "listSelect", "targetId": "listE", "rowIndex": 0 }], "expectedSelectedIndex": 0 },
+        { "name": "list_up_from_bottom_scrolls", "focusedId": "listE", "keyAction": "up", "textInput": "", "initialSelectedIndex": 9, "expectedHandled": true, "expectedEvents": [{ "kind": "listSelect", "targetId": "listE", "rowIndex": 8 }], "expectedSelectedIndex": 8, "expectedScrollY": 100 },
+        { "name": "disabled_button_noop", "focusedId": "btnDis", "keyAction": "enter", "textInput": "", "expectedHandled": false, "expectedEvents": [] }
+      ]
+    },
+    "focusGroupCase": {
+      "nodes": [
+        { "id": "fgRoot", "kind": "panel", "rect": { "x": 0, "y": 0, "w": 300, "h": 200 } },
+        { "id": "a1", "kind": "button", "parentId": "fgRoot", "focusGroup": "g1", "text": "A1", "rect": { "x": 0, "y": 0, "w": 80, "h": 30 } },
+        { "id": "a2", "kind": "button", "parentId": "fgRoot", "focusGroup": "g1", "text": "A2", "rect": { "x": 0, "y": 40, "w": 80, "h": 30 } },
+        { "id": "b1", "kind": "button", "parentId": "fgRoot", "focusGroup": "g2", "text": "B1", "rect": { "x": 0, "y": 80, "w": 80, "h": 30 } },
+        { "id": "skip1", "kind": "button", "parentId": "fgRoot", "skipFocus": true, "text": "Skip", "rect": { "x": 0, "y": 120, "w": 80, "h": 30 } },
+        { "id": "exWrap", "kind": "panel", "parentId": "fgRoot", "excludeSemantics": true, "rect": { "x": 0, "y": 150, "w": 80, "h": 30 } },
+        { "id": "exBtn", "kind": "button", "parentId": "exWrap", "text": "Excluded", "rect": { "x": 0, "y": 150, "w": 80, "h": 30 } }
+      ],
+      "startFocus": "a1",
+      "steps": [
+        { "backwards": false, "expectedId": "a2" },
+        { "backwards": false, "expectedId": "a1" },
+        { "backwards": true, "expectedId": "a2" },
+        { "backwards": false, "expectedId": "a1" }
+      ]
+    },
+    "osAppearanceCase": {
+      "node": {
+        "id": "osBtn", "kind": "button", "text": "",
+        "rect": { "x": 20, "y": 20, "w": 120, "h": 40 },
+        "style": {
+          "bgColor": { "r": 10, "g": 20, "b": 30, "a": 255 },
+          "borderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 },
+          "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "borderWidth": 0, "radius": 6, "fontSize": 14, "lineHeight": 18, "fontWeight": 500,
+          "opacity": 1, "textAlign": "center",
+          "padding": { "top": 0, "right": 0, "bottom": 0, "left": 0 }
+        },
+        "styleHover": {
+          "bgColor": { "r": 200, "g": 100, "b": 50, "a": 255 },
+          "borderColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "textColor": { "r": 255, "g": 255, "b": 255, "a": 255 },
+          "selectionColor": { "r": 0, "g": 0, "b": 0, "a": 0 },
+          "borderWidth": 0, "radius": 6, "fontSize": 14, "lineHeight": 18, "fontWeight": 500,
+          "opacity": 0.5, "textAlign": "center",
+          "padding": { "top": 0, "right": 0, "bottom": 0, "left": 0 }
+        },
+        "transitions": [
+          { "property": "all", "durationSec": 0.2, "delaySec": 0, "timing": { "x1": 0, "y1": 0, "x2": 1, "y2": 1 } }
+        ]
+      },
+      "dt": 0.1,
+      "expectedMidR": 105,
+      "expectedMidOpacity": 0.75,
+      "expectedReducedSnapR": 200,
+      "expectedReducedSnapOpacity": 0.5
+    },
+    "nativePopupCases": [
+      { "name": "top_left_offset", "anchorRect": { "x": 100, "y": 50, "w": 50, "h": 30 }, "width": 200, "height": 120, "anchor": "paTopLeft", "offsetX": 4, "offsetY": 2, "expectedX": 104, "expectedY": 52 },
+      { "name": "bottom_left", "anchorRect": { "x": 100, "y": 50, "w": 50, "h": 30 }, "width": 200, "height": 120, "anchor": "paBottomLeft", "offsetX": 0, "offsetY": 0, "expectedX": 100, "expectedY": 80 },
+      { "name": "top_right_aligns_right_edge", "anchorRect": { "x": 100, "y": 50, "w": 50, "h": 30 }, "width": 200, "height": 120, "anchor": "paTopRight", "offsetX": 0, "offsetY": 0, "expectedX": -50, "expectedY": 50 },
+      { "name": "bottom_right_offset", "anchorRect": { "x": 100, "y": 50, "w": 50, "h": 30 }, "width": 200, "height": 120, "anchor": "paBottomRight", "offsetX": 4, "offsetY": 2, "expectedX": -46, "expectedY": 82 },
+      { "name": "min_width_clamp_16", "anchorRect": { "x": 10, "y": 20, "w": 40, "h": 20 }, "width": 4, "height": 10, "anchor": "paTopRight", "offsetX": 0, "offsetY": 0, "expectedX": 34, "expectedY": 20 }
+    ],
+    "inputContract": {
+      "cursorOrdinals": {
+        "ckDefault": 0, "ckPointer": 1, "ckText": 2, "ckResizeEW": 3, "ckResizeNS": 4,
+        "ckResizeNWSE": 5, "ckResizeNESW": 6, "ckGrab": 7, "ckGrabbing": 8,
+        "ckNotAllowed": 9, "ckWait": 10, "ckCrosshair": 11, "ckMove": 12
+      },
+      "rightMouseDown": true,
+      "middleMouseDown": true,
+      "wheelDeltaX": -1.25,
+      "horizontalWheelCases": [
+        { "name": "horizontal_list_wheel", "node": { "id": "hvp", "kind": "viewport", "rect": { "x": 0, "y": 0, "w": 200, "h": 100 }, "viewport": { "rowHeight": 25, "rowPaddingX": 0 }, "list": { "itemCount": 20, "axisHorizontal": true, "physics": "spClamping", "selectedIndex": -1 } }, "hoveredId": "hvp", "wheelDeltaX": -2, "dt": 0, "expectedScrollX": 150, "expectedScrollY": 0 },
+        { "name": "page_view_horizontal_snaps", "node": { "id": "pvh", "kind": "viewport", "rect": { "x": 0, "y": 0, "w": 300, "h": 200 }, "viewport": { "rowHeight": 200, "rowPaddingX": 0 }, "list": { "itemCount": 3, "axisHorizontal": true, "isPageView": true, "physics": "spClamping", "selectedIndex": -1 } }, "hoveredId": "pvh", "wheelDeltaX": -1, "dt": 0, "expectedScrollX": 300, "expectedPageIndex": 1 }
+      ]
+    }
   }
 }

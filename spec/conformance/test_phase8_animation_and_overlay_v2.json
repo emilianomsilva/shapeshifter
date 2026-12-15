@@ -245,5 +245,80 @@
     "pulseMidOpacity": 0.75,
     "pulseDoneScaleX": 1.0,
     "modalBackdropAlpha": 140
+  },
+  "extensions": {
+    "description": "Parity Phase 5-6 deterministic vectors: curves/tweens, animation controller + spring stepping, implicit opacity easing, tooltip delay, nested overlay close order, Esc dismissal and outside-click consumption.",
+    "curveCases": [
+      { "curve": 0, "t": 0.5, "expected": 0.5 },
+      { "curve": 1, "t": 0.5, "expected": 0.25 },
+      { "curve": 2, "t": 0.5, "expected": 0.75 },
+      { "curve": 3, "t": 0.5, "expected": 0.5 },
+      { "curve": 0, "t": 2.0, "expected": 1.0 },
+      { "curve": 0, "t": -0.5, "expected": 0.0 },
+      { "curve": 9, "t": 0.3, "expected": 0.3 }
+    ],
+    "tweenCases": [
+      { "a": 10, "b": 20, "t": 0.25, "expected": 12.5 },
+      { "a": 10, "b": 20, "t": 2.0, "expected": 20.0 },
+      { "a": 10, "b": 20, "t": -1.0, "expected": 10.0 }
+    ],
+    "tweenColorCases": [
+      { "a": { "r": 0, "g": 0, "b": 0, "a": 0 }, "b": { "r": 100, "g": 200, "b": 255, "a": 255 }, "t": 0.5, "expected": { "r": 50, "g": 100, "b": 128, "a": 128 } }
+    ],
+    "controllerCases": [
+      {
+        "name": "linear_steps_to_completion",
+        "duration": 2.0, "curve": 0,
+        "steps": [
+          { "dt": 0.5, "expectedPlaying": true, "expectedValue": 0.25 },
+          { "dt": 0.5, "expectedPlaying": true, "expectedValue": 0.5 },
+          { "dt": 1.0, "expectedPlaying": false, "expectedValue": 1.0 }
+        ]
+      },
+      {
+        "name": "ease_in_curve_value",
+        "duration": 2.0, "curve": 1,
+        "steps": [
+          { "dt": 1.0, "expectedPlaying": true, "expectedValue": 0.25 }
+        ]
+      },
+      {
+        "name": "clamped_duration_min",
+        "duration": 0.0, "expectedDuration": 0.0001
+      }
+    ],
+    "springCases": [
+      { "name": "first_step_semi_implicit", "start": 0, "stiffness": 120, "damping": 14, "mass": 1, "target": 10, "dt": 0.016, "steps": 1, "expectedValue": 0.3072, "expectedVelocity": 19.2, "tolerance": 0.001 },
+      { "name": "dt_clamped_to_0_05", "start": 0, "stiffness": 120, "damping": 14, "mass": 1, "target": 10, "dt": 10.0, "steps": 1, "expectedValue": 3.0, "expectedVelocity": 60.0, "tolerance": 0.01 },
+      { "name": "settles_at_target", "start": 0, "stiffness": 120, "damping": 14, "mass": 1, "target": 10, "dt": 0.016666667, "steps": 700, "expectedValue": 10.0, "expectedVelocity": 0.0, "tolerance": 0.05, "expectedLastStepStillRunning": false }
+    ],
+    "implicitAnimationCase": {
+      "startOpacity": 0.0, "targetOpacity": 1.0, "duration": 1.0, "stepDt": 0.25,
+      "midSteps": 1, "expectedMidOpacity": 0.4375, "tolerance": 0.02,
+      "settleSteps": 4, "expectedFinalOpacity": 1.0
+    },
+    "overlayExtension": {
+      "tooltipDelay": 0.35,
+      "maxWinH": 700,
+      "nodes": [
+        { "id": "bgTrigger", "kind": "button", "text": "Open", "rect": { "x": 20, "y": 20, "w": 120, "h": 36 } },
+        {
+          "id": "modalA", "kind": "panel", "rect": { "x": 100, "y": 80, "w": 300, "h": 200 },
+          "overlay": { "kind": "modal", "triggerId": "bgTrigger", "closeOnClickOutside": true, "closeOnEsc": true, "trapFocus": true, "backdropColor": { "r": 0, "g": 0, "b": 0, "a": 100 } },
+          "overlayInitialOpen": false
+        },
+        { "id": "modalBtn", "kind": "button", "parentId": "modalA", "text": "OK", "rect": { "x": 120, "y": 100, "w": 80, "h": 32 } },
+        {
+          "id": "nestedDrawer", "kind": "panel", "parentId": "modalA", "rect": { "x": 120, "y": 150, "w": 200, "h": 100 },
+          "overlay": { "kind": "drawer", "triggerId": "", "closeOnClickOutside": true, "closeOnEsc": true, "trapFocus": false, "backdropColor": { "r": 0, "g": 0, "b": 0, "a": 0 } },
+          "overlayInitialOpen": false
+        },
+        {
+          "id": "tip1", "kind": "panel", "parentId": "bgTrigger", "text": "Dica", "rect": { "x": 20, "y": 60, "w": 120, "h": 30 },
+          "overlay": { "kind": "tooltip", "triggerId": "bgTrigger", "closeOnClickOutside": false, "closeOnEsc": true, "trapFocus": false, "backdropColor": { "r": 0, "g": 0, "b": 0, "a": 0 } },
+          "overlayInitialOpen": false
+        }
+      ]
+    }
   }
 }
