@@ -16,6 +16,7 @@ nimcache/
 # the negations keep Nim sources (and only sources) tracked.
 /tests/test_*
 !/tests/*.nim
+/tests/suite_watchdog
 /tools/audit/audit
 /tools/audit/drift_checks
 /tools/extractor/extractor_main
