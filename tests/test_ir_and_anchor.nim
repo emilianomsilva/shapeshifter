@@ -54,9 +54,8 @@ proc testBrowserDetectGuards() =
     missingRaised = true
   doAssert missingRaised
 
-  let found = detectBrowser()
-  doAssert fileExists(found)
-
+  # Positive browser detection is live-only (tests/test_extractor_cdp.nim) so
+  # the headless gate never requires Chrome on PATH (AUDIT TA-01).
   let prevEnv = getEnv("SHAPESHIFTER_BROWSER")
   putEnv("SHAPESHIFTER_BROWSER", "/nonexistent/env/chrome_xyz")
   var envErr = false

@@ -5,6 +5,7 @@
 ## and forbids warning/hint demotions in every config-like file.
 
 import std/[os, strutils]
+import ./drift_checks
 
 const
   RequiredCfgTokens* = [
@@ -88,26 +89,36 @@ proc demotionInLine(line: string): string =
       pos = endIdx
   result = ""
 
+proc stripCfgComments(text: string): string =
+  ## Remove `#`/`#[ ]#` comments line-by-line while preserving literal text.
+  var inBlock = false
+  for line in splitLines(text):
+    result.add(stripCommentAndStrings(line, inBlock, stripStrings = false))
+    result.add('\n')
+
 proc auditCfgStrictness*(rootDir: string; errors: var seq[string]) =
   let cfgPath = rootDir / "nim.cfg"
   if not fileExists(cfgPath):
     errors.add("nim.cfg: missing (the strict compiler policy is mandatory)")
     return
-  let cfgText = readFile(cfgPath)
+  let cfgCode = stripCfgComments(readFile(cfgPath))
   for tok in RequiredCfgTokens:
-    if tok notin cfgText:
+    if tok notin cfgCode:
       errors.add("nim.cfg: anti-drift: missing required strictness token `" & tok & "`")
   for fullPath in walkDirRec(rootDir, yieldFilter = {pcFile}):
     let rel = relativePath(fullPath, rootDir).replace("\\", "/")
-    if rel.startsWith(".git/") or rel.startsWith("build/") or rel.startsWith("nimcache/") or rel.startsWith("assets/"):
+    if rel.startsWith(".git/") or rel.startsWith(".codegraph/") or
+       rel.startsWith("build/") or rel.startsWith("nimcache/") or
+       rel.startsWith("assets/"):
       continue
     let (_, name, ext) = splitFile(rel)
-    if (name & ext) notin CfgLikeNames and ext notin [".nims", ".sh"]:
+    if (name & ext) notin CfgLikeNames and ext != ".nims":
       continue
     let cfgLines = splitLines(readFile(fullPath))
+    var inBlock = false
     for lineIdx, rawLine in cfgLines:
-      let stripped = rawLine.strip()
-      if stripped.len == 0 or stripped.startsWith("#"): continue
+      let stripped = stripCommentAndStrings(rawLine, inBlock, stripStrings = false).strip()
+      if stripped.len == 0: continue
       let bad = demotionInLine(stripped)
       if bad.len > 0:
         errors.add(rel & ":" & $(lineIdx + 1) &

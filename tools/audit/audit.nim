@@ -48,17 +48,22 @@ func stdRuleViolation(layer: LayerKind; rawStd: string): string =
 
 proc checkModuleTarget(layer: LayerKind; kind, target, resolved, loc: string;
                        errors: var seq[string]) =
-  if layer == lkNone: return
-  let label = layerLabel(layer)
   if resolved.len == 0:
-    if kind == "import" and target.len > 0 and not target.startsWith("std/"):
-      errors.add(loc & ": unresolved module " & kind & " in " & label & ": " & target)
+    if target.len > 0 and not target.startsWith("std/"):
+      if kind == "include":
+        if layer != lkNone:
+          errors.add(loc & ": unresolved module include in " & layerLabel(layer) & ": " & target)
+        else:
+          errors.add(loc & ": unresolved module include: " & target)
+      elif kind == "import" and layer != lkNone:
+        errors.add(loc & ": unresolved module import in " & layerLabel(layer) & ": " & target)
     return
+  if layer == lkNone: return
   if isAllowedModule(layer, resolved): return
   if layer == lkCli and resolved.startsWith("src/core/"):
     errors.add(loc & ": src/cli/ may import only src/core/ir_loader* from src/core/: " & target)
   else:
-    errors.add(loc & ": forbidden " & kind & " in " & label & ": " & target &
+    errors.add(loc & ": forbidden " & kind & " in " & layerLabel(layer) & ": " & target &
       " (resolves to " & resolved & ")")
 
 proc auditNimFile(relPath: string; lines: seq[string]; idx: ModuleIndex;
@@ -66,9 +71,10 @@ proc auditNimFile(relPath: string; lines: seq[string]; idx: ModuleIndex;
                   outIncludes: var seq[string]) =
   let layer = layerOf(relPath)
   let inBackends = relPath.startsWith("src/backends/")
-  let inSrcOrTools = relPath.startsWith("src/") or relPath.startsWith("tools/")
+  let strictFile = relPath.startsWith("src/") or relPath.startsWith("tools/") or
+                   relPath.startsWith("scripts/") or relPath.startsWith("templates/")
   let pureLayer = layer in {lkContracts, lkCore, lkWidgets, lkWasmEngine, lkWasmSerialize}
-  if inSrcOrTools:
+  if strictFile:
     if lines.len > HardLineLimit:
       errors.add(relPath & ": exceeds hard " & $HardLineLimit & "-line limit (" & $lines.len & " lines)")
     elif lines.len > SoftLineLimit:
@@ -110,7 +116,7 @@ proc auditNimFile(relPath: string; lines: seq[string]; idx: ModuleIndex;
     let trimmed = code.strip()
     if trimmed.len == 0 and importLine.len == 0: continue
 
-    if inSrcOrTools and trimmed.len > 0:
+    if strictFile and trimmed.len > 0:
       caseLineCheck(caseStack, loc, trimmed, code.len - code.strip(leading = true, trailing = false).len,
                     variants, errors)
 
@@ -183,7 +189,9 @@ proc auditRepo*(rootDir: string): AuditReport =
   var fileIncs = initTable[string, seq[string]]()
   for fullPath in walkDirRec(absRoot, yieldFilter = {pcFile}):
     let relPath = relativePath(fullPath, absRoot).replace("\\", "/")
-    if relPath.startsWith(".git/") or relPath.startsWith("build/") or relPath.startsWith("nimcache/") or relPath.startsWith("assets/"):
+    if relPath.startsWith(".git/") or relPath.startsWith(".codegraph/") or
+       relPath.startsWith("build/") or relPath.startsWith("nimcache/") or
+       relPath.startsWith("assets/"):
       continue
     let (_, name, ext) = splitFile(relPath)
     let baseName = name & ext
@@ -193,7 +201,7 @@ proc auditRepo*(rootDir: string): AuditReport =
     if ext == ".js" and not relPath.startsWith("tools/wasm/"):
       result.errors.add(relPath & ": JavaScript files are confined to tools/wasm/ (ADR-010)")
       continue
-    if baseName in ["nim.cfg", "nim_wasm.cfg", "shapeshifter.nimble"] or ext in [".nims", ".sh"]:
+    if baseName in ["nim.cfg", "nim_wasm.cfg", "shapeshifter.nimble"] or ext == ".nims":
       let cfgLines = splitLines(readFile(fullPath))
       for lineIdx, rawLine in cfgLines:
         let stripped = rawLine.strip()
@@ -201,7 +209,9 @@ proc auditRepo*(rootDir: string): AuditReport =
           result.errors.add(relPath & ":" & $(lineIdx + 1) & ": `--hints:off` is forbidden (silently disables --hintAsError)")
     if relPath.startsWith("spec/conformance/") and ext == ".json":
       inc confCount
-    if ext == ".nim" and (relPath.startsWith("src/") or relPath.startsWith("tools/") or relPath.startsWith("tests/")):
+    if ext == ".nim" and (relPath.startsWith("src/") or relPath.startsWith("tools/") or
+                          relPath.startsWith("tests/") or relPath.startsWith("scripts/") or
+                          relPath.startsWith("templates/")):
       let fLines = splitLines(readFile(fullPath))
       var incs: seq[string] = @[]
       auditNimFile(relPath, fLines, idx, variants, result.errors, result.notes, incs)
@@ -216,7 +226,9 @@ proc auditRepo*(rootDir: string): AuditReport =
       for incPath in fileIncs[path]:
         result += expandedLoc(incPath, seen)
   for relPath in fileIncs.keys:
-    if (relPath.startsWith("src/") or relPath.startsWith("tools/")) and not relPath.endsWith("_inc.nim"):
+    if (relPath.startsWith("src/") or relPath.startsWith("tools/") or
+        relPath.startsWith("scripts/") or relPath.startsWith("templates/")) and
+       not relPath.endsWith("_inc.nim"):
       var seen = initHashSet[string]()
       let total = expandedLoc(relPath, seen)
       if total > HardLineLimit:
