@@ -55,7 +55,8 @@ proc sniffImageSizeCached(dataBase64: string): tuple[w, h: int32] =
 
 proc cachedImageDimsById*(images: openArray[ImageAsset];
                           id: string): tuple[w, h: int32] =
-  ## Same result/order as imageDimsById, with sniffing cached per frame.
+  ## Same result/order as imageDimsById, with sniffing served by the bounded
+  ## per-thread cache (entries persist across frames).
   for a in images:
     if a.id == id:
       if a.width > 0'i32 and a.height > 0'i32:
