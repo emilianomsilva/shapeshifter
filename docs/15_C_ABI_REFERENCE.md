@@ -160,6 +160,11 @@ h]`. Fields are separate string accessors (`ss_a11y_id`, `_parent`, `_name`,
 
 ## Verifying the header
 
+`nimble audit` runs `tools/audit/drift_abi.nim`, which enforces that the header
+declares every `{.exportc.}` proc and that its `SS_*` defines and enum ordinals
+match the Nim contracts, `tools/wasm/wasm_serialize.nim`, and
+`tools/wasm/host/host.js`.
+
 Verification uses a temporary translation unit outside the repository rather
 than committing a `.c` test file. A header-only include check is the minimum;
 full verification also assigns every prototype to a function pointer of its

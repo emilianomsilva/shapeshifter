@@ -5,7 +5,7 @@
 import std/[algorithm, json, os, sets, strutils]
 import ./drift_checks
 import ./module_index
-import ./[drift_doc_guards, drift_wasm, drift_templates]
+import ./[drift_doc_guards, drift_wasm, drift_templates, drift_abi]
 
 const
   # Standalone test modules that intentionally do not live in tests/test_all.nim.
@@ -344,5 +344,6 @@ proc auditDriftGuards*(rootDir: string; confCount: int; errors: var seq[string])
   checkTestRegistration(rootDir, errors)
   auditDocGuards(rootDir, confCount, unitCount, errors)
   auditWasmGuards(rootDir, errors)
+  auditAbiGuards(rootDir, errors)
   auditTemplateGuards(rootDir, errors)
   auditWidgetKindGuards(rootDir, errors)
