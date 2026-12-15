@@ -74,6 +74,9 @@ proc testCoverageFixture() =
   doAssert ss_set_rows(nil, 0'i32, nil, 0'i32) == SsErrBadArg
   let rowsId = "covList"
   let rowsData = "Alpha\nBé\nGamma"
+  # Empty payload means zero rows (not one empty line).
+  doAssert ss_set_rows(cast[ptr uint8](unsafeAddr rowsId[0]), int32(rowsId.len),
+                       cast[ptr uint8](unsafeAddr rowsData[0]), 0'i32) == 0'i32
   doAssert ss_set_rows(cast[ptr uint8](unsafeAddr rowsId[0]), int32(rowsId.len),
                        cast[ptr uint8](unsafeAddr rowsData[0]), int32(rowsData.len)) == 3'i32
   doAssert ss_frame(16.0'f32) > 0'i32

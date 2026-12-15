@@ -246,7 +246,7 @@ proc testCoverageFixture() =
   var tiny = "x"
   doAssert ss_set_rows(nil, 0'i32, nil, 0'i32) == SsErrBadArg and ss_set_rows(ptrOf(covId), 0'i32, ptrOf(tiny), 1'i32) == SsErrBadArg
   doAssert ss_set_rows(ptrOf(covId), int32(covId.len), nil, 0'i32) == SsErrBadArg and ss_set_rows(ptrOf(covId), int32(covId.len), ptrOf(tiny), -1'i32) == SsErrBadArg
-  doAssert ss_set_rows(ptrOf(covId), int32(covId.len), ptrOf(tiny), 0'i32) >= 0'i32
+  doAssert ss_set_rows(ptrOf(covId), int32(covId.len), ptrOf(tiny), 0'i32) == 0'i32
   doAssert rowsSet("covList", "Alpha\nBé\nGamma") == 3'i32 and ss_frame(16.0'f32) > 0'i32
   doAssert hasCmdText("Alpha") and hasCmdText("Bé") and hasCmdText("Gamma") and cmdStreamHash() == ExpectedCovHash
   let listIdx = a11yIndex("covList")

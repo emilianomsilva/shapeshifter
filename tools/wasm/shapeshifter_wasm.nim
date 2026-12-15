@@ -171,8 +171,10 @@ proc ss_set_rows*(idData: ptr uint8; idLen: int32;
     return SsErrBadArg
   let id = copyBytes(idData, idLen)
   var rows: seq[string] = @[]
-  for line in copyBytes(data, len).splitLines():
-    rows.add(line)
+  let payload = copyBytes(data, len)
+  if payload.len > 0:
+    for line in payload.splitLines():
+      rows.add(line)
   gListRows[id] = rows
   let idx = findNodeIndex(gScreen.nodes, id)
   if idx >= 0:
