@@ -11,9 +11,16 @@ The same ABI is compiled to WASM32/WASI for the browser host
 for C/Python-ctypes/etc. callers. The header is plain C11 with `extern "C"`
 guards, so it works unchanged from C and C++ translation units.
 
+The header lives in the repository clone alongside `tools/wasm/`; `nimble
+install` only ships the flattened `srcDir` (`src/`) modules, so installed
+package consumers use the headless Nim umbrella (`import shapeshifter`) or
+clone the repository to build the native shared library. The header and ABI
+build tasks (`nimble build_so` / `nimble test_so`) are repository-local.
+
 Related prose: [tools/wasm/ABI_V2.md](../tools/wasm/ABI_V2.md) describes the
-v2 subset and intentional approximations; the header carries the exact
-prototypes, constants, and slot-level layouts.
+v2 subset and intentional approximations; [docs/14](14_PYTHON_SHARED_LIBRARY.md)
+covers the Python `ctypes` shared-library workflow and packaging caveats; the
+header carries the exact prototypes, constants, and slot-level layouts.
 
 ## Quick use
 
@@ -133,6 +140,16 @@ h]`. Fields are separate string accessors (`ss_a11y_id`, `_parent`, `_name`,
 - **No returned engine pointers**: callers own all buffers. On WASI,
   `malloc`/`free` are runtime exports available to the host (not ABI v2
   functions declared in the header).
+- **Runtime exports (native shared library)**: the native `.so`/`.dylib`/`.dll`
+  build also exports the Nim runtime symbols `NimMain` and
+  `NimDestroyGlobals`, which are not declared in `include/shapeshifter_abi.h`
+  (the header declares only the 34 `ss_*` ABI v2 prototypes, and the audit
+  drift guard ties those prototypes to `{.exportc.}` proc declarations). Call
+  `NimMain()` once after loading the library and before any stateful `ss_*`
+  call; skipping it leaves engine globals uninitialized and will crash.
+  `NimDestroyGlobals()` is optional teardown for embedders that explicitly
+  unload the library; it is not required for a normal host/Python process
+  exit.
 - **Single instance / no callbacks**: state is global and not thread-safe;
   serialize calls externally. There are no host callbacks; measurement is a
   deterministic built-in (`runeLen * fontSize * 0.5`) and the clipboard is
@@ -161,9 +178,11 @@ h]`. Fields are separate string accessors (`ss_a11y_id`, `_parent`, `_name`,
 ## Verifying the header
 
 `nimble audit` runs `tools/audit/drift_abi.nim`, which enforces that the header
-declares every `{.exportc.}` proc and that its `SS_*` defines and enum ordinals
-match the Nim contracts, `tools/wasm/wasm_serialize.nim`, and
-`tools/wasm/host/host.js`.
+declares every `{.exportc.}` proc (the 34 `ss_*` ABI v2 functions) and that its
+`SS_*` defines and enum ordinals match the Nim contracts,
+`tools/wasm/wasm_serialize.nim`, and `tools/wasm/host/host.js`. Run it from the
+repository package root, like `nimble build_so`/`nimble test_so`; see
+[docs/14](14_PYTHON_SHARED_LIBRARY.md) for the shared-library packaging notes.
 
 Verification uses a temporary translation unit outside the repository rather
 than committing a `.c` test file. A header-only include check is the minimum;
