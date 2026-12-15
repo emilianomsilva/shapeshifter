@@ -84,7 +84,9 @@ proc needSym(lib: LibHandle; name: string): pointer =
   doAssert result != nil, "missing exported symbol: " & name
 
 proc bindApi(lib: LibHandle): SoApi =
-  cast[NimMainProc](needSym(lib, "NimMain"))()
+  let nimMain = cast[NimMainProc](needSym(lib, "NimMain"))
+  nimMain()
+  nimMain()  # safe before any stateful ss_* call (do not re-call after state)
   result.abiVersion = cast[AbiVersionProc](needSym(lib, "ss_abi_version"))
   result.loadIr = cast[LoadIrProc](needSym(lib, "ss_load_ir"))
   result.reset = cast[ResetProc](needSym(lib, "ss_reset"))
@@ -310,6 +312,27 @@ proc testCoverage(api: SoApi; pinsPath: string) =
   doAssert api.drawcmdPath(otherIdx, nil, 0'i32) == ErrBadArg
   doAssert api.drawcmdGrad(otherIdx, nil, 0'i32) == ErrBadArg
 
+proc testHardening(api: SoApi) =
+  doAssert api.reset() == 0'i32
+  var mainJson = readFile(RepoRoot / "tests/fixtures/main.ssir.json")
+  doAssert api.loadIr(cast[ptr uint8](unsafeAddr mainJson[0]), int32(mainJson.len)) == 0'i32
+  doAssert api.resize(1200.0'f32, 800.0'f32) == 0'i32
+  doAssert api.frame(16.0'f32) > 0'i32
+  var tinyF: array[4, float32]
+  doAssert api.drawcmdAt(0'i32, cast[ptr float32](addr tinyF[0]), -1'i32) == int32(CmdFloats)
+  doAssert api.drawcmdAt(-1'i32, nil, 0'i32) == ErrBadArg and api.drawcmdAt(2147483647'i32, nil, 0'i32) == ErrBadArg
+  doAssert api.drawcmdText(2147483647'i32, nil, 0'i32) == ErrBadArg and
+    api.eventAt(2147483647'i32, nil, 0'i32) == ErrBadArg
+  doAssert api.assetId(-2147483648'i32, nil, 0'i32) == ErrBadArg
+  doAssert api.clipboardGet(nil, -1'i32) == ErrBadArg and api.clipboardGet(nil, 100'i32) == 0'i32
+  var clip = "ação"
+  doAssert api.clipboardSet(cast[ptr uint8](unsafeAddr clip[0]), int32(clip.len)) == 0'i32
+  doAssert api.clipboardSet(nil, 0'i32) == 0'i32 and api.clipboardGet(nil, 0'i32) == 0'i32
+  doAssert api.frame(Inf) >= 0'i32 and api.frame(NegInf) >= 0'i32
+  doAssert api.reset() == 0'i32 and api.frame(16.0'f32) == ErrNoScreen
+  doAssert api.drawcmdCount() == 0'i32 and api.eventCount() == 0'i32 and api.assetCount() == 0'i32
+  doAssert api.setRows(nil, 1'i32, nil, 1'i32) == ErrNoScreen
+
 proc main() =
   let libPath = if paramCount() >= 1: paramStr(1) else: defaultLibPath()
   let lib = loadLib(libPath)
@@ -318,6 +341,7 @@ proc main() =
   let pinsPath = RepoRoot / "tools/wasm/hash_pins.txt"
   testMain(api, pinsPath)
   testCoverage(api, pinsPath)
+  testHardening(api)
   unloadLib(lib)
   echo "so_smoke.nim passed (native shared library ABI v2 via std/dynlib)."
 
