@@ -4,13 +4,18 @@
 // Prereqs: serve running (nimble wasm_demo on :8080) and Chrome launched with
 //   --remote-debugging-port=9223 --user-data-dir=<tmp> about:blank
 // Usage: node tools/wasm/cdp_verify.js [baseUrl] [debugPort] [screenshotPath] [waitMs]
+// Screenshot default: $SS_CDP_SCREENSHOT, else <os.tmpdir()>/shapeshifter_demo_cdp.png
 'use strict';
 const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
 async function main() {
   const baseUrl = process.argv[2] || 'http://127.0.0.1:8080/';
   const debugPort = process.argv[3] || '9223';
-  const shotPath = process.argv[4] || '/tmp/opencode/demo_cdp.png';
+  const defaultShot = process.env.SS_CDP_SCREENSHOT ||
+    path.join(os.tmpdir(), 'shapeshifter_demo_cdp.png');
+  const shotPath = process.argv[4] || defaultShot;
   const waitMs = Number(process.argv[5] || 9000);
   const listRes = await fetch('http://127.0.0.1:' + debugPort + '/json/list');
   const targets = await listRes.json();
