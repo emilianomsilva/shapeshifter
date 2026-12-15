@@ -110,7 +110,7 @@ proc capabilities*(p: NativePlatform): PlatformCapabilities =
       result = PlatformCapabilities(
         canMaximize: true, canFullscreen: true, canMinimize: true,
         canSetAppId: false, canInteractiveMoveResize: false, canShowWindowMenu: false,
-        canMoveResize: true, canImeSync: true, canMultiWindow: true, canDropFiles: true, canNativePopup: true
+        canMoveResize: true, canImeSync: false, canMultiWindow: true, canDropFiles: true, canNativePopup: true
       )
   else:
     result = PlatformCapabilities()

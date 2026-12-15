@@ -1,4 +1,5 @@
-## Pure-Nim Native Linux X11/XWayland GLX 3.3 Core window + Xdnd Drag-Drop + XIM UTF-8 + Clipboard (ZERO SDL2).
+## Pure-Nim Native Linux X11/XWayland GLX 3.3 Core window + Xdnd Drag-Drop + Clipboard (ZERO SDL2).
+## X11 IME sync is not implemented (capabilities.canImeSync = false).
 ## Layer 3 (backends): imports contracts/*, os_services, x11_gl_abi, and std/* ONLY.
 
 import std/[math, os, posix, strutils, times]
@@ -363,6 +364,8 @@ proc syncCursor*(p: X11Platform; hoveredId: string; nodes: openArray[Interactive
       discard xDefineCursor(p.dpy, p.win, p.curCache[want])
 
 proc syncIme*(p: X11Platform; focusedId: string; nodes: openArray[InteractiveNode]) =
+  ## X11 XIM preedit/spot sync is not implemented; capabilities report
+  ## canImeSync=false so callers can gate IME-specific UI honestly.
   discard p; discard focusedId; discard nodes
 
 proc destroy*(p: X11Platform) =

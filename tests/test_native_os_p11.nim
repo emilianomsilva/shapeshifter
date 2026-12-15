@@ -6,8 +6,9 @@ import std/[json, os, strutils]
 import contracts/[animation_types, draw_cmd, events, geometry, layout_types, nodes, os_types]
 import core/[a11y_tree, draw_builder, flex_solver, interaction, overlay, virtual_list]
 import backends/[a11y_linux, cocoa_abi, font_stb, os_services, platform_cocoa,
-                 platform_wayland, wayland_probe, platform_win32, popup_math, render_backend, render_software, render_vulkan,
-                 wayland_abi, wayland_clipboard, wayland_descriptors, wayland_popup, wayland_text_input, win32_abi]
+                 platform_native, platform_wayland, wayland_probe, platform_win32, popup_math,
+                 render_backend, render_software, render_vulkan, wayland_abi, wayland_clipboard,
+                 wayland_descriptors, wayland_popup, wayland_text_input, win32_abi]
 import app/vault_state
 import ./mocks/mock_backends
 
@@ -238,6 +239,57 @@ proc testWaylandAndPopupHelpers() =
   doAssert byteOffsetToRune("ação", 1'i32) == 1'i32
   doAssert byteOffsetToRune("ação", 3'i32) == 2'i32
   doAssert byteOffsetToRune("日本語", 6'i32) == 2'i32
+
+  # BE-08: text-input-v3 protocol opcodes/descriptors, surrounding text
+  # (UTF-8 byte offsets, 4000-byte cap on rune boundaries), delete lengths,
+  # and content purpose/hint mapping.
+  doAssert TiDestroy == 0'u32 and TiSetSurroundingText == 3'u32
+  doAssert TiSetTextChangeCause == 4'u32 and TiCommit == 7'u32
+  var libs = WaylandLibs(wl: WlCoreLibs(), xdg: XdgLibs(), cursor: CursorLibs(),
+                         frac: FractionalLibs(), egl: EglLibs(), xkb: XkbLibs())
+  initWlTextInputDescriptors(libs)
+  doAssert libs.textInput.tiReq.len == 8
+  doAssert libs.textInput.tiReq[TiSetSurroundingText].name == "set_surrounding_text"
+  doAssert libs.textInput.tiReq[TiSetSurroundingText].signature == "sii"
+  doAssert libs.textInput.tiReq[TiSetTextChangeCause].name == "set_text_change_cause"
+  doAssert libs.textInput.tiReq[TiSetTextChangeCause].signature == "u"
+  doAssert libs.textInput.tiReq[TiSetContentType].name == "set_content_type"
+  doAssert libs.textInput.tiReq[TiSetCursorRectangle].signature == "iiii"
+  doAssert libs.textInput.tiEv[4].name == "delete_surrounding_text"
+
+  doAssert runeIdxToByteOffset("ação", 0'i32) == 0'i32
+  doAssert runeIdxToByteOffset("ação", 3'i32) == 5'i32
+  doAssert runeIdxToByteOffset("ação", 8'i32) == 6'i32
+  let whole = buildSurroundingText("ação €100", 4'i32, 4'i32)
+  doAssert whole.text == "ação €100" and whole.cursorBytes == 6'i32 and whole.anchorBytes == 6'i32
+  let capped = buildSurroundingText("日本語テスト", 3'i32, 3'i32, 9)
+  doAssert capped.text == "本語テ" and capped.text.len <= 9
+  doAssert capped.cursorBytes == 6'i32 and capped.anchorBytes == 6'i32
+  let anchored = buildSurroundingText("abcdefghij", 8'i32, 0'i32, 6)
+  doAssert anchored.text == "fghij" and anchored.cursorBytes == 3'i32 and anchored.anchorBytes == 0'i32
+  let dels = bytesAroundCursorToRunes("日本語", 0'i32, 0'u32, 6'u32)
+  doAssert dels.beforeRunes == 0'i32 and dels.afterRunes == 2'i32
+  let dels2 = bytesAroundCursorToRunes("日本語", 9'i32, 9'u32, 0'u32)
+  doAssert dels2.beforeRunes == 3'i32 and dels2.afterRunes == 0'i32
+  let dels3 = bytesAroundCursorToRunes("ação", 6'i32, 2'u32, 0'u32)
+  doAssert dels3.beforeRunes == 1'i32 and dels3.afterRunes == 0'i32
+  let area = wlContentTypeFor(InteractiveNode(id: "ta", kind: nkTextArea, a11yRole: "password"))
+  doAssert area.hint == (TiHintMultiline or TiHintSensitiveData)
+  doAssert area.purpose == TiPurposePassword
+  let search = wlContentTypeFor(InteractiveNode(id: "s", kind: nkTextInput, a11yRole: "search"))
+  doAssert search.hint == TiHintCompletion and search.purpose == TiPurposeNormal
+  let email = wlContentTypeFor(InteractiveNode(id: "e", kind: nkTextInput, a11yRole: "email"))
+  doAssert email.hint == 0'u32 and email.purpose == TiPurposeEmail
+
+  when defined(linux) or defined(bsd):
+    # BE-10: X11 does not implement IME preedit/spot sync; capability must be honest.
+    let xCaps = NativePlatform(useWayland: false).capabilities()
+    doAssert not xCaps.canImeSync and xCaps.canDropFiles
+    let wlCaps = NativePlatform(useWayland: true,
+      wl: WaylandPlatform(textInputObj: cast[pointer](1))).capabilities()
+    doAssert wlCaps.canImeSync
+    let wlNoIme = NativePlatform(useWayland: true, wl: WaylandPlatform()).capabilities()
+    doAssert not wlNoIme.canImeSync
 
   doAssert xdgAnchorCode(paTopLeft) == 5'u32
   doAssert xdgAnchorCode(paBottomLeft) == 6'u32

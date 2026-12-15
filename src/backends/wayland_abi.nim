@@ -368,6 +368,13 @@ type
     imePendingPreedit*, imePendingCommit*: string
     imePendingCursorBytes*: int32
     imeHasPreedit*, imeHasCommit*: bool
+    imeSurrounding*: string
+    imeCursorBytes*, imeAnchorBytes*: int32
+    imeSurroundingSet*: bool
+    imeHint*, imePurpose*: uint32
+    imeHasDelete*: bool
+    imeDeleteBefore*, imeDeleteAfter*: uint32
+    imeCauseInputMethod*: bool
 
 
 proc wlMarshal*(p: WaylandPlatform; proxy: pointer; op: uint32; iface: WlInterfacePtr; ver, flags: uint32; args: ptr WlArgument): pointer {.gcsafe, raises: [].} =
