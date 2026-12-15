@@ -60,6 +60,7 @@ proc loadDevProcs(vl: VulkanLib; dev: VkPtr): bool =
   ld(createFb, "vkCreateFramebuffer")
   ld(destroyFb, "vkDestroyFramebuffer")
   ld(allocCmdBufs, "vkAllocateCommandBuffers")
+  ld(freeCmdBufs, "vkFreeCommandBuffers")
   ld(beginCmdBuf, "vkBeginCommandBuffer")
   ld(endCmdBuf, "vkEndCommandBuffer")
   ld(resetCmdBuf, "vkResetCommandBuffer")

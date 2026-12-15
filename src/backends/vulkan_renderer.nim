@@ -3,7 +3,7 @@
 
 import std/[base64, math, tables, unicode]
 import contracts/[draw_cmd, geometry, nodes]
-import ./[font_stb, image_stb, visual_math, vulkan_abi, vulkan_abi_pipe, vulkan_device, vulkan_pipeline, vulkan_swapchain]
+import ./[font_stb, image_stb, visual_math, vulkan_abi, vulkan_abi_pipe, vulkan_device, vulkan_pipeline, vulkan_swapchain, vulkan_upload]
 
 type
   VkBatch = object
@@ -17,12 +17,12 @@ type
     pp*: VkPipeProcs
     pipes*: VulkanPipelines
     font*: FontEngine
-    atlasTex*, whiteTex*: VulkanTexture
+    atlasTex*: VulkanTexture
     atlasPixels*: seq[uint8]
-    atlasDirty*: bool
+    atlasUpload*: VulkanTextureUpload
     images*: Table[string, VulkanTexture]
-    vbo*, vboMem*: VkHandle
-    vboCapBytes*: uint64
+    vbo*, vboMem*: array[MaxFramesInFlight, VkHandle]
+    vboCapBytes*: array[MaxFramesInFlight, uint64]
     verts*: seq[float32]
     batches*: seq[VkBatch]
     curScissor*: VkRect2D
@@ -162,9 +162,10 @@ proc destroy*(vr: VulkanRenderer) =
   for _, t in vr.images.pairs: t.destroy(vr.ctx, vr.pp)
   vr.images.clear()
   if vr.atlasTex != nil: vr.atlasTex.destroy(vr.ctx, vr.pp); vr.atlasTex = nil
-  if vr.whiteTex != nil: vr.whiteTex.destroy(vr.ctx, vr.pp); vr.whiteTex = nil
-  vr.ctx.destroyVulkanBuffer(vr.vbo, vr.vboMem)
-  vr.vbo = 0'u64; vr.vboMem = 0'u64
+  vr.atlasUpload.destroyUpload(vr.ctx)
+  for i in 0 ..< MaxFramesInFlight:
+    vr.ctx.destroyVulkanBuffer(vr.vbo[i], vr.vboMem[i])
+    vr.vbo[i] = 0'u64; vr.vboMem[i] = 0'u64; vr.vboCapBytes[i] = 0'u64
   vr.pipes.destroy(vr.ctx, vr.pp)
 
 proc initVulkanRenderer*(ctx: VulkanDeviceContext; renderPass: VkHandle; font: FontEngine): VulkanRenderer =
@@ -175,8 +176,6 @@ proc initVulkanRenderer*(ctx: VulkanDeviceContext; renderPass: VkHandle; font: F
   if pipes == nil: return nil
   let vr = VulkanRenderer(ctx: ctx, pp: pp, pipes: pipes, font: font,
                           images: initTable[string, VulkanTexture]())
-  let white = [255'u8, 255'u8, 255'u8, 255'u8]
-  vr.whiteTex = createVulkanTexture(ctx, pp, pipes, 1'i32, 1'i32, white, false)
   if font != nil:
     vr.atlasPixels = newSeq[uint8](int(AtlasSize * AtlasSize * 4))
     font.setAtlasCallbacks(
@@ -194,12 +193,15 @@ proc initVulkanRenderer*(ctx: VulkanDeviceContext; renderPass: VkHandle; font: F
               let v = px[row * int(aw) + colIdx]
               vr.atlasPixels[dst + 0] = 255'u8; vr.atlasPixels[dst + 1] = 255'u8
               vr.atlasPixels[dst + 2] = 255'u8; vr.atlasPixels[dst + 3] = v
-        vr.atlasDirty = true,
+        vr.atlasUpload.addDirtyRect(ax, ay, aw, ah, AtlasSize, AtlasSize),
       onClear = proc (ay, ah: int32) {.gcsafe, raises: [].} =
         for i in int(ay * AtlasSize * 4) ..< min(vr.atlasPixels.len, int((ay + ah) * AtlasSize * 4)):
           vr.atlasPixels[i] = 0'u8
-        vr.atlasDirty = true)
+        vr.atlasUpload.addDirtyRect(0'i32, ay, AtlasSize, ah, AtlasSize, AtlasSize))
     vr.atlasTex = createVulkanTexture(ctx, pp, pipes, AtlasSize, AtlasSize, vr.atlasPixels, false)
+    if vr.atlasTex == nil:
+      vr.destroy()
+      return nil
   result = vr
 
 proc registerImages*(vr: VulkanRenderer; assets: openArray[ImageAsset]) =
@@ -209,6 +211,11 @@ proc registerImages*(vr: VulkanRenderer; assets: openArray[ImageAsset]) =
     try:
       let dec = decodeImageBytes(decode(a.dataBase64))
       if dec.width > 0 and dec.height > 0:
+        let old = vr.images.getOrDefault(a.id, nil)
+        if old != nil:
+          discard vr.ctx.vl.devWaitIdle(vr.ctx.dev)
+          old.destroy(vr.ctx, vr.pp)
+          vr.images.del(a.id)
         let tex = createVulkanTexture(vr.ctx, vr.pp, vr.pipes, dec.width, dec.height, dec.rgba, true)
         if tex != nil: vr.images[a.id] = tex
     except CatchableError: discard
@@ -217,6 +224,11 @@ proc renderFrame*(vr: VulkanRenderer; sw: VulkanSwapchain; logicalW, logicalH, d
                   clearColor: Color; cmds: openArray[DrawCmd];
                   preDrawCb: proc (vr: VulkanRenderer) {.closure.} = nil): bool =
   if vr == nil or sw == nil or logicalW <= 0'i32 or logicalH <= 0'i32: return false
+  if sw.outOfDate:
+    if not sw.recreate(drawableW, drawableH): return false
+  if vr.pipes.renderPass != sw.renderPass:
+    if not sw.waitAllFrames(): return false
+    if not vr.pipes.retargetRenderPass(vr.ctx, vr.pp, sw.renderPass): return false
   vr.srgbOut = sw.format == VkFormatB8G8R8A8Srgb
   let dpi = float32(drawableW) / float32(logicalW)
   let fullSc = VkRect2D(offset: VkOffset2D(), extent: VkExtent2D(width: uint32(drawableW), height: uint32(drawableH)))
@@ -268,31 +280,42 @@ proc renderFrame*(vr: VulkanRenderer; sw: VulkanSwapchain; logicalW, logicalH, d
         vr.layerAlpha = vr.alphaStack.pop()
   if preDrawCb != nil: preDrawCb(vr)
 
-  if vr.atlasDirty and vr.atlasTex != nil:
-    vr.atlasTex.destroy(vr.ctx, vr.pp)
-    vr.atlasTex = createVulkanTexture(vr.ctx, vr.pp, vr.pipes, AtlasSize, AtlasSize, vr.atlasPixels, false)
-    vr.atlasDirty = false
+  let hasAtlasUpload = vr.atlasTex != nil and vr.atlasUpload.dirtyRects.len > 0
+  if hasAtlasUpload:
+    if not sw.waitAllFrames(): return false
+    if not stage(vr.ctx, vr.atlasUpload, vr.atlasPixels, AtlasSize, AtlasSize): return false
+    if not submit(vr.ctx, vr.pp, vr.atlasTex, vr.atlasUpload): return false
+    vr.atlasUpload.clearDirty()
+  if not sw.waitFrame(): return false
 
+  let slot = sw.curFrame
   let needBytes = uint64(max(1, vr.verts.len) * 4)
-  if vr.vbo == 0'u64 or needBytes > vr.vboCapBytes:
-    vr.ctx.destroyVulkanBuffer(vr.vbo, vr.vboMem)
-    vr.vbo = 0'u64; vr.vboMem = 0'u64
+  if vr.vbo[slot] == 0'u64 or needBytes > vr.vboCapBytes[slot]:
+    vr.ctx.destroyVulkanBuffer(vr.vbo[slot], vr.vboMem[slot])
+    vr.vbo[slot] = 0'u64; vr.vboMem[slot] = 0'u64; vr.vboCapBytes[slot] = 0'u64
     let allocCap = max(65536'u64, needBytes * 2'u64)
-    if vr.ctx.createBuffer(allocCap, VkBufferUsageVertexBit, VkMemoryPropertyHostVisibleBit or VkMemoryPropertyHostCoherentBit, vr.vbo, vr.vboMem):
-      vr.vboCapBytes = allocCap
-  if vr.verts.len > 0 and vr.vboMem != 0'u64:
-    discard vr.ctx.uploadBufferData(vr.vboMem, uint64(vr.verts.len * 4), addr vr.verts[0])
+    if vr.ctx.createBuffer(allocCap, VkBufferUsageVertexBit, VkMemoryPropertyHostVisibleBit or VkMemoryPropertyHostCoherentBit, vr.vbo[slot], vr.vboMem[slot]):
+      vr.vboCapBytes[slot] = allocCap
+  if vr.verts.len > 0 and vr.vboMem[slot] != 0'u64:
+    if not vr.ctx.uploadBufferData(vr.vboMem[slot], uint64(vr.verts.len * 4), addr vr.verts[0]):
+      return false
 
   var imgIdx: uint32 = 0'u32; var cmd: VkPtr = nil
-  if not sw.beginFrame(clearColor, imgIdx, cmd): return false
+  var began = sw.beginFrame(clearColor, imgIdx, cmd)
+  if not began and sw.outOfDate:
+    if not sw.recreate(drawableW, drawableH): return false
+    if vr.pipes.renderPass != sw.renderPass:
+      if not vr.pipes.retargetRenderPass(vr.ctx, vr.pp, sw.renderPass): return false
+    began = sw.beginFrame(clearColor, imgIdx, cmd)
+  if not began: return false
   var vp = VkViewport(x: 0'f32, y: 0'f32, width: float32(drawableW), height: float32(drawableH), minDepth: 0'f32, maxDepth: 1'f32)
   var sc = VkRect2D(offset: VkOffset2D(), extent: VkExtent2D(width: uint32(drawableW), height: uint32(drawableH)))
   vr.pp.cmdSetViewport(cmd, 0'u32, 1'u32, addr vp)
   vr.pp.cmdSetScissor(cmd, 0'u32, 1'u32, addr sc)
-  if vr.verts.len > 0 and vr.vbo != 0'u64:
+  if vr.verts.len > 0 and vr.vbo[slot] != 0'u64:
     var pc = [float32(logicalW), float32(logicalH)]
     vr.pp.cmdPushConstants(cmd, vr.pipes.pipeLayout, VkShaderStageVertexBit, 0'u32, 8'u32, addr pc[0])
-    var vb = vr.vbo; var off = 0'u64
+    var vb = vr.vbo[slot]; var off = 0'u64
     vr.pp.cmdBindVertBufs(cmd, 0'u32, 1'u32, addr vb, addr off)
     for b in vr.batches:
       var bSc = b.scissor
