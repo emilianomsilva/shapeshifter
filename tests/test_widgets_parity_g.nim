@@ -348,6 +348,26 @@ proc testThemeReskinPillsAndDocs() =
   doAssert blocks[0].spans[0].bgColor.a == 0'u8 # input seq untouched
 
 
+proc testThemedBakedScreenCache() =
+  let dark = defaultDarkTheme()
+  let light = defaultLightTheme()
+  let src = ScreenIR(schemaVersion: "2.0.0", screenId: "bakedTh",
+                     refW1: 100.0'f32, refH1: 60.0'f32,
+                     nodes: @[simpleNodeG("p", nkPanel,
+                       Rect(x: 0.0'f32, y: 0.0'f32, w: 50.0'f32, h: 20.0'f32),
+                       plainStyleG(PaperColG, InkColG))])
+  let c1 = themedBakedScreen(src, light)
+  var c2 = themedBakedScreen(src, light)
+  c2.nodes[0].styleNormal.bgColor = Color(r: 1'u8, g: 2'u8, b: 3'u8, a: 255'u8)
+  let c3 = themedBakedScreen(src, light)
+  doAssert c1.nodes[0].styleNormal.bgColor == c3.nodes[0].styleNormal.bgColor
+  var direct = src
+  applyThemeToScreen(direct, light)
+  doAssert c3.nodes[0].styleNormal.bgColor == direct.nodes[0].styleNormal.bgColor
+  let cDark = themedBakedScreen(src, dark)
+  doAssert cDark.nodes[0].styleNormal.bgColor == dark.bgSurface
+  doAssert c1.backgroundColor == light.bgApp and cDark.backgroundColor == dark.bgApp
+
 proc runWidgetsParityGTests*() =
   testTokenValues()
   testContrastRatios()
@@ -358,7 +378,8 @@ proc runWidgetsParityGTests*() =
   testUtf8DialogTitle()
   testBaselineMetricsAndPadding()
   testThemeReskinPillsAndDocs()
-  echo "test_widgets_parity_g.nim passed (Wave P tokens, contrast, focus/elevation, state layers, scheme ramp, JSON overrides, UTF-8 dialog, baseline metrics/padding, theme reskin)."
+  testThemedBakedScreenCache()
+  echo "test_widgets_parity_g.nim passed (Wave P tokens, contrast, focus/elevation, state layers, scheme ramp, JSON overrides, UTF-8 dialog, baseline metrics/padding, theme reskin, baked theme cache)."
 
 when isMainModule:
   runWidgetsParityGTests()

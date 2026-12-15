@@ -1,7 +1,7 @@
 ## Deterministic per-node CSS transition retargeting, @keyframes stepping, and ancestor cascading.
 ## Specification: docs/09_WEBVIEW_PARITY_VISION.md Phase 8 & spec/ir_schema_v2.json.
 
-import std/math
+import std/[math, tables]
 import contracts/[animation_types, geometry, events, nodes, style]
 import ./[easing, interaction]
 
@@ -24,6 +24,8 @@ type
     elapsed*: float32 ## deterministic accumulated animation time (s); drives
                       ## indeterminate progress shimmer/spinner phase
     reducedMotion*: bool ## OS reduced-motion preference: snap transitions immediately
+    trackIndex: Table[string, int] ## stable nodeId -> track index (first wins)
+    scratchTracks: seq[NodeMotionState] ## reusable buffer for id-preserving rebuilds
 
   ResolvedNode* = object
     visible*: bool
@@ -101,35 +103,48 @@ proc stepTracks(m: var NodeMotionState; dt: float32) =
         color: lerpColor(a.color, b.color, e), inset: b.inset
       )
 
+proc initTrackForNode(n: InteractiveNode; openOverlayIds: openArray[string]): NodeMotionState =
+  let st = n.styleNormal
+  let isOverlay = n.overlay.kind != okNone
+  let isOpen = if isOverlay: (if openOverlayIds.len > 0: n.id in openOverlayIds else: n.overlayInitialOpen) else: true
+  let initT =
+    if isOverlay: (if isOpen: composeTransform(effectiveTransform(st), n.overlay.openTransform) else: n.overlay.closedTransform)
+    else: effectiveTransform(st)
+  let initOp = if isOpen: st.opacity else: 0.0'f32
+  let prog = if isOpen: 1.0'f32 else: 0.0'f32
+  result = NodeMotionState(
+    nodeId: n.id,
+    bg: ColorTrack(fromVal: st.bgColor, curVal: st.bgColor, targetVal: st.bgColor),
+    border: ColorTrack(fromVal: st.borderColor, curVal: st.borderColor, targetVal: st.borderColor),
+    text: ColorTrack(fromVal: st.textColor, curVal: st.textColor, targetVal: st.textColor),
+    opacity: F32Track(fromVal: initOp, curVal: initOp, targetVal: initOp),
+    radius: F32Track(fromVal: st.radius, curVal: st.radius, targetVal: st.radius),
+    shadow: ShadowTrack(fromVal: st.shadow, curVal: st.shadow, targetVal: st.shadow),
+    transform: TransformTrack(fromVal: initT, curVal: initT, targetVal: initT),
+    overlayProg: F32Track(fromVal: prog, curVal: prog, targetVal: prog),
+    animElapsed: 0.0'f32,
+    animRunning: n.animation.name.len > 0 and n.animation.durationSec > 0.0'f32 and
+      not n.animation.paused and n.animation.iterationCount != 0.0'f32
+  )
+
+proc rebuildTrackIndex(animator: var AnimatorState) =
+  animator.trackIndex = initTable[string, int](animator.tracks.len)
+  for i in 0 .. animator.tracks.high:
+    let nid = animator.tracks[i].nodeId
+    if nid notin animator.trackIndex:
+      animator.trackIndex[nid] = i
+
 proc initAnimator*(screen: ScreenIR; openOverlayIds: openArray[string] = @[]): AnimatorState =
   result = AnimatorState(tracks: newSeq[NodeMotionState](screen.nodes.len))
   for i in 0 .. screen.nodes.high:
-    let n = screen.nodes[i]
-    let st = n.styleNormal
-    let isOverlay = n.overlay.kind != okNone
-    let isOpen = if isOverlay: (if openOverlayIds.len > 0: n.id in openOverlayIds else: n.overlayInitialOpen) else: true
-    let initT =
-      if isOverlay: (if isOpen: composeTransform(effectiveTransform(st), n.overlay.openTransform) else: n.overlay.closedTransform)
-      else: effectiveTransform(st)
-    let initOp = if isOpen: st.opacity else: 0.0'f32
-    let prog = if isOpen: 1.0'f32 else: 0.0'f32
-    result.tracks[i] = NodeMotionState(
-      nodeId: n.id,
-      bg: ColorTrack(fromVal: st.bgColor, curVal: st.bgColor, targetVal: st.bgColor),
-      border: ColorTrack(fromVal: st.borderColor, curVal: st.borderColor, targetVal: st.borderColor),
-      text: ColorTrack(fromVal: st.textColor, curVal: st.textColor, targetVal: st.textColor),
-      opacity: F32Track(fromVal: initOp, curVal: initOp, targetVal: initOp),
-      radius: F32Track(fromVal: st.radius, curVal: st.radius, targetVal: st.radius),
-      shadow: ShadowTrack(fromVal: st.shadow, curVal: st.shadow, targetVal: st.shadow),
-      transform: TransformTrack(fromVal: initT, curVal: initT, targetVal: initT),
-      overlayProg: F32Track(fromVal: prog, curVal: prog, targetVal: prog),
-      animElapsed: 0.0'f32,
-      animRunning: n.animation.name.len > 0 and n.animation.durationSec > 0.0'f32 and
-        not n.animation.paused and n.animation.iterationCount != 0.0'f32
-    )
+    result.tracks[i] = initTrackForNode(screen.nodes[i], openOverlayIds)
+  rebuildTrackIndex(result)
 
 func findMotionTrackIdx*(animator: AnimatorState; nodeId: string): int =
   ## Index of the motion track for `nodeId`, or -1 (AUDIT §6.1 id keying).
+  if animator.tracks.len == 0: return -1
+  if animator.trackIndex.len > 0:
+    return animator.trackIndex.getOrDefault(nodeId, -1)
   for i in 0 .. animator.tracks.high:
     if animator.tracks[i].nodeId == nodeId:
       return i
@@ -139,17 +154,23 @@ proc rebuildTracksById(animator: var AnimatorState; screen: ScreenIR;
                        openOverlayIds: openArray[string]) =
   ## Rebuild the track seq against the current tree, copying motion state by
   ## node id so mounts/unmounts no longer wipe in-flight transitions.
-  let oldTracks = animator.tracks
   let keepElapsed = animator.elapsed
-  var fresh = initAnimator(screen, openOverlayIds)
+  swap(animator.scratchTracks, animator.tracks)
+  animator.tracks.setLen(screen.nodes.len)
+  for i in 0 .. screen.nodes.high:
+    animator.tracks[i] = initTrackForNode(screen.nodes[i], openOverlayIds)
+  var oldById = initTable[string, int](animator.scratchTracks.len)
+  for i in 0 .. animator.scratchTracks.high:
+    let nid = animator.scratchTracks[i].nodeId
+    if nid notin oldById: oldById[nid] = i
   for i in 0 .. screen.nodes.high:
     let nid = screen.nodes[i].id
-    for ot in oldTracks:
-      if ot.nodeId == nid and nid.len > 0:
-        fresh.tracks[i] = ot
-        break
-  fresh.elapsed = keepElapsed
-  animator = fresh
+    if nid.len > 0 and nid in oldById:
+      animator.tracks[i] = animator.scratchTracks[oldById[nid]]
+  animator.elapsed = keepElapsed
+  animator.reducedMotion = false
+  rebuildTrackIndex(animator)
+  animator.scratchTracks.setLen(0)
 
 proc stepAnimations*(animator: var AnimatorState; screen: ScreenIR; input: UiInputState;
                      openOverlayIds: openArray[string]; dt: float32) =
@@ -211,7 +232,7 @@ func findKfIdx(defs: openArray[KeyframeDef]; name: string): int =
   result = -1
 
 proc resolveNodeMotion*(animator: AnimatorState; screen: ScreenIR; idx: int;
-                        input: UiInputState): ResolvedNode =
+                        input: UiInputState; index: NodeIndex): ResolvedNode =
   let n = screen.nodes[idx]
   var st = resolveStyle(n, input)
   var localT = effectiveTransform(st)
@@ -238,7 +259,7 @@ proc resolveNodeMotion*(animator: AnimatorState; screen: ScreenIR; idx: int;
   var ancId = n.parentId
   var steps = 0
   while ancId.len > 0 and steps < screen.nodes.len:
-    let aIdx = findNodeIndex(screen.nodes, ancId)
+    let aIdx = findNodeIndex(index, ancId)
     if aIdx < 0: break
     let ancNode = screen.nodes[aIdx]
     let aTrk = findMotionTrackIdx(animator, ancNode.id)
@@ -276,3 +297,7 @@ proc resolveNodeMotion*(animator: AnimatorState; screen: ScreenIR; idx: int;
   let effOp = (if n.disabled: st.opacity * 0.5'f32 else: st.opacity) * ancOp
   result = ResolvedNode(visible: vis, rect: worldRect,
                         style: scaleStyleByTransform(st, worldT), transform: worldT, effOpacity: effOp)
+
+proc resolveNodeMotion*(animator: AnimatorState; screen: ScreenIR; idx: int;
+                        input: UiInputState): ResolvedNode =
+  resolveNodeMotion(animator, screen, idx, input, buildNodeIndex(screen.nodes))

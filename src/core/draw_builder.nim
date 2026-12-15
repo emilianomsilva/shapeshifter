@@ -243,30 +243,35 @@ proc emitTextInput(node: var InteractiveNode; state: UiInputState;
   cmds.add(DrawCmd(kind: cmdClipPop))
 
 
+type
+  DrawFrame = object
+    index: NodeIndex
+    resolved: seq[ResolvedNode]
+    roots: seq[string]
+    clipIdxs: seq[int]
+
 proc emitSingleNode(screen: var ScreenIR; i: int; state: UiInputState;
                     listRows: Table[string, seq[string]];
                     docHosts: Table[string, DocViewHost]; animator: AnimatorState;
-                    measure: TextMeasurer; cmds: var seq[DrawCmd]) =
-  if not isAncestorTreeVisible(screen.nodes, i):
+                    measure: TextMeasurer; frame: var DrawFrame; cmds: var seq[DrawCmd]) =
+  if not isAncestorTreeVisible(frame.index, screen.nodes, i):
     return
-  let rm = resolveNodeMotion(animator, screen, i, state)
+  let rm = frame.resolved[i]
   if not rm.visible:
     return
-  var clipIds: seq[string] = @[]
+  frame.clipIdxs.setLen(0)
   var cid = screen.nodes[i].parentClipId
   var hops = 0
   while cid.len > 0 and hops <= screen.nodes.len:
-    let ancIdx = findNodeIndex(screen.nodes, cid)
+    let ancIdx = findNodeIndex(frame.index, cid)
     if ancIdx < 0: return
-    let ancRm = resolveNodeMotion(animator, screen, ancIdx, state)
-    if not ancRm.visible: return
-    clipIds.add(cid)
+    if not frame.resolved[ancIdx].visible: return
+    frame.clipIdxs.add(ancIdx)
     cid = screen.nodes[ancIdx].parentClipId
     inc hops
-  for ci in countdown(clipIds.high, 0):
-    let ancIdx = findNodeIndex(screen.nodes, clipIds[ci])
-    let ancRm = resolveNodeMotion(animator, screen, ancIdx, state)
-    cmds.add(DrawCmd(kind: cmdClipPush, clipRect: ancRm.rect))
+  for ci in countdown(frame.clipIdxs.high, 0):
+    cmds.add(DrawCmd(kind: cmdClipPush,
+                     clipRect: frame.resolved[frame.clipIdxs[ci]].rect))
 
   let savedRect = screen.nodes[i].rect
   screen.nodes[i].rect = rm.rect
@@ -319,7 +324,7 @@ proc emitSingleNode(screen: var ScreenIR; i: int; state: UiInputState;
         let thumbCol = if screen.nodes[i].viewport.scrollbarThumbColor.a > 0'u8: screen.nodes[i].viewport.scrollbarThumbColor else: rm.style.textColor
         emitFlatRect(Rect(x: trackX, y: trackY + ratio * (trackH - thumbH), w: barW, h: thumbH), scaleAlpha(thumbCol, rm.effOpacity), barRad, cmds)
   screen.nodes[i].rect = savedRect
-  for _ in 0 ..< clipIds.len:
+  for _ in 0 ..< frame.clipIdxs.len:
     cmds.add(DrawCmd(kind: cmdClipPop))
 
 proc backdropSize(screen: ScreenIR; wOverride, hOverride: float32): tuple[w, h: float32] =
@@ -341,9 +346,15 @@ proc buildFrameDrawCmds*(screen: var ScreenIR; state: UiInputState;
   ## `docHosts` carries nkDocument host snapshots keyed by node id (nkViewport
   ## listRows precedent); nodes without a host emit only their box.
   cmds.setLen(0)
+  var frame = DrawFrame(index: buildNodeIndex(screen.nodes),
+    resolved: newSeq[ResolvedNode](screen.nodes.len),
+    roots: newSeq[string](screen.nodes.len))
   for i in 0 .. screen.nodes.high:
-    if rootOverlayForNode(screen.nodes, i).len == 0:
-      emitSingleNode(screen, i, state, listRows, docHosts, animator, measure, cmds)
+    frame.resolved[i] = resolveNodeMotion(animator, screen, i, state, frame.index)
+    frame.roots[i] = rootOverlayForNode(frame.index, screen.nodes, i)
+  for i in 0 .. screen.nodes.high:
+    if frame.roots[i].len == 0:
+      emitSingleNode(screen, i, state, listRows, docHosts, animator, measure, frame, cmds)
 
   var drawOverlays = overlays.openIds
   for i in 0 .. screen.nodes.high:
@@ -355,7 +366,7 @@ proc buildFrameDrawCmds*(screen: var ScreenIR; state: UiInputState;
 
   let (bdW, bdH) = backdropSize(screen, viewportW, viewportH)
   for ovId in drawOverlays:
-    let ovIdx = findNodeIndex(screen.nodes, ovId)
+    let ovIdx = findNodeIndex(frame.index, ovId)
     if ovIdx < 0: continue
     let ov = screen.nodes[ovIdx].overlay
     let ovTrk = findMotionTrackIdx(animator, screen.nodes[ovIdx].id)
@@ -366,12 +377,13 @@ proc buildFrameDrawCmds*(screen: var ScreenIR; state: UiInputState;
       cmds.add(DrawCmd(kind: cmdRect, rect: Rect(x: 0.0'f32, y: 0.0'f32, w: bdW, h: bdH),
         fillColor: scaleAlpha(ov.backdropColor, prog), borderColor: TransparentColor, borderWidth: 0.0'f32, radius: 0.0'f32))
     for i in 0 .. screen.nodes.high:
-      if rootOverlayForNode(screen.nodes, i) == ovId:
-        emitSingleNode(screen, i, state, listRows, docHosts, animator, measure, cmds)
+      if frame.roots[i] == ovId:
+        emitSingleNode(screen, i, state, listRows, docHosts, animator, measure, frame, cmds)
   let effWinH = if viewportH > 0.0'f32: viewportH else: screen.refH1
   for i in 0 .. screen.nodes.high:
-    if screen.nodes[i].kind == nkSelect and screen.nodes[i].form.open and isAncestorTreeVisible(screen.nodes, i):
-      let rm = resolveNodeMotion(animator, screen, i, state)
+    if screen.nodes[i].kind == nkSelect and screen.nodes[i].form.open and
+       isAncestorTreeVisible(frame.index, screen.nodes, i):
+      let rm = frame.resolved[i]
       if rm.visible:
         emitSelectPopupDrawCmds(screen.nodes[i], rm.style, state, rm.effOpacity, measure, effWinH, cmds)
 

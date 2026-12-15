@@ -7,11 +7,12 @@ import contracts/[events, i18n_types, nodes]
 import core/[i18n, interaction]
 import ./[reconciler, theme, widget_types]
 
-proc isMountedDescendant(nodes: openArray[InteractiveNode]; idx: int; vpId: string): bool =
+proc isMountedDescendant(index: NodeIndex; nodes: openArray[InteractiveNode];
+                         idx: int; vpId: string): bool =
   var pid = nodes[idx].parentId; var steps = 0
   while pid.len > 0 and steps <= nodes.len:
     if pid == vpId: return true
-    let pIdx = findNodeIndex(nodes, pid)
+    let pIdx = findNodeIndex(index, pid)
     if pIdx < 0: break
     pid = nodes[pIdx].parentId; inc steps
   false
@@ -24,16 +25,18 @@ proc mountWidgetsInViewport*(screen: var ScreenIR; viewportId: string; root: Wid
                                metrics: TextMetricsMeasurer = nil) =
   ## Mounts a declarative Flutter-style widget subtree inside a baked HTML data-viewport box.
   var kept: seq[InteractiveNode] = @[]
+  let oldIndex = buildNodeIndex(screen.nodes)
   for i in 0 .. screen.nodes.high:
-    if not isMountedDescendant(screen.nodes, i, viewportId): kept.add(screen.nodes[i])
+    if not isMountedDescendant(oldIndex, screen.nodes, i, viewportId): kept.add(screen.nodes[i])
   screen.nodes = kept
-  let vpIdx = findNodeIndex(screen.nodes, viewportId)
+  let index = buildNodeIndex(screen.nodes)
+  let vpIdx = findNodeIndex(index, viewportId)
   if vpIdx < 0: return
   let vpRect = screen.nodes[vpIdx].rect
 
-  let focOut = inputState.focusedId.len > 0 and findNodeIndex(screen.nodes, inputState.focusedId) >= 0
-  let actOut = inputState.activeId.len > 0 and findNodeIndex(screen.nodes, inputState.activeId) >= 0
-  let hovOut = inputState.hoveredId.len > 0 and findNodeIndex(screen.nodes, inputState.hoveredId) >= 0
+  let focOut = inputState.focusedId.len > 0 and findNodeIndex(index, inputState.focusedId) >= 0
+  let actOut = inputState.activeId.len > 0 and findNodeIndex(index, inputState.activeId) >= 0
+  let hovOut = inputState.hoveredId.len > 0 and findNodeIndex(index, inputState.hoveredId) >= 0
   var mountInput = UiInputState(
     focusedId: if focOut: "" else: inputState.focusedId,
     activeId: if actOut: "" else: inputState.activeId,

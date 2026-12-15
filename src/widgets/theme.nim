@@ -395,3 +395,31 @@ proc applyThemeToScreen*(screen: var ScreenIR; theme: ThemeData) =
     if screen.nodes[i].hasScene3d:
       screen.nodes[i].scene3d.clearColor = theme.bgApp
       screen.nodes[i].scene3d.ambientColor = theme.bgElevated
+
+type
+  BakedThemeEntry = object
+    sourcePtr: uint
+    sourceCount: int
+    theme: ThemeData
+    sourceNodes: seq[InteractiveNode]
+    themed: ScreenIR
+
+var bakedThemeCache: seq[BakedThemeEntry] = @[]
+
+proc themedBakedScreen*(source: ScreenIR; theme: ThemeData): ScreenIR =
+  ## Themed copy of a baked ScreenIR template, memoized by source node-buffer
+  ## identity + ThemeData (reconciler BakedViews avoid re-skinning every frame).
+  let n = source.nodes.len
+  if n > 0:
+    let srcPtr = cast[uint](source.nodes[0].unsafeAddr)
+    for e in bakedThemeCache:
+      if e.sourcePtr == srcPtr and e.sourceCount == n and e.theme == theme:
+        return e.themed
+    result = source
+    applyThemeToScreen(result, theme)
+    if bakedThemeCache.len >= 32: bakedThemeCache.setLen(0)
+    bakedThemeCache.add(BakedThemeEntry(sourcePtr: srcPtr, sourceCount: n,
+      theme: theme, sourceNodes: source.nodes, themed: result))
+  else:
+    result = source
+    applyThemeToScreen(result, theme)

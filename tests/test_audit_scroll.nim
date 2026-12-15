@@ -46,6 +46,12 @@ proc testScrollAndSelectPersistence() =
   let wst = UiInputState(hoveredId: "kid", wheelDeltaY: -1.0'f32)
   updateVirtualListInContext(nodes, 0, wst, evs, 0.0'f32)
   doAssert nodes[0].list.scrollY > 50.0'f32, "wheel over child must scroll ancestor: " & $nodes[0].list.scrollY
+  # Precomputed per-frame context must match the per-call context equivalent.
+  var vp2 = vp; var btn2 = btn; vp2.list.scrollY = 0.0'f32
+  var nodes2: seq[InteractiveNode] = @[vp2, btn2]
+  updateVirtualListInContext(nodes2, 0, wst, evs,
+                             initVirtualListContext(nodes2, wst), 0.0'f32)
+  doAssert abs(nodes2[0].list.scrollY - nodes[0].list.scrollY) < 0.001'f32
   # SingleChildScroll gets a real scroll range from content height.
   let th = defaultDarkTheme()
   var tallKids: seq[Widget] = @[]

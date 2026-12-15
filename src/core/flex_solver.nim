@@ -1,7 +1,7 @@
 ## Pure Flexbox + Hybrid Anchor/Grid/Breakpoint runtime layout solver (zero C dependencies).
 ## Specification: docs/09_WEBVIEW_PARITY_VISION.md Phase 10 & spec/conformance/test_flex_solver_v2.json.
 
-import std/algorithm
+import std/[algorithm, tables]
 import contracts/[geometry, layout_types, nodes]
 import ./[anchor_solver, breakpoint_solver, grid_solver]
 
@@ -15,8 +15,9 @@ func clampDim(v, minV, maxV: float32): float32 {.inline.} =
   if maxV > 0.0'f32: res = min(res, maxV)
   res
 
-proc solveFlexContainer*(nodes: var openArray[InteractiveNode]; containerIdx: int;
-                         childIndices: openArray[int]) =
+proc solveFlexContainerImpl(nodes: var openArray[InteractiveNode]; containerIdx: int;
+                            childIndices: openArray[int];
+                            stretchParents: Table[string, bool]) =
   ## Executes CSS Flexbox layout (direction, wrap, grow/shrink, justify, align, autoHeight).
   let parent = nodes[containerIdx]
   let lay = parent.layout
@@ -185,12 +186,8 @@ proc solveFlexContainer*(nodes: var openArray[InteractiveNode]; containerIdx: in
     crossCursor += maxCross + crossGap
 
   if lay.autoHeight:
-    var parentStretchedH = false
-    if parent.parentId.len > 0:
-      for pIdx in 0 .. nodes.high:
-        if nodes[pIdx].id == parent.parentId and nodes[pIdx].layout.mode == lmFlex and
-           isRowDir(nodes[pIdx].layout.flexDirection) and nodes[pIdx].layout.alignItems == aiStretch:
-          parentStretchedH = true; break
+    let parentStretchedH = parent.parentId.len > 0 and
+      stretchParents.getOrDefault(parent.parentId, false)
     if not parentStretchedH:
       var totalH = pad.top + pad.bottom
       if rowAxis:
@@ -202,15 +199,20 @@ proc solveFlexContainer*(nodes: var openArray[InteractiveNode]; containerIdx: in
         totalH += mainSpan
       nodes[containerIdx].rect.h = clampDim(totalH, max(parent.anchor.minH, parent.flexItem.minH), parent.flexItem.maxH)
 
-proc directChildrenOf(nodes: openArray[InteractiveNode]; containerId: string): seq[int] =
-  result = @[]
-  for i in 0 .. nodes.high:
-    if nodes[i].parentId == containerId:
-      result.add(i)
+proc solveFlexContainer*(nodes: var openArray[InteractiveNode]; containerIdx: int;
+                         childIndices: openArray[int]) =
+  var stretchParents = initTable[string, bool]()
+  for n in nodes:
+    if n.layout.mode == lmFlex and isRowDir(n.layout.flexDirection) and
+       n.layout.alignItems == aiStretch:
+      stretchParents[n.id] = true
+  solveFlexContainerImpl(nodes, containerIdx, childIndices, stretchParents)
 
-proc solveContainerPass(nodes: var openArray[InteractiveNode]; idx: int; childrenMap: openArray[seq[int]]) =
+proc solveContainerPass(nodes: var openArray[InteractiveNode]; idx: int;
+                        childrenMap: openArray[seq[int]];
+                        stretchParents: Table[string, bool]) =
   case nodes[idx].layout.mode
-  of lmFlex: solveFlexContainer(nodes, idx, childrenMap[idx])
+  of lmFlex: solveFlexContainerImpl(nodes, idx, childrenMap[idx], stretchParents)
   of lmGrid: solveGridContainer(nodes, idx, childrenMap[idx])
   of lmNone: discard
 
@@ -226,19 +228,29 @@ proc collectPostOrder(idx: int; childrenMap: openArray[seq[int]]; nodes: openArr
 
 proc resolveContainerTree*(screen: var ScreenIR; winW: float32) =
   ## Solves Flexbox/Grid container trees over already-positioned root/dock rects.
+  var childrenByParent = initTable[string, seq[int]]()
+  for i in 0 .. screen.nodes.high:
+    let pid = screen.nodes[i].parentId
+    if pid notin childrenByParent: childrenByParent[pid] = @[]
+    childrenByParent[pid].add(i)
+  var layoutIds = initTable[string, bool]()
+  var stretchParents = initTable[string, bool]()
+  for n in screen.nodes:
+    if n.layout.mode != lmNone:
+      layoutIds[n.id] = true
+      if n.layout.mode == lmFlex and isRowDir(n.layout.flexDirection) and
+         n.layout.alignItems == aiStretch:
+        stretchParents[n.id] = true
   var childrenMap = newSeq[seq[int]](screen.nodes.len)
   for i in 0 .. screen.nodes.high:
     if screen.nodes[i].layout.mode != lmNone:
-      childrenMap[i] = directChildrenOf(screen.nodes, screen.nodes[i].id)
+      childrenMap[i] = childrenByParent.getOrDefault(screen.nodes[i].id)
 
   var roots: seq[int] = @[]
   for i in 0 .. screen.nodes.high:
-    if screen.nodes[i].layout.mode != lmNone:
-      var isNestedInLayout = false
-      if screen.nodes[i].parentId.len > 0:
-        for pIdx in 0 .. screen.nodes.high:
-          if screen.nodes[pIdx].id == screen.nodes[i].parentId and screen.nodes[pIdx].layout.mode != lmNone:
-            isNestedInLayout = true; break
+    let n = screen.nodes[i]
+    if n.layout.mode != lmNone:
+      let isNestedInLayout = n.parentId.len > 0 and layoutIds.getOrDefault(n.parentId, false)
       if not isNestedInLayout:
         roots.add(i)
 
@@ -252,13 +264,13 @@ proc resolveContainerTree*(screen: var ScreenIR; winW: float32) =
 
   # Pass 1 (pre-order top-down): size containers within anchors
   for i in countdown(postList.high, 0):
-    solveContainerPass(screen.nodes, postList[i], childrenMap)
+    solveContainerPass(screen.nodes, postList[i], childrenMap, stretchParents)
   # Pass 2 (post-order bottom-up): finalize autoHeight containers bottom-up
   for idx in postList:
-    solveContainerPass(screen.nodes, idx, childrenMap)
+    solveContainerPass(screen.nodes, idx, childrenMap, stretchParents)
   # Pass 3 (pre-order top-down): settle stretched/justified descendants cleanly
   for i in countdown(postList.high, 0):
-    solveContainerPass(screen.nodes, postList[i], childrenMap)
+    solveContainerPass(screen.nodes, postList[i], childrenMap, stretchParents)
 
   if screen.mirroredRtl:
     let effW = max(screen.minWindowW, winW)
