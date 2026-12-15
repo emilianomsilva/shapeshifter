@@ -1,11 +1,15 @@
 ## AUDIT.md regression suite (2026-12-13): Tier-0 defect fixes + Tier-1
 ## rendering/theme/motion upgrades, each pinned by a headless assertion.
 
-import std/[math, tables]
-import contracts/[animation_types, draw_cmd, events, geometry, i18n_types, nodes, style, widget_types]
+import std/[math, tables, times]
+import contracts/[animation_types, draw_cmd, events, geometry, i18n_types, nodes, os_types, style, widget_types]
 import core/[animator, draw_builder, draw_viewport, i18n, interaction, text_input,
              widgets_forms]
 import backends/[font_stb, render_software, svg_path, visual_math]
+when defined(linux) or defined(bsd):
+  import backends/[platform_x11, x11_clipboard_dnd]
+when not defined(windows) and not defined(macosx):
+  import backends/os_services
 import widgets/widgets
 import ./mocks/mock_backends
 
@@ -372,6 +376,57 @@ proc testAnimatorIdKeyingAndOpacity() =
       discard
   doAssert sawKid
 
+proc testPlatformResourceHardening() =
+  when defined(linux) or defined(bsd):
+    ## X11 cursor mapping/cache helper and bounded clipboard poll slice.
+    doAssert x11CursorGlyph(ckDefault) == 0'u32
+    doAssert x11CursorGlyph(ckPointer) == 0'u32 and x11CursorGlyph(ckText) == 0'u32
+    doAssert x11CursorGlyph(ckResizeEW) == 108'u32
+    doAssert x11CursorGlyph(ckResizeNS) == 116'u32
+    doAssert x11CursorGlyph(ckResizeNWSE) == 134'u32
+    doAssert x11CursorGlyph(ckResizeNESW) == 136'u32
+    doAssert x11CursorGlyph(ckGrab) == 52'u32 and x11CursorGlyph(ckMove) == 52'u32
+    doAssert x11CursorGlyph(ckNotAllowed) == 92'u32
+    doAssert x11CursorGlyph(ckWait) == 150'u32 and x11CursorGlyph(ckCrosshair) == 34'u32
+    doAssert x11CursorFor(nil, ckDefault) == 0'u64
+    doAssert x11ClipboardWaitMs(0.0) == 0'i32
+    doAssert x11ClipboardWaitMs(-1.0) == 0'i32
+    doAssert x11ClipboardWaitMs(0.001) == 1'i32
+    doAssert x11ClipboardWaitMs(0.5) == 20'i32
+  when not defined(windows) and not defined(macosx):
+    var app = OsAppearance(darkMode: false, accentColor: Color(), hasAccent: false,
+                           fontScale: 1.0'f32, fontFamily: "", reducedMotion: false,
+                           highContrast: false)
+    var darkKnown = false
+    applyGsInterfaceOutput(app,
+      "org.gnome.desktop.interface color-scheme 'prefer-dark'\n" &
+      "org.gnome.desktop.interface gtk-theme 'Yaru'\n" &
+      "org.gnome.desktop.interface text-scaling-factor 1.25\n" &
+      "org.gnome.desktop.interface enable-animations false\n" &
+      "org.gnome.desktop.interface font-name 'Noto Sans 12'\n", darkKnown)
+    doAssert darkKnown and app.darkMode and app.reducedMotion
+    doAssert app.fontScale == 1.25'f32 and app.fontFamily == "Noto Sans"
+    var app2 = OsAppearance(darkMode: true, accentColor: Color(), hasAccent: false,
+                            fontScale: 1.0'f32, fontFamily: "", reducedMotion: false,
+                            highContrast: false)
+    var darkKnown2 = false
+    applyGsInterfaceOutput(app2,
+      "org.gnome.desktop.interface color-scheme 'default'\n" &
+      "org.gnome.desktop.interface gtk-theme 'Adwaita-dark'\n", darkKnown2)
+    doAssert darkKnown2 and not app2.darkMode
+    ## runCmdCapture drains large stdout (no pipe-full deadlock), bounds
+    ## timeouts, and closes its Process handle.
+    let big = runCmdCapture("sh", @["-c", "head -c 200000 /dev/zero"], 2000)
+    doAssert big.len == 200000, "expected drained 200000 bytes, got " & $big.len
+    let t0 = epochTime()
+    let timed = runCmdCapture("sleep", @["5"], 150)
+    doAssert timed.len == 0 and epochTime() - t0 < 1.5
+    clearOsAppearanceCache()
+    let a1 = queryOsAppearance()
+    let a2 = queryOsAppearance()
+    doAssert a1.darkMode == a2.darkMode and a1.fontFamily == a2.fontFamily
+    doAssert a1.fontScale == a2.fontScale and a1.reducedMotion == a2.reducedMotion
+
 proc runAuditFixTests*() =
   testShadowIntegral()
   testFocusRings()
@@ -384,6 +439,7 @@ proc runAuditFixTests*() =
   testGridViewport()
   testReadOnlyAndUndo()
   testAnimatorIdKeyingAndOpacity()
+  testPlatformResourceHardening()
   echo "test_audit_fixes.nim passed (shadow integral/inset, focus-visible, theme AA, letterSpacing/icon stroke, layers/rounded clip, progress/select, catalog/layout/baseline, SVG parser, grid viewport, readOnly/undo, animator id-keying/opacity)."
 
 when isMainModule:

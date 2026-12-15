@@ -2,12 +2,13 @@
 ## Scrollbar thumb drag & track click, parent visibility culling, flexbox resize,
 ## Xdnd URI drop list, Vulkan/Wayland/AT-SPI2 probes, A11y Tab cycle, AetherVault CPU render.
 
-import std/[json, os, strutils]
+import std/[json, os, posix, strutils, times]
 import contracts/[animation_types, draw_cmd, events, geometry, layout_types, nodes, os_types]
 import core/[a11y_tree, draw_builder, flex_solver, interaction, overlay, virtual_list]
 import backends/[a11y_linux, cocoa_abi, font_stb, os_services, platform_cocoa,
-                 platform_wayland, wayland_probe, platform_win32, popup_math, render_backend, render_software, render_vulkan,
-                 wayland_abi, wayland_clipboard, wayland_descriptors, wayland_popup, wayland_text_input, win32_abi]
+                 platform_native, platform_wayland, wayland_probe, platform_win32, popup_math,
+                 render_backend, render_software, render_vulkan, wayland_abi, wayland_clipboard,
+                 wayland_descriptors, wayland_keyrepeat, wayland_popup, wayland_text_input, win32_abi]
 import app/vault_state
 import ./mocks/mock_backends
 
@@ -71,8 +72,10 @@ proc testOsProbesAndDrops() =
 
   let bridge = initA11yBridge()
   defer: bridge.destroy()
+  doAssert A11yBridgeKind == "d-bus-announcement-signal"
   bridge.publishA11ySnapshot(A11yTree(rootTitle: "Test", focusedId: "b1", nodes: @[]), "Hello")
   doAssert bridge.lastAnnouncement == "Hello"
+  doAssert bridge.publishedNodeCount == 0
 
 proc testVaultFlowScrollbarDragAndA11y() =
   let measure = makeMockTextMeasurer()
@@ -221,10 +224,37 @@ proc testNativeAbisAndHelpers() =
   doAssert utf8ToUtf16Le("€100")[0] == 0x20AC'u16
   when defined(windows):
     doAssert PfdTypeRgba == 0'u8
+  doAssert winSignedWord(0xFFFF'u64) == -1'i32
+  doAssert winSignedWord(0x7FFF'u64) == 32767'i32
+  doAssert winSignedWord(0x8000'u64) == -32768'i32
+  ## WM_CHAR UTF-16 streaming: surrogate pairs, lone/stray surrogates,
+  ## and control filtering (no silently dropped following character).
+  var high: uint16 = 0'u16
+  var text = ""
+  doAssert not feedWin32CharUnit(high, 0xD83D'u16, text) and high == 0xD83D'u16
+  doAssert feedWin32CharUnit(high, 0xDE80'u16, text)
+  doAssert text == "🚀" and high == 0'u16
+  doAssert not feedWin32CharUnit(high, 0xD83D'u16, text)
+  doAssert feedWin32CharUnit(high, 0x41'u16, text)
+  doAssert text == "�A" and high == 0'u16
+  doAssert not feedWin32CharUnit(high, 0xDE80'u16, text) # stray low surrogate
+  doAssert text.len == 0
+  doAssert not feedWin32CharUnit(high, 0x09'u16, text) and text.len == 0
   doAssert mapWinVkToKeyAction(0x43'u32, true, false) == kaCopy
   doAssert mapWinVkToKeyAction(0x5A'u32, true, true) == kaRedo
   doAssert mapMacKeyCode(0x08'u16, true, false) == kaCopy
   doAssert mapMacKeyCode(0x33'u16, false, false) == kaBackspace
+  ## Cocoa pixel format: 24-bit color + 8-bit alpha + 24-bit depth.
+  doAssert CocoaPixelFormatAttrs.len == 11
+  doAssert CocoaPixelFormatAttrs[0] == NsPfaOpenGlProfile
+  doAssert CocoaPixelFormatAttrs[1] == NsProfileVersion32Core
+  doAssert CocoaPixelFormatAttrs[2] == NsPfaColorSize
+  doAssert CocoaPixelFormatAttrs[3] == 24'u32
+  doAssert CocoaPixelFormatAttrs[4] == NsPfaAlphaSize
+  doAssert CocoaPixelFormatAttrs[5] == 8'u32
+  doAssert CocoaPixelFormatAttrs[6] == NsPfaDepthSize
+  doAssert CocoaPixelFormatAttrs[7] == 24'u32
+  doAssert CocoaPixelFormatAttrs[8] == NsPfaDoubleBuffer
 
 proc testWaylandAndPopupHelpers() =
   ## Wayland DnD URI-list parsing, text-input-v3 UTF-8 byte->rune cursor, and native popup geometry.
@@ -238,6 +268,57 @@ proc testWaylandAndPopupHelpers() =
   doAssert byteOffsetToRune("ação", 1'i32) == 1'i32
   doAssert byteOffsetToRune("ação", 3'i32) == 2'i32
   doAssert byteOffsetToRune("日本語", 6'i32) == 2'i32
+
+  # BE-08: text-input-v3 protocol opcodes/descriptors, surrounding text
+  # (UTF-8 byte offsets, 4000-byte cap on rune boundaries), delete lengths,
+  # and content purpose/hint mapping.
+  doAssert TiDestroy == 0'u32 and TiSetSurroundingText == 3'u32
+  doAssert TiSetTextChangeCause == 4'u32 and TiCommit == 7'u32
+  var libs = WaylandLibs(wl: WlCoreLibs(), xdg: XdgLibs(), cursor: CursorLibs(),
+                         frac: FractionalLibs(), egl: EglLibs(), xkb: XkbLibs())
+  initWlTextInputDescriptors(libs)
+  doAssert libs.textInput.tiReq.len == 8
+  doAssert libs.textInput.tiReq[TiSetSurroundingText].name == "set_surrounding_text"
+  doAssert libs.textInput.tiReq[TiSetSurroundingText].signature == "sii"
+  doAssert libs.textInput.tiReq[TiSetTextChangeCause].name == "set_text_change_cause"
+  doAssert libs.textInput.tiReq[TiSetTextChangeCause].signature == "u"
+  doAssert libs.textInput.tiReq[TiSetContentType].name == "set_content_type"
+  doAssert libs.textInput.tiReq[TiSetCursorRectangle].signature == "iiii"
+  doAssert libs.textInput.tiEv[4].name == "delete_surrounding_text"
+
+  doAssert runeIdxToByteOffset("ação", 0'i32) == 0'i32
+  doAssert runeIdxToByteOffset("ação", 3'i32) == 5'i32
+  doAssert runeIdxToByteOffset("ação", 8'i32) == 6'i32
+  let whole = buildSurroundingText("ação €100", 4'i32, 4'i32)
+  doAssert whole.text == "ação €100" and whole.cursorBytes == 6'i32 and whole.anchorBytes == 6'i32
+  let capped = buildSurroundingText("日本語テスト", 3'i32, 3'i32, 9)
+  doAssert capped.text == "本語テ" and capped.text.len <= 9
+  doAssert capped.cursorBytes == 6'i32 and capped.anchorBytes == 6'i32
+  let anchored = buildSurroundingText("abcdefghij", 8'i32, 0'i32, 6)
+  doAssert anchored.text == "fghij" and anchored.cursorBytes == 3'i32 and anchored.anchorBytes == 0'i32
+  let dels = bytesAroundCursorToRunes("日本語", 0'i32, 0'u32, 6'u32)
+  doAssert dels.beforeRunes == 0'i32 and dels.afterRunes == 2'i32
+  let dels2 = bytesAroundCursorToRunes("日本語", 9'i32, 9'u32, 0'u32)
+  doAssert dels2.beforeRunes == 3'i32 and dels2.afterRunes == 0'i32
+  let dels3 = bytesAroundCursorToRunes("ação", 6'i32, 2'u32, 0'u32)
+  doAssert dels3.beforeRunes == 1'i32 and dels3.afterRunes == 0'i32
+  let area = wlContentTypeFor(InteractiveNode(id: "ta", kind: nkTextArea, a11yRole: "password"))
+  doAssert area.hint == (TiHintMultiline or TiHintSensitiveData)
+  doAssert area.purpose == TiPurposePassword
+  let search = wlContentTypeFor(InteractiveNode(id: "s", kind: nkTextInput, a11yRole: "search"))
+  doAssert search.hint == TiHintCompletion and search.purpose == TiPurposeNormal
+  let email = wlContentTypeFor(InteractiveNode(id: "e", kind: nkTextInput, a11yRole: "email"))
+  doAssert email.hint == 0'u32 and email.purpose == TiPurposeEmail
+
+  when defined(linux) or defined(bsd):
+    # BE-10: X11 does not implement IME preedit/spot sync; capability must be honest.
+    let xCaps = NativePlatform(useWayland: false).capabilities()
+    doAssert not xCaps.canImeSync and xCaps.canDropFiles
+    let wlCaps = NativePlatform(useWayland: true,
+      wl: WaylandPlatform(textInputObj: cast[pointer](1))).capabilities()
+    doAssert wlCaps.canImeSync
+    let wlNoIme = NativePlatform(useWayland: true, wl: WaylandPlatform()).capabilities()
+    doAssert not wlNoIme.canImeSync
 
   doAssert xdgAnchorCode(paTopLeft) == 5'u32
   doAssert xdgAnchorCode(paBottomLeft) == 6'u32
@@ -253,6 +334,72 @@ proc testWaylandAndPopupHelpers() =
   doAssert computePopupOrigin(NativePopupSpec(anchorRect: anc, width: 200, height: 120, anchor: paTopRight)) == (-20'i32, 50'i32)
   let caps = PlatformCapabilities(canNativePopup: true, canDropFiles: true, canImeSync: true)
   doAssert caps.canNativePopup and caps.canDropFiles and caps.canImeSync
+
+proc testWaylandKeyRepeatAndClipboardPump() =
+  ## BE-12: repeat_info timing state machine (pure, no compositor).
+  var st = WlKeyRepeatState()
+  setRepeatInfo(st, 25, 400)
+  doAssert st.rateHz == 25'i32 and st.delayMs == 400'i32 and not st.active
+  startRepeat(st, 42'u32, 1_000_000_000'i64)
+  doAssert st.active and st.keyCode == 42'u32 and st.nextNs == 1_400_000_000'i64
+  doAssert repeatTimeoutMs(st, 1_000_000_000'i64) == 400'i32
+  doAssert repeatTimeoutMs(st, 1_400_000_000'i64) == 0'i32
+  doAssert not repeatDue(st, 1_399_999_999'i64)
+  doAssert repeatDue(st, 1_400_000_000'i64)
+  advanceRepeat(st, 1_400_000_000'i64)
+  doAssert st.nextNs == 1_440_000_000'i64
+  advanceRepeat(st, 1_500_000_000'i64) # lagging: skips missed ticks, next from now
+  doAssert st.nextNs == 1_540_000_000'i64
+  stopRepeat(st, 7'u32)
+  doAssert st.active
+  stopRepeat(st, 42'u32)
+  doAssert not st.active
+  setRepeatInfo(st, 0, 500)
+  doAssert not st.active and st.rateHz == 0'i32
+  setRepeatInfo(st, -5, 500)
+  doAssert not st.active
+  setRepeatInfo(st, 250, 9999)
+  doAssert st.rateHz == 100'i32 and st.delayMs == 2000'i32
+  startRepeat(st, 9'u32, 0'i64)
+  doAssert st.nextNs == 2_000_000_000'i64
+  stopAnyRepeat(st)
+  doAssert not st.active
+
+  ## BE-15: async clipboard pipe pump (data arrives out-of-band, no dispatch),
+  ## and non-blocking source-send queue that survives a full pipe.
+  var wp = WaylandPlatform()
+  var fds: array[2, cint]
+  doAssert pipe(fds) == 0
+  let payload = "ação €100 日本語"
+  doAssert write(fds[1], unsafeAddr payload[0], payload.len) == payload.len
+  discard close(fds[1])
+  wp.offerReadActive = true
+  wp.offerReadFd = fds[0]
+  wp.offerReadDeadlineMs = int64(epochTime() * 1000.0) + 1000
+  pumpWlClipboard(wp)
+  doAssert not wp.offerReadActive and wp.clipText == payload and wp.redrawn
+
+  var fds2: array[2, cint]
+  doAssert pipe(fds2) == 0
+  var big = newString(200 * 1024)
+  for i in 0 ..< big.len: big[i] = char(ord('a') + (i mod 26))
+  wp.redrawn = false
+  queueWlSourceSend(wp, fds2[1], big)
+  doAssert wp.pendingSends.len == 1, "pipe buffer filled -> remainder stays queued"
+  var received = ""
+  var chunk = newString(64 * 1024)
+  while received.len < big.len:
+    let n = read(fds2[0], addr chunk[0], chunk.len)
+    if n > 0: received.add(chunk[0 ..< n])
+    pumpWlClipboard(wp)
+    if n <= 0 and wp.pendingSends.len == 0: break
+  discard close(fds2[0])
+  doAssert received == big, "queued send must flush the full payload"
+  doAssert wp.pendingSends.len == 0
+  wp.offerReadActive = true
+  wp.offerReadFd = -1
+  shutdownWlClipboard(wp)
+  doAssert not wp.offerReadActive
 
 proc testVulkanStage1() =
   ## Vulkan Stages 1..5: SPIR-V builders, backend selector, probe, VkInstance/VkDevice/VkBuffer.
@@ -283,6 +430,7 @@ proc runNativeOsP11Tests*() =
   testAuditHardeningRegressions()
   testNativeAbisAndHelpers()
   testWaylandAndPopupHelpers()
+  testWaylandKeyRepeatAndClipboardPump()
   testVulkanStage1()
   echo "test_native_os_p11.nim passed (zero-SDL2 probes, Win32/Cocoa/Wayland ABIs, Xdnd drops, A11y, audit)."
 

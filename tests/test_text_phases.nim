@@ -68,6 +68,28 @@ proc testStemDarkeningProbe() =
       doAssert probe.delta > 0,
         "CFF stem darkening must add ink at 12px (delta=" & $probe.delta & ")"
 
+proc testFtHinterRepeatedPx() =
+  ## BE-15: per-face pixel-size cache must not alter repeated glyph output.
+  let h = initFtHinter()
+  if h == nil: return
+  var faceBytes = EmbeddedInterRegular
+  let idx = addMemoryFace(h, faceBytes)
+  if idx < 0: return
+  var ox1, oy1, bw1, bh1: int32
+  var ox2, oy2, bw2, bh2: int32
+  var px1, px2: seq[uint8] = @[]
+  var bold1, lcd1, bold2, lcd2: bool
+  doAssert rasterizeHintedGlyph(h, idx, int32(ord('A')), 20'i32, false,
+                                ox1, oy1, bw1, bh1, px1, bold1, lcd1)
+  doAssert bw1 > 0'i32 and bh1 > 0'i32 and px1.len == int(bw1 * bh1)
+  doAssert rasterizeHintedGlyph(h, idx, int32(ord('B')), 20'i32, false,
+                                ox2, oy2, bw2, bh2, px2, bold2, lcd2)
+  doAssert bw2 > 0'i32 and bh2 > 0'i32 and px2.len == int(bw2 * bh2)
+  # Returning to a different code point at the same cached px still rasterizes.
+  doAssert rasterizeHintedGlyph(h, idx, int32(ord('A')), 20'i32, false,
+                                ox1, oy1, bw1, bh1, px1, bold1, lcd1)
+  doAssert bw1 > 0'i32 and px1.len == int(bw1 * bh1)
+
 proc testSubpixelPhaseGlyphs() =
   ## WebView-parity text: quarter-pixel phases are distinct cache entries
   ## (FreeType path) with identical advances.
@@ -176,6 +198,7 @@ proc testHarfBuzzShaping() =
 
 proc runTextPhaseTests*() =
   testSubpixelPhaseGlyphs()
+  testFtHinterRepeatedPx()
   testLcdAtlasUpload()
   testHarfBuzzShaping()
   testLinearBlending()

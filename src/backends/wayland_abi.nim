@@ -4,6 +4,7 @@
 
 import std/dynlib
 import contracts/[events, os_types]
+import ./wayland_keyrepeat
 
 const
   WlRegistryBind* = 0'u32
@@ -315,6 +316,11 @@ type
     xkb*: XkbLibs
 
 type
+  WlPipeSend* = object
+    fd*: cint
+    data*: string
+    off*: int
+
   WaylandPlatform* = ref object
     libs*: WaylandLibs
     dpy*, reg*, compositor*, wmBase*, seat*, pointerObj*, kbdObj*: pointer
@@ -368,6 +374,24 @@ type
     imePendingPreedit*, imePendingCommit*: string
     imePendingCursorBytes*: int32
     imeHasPreedit*, imeHasCommit*: bool
+    imeSurrounding*: string
+    imeCursorBytes*, imeAnchorBytes*: int32
+    imeSurroundingSet*: bool
+    imeHint*, imePurpose*: uint32
+    imeHasDelete*: bool
+    imeDeleteBefore*, imeDeleteAfter*: uint32
+    imeCauseInputMethod*: bool
+    keyRepeat*: WlKeyRepeatState
+    repeatEvent*: TextInputEvent
+    pendingSends*: seq[WlPipeSend]
+    offerReadActive*: bool
+    offerReadFd*: cint
+    offerReadData*: string
+    offerReadForDrop*: bool
+    offerReadDeadlineMs*: int64
+    offerReadOffer*, clipFetchedOffer*: pointer
+    pendingDropOffer*: pointer
+    pendingDropX*, pendingDropY*: float32
 
 
 proc wlMarshal*(p: WaylandPlatform; proxy: pointer; op: uint32; iface: WlInterfacePtr; ver, flags: uint32; args: ptr WlArgument): pointer {.gcsafe, raises: [].} =

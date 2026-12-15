@@ -27,21 +27,30 @@ proc readWindowStringProp*(dpy: XDisplay; win: XWindow; prop: XAtom): string =
       break
     offset += int64((nItems + 3'u64) div 4'u64)
 
+proc x11ClipboardWaitMs*(remainingSec: float): int32 =
+  ## Bounded poll slice for clipboard negotiation: waits for X events instead
+  ## of busy-spinning, capped at 20 ms per check.
+  if remainingSec <= 0.0: return 0'i32
+  int32(min(20, max(1, int(remainingSec * 1000.0 + 0.999))))
+
 proc requestClipboardTarget*(dpy: XDisplay; win: XWindow;
                              atomClip, targetAtom, atomSelProp: XAtom): tuple[ok: bool, text: string] =
   discard xConvertSelection(dpy, atomClip, targetAtom, atomSelProp, win, 0'u64)
   discard xFlush(dpy)
   let deadline = epochTime() + 0.08
   var ev: XEventRaw
-  while epochTime() < deadline:
+  while true:
     if xCheckTypedWindowEvent(dpy, win, SelectionNotifyEv, addr ev) != 0:
       if ev.selNotify.selection == atomClip:
         if ev.selNotify.property != 0'u64:
           return (true, readWindowStringProp(dpy, win, ev.selNotify.property))
         return (false, "")
       discard xPutBackEvent(dpy, addr ev)
+    let remaining = deadline - epochTime()
+    if remaining <= 0.0: break
+    let waitMs = x11ClipboardWaitMs(remaining)
     var pfd = TPollfd(fd: xConnectionNumber(dpy), events: POLLIN)
-    discard poll(addr pfd, 1, 5)
+    discard poll(addr pfd, 1, cint(waitMs))
   result = (false, "")
 
 proc handleX11SelectionRequest*(dpy: XDisplay; atomClip, atomTargets, atomUtf8: XAtom;

@@ -134,7 +134,13 @@ proc testHarfBuzzShaperAndFallbacks() =
   let arabic = hb.shapeText("مرحبا", 16.0'f32, rtl = true)
   doAssert arabic.len >= 3
   let bmp = hb.rasterizeHbGlyph(latin[0].faceIdx, latin[0].glyphId, 16.0'f32)
-  doAssert bmp.w > 0'i32 and bmp.h > 0'i32 and bmp.alpha.len > 0
+  when HbGlyphRasterSupported:
+    doAssert bmp.w > 0'i32 and bmp.h > 0'i32 and bmp.alpha.len > 0
+  else:
+    # Non-x86_64/Linux hosts cannot dereference FreeType struct offsets:
+    # rasterizeHbGlyph must degrade to an empty glyph instead of garbage.
+    doAssert bmp.w == 0'i32 and bmp.h == 0'i32 and bmp.alpha.len == 0
+  doAssert hb.shapeWithFace(999, "abc", 16.0'f32).len == 0
 
 proc testGraphemeCursorEquivalence() =
   # The single-pass cursor must land on exactly the same boundaries as

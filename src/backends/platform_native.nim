@@ -95,9 +95,14 @@ proc capabilities*(p: NativePlatform): PlatformCapabilities =
   if p == nil:
     return PlatformCapabilities()
   when defined(windows):
-    result = PlatformCapabilities(canImeSync: false, canDropFiles: true, canNativePopup: true)
+    result = PlatformCapabilities(
+      canMaximize: true, canMinimize: true, canMoveResize: true,
+      canInteractiveMoveResize: true, canImeSync: false,
+      canDropFiles: true, canNativePopup: true)
   elif defined(macosx):
-    result = PlatformCapabilities(canImeSync: false, canDropFiles: false, canNativePopup: true)
+    result = PlatformCapabilities(
+      canMaximize: true, canFullscreen: true, canMinimize: true,
+      canImeSync: false, canDropFiles: false, canNativePopup: true)
   elif defined(linux) or defined(bsd):
     if p.useWayland:
       result = PlatformCapabilities(
@@ -110,29 +115,35 @@ proc capabilities*(p: NativePlatform): PlatformCapabilities =
       result = PlatformCapabilities(
         canMaximize: true, canFullscreen: true, canMinimize: true,
         canSetAppId: false, canInteractiveMoveResize: false, canShowWindowMenu: false,
-        canMoveResize: true, canImeSync: true, canMultiWindow: true, canDropFiles: true, canNativePopup: true
+        canMoveResize: true, canImeSync: false, canMultiWindow: true, canDropFiles: true, canNativePopup: true
       )
   else:
     result = PlatformCapabilities()
 
 proc setWindowMaximized*(p: NativePlatform; on: bool) =
-  ## Requests maximize/unmaximize (xdg_toplevel or _NET_WM_STATE).
+  ## Requests maximize/unmaximize (Win32 ShowWindow / Cocoa zoom: /
+  ## xdg_toplevel or _NET_WM_STATE).
   if p == nil: return
-  when defined(linux) or defined(bsd):
+  when defined(windows): setWindowMaximizedWin32(p.win32, on)
+  elif defined(macosx): setWindowMaximized(p.cocoa, on)
+  elif defined(linux) or defined(bsd):
     if p.useWayland: setWindowMaximizedWl(p.wl, on)
     else: setWindowMaximizedX11(p.x11, on)
   else: discard on
 
 proc setWindowFullscreen*(p: NativePlatform; on: bool) =
   if p == nil: return
-  when defined(linux) or defined(bsd):
+  when defined(macosx): setWindowFullscreen(p.cocoa, on)
+  elif defined(linux) or defined(bsd):
     if p.useWayland: setWindowFullscreenWl(p.wl, on)
     else: setWindowFullscreenX11(p.x11, on)
   else: discard on
 
 proc minimizeWindow*(p: NativePlatform) =
   if p == nil: return
-  when defined(linux) or defined(bsd):
+  when defined(windows): minimizeWindowWin32(p.win32)
+  elif defined(macosx): minimizeWindow(p.cocoa)
+  elif defined(linux) or defined(bsd):
     if p.useWayland: minimizeWindowWl(p.wl)
     else: minimizeWindowX11(p.x11)
 
@@ -144,18 +155,20 @@ proc setWindowAppId*(p: NativePlatform; appId: string) =
   else: discard appId
 
 proc startWindowMove*(p: NativePlatform): bool =
-  ## Wayland: starts a compositor interactive move (needs a preceding
-  ## pointer press). X11: pointer-tracked moves are the app's job; false.
+  ## Wayland/Win32: starts an OS interactive move (needs a preceding pointer
+  ## press). X11/Cocoa: pointer-tracked moves are the app's job; false.
   if p == nil: return false
-  when defined(linux) or defined(bsd):
+  when defined(windows): result = startWindowMoveWin32(p.win32)
+  elif defined(linux) or defined(bsd):
     if p.useWayland: result = startWindowMoveWl(p.wl)
   else: result = false
 
 proc startWindowResize*(p: NativePlatform; edges: uint32): bool =
-  ## Wayland: starts a compositor interactive resize along `edges`
-  ## (winEdge* bits). X11: false (see startWindowMove).
+  ## Wayland/Win32: starts an OS interactive resize along `edges` (winEdge*
+  ## bits). X11/Cocoa: false (see startWindowMove).
   if p == nil: return false
-  when defined(linux) or defined(bsd):
+  when defined(windows): result = startWindowResizeWin32(p.win32, edges)
+  elif defined(linux) or defined(bsd):
     if p.useWayland: result = startWindowResizeWl(p.wl, edges)
   else: discard edges
 
@@ -168,10 +181,11 @@ proc showWindowMenu*(p: NativePlatform; x, y: int32): bool =
   else: discard (x, y)
 
 proc moveResizeWindow*(p: NativePlatform; x, y, w, h: int32): bool =
-  ## X11: absolute placement via XMoveResizeWindow (WM may adjust).
-  ## Wayland: false — the compositor owns placement.
+  ## Win32/X11: absolute placement (the WM may adjust). Wayland/Cocoa: false —
+  ## the compositor owns placement.
   if p == nil: return false
-  when defined(linux) or defined(bsd):
+  when defined(windows): result = moveResizeWindowWin32(p.win32, x, y, w, h)
+  elif defined(linux) or defined(bsd):
     if not p.useWayland: result = moveResizeWindowX11(p.x11, x, y, w, h)
   else: discard (x, y, w, h)
 

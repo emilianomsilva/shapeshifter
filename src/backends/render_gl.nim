@@ -234,7 +234,7 @@ proc finishFrame*(r: GlRenderer) =
   if getEnv("SHAPESHIFTER_DUMP_FRAME").len > 0 and r.dumpFrameCount < 2:
     ## Diagnostics: also dump in direct-sRGB mode (blit path never runs).
     inc r.dumpFrameCount
-    r.dumpGlPpm("/tmp/opencode/default.ppm", r.drawableW, r.drawableH)
+    r.dumpGlPpm(getTempDir() / "shapeshifter_default.ppm", r.drawableW, r.drawableH)
 
 proc renderFrame*(r: GlRenderer; logicalW, logicalH, drawableW, drawableH: int32; clearColor: Color; cmds: openArray[DrawCmd]) =
   ## Self-contained 2D-only frame (back-compat for apps without 3D/overlays).

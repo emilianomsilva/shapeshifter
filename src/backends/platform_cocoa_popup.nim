@@ -33,9 +33,9 @@ when defined(macosx):
     if view == nil:
       discard objcMsg0(panel, selRegisterName("close".cstring)); return nil
     discard objcMsg1U64(view, selRegisterName("setWantsBestResolutionOpenGLSurface:".cstring), 1'u64)
-    var pAttrs = [99'u32, 0x3200'u32, 73'u32, 12'u32, 8'u32, 8'u32, 11'u32, 8'u32, 5'u32, 0'u32]
+    let pAttrs = CocoaPixelFormatAttrs
     let pfAlloc = objcMsg0(objcGetClass("NSOpenGLPixelFormat".cstring), selRegisterName("alloc".cstring))
-    let pf = objcMsg1Ptr(pfAlloc, selRegisterName("initWithAttributes:".cstring), addr pAttrs[0])
+    let pf = objcMsg1Ptr(pfAlloc, selRegisterName("initWithAttributes:".cstring), unsafeAddr pAttrs[0])
     let ctxAlloc = objcMsg0(objcGetClass("NSOpenGLContext".cstring), selRegisterName("alloc".cstring))
     let glCtx = objcMsg2Ptr(ctxAlloc, selRegisterName("initWithFormat:shareContext:".cstring), pf, p.glCtx)
     if glCtx == nil:

@@ -1,7 +1,7 @@
 ## SDL2 HiDPI window, OpenGL 3.3 Core context, event-driven sleep, IME, cursors, clipboard.
 ## Layer 3 (backends): imports contracts/* and sdl_abi ONLY.
 
-import contracts/[events, i18n_types, nodes, style]
+import contracts/[events, i18n_types, nodes, os_types, style]
 import ./sdl_abi
 import ./gl_loader
 
@@ -19,6 +19,7 @@ type
     imeActive: bool
     lastImeRect: SdlRect
     lastTicks: uint32
+    pendingDrops: seq[DropFileEvent]
 
 proc initPlatformWindow*(title: string; width, height, minW, minH: int32;
                          hidden = false; borderless = false): SdlPlatform =
@@ -193,8 +194,21 @@ proc mapKeyDown(ev: SdlKeyboardEv; keyEv: var TextInputEvent) =
   of SdlkEscape: keyEv.keyAction = kaEscape
   else: discard
 
-proc handleSdlEvent(ev: SdlEventRaw; input: var UiInputState;
-                    keyEv: var TextInputEvent; quitRequested, exposedOrResized: var bool) =
+proc sdlDropPaths*(raw: cstring): seq[string] =
+  ## SDL_DROPFILE carries one UTF-8 path (free with SDL_free after use).
+  if raw == nil: return @[]
+  let path = $raw
+  if path.len > 0: result = @[path]
+
+proc popDroppedFiles*(p: SdlPlatform): seq[DropFileEvent] =
+  if p == nil: return @[]
+  result = p.pendingDrops
+  p.pendingDrops.setLen(0)
+
+proc handleSdlEvent(p: SdlPlatform; ev: SdlEventRaw; input: var UiInputState;
+                    keyEv: var TextInputEvent; quitRequested, exposedOrResized: var bool;
+                    sawEvent: var bool) =
+  sawEvent = true
   case ev.evType
   of SdlQuit:
     quitRequested = true
@@ -238,9 +252,11 @@ proc handleSdlEvent(ev: SdlEventRaw; input: var UiInputState;
   of SdlKeyDown:
     mapKeyDown(ev.key, keyEv)
   of SdlDropFile:
+    let paths = sdlDropPaths(ev.drop.file)
+    if paths.len > 0:
+      p.pendingDrops.add(DropFileEvent(paths: paths, mouseX: input.mouseX, mouseY: input.mouseY))
     if ev.drop.file != nil:
       sdlFree(cast[pointer](ev.drop.file))
-    exposedOrResized = true
   else:
     discard
 
@@ -262,14 +278,15 @@ proc pollEvents*(p: SdlPlatform; timeoutMs: int32;
   var ev = default(SdlEventRaw)
   var quitRequested = false
   var exposedOrResized = false
+  var sawEvent = false
   let first = sdlWaitEventTimeout(addr ev, cint(timeoutMs))
-  hadInput = first != 0
   if first != 0:
-    handleSdlEvent(ev, input, keyEv, quitRequested, exposedOrResized)
-    while sdlPollEvent(addr ev) != 0:
-      handleSdlEvent(ev, input, keyEv, quitRequested, exposedOrResized)
-  if exposedOrResized:
-    hadInput = true
+    handleSdlEvent(p, ev, input, keyEv, quitRequested, exposedOrResized, sawEvent)
+  ## Always drain the queue: SDL_WaitEventTimeout may return 0 while events
+  ## are already queued, which used to leave hadInput=false for them.
+  while sdlPollEvent(addr ev) != 0:
+    handleSdlEvent(p, ev, input, keyEv, quitRequested, exposedOrResized, sawEvent)
+  hadInput = sawEvent or exposedOrResized
 
   let nowTicks = sdlGetTicks()
   let elapsedMs = nowTicks - p.lastTicks

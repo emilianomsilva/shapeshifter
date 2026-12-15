@@ -1,17 +1,33 @@
 ## Wayland zwp_text_input_manager_v3 / zwp_text_input_v3 IME protocol client.
 ## Layer 3 (backends): imports wayland_abi, contracts/*, std/unicode ONLY.
 
-import std/unicode
+import std/[strutils, unicode]
 import contracts/[events, nodes]
 import ./wayland_abi
 
 const
   TiMgrGetTextInput* = 1'u32
+  TiDestroy* = 0'u32
   TiEnable* = 1'u32
   TiDisable* = 2'u32
+  TiSetSurroundingText* = 3'u32
+  TiSetTextChangeCause* = 4'u32
   TiSetContentType* = 5'u32
   TiSetCursorRectangle* = 6'u32
   TiCommit* = 7'u32
+  TiChangeCauseInputMethod* = 0'u32
+  TiChangeCauseOther* = 1'u32
+  TiHintCompletion* = 0x1'u32
+  TiHintSpellcheck* = 0x2'u32
+  TiHintSensitiveData* = 0x80'u32
+  TiHintMultiline* = 0x200'u32
+  TiPurposeNormal* = 0'u32
+  TiPurposeNumber* = 3'u32
+  TiPurposePhone* = 4'u32
+  TiPurposeUrl* = 5'u32
+  TiPurposeEmail* = 6'u32
+  TiPurposePassword* = 8'u32
+  TiMaxSurroundingBytes* = 4000
 
 proc byteOffsetToRune*(s: string; byteOff: int32): int32 =
   ## Converts a UTF-8 byte offset (e.g. text-input-v3 preedit_string cursor)
@@ -27,6 +43,73 @@ proc byteOffsetToRune*(s: string; byteOff: int32): int32 =
     pos += rl
     inc runes
   result = runes
+
+proc runeIdxToByteOffset*(s: string; runeIdx: int32): int32 =
+  ## Converts a Unicode code-point index into a UTF-8 byte offset.
+  if runeIdx <= 0'i32 or s.len == 0: return 0'i32
+  var pos = 0
+  var count = 0'i32
+  while pos < s.len and count < runeIdx:
+    let rl = runeLenAt(s, pos)
+    if rl <= 0: break
+    pos += rl
+    inc count
+  result = int32(pos)
+
+proc buildSurroundingText*(text: string; caretRune, anchorRune: int32;
+                           maxBytes = TiMaxSurroundingBytes): tuple[
+                             text: string; cursorBytes, anchorBytes: int32] =
+  ## Builds the zwp_text_input_v3 surrounding-text payload: UTF-8 bytes around
+  ## the caret (<= maxBytes on rune boundaries) plus cursor/anchor byte offsets.
+  let cap = max(4, maxBytes)
+  let total = text.len
+  if total <= cap:
+    result.text = text
+    result.cursorBytes = runeIdxToByteOffset(text, caretRune)
+    result.anchorBytes = runeIdxToByteOffset(text, anchorRune)
+    return
+  let cur = int(runeIdxToByteOffset(text, caretRune))
+  let anc = int(runeIdxToByteOffset(text, anchorRune))
+  var startB = max(0, cur - cap div 2)
+  while startB > 0 and startB < total and (uint8(text[startB]) and 0xC0'u8) == 0x80'u8:
+    dec startB
+  var endB = min(total, startB + cap)
+  while endB > startB and endB < total and (uint8(text[endB]) and 0xC0'u8) == 0x80'u8:
+    dec endB
+  result.text = text[startB ..< endB]
+  result.cursorBytes = int32(clamp(cur - startB, 0, result.text.len))
+  result.anchorBytes = int32(clamp(anc - startB, 0, result.text.len))
+
+proc bytesAroundCursorToRunes*(text: string; cursorBytes: int32;
+                               beforeBytes, afterBytes: uint32): tuple[
+                                 beforeRunes, afterRunes: int32] =
+  ## Converts delete_surrounding_text byte lengths to rune counts for core key
+  ## events (before = text before caret, after = text after caret).
+  let c = clamp(int(cursorBytes), 0, text.len)
+  let bLen = int(min(uint64(beforeBytes), uint64(c)))
+  let aLen = int(min(uint64(afterBytes), uint64(text.len - c)))
+  if bLen > 0:
+    result.beforeRunes = max(0'i32,
+      byteOffsetToRune(text, int32(c)) - byteOffsetToRune(text, int32(c - bLen)))
+  if aLen > 0:
+    result.afterRunes = max(0'i32,
+      byteOffsetToRune(text, int32(c + aLen)) - byteOffsetToRune(text, int32(c)))
+
+proc wlContentTypeFor*(node: InteractiveNode): tuple[hint, purpose: uint32] =
+  ## Maps a focused editable node to text-input-v3 content hint/purpose.
+  result = (0'u32, TiPurposeNormal)
+  var hint = 0'u32
+  if node.kind == nkTextArea: hint = hint or TiHintMultiline
+  var purpose = TiPurposeNormal
+  let role = node.a11yRole.toLowerAscii()
+  if role == "password":
+    hint = hint or TiHintSensitiveData; purpose = TiPurposePassword
+  elif role == "email": purpose = TiPurposeEmail
+  elif role == "url": purpose = TiPurposeUrl
+  elif role in ["tel", "phone"]: purpose = TiPurposePhone
+  elif role in ["number", "numeric"]: purpose = TiPurposeNumber
+  elif role == "search": hint = hint or TiHintCompletion
+  result = (hint, purpose)
 
 proc initWlTextInputDescriptors*(libs: WaylandLibs) =
   ## Hand-built zwp_text_input_manager_v3 / zwp_text_input_v3 descriptors.
@@ -84,6 +167,10 @@ proc onTiLeave(data, obj, surf: pointer) {.cdecl.} =
   wp.imePendingCommit = ""
   wp.imeHasPreedit = false
   wp.imeHasCommit = false
+  wp.imeHasDelete = false
+  wp.imeDeleteBefore = 0'u32
+  wp.imeDeleteAfter = 0'u32
+  wp.imeSurroundingSet = false
 
 proc onTiPreedit(data, obj: pointer; text: cstring; curBegin, curEnd: int32) {.cdecl.} =
   discard obj; discard curEnd
@@ -101,12 +188,34 @@ proc onTiCommitStr(data, obj: pointer; text: cstring) {.cdecl.} =
   wp.imeHasCommit = true
 
 proc onTiDeleteSurr(data, obj: pointer; beforeLen, afterLen: uint32) {.cdecl.} =
-  discard (data, obj, beforeLen, afterLen)
+  discard obj
+  let wp = cast[WaylandPlatform](data)
+  if wp == nil: return
+  wp.imeHasDelete = true
+  wp.imeDeleteBefore = beforeLen
+  wp.imeDeleteAfter = afterLen
 
 proc onTiDone(data, obj: pointer; serial: uint32) {.cdecl.} =
   discard obj; discard serial
   let wp = cast[WaylandPlatform](data)
   if wp == nil: return
+  var emitted = false
+  if wp.imeHasDelete:
+    var beforeBytes = wp.imeDeleteBefore
+    ## With an active preedit, before_length starts at the preedit begin.
+    if wp.imeHasPreedit and wp.imePendingPreedit.len > 0:
+      let preLen = uint32(wp.imePendingPreedit.len)
+      beforeBytes = if beforeBytes > preLen: beforeBytes - preLen else: 0'u32
+    let (bR, aR) = bytesAroundCursorToRunes(wp.imeSurrounding, wp.imeCursorBytes,
+                                            beforeBytes, wp.imeDeleteAfter)
+    for _ in 0 ..< min(int(bR), 512):
+      wp.keyQueue.add(TextInputEvent(keyAction: kaBackspace, shiftDown: wp.shiftHeld,
+                                     ctrlDown: wp.ctrlHeld))
+      emitted = true
+    for _ in 0 ..< min(int(aR), 512):
+      wp.keyQueue.add(TextInputEvent(keyAction: kaDelete, shiftDown: wp.shiftHeld,
+                                     ctrlDown: wp.ctrlHeld))
+      emitted = true
   if wp.imeHasCommit and wp.imePendingCommit.len > 0:
     wp.keyQueue.add(TextInputEvent(
       textInput: wp.imePendingCommit,
@@ -114,7 +223,7 @@ proc onTiDone(data, obj: pointer; serial: uint32) {.cdecl.} =
       shiftDown: wp.shiftHeld,
       ctrlDown: wp.ctrlHeld
     ))
-    wp.redrawn = true
+    emitted = true
   if wp.imeHasPreedit:
     let runeCur = byteOffsetToRune(wp.imePendingPreedit, wp.imePendingCursorBytes)
     wp.keyQueue.add(TextInputEvent(
@@ -124,12 +233,18 @@ proc onTiDone(data, obj: pointer; serial: uint32) {.cdecl.} =
       shiftDown: wp.shiftHeld,
       ctrlDown: wp.ctrlHeld
     ))
+    emitted = true
+  if emitted:
     wp.redrawn = true
+    wp.imeCauseInputMethod = true
   wp.imePendingPreedit = ""
   wp.imePendingCommit = ""
   wp.imePendingCursorBytes = 0'i32
   wp.imeHasPreedit = false
   wp.imeHasCommit = false
+  wp.imeHasDelete = false
+  wp.imeDeleteBefore = 0'u32
+  wp.imeDeleteAfter = 0'u32
 
 proc ensureWlTextInput*(wp: WaylandPlatform) =
   if wp == nil or wp.textInputMgr == nil or wp.textInputObj != nil or wp.seat == nil:
@@ -157,7 +272,8 @@ proc wlBindTextInputManager*(wp: WaylandPlatform; name, ver: uint32) =
   ensureWlTextInput(wp)
 
 proc syncWaylandIme*(wp: WaylandPlatform; focusedId: string; nodes: openArray[InteractiveNode]) =
-  ## Syncs zwp_text_input_v3 enabled state and cursor rectangle with the focused input node.
+  ## Syncs zwp_text_input_v3 enable/disable, surrounding text, change cause,
+  ## content purpose/hint, cursor rectangle, and commit state.
   if wp == nil or wp.textInputObj == nil: return
   let tiVer = wp.libs.wl.wlProxyVersion(wp.textInputObj)
   var foundIdx = -1
@@ -172,23 +288,47 @@ proc syncWaylandIme*(wp: WaylandPlatform; focusedId: string; nodes: openArray[In
       discard wp.libs.wl.wlFlush(wp.dpy)
       wp.imeEnabled = false
       wp.imeFocusedId = ""
+      wp.imeSurroundingSet = false
     return
-  let r = nodes[foundIdx].rect
+  let node = nodes[foundIdx]
+  let r = node.rect
   let curRect = (x: int32(r.x), y: int32(r.y), w: max(1'i32, int32(r.w)), h: max(1'i32, int32(r.h)))
-  if not wp.imeEnabled or wp.imeFocusedId != focusedId:
+  let anchorRune = if node.selectionAnchor != node.caretRuneIdx: node.selectionAnchor
+                   else: node.caretRuneIdx
+  let sur = buildSurroundingText(node.text, node.caretRuneIdx, anchorRune)
+  let (hint, purpose) = wlContentTypeFor(node)
+  let newlyEnabled = not wp.imeEnabled or wp.imeFocusedId != focusedId
+  if newlyEnabled:
     discard wp.wlMarshal(wp.textInputObj, TiEnable, nil, tiVer, 0'u32, nil)
-    var ctArgs = [wlArgU(0'u32), wlArgU(0'u32)] # content_hint=none, purpose=normal
-    discard wp.wlMarshal(wp.textInputObj, TiSetContentType, nil, tiVer, 0'u32, addr ctArgs[0])
-    var crArgs = [wlArgI(curRect.x), wlArgI(curRect.y), wlArgI(curRect.w), wlArgI(curRect.h)]
-    discard wp.wlMarshal(wp.textInputObj, TiSetCursorRectangle, nil, tiVer, 0'u32, addr crArgs[0])
-    discard wp.wlMarshal(wp.textInputObj, TiCommit, nil, tiVer, 0'u32, nil)
-    discard wp.libs.wl.wlFlush(wp.dpy)
+    wp.imeSurroundingSet = false
+    wp.imeLastRect = (x: low(int32), y: low(int32), w: low(int32), h: low(int32))
     wp.imeEnabled = true
     wp.imeFocusedId = focusedId
-    wp.imeLastRect = curRect
-  elif curRect != wp.imeLastRect:
+  var needCommit = newlyEnabled
+  if not wp.imeSurroundingSet or wp.imeSurrounding != sur.text or
+     wp.imeCursorBytes != sur.cursorBytes or wp.imeAnchorBytes != sur.anchorBytes:
+    var stArgs = [wlArgS(sur.text.cstring), wlArgI(sur.cursorBytes), wlArgI(sur.anchorBytes)]
+    discard wp.wlMarshal(wp.textInputObj, TiSetSurroundingText, nil, tiVer, 0'u32, addr stArgs[0])
+    let cause = if wp.imeCauseInputMethod: TiChangeCauseInputMethod else: TiChangeCauseOther
+    var causeArgs = [wlArgU(cause)]
+    discard wp.wlMarshal(wp.textInputObj, TiSetTextChangeCause, nil, tiVer, 0'u32, addr causeArgs[0])
+    wp.imeCauseInputMethod = false
+    wp.imeSurrounding = sur.text
+    wp.imeCursorBytes = sur.cursorBytes
+    wp.imeAnchorBytes = sur.anchorBytes
+    wp.imeSurroundingSet = true
+    needCommit = true
+  if newlyEnabled or wp.imeHint != hint or wp.imePurpose != purpose:
+    var ctArgs = [wlArgU(hint), wlArgU(purpose)]
+    discard wp.wlMarshal(wp.textInputObj, TiSetContentType, nil, tiVer, 0'u32, addr ctArgs[0])
+    wp.imeHint = hint
+    wp.imePurpose = purpose
+    needCommit = true
+  if newlyEnabled or curRect != wp.imeLastRect:
     var crArgs = [wlArgI(curRect.x), wlArgI(curRect.y), wlArgI(curRect.w), wlArgI(curRect.h)]
     discard wp.wlMarshal(wp.textInputObj, TiSetCursorRectangle, nil, tiVer, 0'u32, addr crArgs[0])
+    wp.imeLastRect = curRect
+    needCommit = true
+  if needCommit:
     discard wp.wlMarshal(wp.textInputObj, TiCommit, nil, tiVer, 0'u32, nil)
     discard wp.libs.wl.wlFlush(wp.dpy)
-    wp.imeLastRect = curRect

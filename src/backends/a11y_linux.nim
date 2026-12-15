@@ -1,8 +1,15 @@
-## Pure-Nim Linux AT-SPI2 / D-Bus Accessibility Bridge & Signal Dispatcher (ZERO SDL2).
-## Layer 3 (backends): loads libatspi.so.0 / libdbus-1.so.3 cleanly via dynlib with graceful headless fallback.
+## Pure-Nim Linux D-Bus accessibility ANNOUNCEMENT bridge (ZERO SDL2).
+## Layer 3 (backends): loads libatspi.so.0 / libdbus-1.so.3 cleanly via dynlib
+## with graceful headless fallback. This is intentionally NOT an AT-SPI2
+## accessible-object tree: it publishes Event.Object.Announcement signals for
+## screen readers. Accessible registry/roles/actions are out of scope (see
+## AUDIT BE-09); docs must describe this as an announcement bridge only.
 
 import std/dynlib
 import contracts/os_types
+
+const
+  A11yBridgeKind* = "d-bus-announcement-signal"
 
 type
   A11yBridge* = ref object
@@ -23,7 +30,6 @@ type
   DbusErrFreeProc = proc (err: ptr DbusErrorObj) {.cdecl.}
   DbusBusGetProc = proc (kind: cint; err: ptr DbusErrorObj): pointer {.cdecl.}
   DbusConnFlushProc = proc (conn: pointer) {.cdecl.}
-  DbusConnUnrefProc = proc (conn: pointer) {.cdecl.}
   DbusMsgNewSignalProc = proc (path, iface, name: cstring): pointer {.cdecl.}
   DbusMsgAppendProc = proc (msg: pointer; firstArgType: cint): cint {.cdecl, varargs.}
   DbusConnSendProc = proc (conn, msg: pointer; serial: ptr uint32): cint {.cdecl.}
@@ -64,7 +70,8 @@ proc initA11yBridge*(): A11yBridge =
   result = b
 
 proc publishA11ySnapshot*(b: A11yBridge; tree: A11yTree; spokenText: string) =
-  ## Emits an AT-SPI2 / DBus accessibility announcement signal + flushes cleanly to session bus.
+  ## Publishes a D-Bus Event.Object.Announcement signal (announcement bridge;
+  ## no accessible tree is registered with at-spi2-registryd).
   if b == nil: return
   b.publishedNodeCount = tree.nodes.len
   b.lastFocusedId = tree.focusedId
@@ -84,16 +91,14 @@ proc publishA11ySnapshot*(b: A11yBridge; tree: A11yTree; spokenText: string) =
         var cSpoken = spokenText.cstring
         var cFoc = tree.focusedId.cstring
         discard appendArgs(sig, DbusTypeString, addr cSpoken, DbusTypeString, addr cFoc, DbusTypeInvalid)
-        discard sendMsg(b.dbusConn, sig, nil)
+        if sendMsg(b.dbusConn, sig, nil) != 0:
+          inc b.emittedSignals
         unrefMsg(sig)
-        inc b.emittedSignals
     if flushFn != nil: flushFn(b.dbusConn)
 
 proc destroy*(b: A11yBridge) =
   if b == nil: return
-  if b.dbusConn != nil and b.dbusLib != nil:
-    let unref = cast[DbusConnUnrefProc](b.dbusLib.symAddr("dbus_connection_unref"))
-    if unref != nil: unref(b.dbusConn)
-    b.dbusConn = nil
+  ## dbus_bus_get returns a shared libdbus-owned connection: never unref it.
+  b.dbusConn = nil
   if b.atspiLib != nil: unloadLib(b.atspiLib); b.atspiLib = nil
   if b.dbusLib != nil: unloadLib(b.dbusLib); b.dbusLib = nil
