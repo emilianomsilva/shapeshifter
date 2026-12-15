@@ -9,6 +9,8 @@ const
   MaxPayloadBytes = 64 * 1024 * 1024
 
 type
+  WsTimeoutError* = object of IOError
+
   WsFrame* = object
     fin*: bool
     rsv*: uint8
@@ -93,7 +95,7 @@ proc sendAll*(sock: Socket; data: string) =
 proc remainingMs(deadline: float): int =
   let rem = int((deadline - epochTime()) * 1000.0)
   if rem <= 0:
-    raise newException(IOError, "WebSocket operation timed out.")
+    raise newException(WsTimeoutError, "WebSocket operation timed out.")
   result = rem
 
 proc readHttpHeaders(sock: Socket; timeoutMs: int): string =
@@ -102,7 +104,11 @@ proc readHttpHeaders(sock: Socket; timeoutMs: int): string =
   var buf = newStringOfCap(512)
   var ch = ""
   while buf.len < MaxHeaderBytes:
-    let got = sock.recv(ch, 1, remainingMs(deadline))
+    var got = 0
+    try:
+      got = sock.recv(ch, 1, remainingMs(deadline))
+    except TimeoutError:
+      raise newException(WsTimeoutError, "WebSocket operation timed out.")
     if got <= 0:
       raise newException(IOError, "Unexpected EOF during WebSocket HTTP upgrade handshake.")
     buf.add(ch[0])
@@ -116,15 +122,18 @@ proc readExactBytesDeadline(sock: Socket; nBytes: int; deadline: float): string 
   var buf = newStringOfCap(nBytes)
   var chunk = ""
   while buf.len < nBytes:
-    let got = sock.recv(chunk, nBytes - buf.len, remainingMs(deadline))
+    var got = 0
+    try:
+      got = sock.recv(chunk, nBytes - buf.len, remainingMs(deadline))
+    except TimeoutError:
+      raise newException(WsTimeoutError, "WebSocket operation timed out.")
     if got <= 0:
       raise newException(IOError, "Unexpected EOF reading WebSocket frame payload.")
     buf.add(chunk)
   result = buf
 
-proc readRawFrame*(sock: Socket; timeoutMs: int): WsFrame =
-  ## Decodes one RFC 6455 frame with an absolute deadline and structural validation.
-  let deadline = epochTime() + float(max(1, timeoutMs)) / 1000.0
+proc readRawFrameDeadline(sock: Socket; deadline: float): WsFrame =
+  ## Decodes one RFC 6455 frame before an absolute deadline with validation.
   let hdr = readExactBytesDeadline(sock, 2, deadline)
   let b0 = uint8(ord(hdr[0]))
   let b1 = uint8(ord(hdr[1]))
@@ -164,6 +173,11 @@ proc readRawFrame*(sock: Socket; timeoutMs: int): WsFrame =
       payload[i] = char(uint8(ord(payload[i])) xor maskKey[i and 3])
 
   result = WsFrame(fin: fin, rsv: rsv, masked: masked, opcode: opcode, payload: payload)
+
+proc readRawFrame*(sock: Socket; timeoutMs: int): WsFrame =
+  ## Decodes one RFC 6455 frame with a relative timeout and structural validation.
+  let deadline = epochTime() + float(max(1, timeoutMs)) / 1000.0
+  result = readRawFrameDeadline(sock, deadline)
 
 proc close*(ws: WsClient) =
   if ws != nil and ws.connected:
@@ -225,9 +239,9 @@ proc sendText*(ws: WsClient; text: string) =
     raise newException(IOError, "Cannot send on closed WebSocket client.")
   sendAll(ws.sock, encodeClientFrame(0x1'u8, text, fin = true))
 
-proc recvText*(ws: WsClient): string =
-  ## Reads a complete UTF-8 text message, assembling fragmented frames and
-  ## automatically replying to server Ping control frames with masked Pong frames.
+proc recvTextUntil*(ws: WsClient; deadline: float): string =
+  ## Reads a complete UTF-8 text message before an absolute deadline (epochTime),
+  ## assembling fragmented frames and automatically replying to server Pings.
   if ws == nil or not ws.connected:
     raise newException(IOError, "Cannot read from closed WebSocket client.")
   var assembled = ""
@@ -238,7 +252,7 @@ proc recvText*(ws: WsClient): string =
     inc frameCount
     if frameCount > 100_000:
       raise newException(IOError, "WebSocket frame budget exceeded (broken/looping peer).")
-    let frame = readRawFrame(ws.sock, ws.timeoutMs)
+    let frame = readRawFrameDeadline(ws.sock, deadline)
     if frame.masked:
       raise newException(IOError, "Server sent masked WebSocket frame (RFC 6455 violation).")
     case frame.opcode
@@ -277,3 +291,10 @@ proc recvText*(ws: WsClient): string =
         return assembled
     else:
       raise newException(IOError, fmt"Unsupported WebSocket opcode: 0x{frame.opcode:02x}")
+
+proc recvText*(ws: WsClient): string =
+  ## Reads a complete UTF-8 text message using the client's configured timeout.
+  if ws == nil:
+    raise newException(IOError, "Cannot read from closed WebSocket client.")
+  let deadline = epochTime() + float(max(1, ws.timeoutMs)) / 1000.0
+  result = ws.recvTextUntil(deadline)

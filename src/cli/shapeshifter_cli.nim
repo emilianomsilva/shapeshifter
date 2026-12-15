@@ -4,10 +4,20 @@
 import std/[json, os, osproc, strformat, strutils]
 import contracts/target_types
 import core/ir_loader
-import extractor/[extractor_main, ir_validator]
+import extractor/[extract_options, extractor_main, ir_validator]
 
 const
-  ShapeshifterVersion* = "0.5.1"
+  ShapeshifterNimble = staticRead("../../shapeshifter.nimble")
+  ShapeshifterVersion* = block:
+    var parsedVersion = ""
+    for line in ShapeshifterNimble.splitLines():
+      let stripped = line.strip()
+      if stripped.startsWith("version"):
+        let eq = stripped.find('=')
+        if eq > 0:
+          parsedVersion = stripped[eq + 1 .. ^1].strip().strip(chars = {'"', '\''})
+          break
+    if parsedVersion.len > 0: parsedVersion else: "0.0.0"
   EmbeddedWidgetsCatalog = staticRead("../../spec/widgets_catalog.json")
   FutureTargetGuide =
     "shapeshifter is Nim-only (ADR-007, superseding ADR-003). " &
@@ -33,7 +43,7 @@ proc printHelp*() =
   echo """shapeshifter - Build-time baked HTML/CSS native desktop UI compiler (-nim MVP)
 
 Usage:
-  shapeshifter extract <input.html> [-o <out.ssir.json>] [--browser <path>] [--w1=1000 --h1=700 --w2=1200 --h2=800] [--port=0]
+  shapeshifter extract <input.html> [-o <out.ssir.json>] [--theme-out <file>] [--browser <path>] [--w1=1000 --h1=700 --w2=1200 --h2=800] [--port=0] [--timeout=8000]
   shapeshifter validate <file.ssir.json>
   shapeshifter build [-nim | --target=<lang>] [--release] [--tiny]
   shapeshifter check [-nim | --target=<lang>]
@@ -78,70 +88,29 @@ proc targetDisplayName(lang: TargetLang): string =
   of tlZig: "-zig (Zig)"
   of tlC: "-c (C11)"
 
-proc runNimStep(args: openArray[string]): int =
+proc runNimStep(args: openArray[string]; workingDir = ""): int =
   let nimExe = findExe("nim")
   let exePath = if nimExe.len > 0: nimExe else: "nim"
-  var p = startProcess(exePath, args = args, options = {poUsePath, poParentStreams})
+  var p = startProcess(exePath, workingDir = workingDir, args = args,
+                       options = {poUsePath, poParentStreams})
   try:
     result = p.waitForExit()
   finally:
     p.close()
 
 proc cmdExtract(args: seq[string]): int =
-  var opts = defaultExtractOptions("", "build/main.ssir.json")
-  var i = 0
-  try:
-    while i < args.len:
-      let arg = args[i]
-      if arg == "-h" or arg == "--help":
-        printHelp()
-        return 0
-      elif arg == "-o" or arg == "--out":
-        if i + 1 >= args.len:
-          stderr.writeLine("ERROR: " & arg & " requires an output file path.")
-          return 1
-        inc i
-        opts.outputIr = args[i]
-      elif arg.startsWith("-o:") or arg.startsWith("-o="):
-        opts.outputIr = arg[3 .. ^1]
-      elif arg.startsWith("--out=") or arg.startsWith("--out:"):
-        opts.outputIr = arg[6 .. ^1]
-      elif arg.startsWith("--theme-out=") or arg.startsWith("--theme-out:"):
-        opts.themeOut = arg[12 .. ^1]
-      elif arg == "--browser":
-        if i + 1 >= args.len:
-          stderr.writeLine("ERROR: --browser requires a browser executable path.")
-          return 1
-        inc i
-        opts.browserPath = args[i]
-      elif arg.startsWith("--browser="):
-        opts.browserPath = arg[10 .. ^1]
-      elif arg.startsWith("--w1="):
-        opts.w1 = parseInt(arg[5 .. ^1])
-      elif arg.startsWith("--h1="):
-        opts.h1 = parseInt(arg[5 .. ^1])
-      elif arg.startsWith("--w2="):
-        opts.w2 = parseInt(arg[5 .. ^1])
-      elif arg.startsWith("--h2="):
-        opts.h2 = parseInt(arg[5 .. ^1])
-      elif arg.startsWith("--port="):
-        opts.port = parseInt(arg[7 .. ^1])
-      elif arg.startsWith("--timeout="):
-        opts.timeoutMs = parseInt(arg[10 .. ^1])
-      elif arg.startsWith("-"):
-        stderr.writeLine(fmt"ERROR: Unknown extract option: {arg}")
-        return 1
-      elif opts.inputHtml.len == 0:
-        opts.inputHtml = arg
-      else:
-        stderr.writeLine(fmt"ERROR: Unexpected positional argument: {arg}")
-        return 1
-      inc i
-
-    if opts.inputHtml.len == 0:
+  let parsed = parseExtractArgs(args)
+  if parsed.help:
+    printHelp()
+    return 0
+  if not parsed.ok:
+    stderr.writeLine("ERROR: " & parsed.error)
+    if parsed.error.startsWith("Missing input"):
       stderr.writeLine("Usage: shapeshifter extract <input.html> [-o <out.ssir.json>]")
-      return 1
-    runExtract(opts)
+    return 1
+  try:
+    runExtract(parsed.opts)
+    let opts = parsed.opts
     echo fmt"Extracted and validated {opts.outputIr} ({opts.w1}x{opts.h1} & {opts.w2}x{opts.h2})."
     result = 0
   except CatchableError as e:
@@ -207,6 +176,36 @@ proc unimplementedTargetExit(lang: TargetLang): int =
   stderr.writeLine(FutureTargetGuide)
   result = 2
 
+proc runNimGate(home: string): int =
+  let steps = [
+    @["c", "-r", "tools/audit/audit.nim"],
+    @["c", "-r", "tests/test_all.nim"],
+    @["c", "-r", "tests/test_conformance.nim"],
+    @["c", "-r", "tests/test_wasm_api.nim"],
+    @["check", "templates/contracts_reference.nim"],
+    @["check", "templates/cdp_extractor_skeleton.nim"]
+  ]
+  for step in steps:
+    let rc = runNimStep(step, home)
+    if rc != 0:
+      return rc
+  if not dirExists(home / "build"):
+    createDir(home / "build")
+  let checkAppsDir = home / "build" / "check-apps"
+  if not dirExists(checkAppsDir):
+    createDir(checkAppsDir)
+  if not fileExists(home / "build" / "main.ssir.json"):
+    for kind, path in walkDir(home / "tests" / "fixtures"):
+      if kind == pcFile and path.endsWith(".ssir.json"):
+        copyFile(path, home / "build" / extractFilename(path))
+  for app in ["main", "showcase_main", "pipeline_main", "vault_main",
+              "studio_main", "desk_main", "hybrid_main", "audit_showcase_main"]:
+    let rc = runNimStep(@["c", "-o:build/check-apps/" & app,
+                          "src/app/" & app & ".nim"], home)
+    if rc != 0:
+      return rc
+  result = 0
+
 proc cmdCheck(args: seq[string]): int =
   let parsed = parseTargetAndFlags(args, allowRelease = false)
   if not parsed.ok:
@@ -217,12 +216,7 @@ proc cmdCheck(args: seq[string]): int =
     if home.len == 0:
       stderr.writeLine("ERROR: Cannot locate shapeshifter repo root (set SHAPESHIFTER_HOME).")
       return 1
-    let rcAudit = runNimStep(["c", "-r", home / "tools" / "audit" / "audit.nim"])
-    if rcAudit != 0: return rcAudit
-    let rcUnit = runNimStep(["c", "-r", home / "tests" / "test_all.nim"])
-    if rcUnit != 0: return rcUnit
-    let rcConf = runNimStep(["c", "-r", home / "tests" / "test_conformance.nim"])
-    return rcConf
+    return runNimGate(home)
   of tlRust: return unimplementedTargetExit(tlRust)
   of tlPy: return unimplementedTargetExit(tlPy)
   of tlGo: return unimplementedTargetExit(tlGo)
@@ -236,12 +230,19 @@ proc cmdBuild(args: seq[string]): int =
     return parsed.exitCode
   case parsed.target
   of tlNim:
-    if not fileExists("build/main.ssir.json") and fileExists("ui/main.html"):
-      let extractRc = cmdExtract(@["ui/main.html", "-o", "build/main.ssir.json"])
+    let home = resolveRepoHome()
+    if home.len == 0:
+      stderr.writeLine("ERROR: Cannot locate shapeshifter repo root (set SHAPESHIFTER_HOME).")
+      return 1
+    let ssirPath = home / "build" / "main.ssir.json"
+    let htmlPath = home / "ui" / "main.html"
+    if not fileExists(ssirPath) and fileExists(htmlPath):
+      let extractRc = cmdExtract(@[htmlPath, "-o", ssirPath])
       if extractRc != 0:
         return extractRc
-    if not dirExists("build/bin"):
-      createDir("build/bin")
+    let binDir = home / "build" / "bin"
+    if not dirExists(binDir):
+      createDir(binDir)
     var nimArgs = @["c"]
     if parsed.releaseMode:
       nimArgs.add(["-d:release", "-d:shapeshifterGui"])
@@ -249,10 +250,11 @@ proc cmdBuild(args: seq[string]): int =
       nimArgs.add(["-d:shapeshifterTiny", "--opt:size",
                    "--passC:-ffunction-sections", "--passC:-fdata-sections",
                    "--passL:-Wl,--gc-sections", "--passL:-s"])
-    const outBin = when defined(windows): "build/bin/shapeshifter_app.exe"
-                   else: "build/bin/shapeshifter_app"
-    nimArgs.add(["-o:" & outBin, "src/app/main.nim"])
-    let rc = runNimStep(nimArgs)
+    const outBinRel = when defined(windows): "build/bin/shapeshifter_app.exe"
+                      else: "build/bin/shapeshifter_app"
+    nimArgs.add(["-o:" & outBinRel, "src/app/main.nim"])
+    let rc = runNimStep(nimArgs, home)
+    let outBin = home / outBinRel
     if rc == 0 and fileExists(outBin):
       let bytes = getFileSize(outBin)
       let mbStr = formatFloat(float(bytes) / (1024.0 * 1024.0), ffDecimal, 2)

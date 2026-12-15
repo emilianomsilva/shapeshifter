@@ -2,10 +2,10 @@
 ## Verifies all 7 inference cases in spec/conformance/test_anchor_solver_v1.json
 ## and all 13 validation rules in docs/04_PURE_NIM_CDP_EXTRACTOR_SPEC.md Section 6.
 
-import std/[json, os, strutils, times]
+import std/[json, net, os, strutils, times]
 import contracts/[geometry, nodes, style]
 import core/ir_loader
-import extractor/[anchor_infer, browser_detect, ir_validator]
+import extractor/[anchor_infer, browser_detect, cdp_session, ir_validator]
 
 proc nearEq(a, b: float32; tol = 0.01'f32): bool =
   abs(a - b) <= tol
@@ -70,6 +70,74 @@ proc testBrowserDetectGuards() =
   let url = encodeFileUrl("/tmp/my screen #1?v=2/index.html")
   doAssert "%20" in url and "%23" in url and "%3F" in url
   doAssert url.startsWith("file:///tmp/")
+
+proc testExtractorRobustnessGuards() =
+  doAssert parseDevToolsActivePort("9222\n/devtools/browser/abc") == 9222
+  for bad in ["", "0\n", "65536\n", "abc\n"]:
+    var raised = false
+    try:
+      discard parseDevToolsActivePort(bad)
+    except ValueError:
+      raised = true
+    doAssert raised, "parseDevToolsActivePort should reject: " & repr(bad)
+  validateBrowserPort(0)
+  validateBrowserPort(65535)
+  for badPort in [-1, 65536, 99999]:
+    var raised = false
+    try:
+      validateBrowserPort(badPort)
+    except ValueError:
+      raised = true
+    doAssert raised, "validateBrowserPort should reject " & $badPort
+
+  var portErr = false
+  try:
+    discard launchHeadlessBrowser(
+      BrowserConfig(browserBin: "/nonexistent/chrome_xyz", port: -1,
+                    w1: 1000, h1: 700, w2: 1200, h2: 800, timeoutMs: 8000),
+      "tests/fixtures/clip_shrink_utf8.html")
+  except ValueError:
+    portErr = true
+  doAssert portErr, "Invalid browser port must be rejected before launch"
+  var timeoutErr = false
+  try:
+    discard launchHeadlessBrowser(
+      BrowserConfig(browserBin: "/nonexistent/chrome_xyz", port: 0,
+                    w1: 1000, h1: 700, w2: 1200, h2: 800, timeoutMs: 0),
+      "tests/fixtures/clip_shrink_utf8.html")
+  except ValueError:
+    timeoutErr = true
+  doAssert timeoutErr, "Non-positive browser timeout must be rejected"
+
+  let prof = getTempDir() / ("shapeshifter_profile_test_" & $getCurrentProcessId() &
+                             "_" & $int64(epochTime() * 1000000.0))
+  createDir(prof)
+  writeFile(prof / "lock", "x")
+  doAssert cleanupProfileDir(prof, maxAttempts = 5, delayMs = 5)
+  doAssert not dirExists(prof)
+  doAssert cleanupProfileDir("")
+
+  var wsPortErr = false
+  try:
+    discard waitForPageWsUrl(0, 50)
+  except ValueError:
+    wsPortErr = true
+  doAssert wsPortErr
+  let probe = newSocket()
+  probe.setSockOpt(OptReuseAddr, true)
+  probe.bindAddr(Port(0), "127.0.0.1")
+  probe.listen()
+  let (_, boundPort) = probe.getLocalAddr()
+  probe.close()
+  let t0 = epochTime()
+  var wsTimedOut = false
+  try:
+    discard waitForPageWsUrl(int(boundPort), timeoutMs = 120)
+  except IOError:
+    wsTimedOut = true
+  doAssert wsTimedOut
+  let elapsed = epochTime() - t0
+  doAssert elapsed >= 0.08 and elapsed < 1.5, "waitForPageWsUrl timing off: " & $elapsed
 
 proc testIrValidatorRules() =
   let conf = parseJson(readFile("spec/conformance/test_virtual_list_and_draw_v1.json"))
@@ -229,14 +297,49 @@ proc testAnchorResidualCheck() =
   let r3NonLinear = Rect(x: 10.0'f32, y: 20.0'f32, w: 215.0'f32, h: 40.0'f32)
   doAssert maxAnchorResidual(anc, r1, r3NonLinear, 1000.0'f32, 700.0'f32, 1100.0'f32, 750.0'f32) > 10.0'f32
 
+proc testMotionMergeValidation() =
+  let nodes = parseJson("""[{"id":"a"},{"id":"b"}]""")
+  let motion = parseJson("""{"animations":[],"ids":["b","a"],"byIdx":[
+    {"transitions":[{"property":"opacity","durationSec":0.1,"delaySec":0,"timing":{"x1":0,"y1":0,"x2":1,"y2":1}}]},
+    {"overlay":{"kind":"drawer"},"overlayInitialOpen":false}]}""")
+  mergeMotionData(nodes, motion)
+  doAssert nodes[0]["overlay"]["kind"].getStr() == "drawer"
+  doAssert nodes[0]["overlayInitialOpen"].kind == JBool
+  doAssert not nodes[0]["overlayInitialOpen"].getBool()
+  doAssert nodes[1]["transitions"].len == 1
+  doAssert not nodes[0].hasKey("transitions")
+
+  var countRaised = false
+  try:
+    mergeMotionData(nodes, parseJson("""{"ids":["a"],"byIdx":[{}]}"""))
+  except ValueError as e:
+    countRaised = "count mismatch" in e.msg
+  doAssert countRaised, "motion count mismatch must raise ValueError"
+
+  var idRaised = false
+  try:
+    mergeMotionData(nodes, parseJson("""{"ids":["a","x"],"byIdx":[{},{}]}"""))
+  except ValueError as e:
+    idRaised = "missing entry" in e.msg
+  doAssert idRaised, "motion id mismatch must raise ValueError"
+
+  var scriptErrRaised = false
+  try:
+    mergeMotionData(nodes, parseJson("""{"error":"Duplicate node id: 'a'"}"""))
+  except ValueError as e:
+    scriptErrRaised = "Duplicate node id" in e.msg
+  doAssert scriptErrRaised, "motion script error must raise ValueError"
+
 proc runIrAndAnchorTests*() =
   testAnchorInferenceConformance()
   testAnchorResidualCheck()
+  testMotionMergeValidation()
   testMalformedIrDoesNotCrash()
   testLoaderRoundTripV2Fields()
   testBrowserDetectGuards()
+  testExtractorRobustnessGuards()
   testIrValidatorRules()
-  echo "test_ir_and_anchor.nim passed (anchor_infer, browser_detect, ir_validator, loader v2 fields)."
+  echo "test_ir_and_anchor.nim passed (anchor_infer, browser_detect, cdp motion merge, ir_validator, loader v2 fields)."
 
 when isMainModule:
   runIrAndAnchorTests()

@@ -90,19 +90,43 @@ proc detectBrowser*(overridePath = ""): string =
     "Install Google Chrome or Chromium, pass --browser=<path>, or set SHAPESHIFTER_BROWSER."
   )
 
+proc validateBrowserPort*(port: int) =
+  ## Port 0 means OS-assigned ephemeral via DevToolsActivePort; 1..65535 fixed.
+  if port < 0 or port > 65535:
+    raise newException(
+      ValueError,
+      fmt"Invalid Chrome remote-debugging port: {port} (expected 0..65535; 0 = ephemeral)."
+    )
+
+proc parseDevToolsActivePort*(raw: string): int =
+  ## Parses the port from Chrome's DevToolsActivePort file with range checks.
+  let lines = splitLines(raw)
+  if lines.len == 0 or lines[0].strip().len == 0:
+    raise newException(ValueError, "DevToolsActivePort file is empty.")
+  let line = lines[0].strip()
+  var parsed = 0
+  try:
+    parsed = parseInt(line)
+  except ValueError:
+    raise newException(ValueError, fmt"Invalid port value in DevToolsActivePort: '{line}'.")
+  if parsed < 1 or parsed > 65535:
+    raise newException(ValueError, fmt"Port out of range in DevToolsActivePort: {parsed}.")
+  result = parsed
+
 proc waitForActivePort*(process: Process; profileDir: string;
                         timeoutMs = 8000): int =
   ## Polls <profileDir>/DevToolsActivePort written by Chrome when port=0.
+  if timeoutMs <= 0:
+    raise newException(ValueError, fmt"waitForActivePort timeoutMs must be positive, got {timeoutMs}.")
   let portFile = profileDir / "DevToolsActivePort"
   let deadline = epochTime() + float(timeoutMs) / 1000.0
+  var lastParseErr = ""
   while epochTime() < deadline:
     if fileExists(portFile):
       try:
-        let lines = splitLines(readFile(portFile))
-        if lines.len > 0 and lines[0].strip().len > 0:
-          return parseInt(lines[0].strip())
-      except CatchableError:
-        discard
+        return parseDevToolsActivePort(readFile(portFile))
+      except CatchableError as e:
+        lastParseErr = e.msg
     if not process.running():
       raise newException(
         IOError,
@@ -110,10 +134,10 @@ proc waitForActivePort*(process: Process; profileDir: string;
         "If running as root in Linux/Docker, set SHAPESHIFTER_CHROME_NO_SANDBOX=1."
       )
     sleep(25)
-  raise newException(
-    IOError,
-    fmt"Timed out waiting for Chrome DevToolsActivePort at {portFile}."
-  )
+  var msg = fmt"Timed out waiting for Chrome DevToolsActivePort at {portFile}."
+  if lastParseErr.len > 0:
+    msg.add(" Last parse error: " & lastParseErr)
+  raise newException(IOError, msg)
 
 var
   gActiveBrowsers: seq[LaunchedBrowser] = @[]
@@ -159,37 +183,87 @@ proc makeExclusiveProfileDir(): string =
       return cand
   raise newException(IOError, "Failed to allocate exclusive temporary Chrome profile directory.")
 
-proc closeBrowser*(launched: LaunchedBrowser) =
-  ## Terminates the browser subprocess (and POSIX process group if separate)
-  ## and deletes its temporary profile dir.
-  untrackLaunched(launched.profileDir)
-  try:
-    if launched.process != nil:
-      when not defined(windows):
-        let pid = Pid(launched.process.processID)
-        if pid > 0 and getpgid(pid) == pid:
-          discard posix.kill(-pid, SIGTERM)
-      if launched.process.waitForExit(timeout = 1200) == -1 and launched.process.running():
-        launched.process.terminate()
-        if launched.process.waitForExit(timeout = 1500) == -1 and launched.process.running():
-          when not defined(windows):
-            let pid = Pid(launched.process.processID)
-            if pid > 0 and getpgid(pid) == pid:
-              discard posix.kill(-pid, SIGKILL)
-          launched.process.kill()
-          discard launched.process.waitForExit(timeout = 1000)
-      launched.process.close()
-  except CatchableError:
-    discard
-  if launched.profileDir.len > 0:
-    for attempt in 0 ..< 40:
-      if not dirExists(launched.profileDir):
-        break
+proc cleanupProfileDir*(profileDir: string; maxAttempts = 80; delayMs = 50): bool =
+  ## Removes a temporary browser profile directory with retries for transient locks.
+  ## Reports a clear warning if removal still fails; returns true on success.
+  if profileDir.len == 0:
+    return true
+  if not dirExists(profileDir):
+    return true
+  var lastErr = ""
+  for attempt in 0 ..< maxAttempts:
+    try:
+      removeDir(profileDir)
+      if not dirExists(profileDir):
+        return true
+    except CatchableError as e:
+      lastErr = e.msg
+    if attempt < maxAttempts - 1:
+      sleep(delayMs)
+  if dirExists(profileDir):
+    var msg = fmt"failed to remove temporary Chrome profile directory {profileDir}"
+    if lastErr.len > 0:
+      msg.add(": " & lastErr)
+    stderr.writeLine("EXTRACT WARNING: " & msg)
+    return false
+  result = true
+
+proc stopBrowserProcess(process: Process) =
+  ## Terminates the browser process and its isolated POSIX process group.
+  if process == nil:
+    return
+  when defined(windows):
+    try:
+      process.terminate()
+    except CatchableError:
+      discard
+    if process.waitForExit(timeout = 1500) == -1 and process.running():
       try:
-        removeDir(launched.profileDir)
+        process.kill()
       except CatchableError:
-        if attempt < 39:
-          sleep(50)
+        discard
+      discard process.waitForExit(timeout = 1000)
+  else:
+    let pid = Pid(process.processID)
+    var groupSignaled = false
+    if pid > 0 and getpgid(pid) == pid:
+      discard posix.kill(-pid, SIGTERM)
+      groupSignaled = true
+    if not groupSignaled:
+      try:
+        process.terminate()
+      except CatchableError:
+        discard
+    if process.waitForExit(timeout = 1500) == -1 and process.running():
+      if pid > 0 and (groupSignaled or getpgid(pid) == pid):
+        discard posix.kill(-pid, SIGKILL)
+      try:
+        process.kill()
+      except CatchableError:
+        discard
+      discard process.waitForExit(timeout = 1000)
+    if pid > 0 and (groupSignaled or getpgid(pid) == pid):
+      for _ in 0 ..< 40:
+        if posix.kill(-pid, 0) != 0:
+          break
+        discard posix.kill(-pid, SIGKILL)
+        sleep(25)
+
+proc closeBrowser*(launched: LaunchedBrowser) =
+  ## Terminates the browser subprocess (and isolated POSIX process group)
+  ## and deletes its temporary profile dir, warning if cleanup fails.
+  untrackLaunched(launched.profileDir)
+  if launched.process != nil:
+    try:
+      stopBrowserProcess(launched.process)
+    except CatchableError:
+      discard
+    finally:
+      try:
+        launched.process.close()
+      except CatchableError:
+        discard
+  discard cleanupProfileDir(launched.profileDir)
 
 proc cleanupAllBrowsers() {.noconv.} =
   let snapshot = gActiveBrowsers
@@ -205,18 +279,9 @@ proc ensureSignalCleanup() =
     setControlCHook(cleanupAllBrowsers)
     addExitProc(cleanupExit)
 
-proc launchHeadlessBrowser*(cfg: BrowserConfig; htmlPath: string): LaunchedBrowser =
-  ## Launches headless Chrome/Chromium pointed at htmlPath using an isolated
-  ## temporary profile. Caller MUST call closeBrowser(launched) inside defer:.
-  if not fileExists(htmlPath):
-    raise newException(IOError, fmt"Input HTML file does not exist: {htmlPath}")
-
-  ensureSignalCleanup()
-  let fileUrl = encodeFileUrl(htmlPath)
-  let profileDir = makeExclusiveProfileDir()
-
-  var args = @[
-    "--headless=new",
+proc buildChromeArgs(cfg: BrowserConfig; fileUrl, profileDir, headlessFlag: string): seq[string] =
+  result = @[
+    headlessFlag,
     fmt"--remote-debugging-port={cfg.port}",
     fmt"--user-data-dir={profileDir}",
     "--no-first-run",
@@ -224,26 +289,56 @@ proc launchHeadlessBrowser*(cfg: BrowserConfig; htmlPath: string): LaunchedBrows
     "--disable-gpu",
     "--disable-extensions",
     "--disable-background-networking",
+    "--disable-logging",
+    "--log-level=3",
     "--disk-cache-size=1",
     "--allow-file-access-from-files"
   ]
   if getEnv("SHAPESHIFTER_CHROME_NO_SANDBOX") == "1":
-    args.add("--no-sandbox")
-  args.add(fileUrl)
+    result.add("--no-sandbox")
+  result.add(fileUrl)
 
-  var process: Process
-  try:
-    process = startProcess(cfg.browserBin, args = args, options = {poUsePath})
-  except CatchableError as e:
-    try: removeDir(profileDir)
-    except CatchableError: discard
-    raise e
-  var launched = LaunchedBrowser(process: process, profileDir: profileDir, port: cfg.port)
-  trackLaunched(launched)
-  try:
-    if cfg.port == 0:
-      launched.port = waitForActivePort(process, profileDir, cfg.timeoutMs)
-  except CatchableError as e:
-    closeBrowser(launched)
-    raise e
-  result = launched
+proc startChromeProcess(browserBin: string; args: seq[string]): Process =
+  ## Starts Chrome with inherited stdout/stderr (no undrained pipes) in its own
+  ## POSIX process group so closeBrowser can terminate renderer children.
+  result = startProcess(browserBin, args = args, options = {poUsePath, poParentStreams})
+  when not defined(windows):
+    let pid = Pid(result.processID)
+    if pid > 0:
+      discard setpgid(pid, pid)
+
+proc launchHeadlessBrowser*(cfg: BrowserConfig; htmlPath: string): LaunchedBrowser =
+  ## Launches headless Chrome/Chromium pointed at htmlPath using an isolated
+  ## temporary profile, retrying once with legacy --headless if needed.
+  ## Caller MUST call closeBrowser(launched) inside defer:.
+  validateBrowserPort(cfg.port)
+  if cfg.timeoutMs <= 0:
+    raise newException(ValueError, fmt"Browser timeoutMs must be positive, got {cfg.timeoutMs}.")
+  if not fileExists(htmlPath):
+    raise newException(IOError, fmt"Input HTML file does not exist: {htmlPath}")
+
+  ensureSignalCleanup()
+  let fileUrl = encodeFileUrl(htmlPath)
+  var lastErr = ""
+  for headlessFlag in ["--headless=new", "--headless"]:
+    let profileDir = makeExclusiveProfileDir()
+    let args = buildChromeArgs(cfg, fileUrl, profileDir, headlessFlag)
+    var process: Process
+    try:
+      process = startChromeProcess(cfg.browserBin, args)
+    except CatchableError:
+      discard cleanupProfileDir(profileDir)
+      raise
+    var launched = LaunchedBrowser(process: process, profileDir: profileDir, port: cfg.port)
+    trackLaunched(launched)
+    try:
+      if cfg.port == 0:
+        launched.port = waitForActivePort(process, profileDir, cfg.timeoutMs)
+      return launched
+    except CatchableError as e:
+      lastErr = e.msg
+      closeBrowser(launched)
+  raise newException(
+    IOError,
+    fmt"Headless browser failed to start with --headless=new and --headless fallback: {lastErr}"
+  )
