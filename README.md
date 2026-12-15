@@ -59,15 +59,17 @@ Equal 2D and 3D scene capabilities work through **both** the Chrome CLI (`data-s
 
 ## Verified Binaries & Quality Gate
 
-Verified on Linux x86_64 (Nim 2.4.2, zero warnings, zero errors under strict `nim.cfg`; post-v0.5.1 AUDIT closeout with residual-bug fixes, C ABI stress/guard, and `.so` target merged, 2026-12-15 — 92 findings: 84 CLOSED / 8 SCOPED-DOCUMENTED / 0 OPEN; closure matrix in `AUDIT.md` §9): `nimble gate` and `nimble extract` (7 showcase screens) exit 0, standalone `tools/abi_stress.nim` passes, and `nimble test_live` passes (fresh extraction needs local Chrome). Release binaries were measured 2026-12-15 on Linux x86_64 with `-d:release -d:shapeshifterGui --passL:-s`; exact byte counts are build-dependent (observed within one linker page, ~4 KiB, across rebuilds/toolchains), so sizes below are approximate while the enforced budgets are exact: tiny `<= 2,000,000 B` via `nimble check_size`, full app `<= 4,194,304 B` (4 MiB) via `nimble release`:
+Verified on Linux x86_64 (Nim 2.4.2, zero warnings, zero errors under strict `nim.cfg`; post-v0.5.1 AUDIT closeout with residual-bug fixes, C ABI stress/guard, and `.so` target merged, 2026-12-15 — 92 findings: 84 CLOSED / 8 SCOPED-DOCUMENTED / 0 OPEN; closure matrix in `AUDIT.md` §9): `nimble gate` and `nimble extract` (7 showcase screens) exit 0 and `nimble test_live` passes (fresh extraction needs local Chrome). Release binaries were measured 2026-12-15 on Linux x86_64 with `-d:release -d:shapeshifterGui --passL:-s`; exact byte counts are build-dependent (observed within one linker page, ~4 KiB, across rebuilds/toolchains), so sizes below are approximate while the enforced budgets are exact: tiny `<= 2,000,000 B` via `nimble check_size`, full app `<= 4,194,304 B` (4 MiB) via `nimble release`:
 
 | Check / Artifact | Measured Result |
 |---|---|
-| `nimble gate` | **exit 0** (audit, 42 unit suites with per-suite watchdog, 18/18 conformance, native WASM ABI, native shared-library `test_so` smoke, template/showcase `nim check`, 8 demo app type-checks, WASM Canvas2D host tests, static-server test) |
+| `nimble gate` | **exit 0** (audit, 42 unit suites with per-suite watchdog, 18/18 conformance, suite watchdog self-test `test_watchdog`, C ABI stress `test_abi_stress` [`tools/abi_stress.nim` → `build/bin/abi_stress`], native WASM ABI, native shared-library `test_so` smoke [`nimble build_so` + `tools/so_smoke.nim`], template/showcase `nim check`, 8 demo app type-checks, WASM Canvas2D host tests, static-server test) |
 | `nimble audit` | **0 violations** (strict `nim.cfg`, layer allowlists, derived enum exhaustiveness, 450-line hard cap, include-expanded `>450` fatal, anti-drift guards incl. C ABI header/export/constant/enum sync) |
 | `nimble test` | **42 unit test suites**, 100% passing headless, per-suite watchdog active |
 | `nimble conformance` | **18/18** language-agnostic JSON conformance suites passing, per-suite watchdog active |
-| `tools/abi_stress.nim` | **passes** standalone C ABI v2 stress/edge-case verification (error codes, bounds, UTF-8 text, events, a11y, i18n, overlays, hash determinism; run `nim c -r -o:build/bin/abi_stress tools/abi_stress.nim`; not in `nimble gate`) |
+| `nimble test_watchdog` | **passes** suite watchdog self-test (timeout override/env exit 124, healthy/disabled exit 0; also in `nimble gate`) |
+| `nimble test_abi_stress` | **passes** C ABI v2 stress/edge-case verification (error codes, bounds, UTF-8 text, events, a11y, i18n, overlays, hash determinism; compiles `tools/abi_stress.nim` to `build/bin/abi_stress`; also in `nimble gate`, and standalone `nim c -r -o:build/bin/abi_stress tools/abi_stress.nim` works too) |
+| `nimble test_so` | **passes** native shared-library build + `tools/so_smoke.nim` smoke via `std/dynlib` (`SS_HASH`/`SS_HASH_COV` pins; also in `nimble gate`) |
 | `nimble cross_check` | Windows + macOS backend `nim check` branches clean (physical runtime unverified per `docs/HARDWARE_VERIFICATION.md`) |
 | Live GPU, Chrome CDP & Install Suites | `nimble test_live` (headless Chrome CDP, all 7 screens), `test_native_gl_smoke.nim` (X11/GLX + Wayland/EGL, 4K, 120Hz), `test_gpu_smoke.nim`, `test_vulkan_smoke.nim` (`nimble test_vulkan`, live Vulkan + swapchain lifecycle), `nimble test_install` (isolated `NIMBLE_DIR` install + downstream consumer), and WASM (`nimble wasm_spike` / `wasm_test`, `SS_HASH` pins) all passing on 2026-12-15 (not part of `nimble gate`) |
 | `build/bin/shapeshifter_app` | **~3.63 MiB (~3.80 MB)** (`-d:release -d:shapeshifterGui --passL:-s`; all four Inter weights embedded; legacy `platform_sdl` path dynamically loads `libSDL2-2.0.so.0` at runtime; `<= 4,194,304 B` guard via `nimble release`) |
@@ -78,8 +80,9 @@ Verified on Linux x86_64 (Nim 2.4.2, zero warnings, zero errors under strict `ni
 | `build/bin/audit_showcase` | **~4.17 MiB (~4.38 MB)** (`scripts/showcase.nim`: `-d:release -d:shapeshifterGui --opt:size` + per-OS section-GC/dead-strip + `--passL:-s`) |
 | `build/bin/audit_showcase_tiny` | **~1.67 MiB (~1.75 MB)** (`scripts/showcase.nim --tiny`: adds `-d:shapeshifterTiny`) |
 | `build/bin/shapeshifter` | **~860 KB (~0.82 MiB)** release (`-d:release --passL:-s`; Unified CLI + Chrome CDP extractor + IR validator; debug builds are larger) |
+| `build/lib/libshapeshifter.so` | **~535 KB (~0.52 MiB)** stripped (`nimble build_so`: `-d:release --app:lib --noMain`; linker strip + Linux `SONAME` `libshapeshifter.so`, macOS `-x` strip + install name `@rpath/libshapeshifter.dylib`, Windows `-s`; build-dependent within one linker page) |
 
-Stripping and release-flag note: `nim.cfg` defines the symbol `strip` (`--define:strip`) in its release profile, but that project-config define is symbol-only — Nim's toolchain config evaluates its linker `strip` hook before the project `nim.cfg` is read, so it does **not** strip the binary. Explicit linker strip (`--passL:-s`, i.e. `-Wl,-s`/`-s`) is applied by `nimble release`, `nimble release_tiny`, `nimble check_size`, `scripts/showcase.nim`, and `shapeshifter build --tiny`. `nim.cfg` selects size flags per OS: macOS uses Apple-clang-safe `-ffunction-sections -fdata-sections` + `-Wl,-dead_strip` (no `-flto=auto`), while non-macOS keeps GCC `-flto=auto -ffunction-sections -fdata-sections` + `-Wl,--gc-sections`; `scripts/showcase.nim`, `nimble check_size`, and `shapeshifter build --tiny` also pass per-OS section-GC/dead-strip flags. `-flto=auto` requires GCC 10+ (GNU ld/GCC assumption on Linux/BSD/MinGW; older MinGW-w64 GCC toolchains may reject it). Budgets are enforced by `tools/check_size.nim`; see `AUDIT.md` CI-03/DOC-12.
+Stripping and release-flag note: `nim.cfg` defines the symbol `strip` (`--define:strip`) in its release profile, but that project-config define is symbol-only — Nim's toolchain config evaluates its linker `strip` hook before the project `nim.cfg` is read, so it does **not** strip the binary. Explicit linker strip (`--passL:-s`, i.e. `-Wl,-s`/`-s`) is applied by `nimble release`, `nimble release_tiny`, `nimble check_size`, `scripts/showcase.nim`, and `shapeshifter build --tiny`; `nimble build_so` applies per-host linker flags (`--passL:-s --passL:-Wl,-soname,libshapeshifter.so` on Linux, `--passL:-Wl,-x --passL:-Wl,-install_name,@rpath/libshapeshifter.dylib` on macOS, `--passL:-s` on Windows). `nim.cfg` selects size flags per OS: macOS uses Apple-clang-safe `-ffunction-sections -fdata-sections` + `-Wl,-dead_strip` (no `-flto=auto`), while non-macOS keeps GCC `-flto=auto -ffunction-sections -fdata-sections` + `-Wl,--gc-sections`; `scripts/showcase.nim`, `nimble check_size`, and `shapeshifter build --tiny` also pass per-OS section-GC/dead-strip flags. `-flto=auto` requires GCC 10+ (GNU ld/GCC assumption on Linux/BSD/MinGW; older MinGW-w64 GCC toolchains may reject it). Budgets are enforced by `tools/check_size.nim`; see `AUDIT.md` CI-03/DOC-12.
 
 ---
 
@@ -97,10 +100,12 @@ Stripping and release-flag note: `nim.cfg` defines the symbol `strip` (`--define
 nimble extract
 
 # 2. Run static audit + all 42 unit test suites + all 18 JSON conformance suites
-#    (`nimble gate` also runs test_wasm_api, `nimble test_so` native .so smoke,
-#     template + showcase nim-checks, 8 app type-checks, wasm_host_test, and
-#     test_serve; audit validates template locale JSON/HTML, every committed
-#     fixture hash, and C ABI header/export/constant/enum sync)
+#    (`nimble gate` also runs test_watchdog self-test, test_abi_stress
+#     (`tools/abi_stress.nim` -> build/bin/abi_stress), test_wasm_api,
+#     `nimble test_so` native .so build + smoke, template + showcase nim-checks,
+#     8 app type-checks, wasm_host_test, and test_serve; audit validates template
+#     locale JSON/HTML, every committed fixture hash, and C ABI header/export/
+#     constant/enum sync)
 nimble gate
 
 # 3. Build release (-nim, all four Inter weights, <=4 MiB guard) or linker-stripped
@@ -110,10 +115,12 @@ nimble release_tiny
 nimble check_size
 
 # 3b. Optional native shared library (C ABI v2; Python ctypes / C callers):
-#     build/lib/libshapeshifter.so on Linux (.dylib/.dll per host); call NimMain() first
+#     build/lib/libshapeshifter.so on Linux (.dylib/.dll per host), stripped
+#     ~535 KB (~0.52 MiB) with SONAME libshapeshifter.so on Linux; call NimMain() first
 nimble build_so
-nimble test_so
-nim c -r -o:build/bin/abi_stress tools/abi_stress.nim  # standalone ABI stress/edge-case run
+nimble test_so       # build_so + tools/so_smoke.nim via std/dynlib (also in gate)
+nimble test_abi_stress  # tools/abi_stress.nim -> build/bin/abi_stress (also in gate);
+#                         direct `nim c -r -o:build/bin/abi_stress tools/abi_stress.nim` also works
 
 # 4. Launch the interactive Widget & 2D/3D Showcase (OpenGL default, or Vulkan opt-in)
 ./scripts/showcase.nim
@@ -213,7 +220,10 @@ for Python `ctypes`/C callers: the portable C11 declaration is
 [docs/15_C_ABI_REFERENCE.md](docs/15_C_ABI_REFERENCE.md) and the Python
 `ctypes` walkthrough in
 [docs/14_PYTHON_SHARED_LIBRARY.md](docs/14_PYTHON_SHARED_LIBRARY.md) (call
-`NimMain()` once after loading the library).
+`NimMain()` once after loading the library). The build is linker-stripped
+(~535 KB / ~0.52 MiB on Linux x86_64) with SONAME `libshapeshifter.so` on Linux
+and per-host strip/identity flags (macOS `-x` + install name
+`@rpath/libshapeshifter.dylib`, Windows `-s`).
 
 ```bash
 # Toolchain: wasi-sdk, OR Debian/Ubuntu: apt install clang lld wasi-libc libclang-rt-dev-wasm32
