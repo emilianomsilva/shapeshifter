@@ -18,7 +18,7 @@
      - **Widgets inside Baked HTML (`ViewportMount`)**: Design the outer app shell in HTML/CSS and mount a dynamic Flutter-style widget subtree inside any `data-viewport="id"` box.
      - **Baked HTML inside Widgets (`BakedView`)**: Embed any pre-baked `*.ssir.json` screen or component card inside a `Row`, `Column`, or `Scaffold` widget.
 2. **Zero Backend Changes Required**: The widget layer compiles down to the exact same `seq[InteractiveNode]` and `seq[DrawCmd]` (`cmdRect`, `cmdText`, `cmdClipPush`, `cmdClipPop`, `cmdShadow`, `cmdGradient`, `cmdImage`, `cmdPath`, `cmdLayerPush`, `cmdLayerPop`). `src/backends/` (`platform_native.nim` X11/GLX + Wayland/EGL and Win32/Cocoa adapters, legacy `platform_sdl.nim`, `render_gl.nim`, optional Vulkan subset, `font_stb.nim`/FreeType/HarfBuzz) remains agnostic to whether a screen originated from HTML or Widgets.
-3. **Zero Browser / Zero WebView at Runtime**: Both authoring modes compile into the same ~1–3 MB native executable with ~12–25 MB idle RAM and < 0.5% idle CPU.
+3. **Zero Browser / Zero WebView at Runtime**: Both authoring modes compile into the same native executable footprint (~1.22 MiB tiny / ~3.63 MiB full four-weight release; GUI showcase binaries ~3.6–4.2 MiB) with ~12–25 MB idle RAM and < 0.5% idle CPU.
 4. **Zero-Bindings Frozen Conformance**: Widget layout constraints, reconciliation rules, and theme tokens are specified mathematically and verified by language-agnostic JSON conformance vectors (e.g. `spec/conformance/test_widget_layout_v1.json`, `test_widget_reconciler_v1.json`, `test_widget_events_v1.json`, `test_widget_forms_v1.json`, `test_widget_wrap_v1.json`). Nim is the only in-repo implementation per ADR-007 (non-Nim CLI targets exit 2); the vectors remain the frozen language-agnostic contract reference.
 
 ---
@@ -68,7 +68,7 @@ The widget library sits as **Layer 2.5 (`src/widgets/`)** strictly inside the pu
 ### Strict Dependency Invariants (Enforced by `AGENTS.md` & `nim.cfg`)
 - `src/widgets/` MAY import ONLY `src/contracts/`, `src/core/`, sibling widget modules, and pure Nim stdlib allowlists.
 - `src/widgets/` MUST NEVER import `src/backends/`, SDL2, OpenGL, OS APIs, or `importc`.
-- Every module in `src/widgets/` MUST stay under **350 LOC** (hard max: 450 LOC) and compile with **0 warnings under the `nim.cfg` `--warningAsError:<Name>:on` promotions and `--mm:orc`**.
+- Every module in `src/widgets/` MUST stay within the **350 LOC** soft guideline (audit note above 350) and the **450 LOC** hard audit ceiling (raw or include-expanded; see `docs/03` §3) and compile with **0 warnings under the `nim.cfg` `--warningAsError:<Name>:on` promotions and `--mm:orc`**.
 - All numeric fields use fixed-width primitives (`float32`, `int32`, `uint8`, `bool`) for cross-language numeric parity.
 
 ---
@@ -383,7 +383,7 @@ shapeshifter is **Nim-only** (ADR-007, superseding ADR-003): no `-rust`/`-go`/`-
 | **W1: Constraints & Flex Solver** | `src/widgets/constraints.nim`, `src/widgets/widget_types.nim`, `src/widgets/flex_layout.nim` | 100% pass on `spec/conformance/test_widget_layout_v1.json`; 0 warnings; < 350 LOC/file |
 | **W2: Keyed Reconciler & Hybrid Bridges** | `src/widgets/reconciler.nim` (`BakedView` + `ViewportMount` + state retention/sweep) | 100% pass on `spec/conformance/test_widget_reconciler_v1.json`; zero loss of UTF-8 caret/selection/scroll on rebuild |
 | **W3: Theme & Standard Catalog** | `src/widgets/theme.nim`, `src/widgets/catalog.nim` (`Scaffold`, `Row`, `Column`, `Expanded`, `Button`, `TextInput`, `Checkbox`, `VirtualList`) | Headless unit tests confirm full i18n fallback, pluralization, and `opEllipsis`/`opShrinkToFit` parity |
-| **W4: Hybrid Demo & Footprint Check** | Demo screen combining a baked `.ssir.json` shell with a live Flutter-style dynamic widget panel mounted in `data-viewport` | `nimble gate` 100% green, 0 warnings, stripped `-nim` release binary < 2.5 MB, idle RAM < 22 MB, idle CPU < 0.5% |
+| **W4: Hybrid Demo & Footprint Check** | Demo screen combining a baked `.ssir.json` shell with a live Flutter-style dynamic widget panel mounted in `data-viewport` | `nimble gate` 100% green, 0 warnings; stripped `-nim` tiny release `<= 2,000,000 B` (~1.22 MiB; `nimble check_size`), full four-weight `nimble release` `<= 4 MiB` (~3.63 MiB), idle RAM < 22 MB, idle CPU < 0.5% |
 
 ---
 

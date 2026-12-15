@@ -34,7 +34,7 @@ flowchart LR
 ```
 
 - **Build time** runs exclusively in `tools/extractor/` (invoked via `src/cli/shapeshifter_cli.nim`). It requires a Chromium-family browser installed locally and **never** ships to end users.
-- **Runtime** compiles into a single stripped native executable (`0.8-2.0 MB` for MVP `-nim`) containing zero browser engine, zero HTML/CSS parser, and zero JS VM.
+- **Runtime** compiles into a single stripped native executable (tiny `-nim` release `<= 2,000,000 B`, ~1.22 MiB; full four-weight release ~3.63 MiB, guarded at 4 MiB; CLI release ~0.82 MiB) containing zero browser engine, zero HTML/CSS parser, and zero JS VM.
 
 ---
 
@@ -71,7 +71,7 @@ The CLI binary (`build/bin/shapeshifter`) handles target-independent commands an
 | `shapeshifter extract <in.html> [-o <out.ssir.json>] [--theme-out=<file>] [--browser=<path>] [--w1=1000 --h1=700 --w2=1200 --h2=800] [--timeout=<ms>]` | Runs the pure-Nim CDP extractor + strict validator. |
 | `shapeshifter validate <file.ssir.json>` | Validates JSON structure and all semantic invariants; exits `0` on pass, `1` on failure. |
 | `shapeshifter build -<lang> [--release] [--tiny]` (or `--target=<lang>`) | For `-nim`: resolves the repo root and builds `src/app/main.nim` under strict `nim.cfg` (auto-extracts `ui/main.html` if `build/main.ssir.json` is missing). For unsupported targets: prints the ADR-007 Nim-only message and exits `2`. |
-| `shapeshifter check -<lang>` | For `-nim`: mirrors the full `nimble gate` (audit, `test_all`, conformance, native WASM ABI, template checks, 8 demo app compiles). |
+| `shapeshifter check -<lang>` | For `-nim`: mirrors the full `nimble gate` (audit, `test_all`, conformance, native WASM ABI, template + `scripts/showcase.nim` checks, 8 demo app `nim check`s, WASM Canvas2D host tests, static-server test). |
 | `shapeshifter widgets [--json]` | Prints the built-in widget catalog (`spec/widgets_catalog.json` embedded at compile time). |
 
 There is no `shapeshifter init` subcommand in the CLI.
