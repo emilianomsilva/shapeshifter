@@ -29,7 +29,7 @@
 
 - **Hardware-only sign-off** (all checkboxes open per ADR-007 D2 + `docs/HARDWARE_VERIFICATION.md`): Windows/macOS physical runs, Wayland external inter-client clipboard/cursor-hover/IME/key-repeat, X11/GNOME probes, Vulkan long-session checklist, manual browser WASM demo. Windows/macOS CI legs stay experimental/non-blocking until signed off.
 - **Owner-gated deferrals**: WebP decode, animated GIF playback, glTF skeletal animation, spatial audio; full AT-SPI2/UIA/NSAccessibility accessible trees (announcement bridge only); ADR-015 headless layer/backdrop-blur/dash/fill-rule producers are contract-only.
-- **Residual P2/P3 hygiene**: TA-07 (single-process runners lack per-suite timeouts), CI-04 (choosenim install block duplicated across 4 CI jobs; download not checksum-pinned), CI-09 (unpinned runners/apt), TA-06 remaining one-way widget-kind/catalog-constructor drift; `AUDIT.md` §9 and `docs/03` need status refresh for post-`ecd466b` fixes (include-expanded fatal is live in code).
+- **Residual P2/P3 hygiene**: TA-07 (single-process runners lack per-suite timeouts), CI-04 (choosenim install block duplicated across 4 CI jobs; download not checksum-pinned), CI-09 (unpinned runners/apt), TA-06 remaining one-way widget-kind/catalog-constructor drift; `AUDIT.md` §9 needs status refresh for post-`ecd466b` fixes (include-expanded fatal is live in code).
 
 ## Next Atomic Task
 

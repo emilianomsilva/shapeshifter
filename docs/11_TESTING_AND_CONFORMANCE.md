@@ -4,7 +4,7 @@ Automated tests are the deterministic feedback loop that keeps AI-maintained cod
 
 ---
 
-## 1. The 5-Layer Verification Pyramid
+## 1. The 6-Layer Verification Pyramid
 
 | Layer | Location / Command | Headless (No GPU)? | Speed Target | Purpose |
 |---|---|---|---|---|
@@ -21,7 +21,7 @@ Automated tests are the deterministic feedback loop that keeps AI-maintained cod
 
 ### 1.2 Direct Coverage Modules (TA-08)
 
-Five headless modules (`test_direct_coverage`, `test_direct_coverage_core_b`, `test_direct_coverage_widgets`, `test_direct_coverage_widgets_b`, `test_direct_coverage_backends`) import previously transitive-only modules directly and assert their behavior with the deterministic mock measurer: core breakpoint/easing/grid/icon vectors/IR loaders; mesh builders, docking, inspector, class deltas, physics, text wrap/scrollbars, document view, and scene2d; widget catalog chrome/icons/media/surfaces, theme_ext, scope, animation, notifier, scroll/semantics/widgets_core; event router, navigator, reconciler mount/state, and document_widget; and headless backend helpers (SDL ABI/popup math, Wayland descriptors, SVG, software/GL-3D mock/Vulkan shapes, font fallback). `tests/test_all.nim` imports all five and invokes their exported `run*Tests*` procs directly from `main()` (no wrapper), so the audit's guarded unit-suite count includes them and totals 42 (37 plus 5). Keep the guarded counts in README, AGENTS, CONTRIBUTING, docs/03, docs/09, and docs/11 together whenever a suite is added or removed.
+Five headless modules (`test_direct_coverage`, `test_direct_coverage_core_b`, `test_direct_coverage_widgets`, `test_direct_coverage_widgets_b`, `test_direct_coverage_backends`) import previously transitive-only modules directly and assert their behavior with the deterministic mock measurer: core breakpoint/easing/grid/icon vectors/IR loaders; mesh builders, docking, inspector, class deltas, physics, text wrap/scrollbars, document view, and scene2d; widget catalog chrome/icons/media/surfaces, theme_ext, scope, animation, notifier, scroll/semantics/widgets_core; event router, navigator, reconciler mount/state, and document_widget; and headless backend helpers (SDL ABI/popup math, Wayland descriptors, SVG, software/GL-3D mock/Vulkan shapes, font fallback). `tests/test_all.nim` imports all five and invokes their exported `run*Tests*` procs directly from `main()` (no wrapper), so the audit's guarded unit-suite count includes them and totals 42 (37 plus 5). Keep suite counts in README, AGENTS, CONTRIBUTING, docs/03, docs/09, and docs/11 aligned whenever a suite is added or removed.
 
 ---
 

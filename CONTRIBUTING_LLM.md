@@ -11,7 +11,7 @@
 ### 1.1 File Size Ceiling (Context Hygiene)
 - **Target size**: 120-300 lines per `.nim` source file.
 - **Soft cap**: 350 lines (triggers a warning during code review; split before adding new functionality).
-- **Hard ceiling**: 450 lines (`tools/audit/audit.nim` exits non-zero if any `.nim` file exceeds 450 lines).
+- **Hard ceiling**: 450 lines (`tools/audit/audit.nim` exits non-zero if any `.nim` file exceeds 450 lines; include-expanded units over 450 also fail).
 - Small, cohesive modules ensure any future LLM session can read a contract, an implementation, and its unit test simultaneously without truncation.
 
 ### 1.2 Hierarchy of Truth (Spec Beats Code)
@@ -57,12 +57,12 @@ Every milestone or agent PR MUST satisfy all gates before reporting `DONE`:
    - Zero `{.push warning[...]: off.}` outside `src/backends/`; every allowed block in `src/backends/` has a justification comment.
    - Zero bare `except:` statements anywhere in `src/` or `tools/`.
    - Zero `else:` branches on core enum `case` statements.
-   - Every `.nim` file in `src/`+`tools/` is <= 450 LOC (target <= 350 LOC; include-expanded overflow currently a note).
+   - Every `.nim` file in `src/`+`tools/` (plus `scripts/`/`templates/`) is <= 450 raw LOC and <= 450 include-expanded LOC (target <= 350 LOC; `tests/` carry the hard cap only).
 2. **Strict Compiler Gate**: Compiles under repository `nim.cfg` without passing `--hints:off` -> **0 warnings, 0 errors**.
 3. **Headless Unit Test Gate (`nimble test`)**: Passes 100% with no GPU or display server.
 4. **Universal Conformance Gate (`nimble conformance`)**: Passes 100% of all 18 suites in `spec/conformance/*.json` within float tolerance `0.01'f32`.
 5. **Extractor & Schema Gate** *(when HTML/CSS or extractor changes)*: `nimble extract` succeeds cleanly and `shapeshifter validate build/main.ssir.json` exits `0`; run `nimble test_live` when a local Chrome is available.
-6. **Binary Budget Gate** *(at phase milestones)*: release binary **< 2.0 MB** (MVP budget). `nimble release` and `nimble release_tiny` both pass explicit linker stripping (`--passL:-s`); `release_tiny` and `scripts/showcase.nim --tiny` pass `-d:shapeshifterTiny` + size flags with per-OS linker GC (`-Wl,--gc-sections` on GNU ld / `-Wl,-dead_strip` on macOS). `--define:strip` in `nim.cfg` is only a symbol definition.
+6. **Binary Budget Gate** *(at phase milestones)*: tiny builds (`nimble check_size` / `release_tiny`) must be **<= 2,000,000 bytes (2.0 MB decimal)**; the full `nimble release` embeds all four Inter weights (~3.6 MiB) and is guarded by a **4 MiB (4,194,304-byte)** regression budget. `nimble release` and `nimble release_tiny` both pass explicit linker stripping (`--passL:-s`); `release_tiny` and `scripts/showcase.nim --tiny` pass `-d:shapeshifterTiny` + size flags with per-OS linker GC (`-Wl,--gc-sections` on GNU ld / `-Wl,-dead_strip` on macOS). `--define:strip` in `nim.cfg` is only a symbol definition.
 
 ---
 

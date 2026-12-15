@@ -13,7 +13,7 @@ This roadmap takes `shapeshifter` from an empty repository to a **working, inter
 | **Phase 2** | Pure Headless Core Engine (`src/core/`) + Mocks + Foundation Conformance Suites | Days 5-8 | `nimble gate` passes 100% headlessly (audit + unit tests + all conformance suites; 18 currently) | `prompts/03_prompt_phase2_core_engine_and_i18n.md` |
 | **Phase 3** | Swappable Backends (`platform_sdl.nim`, `render_gl.nim` SDF, `font_stb.nim`) | Days 9-12 | Live GPU window renders `ui/main.html` with crisp SDF borders, nested scissor clipping, UTF-8 accents (`ação`) at 60+ FPS | `prompts/04_prompt_phase3_renderer_and_sdl2.md` |
 | **Phase 4** | Unified `shapeshifter` CLI (`extract`, `validate`, `build -nim`, `check`) + MVP Demo App | Days 13-15 | `nimble dev` runs end-to-end: sidebar tabs, live UTF-8 search filtering 10,000-row `VirtualList`, live EN/PT-BR switch | `prompts/05_prompt_phase4_cli_and_mvp_app.md` |
-| **Phase 5** | Footprint, HiDPI, IME, Clipboard, UTF-8 & Idle-CPU Hardening | Days 16-18 | `nimble release` binary **< 2.0 MB**, idle RAM **< 20 MB**, idle CPU **< 0.5%**, 0 leaks | `prompts/05_prompt_phase4_cli_and_mvp_app.md` |
+| **Phase 5** | Footprint, HiDPI, IME, Clipboard, UTF-8 & Idle-CPU Hardening | Days 16-18 | tiny `nimble release_tiny` / `nimble check_size` binary **<= 2,000,000 B (2.0 MB decimal)**; full four-weight `nimble release` guarded at **4 MiB**, idle RAM **< 20 MB**, idle CPU **< 0.5%**, 0 leaks | `prompts/05_prompt_phase4_cli_and_mvp_app.md` |
 | **Phase 6** | Clean-Checkout Non-Coder Walkthrough & Tag `v0.1.0` | Day 19 | Fresh checkout succeeds following only `docs/00_NON_CODER_GUIDE.md`; `PROGRESS.md` finalized; tag `v0.1.0` | Manual / Operator Sign-Off |
 
 ---
@@ -62,7 +62,7 @@ This roadmap takes `shapeshifter` from an empty repository to a **working, inter
 - **Gate**: `nimble dev` extracts, audits, tests, conforms, and launches the interactive desktop app cleanly.
 
 ### Phase 5 - Footprint, UTF-8 & Reliability Hardening
-- Verify `nimble release` produces a stripped single binary **< 2.0 MB** (report exact byte size).
+- Verify `nimble release_tiny` (and `nimble check_size`) produces a stripped single binary **<= 2,000,000 bytes (2.0 MB decimal)**, and full `nimble release` stays within its **4 MiB (4,194,304-byte)** four-weight regression budget (report exact byte size).
 - Verify stress scenarios:
   - Rapid resize from `720x480` to `2560x1440` with zero visual glitches or panics.
   - Typing, mouse drag-selecting, copying, cutting, and pasting `"ação coração über €100"` (plus CRLF multi-line paste sanitization).
