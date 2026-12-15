@@ -1,9 +1,10 @@
 ## Headless unit & Phase 5 stress tests for CLI and MVP Demo App.
 
-import std/[json, math, strutils, tables]
+import std/[json, math, os, strutils, tables]
 import contracts/[events, target_types]
 import core/[anchor_solver, interaction]
 import cli/shapeshifter_cli
+import extractor/[extract_options, extractor_main]
 import app/demo_state
 import ./mocks/mock_backends
 
@@ -52,6 +53,68 @@ proc testCliCommands() =
   doAssert okRust and lRust == tlRust
   let (okBad, _) = parseTargetLang("unknownlang")
   doAssert not okBad
+
+proc testCliConsistency() =
+  let nimble = readFile("shapeshifter.nimble")
+  var expectedVersion = ""
+  for line in nimble.splitLines():
+    let stripped = line.strip()
+    if stripped.startsWith("version"):
+      let parts = stripped.split("=")
+      if parts.len >= 2:
+        expectedVersion = parts[1].strip().strip(chars = {'"', '\''})
+        break
+  doAssert expectedVersion.len > 0 and ShapeshifterVersion == expectedVersion
+  doAssert resolveRepoHome() == getCurrentDir()
+
+  let parsed = parseExtractArgs(@[
+    "in.html", "-o", "out.json", "--theme-out", "theme.json",
+    "--browser", "/bin/chrome", "--w1", "1000", "--h1:700",
+    "--w2=1200", "--h2=800", "--port=0", "--timeout", "5000"
+  ])
+  doAssert parsed.ok and not parsed.help
+  doAssert parsed.opts.inputHtml == "in.html" and parsed.opts.outputIr == "out.json"
+  doAssert parsed.opts.themeOut == "theme.json" and parsed.opts.browserPath == "/bin/chrome"
+  doAssert parsed.opts.w1 == 1000 and parsed.opts.h1 == 700
+  doAssert parsed.opts.w2 == 1200 and parsed.opts.h2 == 800
+  doAssert parsed.opts.port == 0 and parsed.opts.timeoutMs == 5000
+  let parsedEq = parseExtractArgs(@[
+    "in.html", "--out=out2.json", "--theme-out=theme2.json", "--browser=/bin/chrome2"
+  ])
+  doAssert parsedEq.ok and parsedEq.opts.themeOut == "theme2.json"
+  doAssert parsedEq.opts.browserPath == "/bin/chrome2"
+  doAssert parseExtractArgs(@["-h"]).help
+  doAssert parseExtractArgs(@["in.html", "-o:out3.json"]).opts.outputIr == "out3.json"
+
+  for bad in [
+    @["in.html", "--port=-1"], @["in.html", "--port=65536"],
+    @["in.html", "--timeout=0"], @["in.html", "--timeout=-5"],
+    @["in.html", "--w1=abc"], @["in.html", "--w1"],
+    @["in.html", "--w1=1000", "--w2=1000"],
+    @["in.html", "--h1=700", "--h2=700"],
+    @["in.html", "--out="], @["in.html", "--theme-out="],
+    @["in.html", "--bogus"], @[]
+  ]:
+    doAssert not parseExtractArgs(bad).ok, "Expected rejection for " & $bad
+
+  doAssert runCli(@["extract"]) == 1
+  doAssert runCli(@["extract", "--help"]) == 0
+  doAssert runCli(@["extract", "ui/main.html", "--timeout=0"]) == 1
+  doAssert runCli(@["extract", "ui/main.html", "--port=-1"]) == 1
+  doAssert runCli(@["extract", "ui/main.html", "--w1=bogus"]) == 1
+  doAssert runCli(@["extract", "ui/main.html", "--bogus"]) == 1
+  doAssert runCli(@["extract", "ui/main.html", "--out="]) == 1
+
+  let themeFile = getTempDir() / ("ss_theme_out_test_" & $getCurrentProcessId() & ".json")
+  defer:
+    if fileExists(themeFile): removeFile(themeFile)
+  doAssert not writeThemeOutput(themeFile, %*{"schemaVersion": "2.0.0"})
+  doAssert not fileExists(themeFile)
+  doAssert writeThemeOutput(themeFile, %*{
+    "themeTokens": {"accent": {"r": 59, "g": 130, "b": 246, "a": 255}}
+  })
+  doAssert fileExists(themeFile)
+  doAssert parseJson(readFile(themeFile))["themeTokens"]["accent"]["r"].getInt() == 59
 
 proc testWidgetsCatalogOutput() =
   let raw = readFile("spec/widgets_catalog.json")
@@ -155,6 +218,7 @@ proc testDemoAppAndStress() =
 
 proc runAppAndCliTests*() =
   testCliCommands()
+  testCliConsistency()
   testWidgetsCatalogOutput()
   testDemoAppAndStress()
   echo "test_app_and_cli.nim passed (CLI, widgets catalog, 10k rows, UTF-8, CRLF paste, resize, locales)."
