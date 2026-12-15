@@ -142,11 +142,21 @@ proc checkAdrGuards(tmpRoot: string) =
     rangeRep.errors.join("\n"), rangeRep.errors.join("\n")
   writeFile(root / "README.md", "See `adr/ADR-001..ADR-002` (2 files).\n")
 
-  # Duplicate ADR number and heading mismatch.
+  # Duplicate ADR number and heading mismatch. Duplicate detection must sort
+  # ties by filename so the reported file is independent of directory order
+  # (ext4 hash order differs from creation order on tmpfs).
   writeFile(root / "adr" / "ADR-002-duplicate.md", "# ADR-002: Duplicate\n")
   let dupRep = auditRepo(root)
   doAssert "adr/ADR-002-second.md: duplicate ADR number 002" in
     dupRep.errors.join("\n"), dupRep.errors.join("\n")
+  writeFile(root / "adr" / "ADR-002-zzz.md", "# ADR-002: Zzz\n")
+  let dupTieRep = auditRepo(root)
+  let dupTieJoined = dupTieRep.errors.join("\n")
+  doAssert "adr/ADR-002-second.md: duplicate ADR number 002" in
+    dupTieJoined, dupTieJoined
+  doAssert "adr/ADR-002-zzz.md: duplicate ADR number 002" in
+    dupTieJoined, dupTieJoined
+  removeFile(root / "adr" / "ADR-002-zzz.md")
   removeFile(root / "adr" / "ADR-002-duplicate.md")
   writeFile(root / "adr" / "ADR-002-second.md", "# ADR-003: Wrong heading\n")
   let headRep = auditRepo(root)
