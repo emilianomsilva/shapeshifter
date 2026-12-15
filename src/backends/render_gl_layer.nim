@@ -53,15 +53,19 @@ proc drawBlurQuad(r: GlRenderer; srcTex: GlUint; dst: GlFbo;
   r.gl.uniform1f(r.uBlurRadius, radius)
   r.gl.activeTexture(GlTexture0); r.gl.bindTexture(GlTexture2D, srcTex)
   r.setClipUniforms(r.blurProg)
-  var verts: seq[float32] = @[]
+  var verts: array[6 * ImageFloats, float32]
+  var o = 0
   for xy in [(0.0'f32, 0.0'f32, 0.0'f32, 0.0'f32), (dw, 0.0'f32, 1.0'f32, 0.0'f32),
              (dw, dh, 1.0'f32, 1.0'f32), (0.0'f32, 0.0'f32, 0.0'f32, 0.0'f32),
              (dw, dh, 1.0'f32, 1.0'f32), (0.0'f32, dh, 0.0'f32, 1.0'f32)]:
-    verts.add([xy[0], xy[1], xy[2], xy[3], xy[0] - dw * 0.5'f32, xy[1] - dh * 0.5'f32,
-               dw * 0.5'f32, dh * 0.5'f32, 0.0'f32, 0.0'f32, 0.0'f32, 0.0'f32,
-               1.0'f32, 1.0'f32, 1.0'f32, 1.0'f32])
+    verts[o] = xy[0]; verts[o+1] = xy[1]; verts[o+2] = xy[2]; verts[o+3] = xy[3]
+    verts[o+4] = xy[0] - dw * 0.5'f32; verts[o+5] = xy[1] - dh * 0.5'f32
+    verts[o+6] = dw * 0.5'f32; verts[o+7] = dh * 0.5'f32
+    verts[o+8] = 0.0'f32; verts[o+9] = 0.0'f32; verts[o+10] = 0.0'f32; verts[o+11] = 0.0'f32
+    verts[o+12] = 1.0'f32; verts[o+13] = 1.0'f32; verts[o+14] = 1.0'f32; verts[o+15] = 1.0'f32
+    o += ImageFloats
   r.gl.bindVertexArray(r.imageVao); r.gl.bindBuffer(GlArrayBuffer, r.imageVbo)
-  r.gl.bufferData(GlArrayBuffer, verts.len * sizeof(float32), addr verts[0], GlDynamicDraw)
+  r.uploadVerts(GlArrayBuffer, addr verts[0], verts.len * sizeof(float32))
   r.gl.drawArrays(GlTriangles, 0, GlSizei(verts.len div ImageFloats))
   r.gl.enable(GlBlend)
 
@@ -124,17 +128,22 @@ proc popLayer*(r: GlRenderer) =
   let x0 = sx - p; let y0 = sy - p; let x1 = sx + sw + p; let y1 = sy + sh + p
   let lx0 = -hw - p; let lx1 = hw + p; let ly0 = -hh - p; let ly1 = hh + p
   let opA = clamp(st.opacity, 0.0'f32, 1.0'f32)
-  var verts: seq[float32] = @[]
+  var verts: array[6 * ImageFloats, float32]
+  var o = 0
   ## FBO textures are bottom-origin (v=1 is the app-top row), unlike uploaded
   ## images (v=0 top): flip V so layer content is not upside down.
   for xy in [(x0, y0, 0.0'f32, 1.0'f32, lx0, ly0), (x1, y0, 1.0'f32, 1.0'f32, lx1, ly0),
              (x1, y1, 1.0'f32, 0.0'f32, lx1, ly1), (x0, y0, 0.0'f32, 1.0'f32, lx0, ly0),
              (x1, y1, 1.0'f32, 0.0'f32, lx1, ly1), (x0, y1, 0.0'f32, 0.0'f32, lx0, ly1)]:
-    verts.add([xy[0], xy[1], xy[2], xy[3], xy[4], xy[5], hw, hh,
-      rad.topLeft, rad.topRight, rad.bottomRight, rad.bottomLeft, 1.0'f32, 1.0'f32, 1.0'f32, opA])
+    verts[o] = xy[0]; verts[o+1] = xy[1]; verts[o+2] = xy[2]; verts[o+3] = xy[3]
+    verts[o+4] = xy[4]; verts[o+5] = xy[5]; verts[o+6] = hw; verts[o+7] = hh
+    verts[o+8] = rad.topLeft; verts[o+9] = rad.topRight
+    verts[o+10] = rad.bottomRight; verts[o+11] = rad.bottomLeft
+    verts[o+12] = 1.0'f32; verts[o+13] = 1.0'f32; verts[o+14] = 1.0'f32; verts[o+15] = opA
+    o += ImageFloats
   r.gl.useProgram(r.imageProg); r.gl.uniform1i(r.uImageTex, 0)
   r.gl.activeTexture(GlTexture0); r.gl.bindTexture(GlTexture2D, st.layer.tex)
-  r.flushBuf(r.imageProg, r.imageVao, r.imageVbo, r.uImageVp, verts, ImageFloats)
+  r.flushVerts(r.imageProg, r.imageVao, r.imageVbo, r.uImageVp, addr verts[0], verts.len, ImageFloats)
   r.releaseFbo(st.layer)
 
 proc ensureSurfaceFbo*(r: GlRenderer; w, h: int32): bool =
@@ -216,16 +225,20 @@ proc probeSrgbDecode(r: GlRenderer) =
   r.gl.useProgram(r.copyProg)
   if r.uCopyVp >= 0'i32: r.gl.uniform2f(r.uCopyVp, 1.0'f32, 1.0'f32)
   if r.uCopyTex >= 0'i32: r.gl.uniform1i(r.uCopyTex, 0)
-  var verts: seq[float32] = @[]
+  var verts: array[6 * ImageFloats, float32]
+  var o = 0
   for xy in [(0.0'f32, 0.0'f32, 0.0'f32, 1.0'f32), (1.0'f32, 0.0'f32, 1.0'f32, 1.0'f32),
              (1.0'f32, 1.0'f32, 1.0'f32, 0.0'f32), (0.0'f32, 0.0'f32, 0.0'f32, 1.0'f32),
              (1.0'f32, 1.0'f32, 1.0'f32, 0.0'f32), (0.0'f32, 1.0'f32, 0.0'f32, 0.0'f32)]:
-    verts.add([xy[0], xy[1], xy[2], xy[3], xy[0] - 0.5'f32, xy[1] - 0.5'f32,
-               0.5'f32, 0.5'f32, 0.0'f32, 0.0'f32, 0.0'f32, 0.0'f32,
-               1.0'f32, 1.0'f32, 1.0'f32, 1.0'f32])
+    verts[o] = xy[0]; verts[o+1] = xy[1]; verts[o+2] = xy[2]; verts[o+3] = xy[3]
+    verts[o+4] = xy[0] - 0.5'f32; verts[o+5] = xy[1] - 0.5'f32
+    verts[o+6] = 0.5'f32; verts[o+7] = 0.5'f32
+    verts[o+8] = 0.0'f32; verts[o+9] = 0.0'f32; verts[o+10] = 0.0'f32; verts[o+11] = 0.0'f32
+    verts[o+12] = 1.0'f32; verts[o+13] = 1.0'f32; verts[o+14] = 1.0'f32; verts[o+15] = 1.0'f32
+    o += ImageFloats
   r.gl.activeTexture(GlTexture0); r.gl.bindTexture(GlTexture2D, tex)
   r.gl.bindVertexArray(r.imageVao); r.gl.bindBuffer(GlArrayBuffer, r.imageVbo)
-  r.gl.bufferData(GlArrayBuffer, verts.len * sizeof(float32), addr verts[0], GlDynamicDraw)
+  r.uploadVerts(GlArrayBuffer, addr verts[0], verts.len * sizeof(float32))
   var outPx = [0'u8, 0'u8, 0'u8, 0'u8]
   for enc in [0.0'f32, 1.0'f32]:
     if r.uCopyEncode >= 0'i32: r.gl.uniform1f(r.uCopyEncode, enc)
@@ -259,15 +272,19 @@ proc probeSrgbDecode(r: GlRenderer) =
   ## mean stored sRGB(91,105,123) decoded.
   r.gl.bindFramebuffer(GlFramebuffer, fbo)
   r.gl.bindTexture(GlTexture2D, r.surfaceFbo.tex)
-  var sverts: seq[float32] = @[]
+  var sverts: array[6 * ImageFloats, float32]
   let suv = (0.005'f32, 0.993'f32)
+  var so = 0
   for xy in [(0.0'f32, 0.0'f32), (1.0'f32, 0.0'f32), (1.0'f32, 1.0'f32),
              (0.0'f32, 0.0'f32), (1.0'f32, 1.0'f32), (0.0'f32, 1.0'f32)]:
-    sverts.add([xy[0], xy[1], suv[0], suv[1], xy[0] - 0.5'f32, xy[1] - 0.5'f32,
-                0.5'f32, 0.5'f32, 0.0'f32, 0.0'f32, 0.0'f32, 0.0'f32,
-                1.0'f32, 1.0'f32, 1.0'f32, 1.0'f32])
+    sverts[so] = xy[0]; sverts[so+1] = xy[1]; sverts[so+2] = suv[0]; sverts[so+3] = suv[1]
+    sverts[so+4] = xy[0] - 0.5'f32; sverts[so+5] = xy[1] - 0.5'f32
+    sverts[so+6] = 0.5'f32; sverts[so+7] = 0.5'f32
+    sverts[so+8] = 0.0'f32; sverts[so+9] = 0.0'f32; sverts[so+10] = 0.0'f32; sverts[so+11] = 0.0'f32
+    sverts[so+12] = 1.0'f32; sverts[so+13] = 1.0'f32; sverts[so+14] = 1.0'f32; sverts[so+15] = 1.0'f32
+    so += ImageFloats
   r.gl.bindBuffer(GlArrayBuffer, r.imageVbo)
-  r.gl.bufferData(GlArrayBuffer, sverts.len * sizeof(float32), addr sverts[0], GlDynamicDraw)
+  r.uploadVerts(GlArrayBuffer, addr sverts[0], sverts.len * sizeof(float32))
   if r.uCopyEncode >= 0'i32: r.gl.uniform1f(r.uCopyEncode, 0.0'f32)
   r.gl.drawArrays(GlTriangles, 0, GlSizei(sverts.len div ImageFloats))
   r.gl.readPixels(0'i32, 0'i32, 1, 1, GlRgba, GlUnsignedByte, addr outPx[0])
@@ -307,15 +324,19 @@ proc probeDefaultFramebuffer*(r: GlRenderer): bool =
   if r.uCopyTex >= 0'i32: r.gl.uniform1i(r.uCopyTex, 0)
   if r.uCopyEncode >= 0'i32: r.gl.uniform1f(r.uCopyEncode, 1.0'f32)
   r.gl.activeTexture(GlTexture0); r.gl.bindTexture(GlTexture2D, tex)
-  var verts: seq[float32] = @[]
+  var verts: array[6 * ImageFloats, float32]
+  var o = 0
   for xy in [(0.0'f32, 0.0'f32, 0.0'f32, 1.0'f32), (dw, 0.0'f32, 1.0'f32, 1.0'f32),
              (dw, dh, 1.0'f32, 0.0'f32), (0.0'f32, 0.0'f32, 0.0'f32, 1.0'f32),
              (dw, dh, 1.0'f32, 0.0'f32), (0.0'f32, dh, 0.0'f32, 0.0'f32)]:
-    verts.add([xy[0], xy[1], xy[2], xy[3], xy[0] - dw * 0.5'f32, xy[1] - dh * 0.5'f32,
-               dw * 0.5'f32, dh * 0.5'f32, 0.0'f32, 0.0'f32, 0.0'f32, 0.0'f32,
-               1.0'f32, 1.0'f32, 1.0'f32, 1.0'f32])
+    verts[o] = xy[0]; verts[o+1] = xy[1]; verts[o+2] = xy[2]; verts[o+3] = xy[3]
+    verts[o+4] = xy[0] - dw * 0.5'f32; verts[o+5] = xy[1] - dh * 0.5'f32
+    verts[o+6] = dw * 0.5'f32; verts[o+7] = dh * 0.5'f32
+    verts[o+8] = 0.0'f32; verts[o+9] = 0.0'f32; verts[o+10] = 0.0'f32; verts[o+11] = 0.0'f32
+    verts[o+12] = 1.0'f32; verts[o+13] = 1.0'f32; verts[o+14] = 1.0'f32; verts[o+15] = 1.0'f32
+    o += ImageFloats
   r.gl.bindVertexArray(r.imageVao); r.gl.bindBuffer(GlArrayBuffer, r.imageVbo)
-  r.gl.bufferData(GlArrayBuffer, verts.len * sizeof(float32), addr verts[0], GlDynamicDraw)
+  r.uploadVerts(GlArrayBuffer, addr verts[0], verts.len * sizeof(float32))
   r.gl.drawArrays(GlTriangles, 0, GlSizei(verts.len div ImageFloats))
   var outPx = [0'u8, 0'u8, 0'u8, 0'u8]
   r.gl.readPixels(GlInt(r.drawableW div 2), GlInt(r.drawableH div 2), 1, 1,
@@ -323,7 +344,7 @@ proc probeDefaultFramebuffer*(r: GlRenderer): bool =
   result = int(outPx[0]) > 60
   ## AUDIT IMP-09d: diagnostics are opt-in (SHAPESHIFTER_SRGB_PROBE); the probe
   ## used to print on the first frame of every run.
-  if getEnv("SHAPESHIFTER_SRGB_PROBE").len > 0:
+  if r.srgbProbeEnv:
     echo "[srgbprobe] defaultFB byte0=", int(outPx[0]), " -> directSrgb=", result
   r.gl.deleteTextures(1, addr tex)
   r.gl.enable(GlBlend)
@@ -347,11 +368,11 @@ proc drawEncodeBlit*(r: GlRenderer) =
   ## have all rendered into surfaceFbo; never between those passes.
   if not r.encodeFinal or r.surfaceFbo.fbo == 0'u32: return
   r.flushAll()
-  if r.dumpFrameCount < 2 and getEnv("SHAPESHIFTER_DUMP_FRAME").len > 0:
+  if r.dumpFrameCount < 2 and r.dumpFrameEnv:
     inc r.dumpFrameCount
     r.gl.bindFramebuffer(GlFramebuffer, r.surfaceFbo.fbo)
     r.dumpGlPpm(getTempDir() / "shapeshifter_surface.ppm", r.surfaceFbo.w, r.surfaceFbo.h)
-    if getEnv("SHAPESHIFTER_SRGB_PROBE").len > 0:
+    if r.srgbProbeEnv:
       r.probeSrgbDecode()
   let dw = float32(max(1'i32, r.drawableW)); let dh = float32(max(1'i32, r.drawableH))
   r.gl.bindFramebuffer(GlFramebuffer, 0'u32); r.boundFbo = 0'u32
@@ -363,19 +384,23 @@ proc drawEncodeBlit*(r: GlRenderer) =
   if r.uCopyTex >= 0'i32: r.gl.uniform1i(r.uCopyTex, 0)
   if r.uCopyEncode >= 0'i32: r.gl.uniform1f(r.uCopyEncode, 1.0'f32)
   r.gl.activeTexture(GlTexture0); r.gl.bindTexture(GlTexture2D, r.surfaceFbo.tex)
-  var verts: seq[float32] = @[]
+  var verts: array[6 * ImageFloats, float32]
+  var o = 0
   ## Flip V: the sRGB surface texture is bottom-origin (v=1 at app top),
   ## while the default framebuffer is presented top-origin here.
   for xy in [(0.0'f32, 0.0'f32, 0.0'f32, 1.0'f32), (dw, 0.0'f32, 1.0'f32, 1.0'f32),
              (dw, dh, 1.0'f32, 0.0'f32), (0.0'f32, 0.0'f32, 0.0'f32, 1.0'f32),
              (dw, dh, 1.0'f32, 0.0'f32), (0.0'f32, dh, 0.0'f32, 0.0'f32)]:
-    verts.add([xy[0], xy[1], xy[2], xy[3], xy[0] - dw * 0.5'f32, xy[1] - dh * 0.5'f32,
-               dw * 0.5'f32, dh * 0.5'f32, 0.0'f32, 0.0'f32, 0.0'f32, 0.0'f32,
-               1.0'f32, 1.0'f32, 1.0'f32, 1.0'f32])
+    verts[o] = xy[0]; verts[o+1] = xy[1]; verts[o+2] = xy[2]; verts[o+3] = xy[3]
+    verts[o+4] = xy[0] - dw * 0.5'f32; verts[o+5] = xy[1] - dh * 0.5'f32
+    verts[o+6] = dw * 0.5'f32; verts[o+7] = dh * 0.5'f32
+    verts[o+8] = 0.0'f32; verts[o+9] = 0.0'f32; verts[o+10] = 0.0'f32; verts[o+11] = 0.0'f32
+    verts[o+12] = 1.0'f32; verts[o+13] = 1.0'f32; verts[o+14] = 1.0'f32; verts[o+15] = 1.0'f32
+    o += ImageFloats
   r.gl.bindVertexArray(r.imageVao); r.gl.bindBuffer(GlArrayBuffer, r.imageVbo)
-  r.gl.bufferData(GlArrayBuffer, verts.len * sizeof(float32), addr verts[0], GlDynamicDraw)
+  r.uploadVerts(GlArrayBuffer, addr verts[0], verts.len * sizeof(float32))
   r.gl.drawArrays(GlTriangles, 0, GlSizei(verts.len div ImageFloats))
-  if r.dumpFrameCount == 1 and getEnv("SHAPESHIFTER_DUMP_FRAME").len > 0:
+  if r.dumpFrameCount == 1 and r.dumpFrameEnv:
     r.dumpGlPpm(getTempDir() / "shapeshifter_default.ppm", r.drawableW, r.drawableH)
   r.gl.enable(GlBlend)
   r.gl.blendFunc(GlSrcAlpha, GlOneMinusSrcAlpha)
