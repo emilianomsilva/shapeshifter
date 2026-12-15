@@ -4,12 +4,6 @@
 import contracts/[events, geometry, style]
 import ./[catalog, theme, widget_types]
 
-func visW(w: Widget): bool {.inline.} =
-  w.visible or w.id.len > 0 or w.children.len > 0
-
-func selVariant(sel: bool): ButtonVariant {.inline.} =
-  if sel: bvPrimary else: bvDefault
-
 func navVariant(sel: bool): ButtonVariant {.inline.} =
   if sel: bvPrimary else: bvNav
 
