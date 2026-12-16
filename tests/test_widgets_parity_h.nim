@@ -1,4 +1,4 @@
-## Wave H wiring tests: hybrid demo icon buttons (wkIconButton via
+## Wave H wiring tests: hybrid demo icon buttons (iconButton/wkButton via
 ## fallbackIconButton) end-to-end clicks, plus system/embedded font wiring
 ## smoke (initFontEngine with a real bold face, embedded Inter weights, and
 ## preferred system families). Hybrid setup mirrors test_widgets.nim.

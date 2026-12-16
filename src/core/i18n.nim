@@ -244,16 +244,18 @@ proc applyLocale*(screen: var ScreenIR; store: I18nStore) =
       screen.nodes[i].displayPlaceholder = screen.nodes[i].placeholder
 
 proc measureTextWithSpacing*(text: string; fontSize: float32; fontWeight: int32;
-                               letterSpacing: float32; measure: TextMeasurer): float32 =
+                               letterSpacing: float32; measure: TextMeasurer;
+                               mono = false): float32 =
   if text.len == 0:
     return 0.0'f32
-  result = measure(text, fontSize, fontWeight)
+  result = measure(text, fontSize, fontWeight, mono)
   if letterSpacing != 0.0'f32:
     let gaps = max(0, text.runeLen - 1)
     result += float32(gaps) * letterSpacing
 
 proc fitEllipsis(text: string; maxWidth, fontSize: float32; fontWeight: int32;
-                 measure: TextMeasurer; letterSpacing = 0.0'f32): tuple[fittedText: string, fittedFontSize: float32, needsClip: bool] =
+                 measure: TextMeasurer; letterSpacing = 0.0'f32; mono = false):
+                 tuple[fittedText: string, fittedFontSize: float32, needsClip: bool] =
   ## Sub-pixel fit tolerance: intrinsic sizing computes rect = textW +
   ## padding, and the fit check recomputes avail = rect - padding; float32
   ## round-trip error (~1e-5..1e-3) can flip an exact fit into a spurious
@@ -262,17 +264,17 @@ proc fitEllipsis(text: string; maxWidth, fontSize: float32; fontWeight: int32;
   let fitLimit = maxWidth + 0.5'f32
   if maxWidth <= 0.0'f32:
     return ("", fontSize, true)
-  if measureTextWithSpacing(text, fontSize, fontWeight, letterSpacing, measure) <= fitLimit:
+  if measureTextWithSpacing(text, fontSize, fontWeight, letterSpacing, measure, mono) <= fitLimit:
     return (text, fontSize, false)
   const dots = "..."
-  if measureTextWithSpacing(dots, fontSize, fontWeight, letterSpacing, measure) > fitLimit:
+  if measureTextWithSpacing(dots, fontSize, fontWeight, letterSpacing, measure, mono) > fitLimit:
     return ("", fontSize, true)
   var lo = 0'i32
   var hi = int32(text.runeLen)
   while lo < hi:
     let mid = (lo + hi + 1'i32) div 2'i32
     let candidate = runeSlice(text, 0'i32, mid) & dots
-    if measureTextWithSpacing(candidate, fontSize, fontWeight, letterSpacing, measure) <= fitLimit:
+    if measureTextWithSpacing(candidate, fontSize, fontWeight, letterSpacing, measure, mono) <= fitLimit:
       lo = mid
     else:
       hi = mid - 1'i32
@@ -280,20 +282,21 @@ proc fitEllipsis(text: string; maxWidth, fontSize: float32; fontWeight: int32;
 
 proc fitTextToWidth*(text: string; maxWidth, fontSize: float32; fontWeight: int32;
                      policy: OverflowPolicy; minFontSize: float32;
-                     measure: TextMeasurer; letterSpacing = 0.0'f32): tuple[fittedText: string, fittedFontSize: float32, needsClip: bool] =
+                     measure: TextMeasurer; letterSpacing = 0.0'f32; mono = false):
+                     tuple[fittedText: string, fittedFontSize: float32, needsClip: bool] =
   ## Enforces runtime text overflow policy safely on UTF-8 rune boundaries.
   case policy
   of opClip:
     result = (text, fontSize, true)
   of opEllipsis:
-    result = fitEllipsis(text, maxWidth, fontSize, fontWeight, measure, letterSpacing)
+    result = fitEllipsis(text, maxWidth, fontSize, fontWeight, measure, letterSpacing, mono)
   of opShrinkToFit:
     let floorSize = min(fontSize, minFontSize)
-    if measureTextWithSpacing(text, fontSize, fontWeight, letterSpacing, measure) <= maxWidth:
+    if measureTextWithSpacing(text, fontSize, fontWeight, letterSpacing, measure, mono) <= maxWidth:
       result = (text, fontSize, false)
     elif floorSize >= fontSize or
-         measureTextWithSpacing(text, floorSize, fontWeight, letterSpacing, measure) > maxWidth:
-      result = fitEllipsis(text, maxWidth, floorSize, fontWeight, measure, letterSpacing)
+         measureTextWithSpacing(text, floorSize, fontWeight, letterSpacing, measure, mono) > maxWidth:
+      result = fitEllipsis(text, maxWidth, floorSize, fontWeight, measure, letterSpacing, mono)
     else:
       ## Smallest descending 0.5px step (from fontSize down to floorSize) that fits.
       let span = fontSize - floorSize
@@ -303,7 +306,7 @@ proc fitTextToWidth*(text: string; maxWidth, fontSize: float32; fontWeight: int3
       while lo < hi:
         let mid = (lo + hi) div 2
         let sz = max(floorSize, fontSize - 0.5'f32 * float32(mid))
-        if measureTextWithSpacing(text, sz, fontWeight, letterSpacing, measure) <= maxWidth:
+        if measureTextWithSpacing(text, sz, fontWeight, letterSpacing, measure, mono) <= maxWidth:
           hi = mid
         else:
           lo = mid + 1'i32

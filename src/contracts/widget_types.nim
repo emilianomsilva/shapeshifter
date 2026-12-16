@@ -53,7 +53,7 @@ type
     draggingSlider*: bool
     progressValue*: float32 ## nkProgress determinate value 0..1
     indeterminate*: bool ## nkProgress animated indeterminate mode
-    rangeMin*: float32 ## wkRangeSlider low thumb; == rangeMax for single slider
-    rangeMax*: float32 ## wkRangeSlider high thumb
-    isRange*: bool ## nkSlider dual-thumb range mode (wkRangeSlider)
+    rangeMin*: float32 ## range slider low thumb; == rangeMax for single slider
+    rangeMax*: float32 ## range slider high thumb
+    isRange*: bool ## nkSlider dual-thumb range mode (rangeSlider/wkSlider.isRange)
     circular*: bool ## nkProgress circular arc mode (wkProgress)

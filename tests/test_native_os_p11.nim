@@ -3,12 +3,12 @@
 ## Xdnd URI drop list, Vulkan/Wayland/AT-SPI2 probes, A11y Tab cycle, AetherVault CPU render.
 
 import std/[json, os, posix, strutils, times]
-import contracts/[animation_types, draw_cmd, events, geometry, layout_types, nodes, os_types]
+import contracts/[animation_types, draw_cmd, events, geometry, layout_types, nodes, os_types, style]
 import core/[a11y_tree, draw_builder, flex_solver, interaction, overlay, virtual_list]
 import backends/[a11y_linux, cocoa_abi, font_stb, os_services, platform_cocoa,
-                 platform_native, platform_wayland, wayland_probe, platform_win32,
-                 render_software, render_vulkan, wayland_abi, wayland_clipboard,
-                 wayland_descriptors, win32_abi]
+                 platform_common, platform_native, platform_wayland, wayland_probe,
+                 platform_win32, render_software, render_vulkan, wayland_abi,
+                 wayland_clipboard, wayland_descriptors, wayland_input, win32_abi]
 import app/vault_state
 import ./mocks/mock_backends
 import ./native_os_p11_wayland_cases
@@ -315,6 +315,35 @@ proc testPtyPosixRoundTrip() =
   ops.kill(id)
   echo "  PTY live round-trip ok"
 
+proc testCursorFallbackAndKeyMapping() =
+  ## The cursor resolver always yields a usable arrow, and Wayland maps every
+  ## KeyAction-bearing keysym (keypad/ISO variants included).
+  var lastIdx = -1
+  let nodes = @[
+    InteractiveNode(id: "plain"),
+    InteractiveNode(id: "link", cursor: ckPointer),
+    InteractiveNode(id: "edit", cursor: ckText)]
+  doAssert hoveredCursor("", nodes, lastIdx) == ckDefault
+  doAssert hoveredCursor("missing", nodes, lastIdx) == ckDefault
+  doAssert hoveredCursor("link", nodes, lastIdx) == ckPointer
+  doAssert hoveredCursor("edit", nodes, lastIdx) == ckText
+  doAssert hoveredCursor("plain", nodes, lastIdx) == ckDefault
+  doAssert waylandSymAction(0xFF0D'u32, false, false) == kaEnter
+  doAssert waylandSymAction(0xFF8D'u32, false, false) == kaEnter    # KP_Enter
+  doAssert waylandSymAction(0xFF09'u32, false, true) == kaTab
+  doAssert waylandSymAction(0xFE20'u32, false, true) == kaTab       # ISO_Left_Tab
+  doAssert waylandSymAction(0xFF96'u32, false, false) == kaLeft     # KP_Left
+  doAssert waylandSymAction(0xFF9F'u32, false, false) == kaDelete   # KP_Delete
+  doAssert waylandSymAction(0xFF57'u32, false, false) == kaEnd
+  doAssert waylandSymAction(0xFF9C'u32, false, false) == kaEnd      # KP_End
+  doAssert waylandSymAction(uint32(ord('c')), true, false) == kaCopy
+  doAssert waylandSymAction(uint32(ord('z')), true, true) == kaRedo
+  doAssert waylandSymAction(uint32(ord('a')), false, false) == kaNone
+  doAssert isModifierSym(0xFFE1'u32)                                 # Shift_L
+  doAssert isModifierSym(0xFFE3'u32)                                 # Control_L
+  doAssert isModifierSym(0xFF7F'u32)                                 # Num_Lock
+  doAssert not isModifierSym(0xFE20'u32)                             # ISO_Left_Tab
+
 proc runNativeOsP11Tests*() =
   testOsProbesAndDrops()
   testVaultFlowScrollbarDragAndA11y()
@@ -322,6 +351,7 @@ proc runNativeOsP11Tests*() =
   testNativeAbisAndHelpers()
   testWaylandAndPopupHelpers()
   testWaylandKeyRepeatAndClipboardPump()
+  testCursorFallbackAndKeyMapping()
   testVulkanStage1()
   testPtyPosixRoundTrip()
   echo "test_native_os_p11.nim passed (zero-SDL2 probes, Win32/Cocoa/Wayland ABIs, Xdnd drops, A11y, audit)."

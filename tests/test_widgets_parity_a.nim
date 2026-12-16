@@ -239,7 +239,7 @@ proc testScopeThemeEmission() =
   proc buildScopeTree(): Widget =
     var btn = Widget(id: "scopeBtn", kind: wkButton, fixedW: -1.0'f32, fixedH: -1.0'f32,
                      visible: true, text: "Scope")
-    var vl = Widget(id: "scopeList", kind: wkVirtualList, fixedW: -1.0'f32, fixedH: -1.0'f32,
+    var vl = Widget(id: "scopeList", kind: wkListView, fixedW: -1.0'f32, fixedH: -1.0'f32,
                     visible: true, listItemCount: 3'i32, listRowHeight: 28.0'f32)
     column(id = "scopeRoot", crossAlign = caaStart, children = @[btn, vl])
   # Non-explicit styles take textColor from the effective theme; viewport

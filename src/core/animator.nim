@@ -198,9 +198,9 @@ proc stepAnimations*(animator: var AnimatorState; screen: ScreenIR; input: UiInp
     retargetTrack(animator.tracks[i].opacity, targetOp, findTransition(n, tpOpacity), eqF32)
     retargetTrack(animator.tracks[i].radius, st.radius, findTransition(n, tpBorderRadius), eqF32)
     retargetTrack(animator.tracks[i].shadow, st.shadow, findTransition(n, tpBoxShadow), eqShd)
-    retargetTrack(animator.tracks[i].transform, targetT, findTransition(n, tpTransform), sameTransform)
-    let ovSpec = findTransition(n, tpTransform)
-    let ovSpec2 = if ovSpec.found: ovSpec else: findTransition(n, tpOpacity)
+    let transformSpec = findTransition(n, tpTransform)
+    retargetTrack(animator.tracks[i].transform, targetT, transformSpec, sameTransform)
+    let ovSpec2 = if transformSpec.found: transformSpec else: findTransition(n, tpOpacity)
     retargetTrack(animator.tracks[i].overlayProg, targetProg, ovSpec2, eqF32)
     animator.tracks[i].stepTracks(if animator.reducedMotion: 1.0e6'f32 else: dt)
     ## AUDIT IMP-12: `animRunning` was latched at init, so pause->play never
@@ -231,12 +231,14 @@ func findKfIdx(defs: openArray[KeyframeDef]; name: string): int =
     if defs[i].name == name: return i
   result = -1
 
-proc resolveNodeMotion*(animator: AnimatorState; screen: ScreenIR; idx: int;
-                        input: UiInputState; index: NodeIndex): ResolvedNode =
+proc resolveNodeMotionImpl(animator: AnimatorState; screen: ScreenIR; idx: int;
+                           input: UiInputState; index: NodeIndex;
+                           trackByNode: openArray[int]): ResolvedNode =
   let n = screen.nodes[idx]
   var st = resolveStyle(n, input)
   var localT = effectiveTransform(st)
-  let trkIdx = findMotionTrackIdx(animator, n.id)
+  let hasTrackMap = trackByNode.len == screen.nodes.len
+  let trkIdx = if hasTrackMap: trackByNode[idx] else: findMotionTrackIdx(animator, n.id)
   if trkIdx >= 0:
     let m = animator.tracks[trkIdx]
     st.bgColor = m.bg.curVal; st.borderColor = m.border.curVal; st.textColor = m.text.curVal
@@ -256,13 +258,11 @@ proc resolveNodeMotion*(animator: AnimatorState; screen: ScreenIR; idx: int;
   var worldRect = applyTransformToRect(n.rect, localT)
   var worldT = localT
   var ancOp = 1.0'f32
-  var ancId = n.parentId
+  var aIdx = parentNodeIndex(index, screen.nodes, idx)
   var steps = 0
-  while ancId.len > 0 and steps < screen.nodes.len:
-    let aIdx = findNodeIndex(index, ancId)
-    if aIdx < 0: break
+  while aIdx >= 0 and steps < screen.nodes.len:
     let ancNode = screen.nodes[aIdx]
-    let aTrk = findMotionTrackIdx(animator, ancNode.id)
+    let aTrk = if hasTrackMap: trackByNode[aIdx] else: findMotionTrackIdx(animator, ancNode.id)
     if not ancNode.visible or (ancNode.overlay.kind != okNone and aTrk >= 0 and animator.tracks[aTrk].overlayProg.curVal <= 0.002'f32):
       vis = false
     if aTrk >= 0:
@@ -291,12 +291,21 @@ proc resolveNodeMotion*(animator: AnimatorState; screen: ScreenIR; idx: int;
       ## AUDIT §6.1: no track for this ancestor (widget-only apps that never
       ## stepped an animator): cascade its style opacity instead of 1.0.
       ancOp *= ancNode.styleNormal.opacity
-    ancId = ancNode.parentId
+    aIdx = parentNodeIndex(index, screen.nodes, aIdx)
     inc steps
 
   let effOp = (if n.disabled: st.opacity * 0.5'f32 else: st.opacity) * ancOp
   result = ResolvedNode(visible: vis, rect: worldRect,
                         style: scaleStyleByTransform(st, worldT), transform: worldT, effOpacity: effOp)
+
+proc resolveNodeMotion*(animator: AnimatorState; screen: ScreenIR; idx: int;
+                        input: UiInputState; index: NodeIndex): ResolvedNode {.inline.} =
+  resolveNodeMotionImpl(animator, screen, idx, input, index, [])
+
+proc resolveNodeMotionWithTracks*(animator: AnimatorState; screen: ScreenIR; idx: int;
+                                  input: UiInputState; index: NodeIndex;
+                                  trackByNode: openArray[int]): ResolvedNode {.inline.} =
+  resolveNodeMotionImpl(animator, screen, idx, input, index, trackByNode)
 
 proc resolveNodeMotion*(animator: AnimatorState; screen: ScreenIR; idx: int;
                         input: UiInputState): ResolvedNode =

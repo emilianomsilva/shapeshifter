@@ -1,5 +1,4 @@
 var textSliceA, textSliceB {.threadvar.}: string
-
 proc transformedPathPoints(opKind: int32; points: openArray[float32];
                            ox, oy, sx, sy: float32): seq[float32] =
   ## ADR-015 flattening fused with the affine map: one owned seq per path.
@@ -33,14 +32,12 @@ proc transformedPathPoints(opKind: int32; points: openArray[float32];
     result = newSeqOfCap[float32]((points.len div 2) * 2)
     for pi in countup(0, points.len - 2, 2):
       put(points[pi], points[pi + 1])
-
 proc emitPanelOrButton(node: InteractiveNode; style: VisualStyle;
                        effOpacity: float32; images: openArray[ImageAsset];
                        measure: TextMeasurer; cmds: var seq[DrawCmd]) =
   let radii = effRadii(style)
   let ew = effEdgeWidths(style)
   let ec = effEdgeColors(style, effOpacity)
-
   ## Legacy + multi shadows and the exterior outline (ADR-015); emitted by the
   ## shared helper so panels/buttons/text inputs share one code path.
   emitStyleShadowAndOutline(node.rect, style, effOpacity, cmds)
@@ -86,7 +83,7 @@ proc emitPanelOrButton(node: InteractiveNode; style: VisualStyle;
   let fittedLabel = if label.len > 0 and not node.wrappedText:
                       fitTextToWidthCached(label, availTextW, style.fontSize, style.fontWeight,
                                            node.overflowPolicy, node.minFontSize, measure,
-                                           style.letterSpacing)
+                                           style.letterSpacing, style.monospace)
                     else: (fittedText: "", fittedFontSize: style.fontSize, needsClip: false,
                            fittedWidth: 0.0'f32)
   let unitTextW = if fittedLabel.fittedText.len > 0:
@@ -179,7 +176,6 @@ proc emitPanelOrButton(node: InteractiveNode; style: VisualStyle;
     emitTextLine(textX, textY, style, fitted, fittedSize, scaleAlpha(style.textColor, effOpacity), cmds)
   if needsClip:
     cmds.add(DrawCmd(kind: cmdClipPop))
-
 proc emitTextInput(node: var InteractiveNode; state: UiInputState;
                    style: VisualStyle; effOpacity: float32;
                    measure: TextMeasurer; cmds: var seq[DrawCmd]) =

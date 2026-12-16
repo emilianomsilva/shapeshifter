@@ -1,4 +1,4 @@
-## Icon widget constructors (ADR-013): wkIcon / wkIconButton / button+icon.
+## Icon widget constructors (ADR-013): wkIcon / wkButton (iconButton + icon slot).
 ## Layer 2.5 (widgets): imports contracts/*, core/icon_fallback, and sibling
 ## ./[catalog, theme, widget_types] ONLY.
 
@@ -39,7 +39,7 @@ proc iconButton*(id: string; spec: IconSpec; semanticLabel: string;
                  onEvent: proc (ev: UiEvent) {.closure.} = nil;
                  disabled = false; iconSize = 24.0'f32;
                  theme = defaultDarkTheme()): Widget =
-  ## Icon-only button (wkIconButton): intrinsic size max(48, iconSize).
+  ## Icon-only button (wkButton + iconOnly): intrinsic size max(48, iconSize).
   ## Vector specs also fill iconPaths (recolored) so the ADR-014 button
   ## icon-box rule draws them centered inside the 48px button.
   requireWidgetId(id, "iconButton")
@@ -61,8 +61,8 @@ proc iconButton*(id: string; spec: IconSpec; semanticLabel: string;
   sf.outlineColor = theme.focusRing
   sf.outlineWidth = 2.0'f32
   sf.outlineOffset = 2.0'f32
-  result = Widget(id: id, kind: wkIconButton, fixedW: -1.0'f32, fixedH: -1.0'f32,
-    iconSpec: spec, iconSize: iconSize,
+  result = Widget(id: id, kind: wkButton, fixedW: -1.0'f32, fixedH: -1.0'f32,
+    iconSpec: spec, iconSize: iconSize, iconOnly: true,
     styleNormal: sn, styleHover: sh, styleActive: sa, styleFocus: sf,
     hasExplicitStyle: true, cursor: ckPointer, disabled: disabled,
     semLabel: semanticLabel, semHint: tooltip,

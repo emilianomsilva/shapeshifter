@@ -167,18 +167,72 @@ type
     wkButton
     wkTextInput
     wkCheckbox
-    wkVirtualList
-    wkBakedView       # Embeds a pre-baked ScreenIR (*.ssir.json)
-    wkCustomViewport  # Exposes resolved Rect for custom 2D/CAD painters
-    wkScene2D         # First-class 2D SceneGraph widget
-    wkScene3D         # First-class 3D Scene widget
-    wkTable           # Formatted sortable multi-column table (Phase 16)
-    wkTextArea        # Multi-line text editing with line numbers/undo (Phase 16)
-    wkRichText        # Inline rich spans: bold/italic/code/links (Phase 16)
-    wkRadio           # Radio button, group-exclusive via radioGroup (Phase 16)
-    wkSelect          # Dropdown select with popup options (Phase 16)
-    wkSlider          # Value slider with step quantization (Phase 16)
-    wkWrap            # Flow/wrap container: greedy lines along main axis (Phase 17)
+    wkBakedView
+    wkCustomViewport
+    wkScene2D
+    wkScene3D
+    wkTable
+    wkTextArea
+    wkRichText
+    wkRadio
+    wkSelect
+    wkSlider
+    wkWrap
+    wkPositioned
+    wkConstrainedBox
+    wkAspectRatio
+    wkFittedBox
+    wkFractionallySized
+    wkOverflowBox
+    wkIntrinsicWidth
+    wkIntrinsicHeight
+    wkOffstage
+    wkBaseline
+    wkListView
+    wkGridView
+    wkPageView
+    wkSingleChildScroll
+    wkGestureDetector
+    wkAbsorbPointer
+    wkIgnorePointer
+    wkMouseRegion
+    wkFocusScope
+    wkAnimatedBuilder
+    wkAnimatedContainer
+    wkAnimatedSwitcher
+    wkNavigator
+    wkDialog
+    wkBottomSheet
+    wkPopupMenu
+    wkTooltip
+    wkAppBar
+    wkTabBar
+    wkTabView
+    wkSwitch
+    wkChip
+    wkProgress
+    wkListTile
+    wkCard
+    wkExpansionTile
+    wkAvatar
+    wkBadge
+    wkStepper
+    wkDatePicker
+    wkTimePicker
+    wkSelectableText
+    wkTextField
+    wkImage
+    wkSemantics
+    wkSnapshot
+    wkIcon
+    wkDocument
+    wkTerminal
+
+  TabGroupStyle* = enum          # wkTabBar presets
+    tgTabs      # tabBar (underline indicator)
+    tgNavBar    # navigationBar
+    tgNavRail   # navigationRail
+    tgSegmented # segmented (joined corners)
 
   Widget* = object
     id*: string               # Stable key (REQUIRED for interactive widgets; auto-path for layout containers)
@@ -209,9 +263,18 @@ type
     variant*: ButtonVariant   # wkButton
     # Widget-specific payloads
     checked*: bool            # wkCheckbox
-    accentColor*: Color       # wkCheckbox / wkVirtualList scrollbar
-    listItemCount*: int32     # wkVirtualList
-    listRowHeight*: float32   # wkVirtualList
+    accentColor*: Color       # wkCheckbox / wkListView scrollbar
+    listItemCount*: int32     # wkListView / wkGridView / wkPageView
+    listRowHeight*: float32   # wkListView / wkGridView
+    sliderMin*, sliderMax*, sliderStep*, sliderValue*: float32
+    isRange*: bool            # wkSlider dual-thumb mode (rangeSlider)
+    rangeLo*, rangeHi*: float32
+    iconSpec*: IconSpec       # wkIcon / wkButton icon payload
+    iconSize*: float32        # wkIcon size; wkButton icon-only size
+    iconOnly*: bool           # wkButton square icon-only mode (iconButton)
+    hasTabSel*: bool          # wkTabBar / wkTabView selected index present
+    tabSel*: int32
+    tabStyle*: TabGroupStyle  # wkTabBar visual/layout preset
     bakedScreenId*: string    # wkBakedView (references loaded ScreenIR)
     scene2d*: Scene2D         # wkScene2D
     scene3d*: Scene3D         # wkScene3D
@@ -220,7 +283,15 @@ type
 ```
 (Field list abbreviated; `src/widgets/widget_types.nim` is canonical. `tools/audit/audit.nim` fails the gate if any `wk*` kind above is missing from this document.)
 
-**Parity extension kinds (Phases 2-11, additive):** `wkPositioned`, `wkConstrainedBox`, `wkAspectRatio`, `wkFittedBox`, `wkFractionallySized`, `wkOverflowBox`, `wkIntrinsicWidth`, `wkIntrinsicHeight`, `wkOffstage`, `wkBaseline`, `wkListView`, `wkGridView`, `wkPageView`, `wkSingleChildScroll`, `wkGestureDetector`, `wkAbsorbPointer`, `wkIgnorePointer`, `wkMouseRegion`, `wkFocusScope`, `wkAnimatedBuilder`, `wkAnimatedContainer`, `wkAnimatedOpacity`, `wkAnimatedSwitcher`, `wkNavigator`, `wkDialog`, `wkBottomSheet`, `wkPopupMenu`, `wkTooltip`, `wkAppBar`, `wkNavigationBar`, `wkNavigationRail`, `wkTabBar`, `wkTabView`, `wkSwitch`, `wkChip`, `wkProgress`, `wkListTile`, `wkCard`, `wkExpansionTile`, `wkAvatar`, `wkSearchBar`, `wkSegmented`, `wkRangeSlider`, `wkBadge`, `wkStepper`, `wkCarousel`, `wkDatePicker`, `wkTimePicker`, `wkSelectableText`, `wkTextField`, `wkImage`, `wkSemantics`, `wkSnapshot`, `wkDocument`, `wkIcon`, `wkIconButton`, `wkTerminal`. Supporting contract enums: `bfFill`, `bfContain`, `bfCover`, `bfFitWidth`, `bfFitHeight`, `bfNoneFit`, `bfScaleDown`, `spClamping`, `spBouncing`, `spNeverScroll`, `axVertical`, `axHorizontal`, `arSlider`, `arSwitch`, `arProgress`, `arTab`, `arImage`, `caaBaseline`, `evTap`, `evDoubleTap`, `evLongPress`, `evPanStart`, `evPanUpdate`, `evPanEnd`, `evScaleUpdate`, `evPointerMove`, `evPointerCancel`, `nkSwitch`, `nkProgress`, `nkIcon`, `nkDocument`, `nkTerminal` (ADR-019). These kinds are layered on the same `InteractiveNode`/`DrawCmd` engine.
+**Canonical widget kinds and presets (2026-12-16 consolidation).** The enum above is the complete list of 75 canonical `WidgetKind` variants; duplicate kinds were folded into these canonical hosts and their constructors kept as thin presets:
+- `wkTextInput` <- `searchBar(...)` (placeholder/text input preset).
+- `wkSlider` <- `rangeSlider(...)` (`isRange = true`, dual-thumb mode; `form.isRange` at node level).
+- `wkListView` <- `virtualList(...)` (vertical/clamping `listView` preset).
+- `wkPageView` <- `carousel(...)` (horizontal/clamping `pageView` preset, no border surface).
+- `wkButton` <- `iconButton(...)` / `fallbackIconButton(...)` (`iconOnly = true`, 48px intrinsic square, requires `semanticLabel`); `buttonWithIcon(...)` adds a leading vector icon.
+- `wkTabBar` <- `navigationBar(...)` (`tgNavBar`), `navigationRail(...)` (`tgNavRail`), `segmented(...)` (`tgSegmented`); `tabBar(...)` uses `tgTabs` and the active underline. All four share role="tab" buttons, retained selection (`tabIndex`), and `:tab:`/`:opt:` targeting.
+- `wkAnimatedContainer` <- `animatedOpacity(...)` (opacity-only alias of the container animation).
+Supporting contract/parity enums: `bfFill`, `bfContain`, `bfCover`, `bfFitWidth`, `bfFitHeight`, `bfNoneFit`, `bfScaleDown`, `spClamping`, `spBouncing`, `spNeverScroll`, `axVertical`, `axHorizontal`, `arSlider`, `arSwitch`, `arProgress`, `arTab`, `arImage`, `caaBaseline`, `evTap`, `evDoubleTap`, `evLongPress`, `evPanStart`, `evPanUpdate`, `evPanEnd`, `evScaleUpdate`, `evPointerMove`, `evPointerCancel`, `nkSwitch`, `nkProgress`, `nkIcon`, `nkDocument`, `nkTerminal` (ADR-019). These kinds are layered on the same `InteractiveNode`/`DrawCmd` engine.
 
 ### 4.2 Ephemeral State Preservation Table (`RetainedStateStore`)
 The reconciler maintains a persistent map `retained: Table[string, RetainedWidgetState]` indexed by stable `widget.id`:
@@ -259,8 +330,8 @@ Every widget is exposed as a clean, ergonomic constructor function (with sensibl
 | :--- | :--- | :--- |
 | **Structure** | `Scaffold(topBar, sidebar, body, statusBar)`, `Row`, `Column`, `Stack`, `Expanded(flex, child)`, `Flexible(flex, child)`, `Spacer`, `Wrap(gap, children)` (Phase 17), `Padding`, `Center`, `Align`, `SizedBox` | `BoxConstraints` single-pass layout solver; `wkWrap` greedy flow (§5.2) |
 | **Visual Surfaces** | `Container(bg, border, radius, padding, child)`, `Divider`, `Text(text, i18nKey, overflow)` | `cmdRect` (SDF rounded borders), `i18n.nim` + `opEllipsis`/`opShrinkToFit` |
-| **Interactive** | `button(id, text, i18nKey, variant)`, `textInput(id, text, placeholder, placeholderI18nKey)`, `checkbox(id, checked, label)` | `interaction.nim` (`:hover`/`:active`/`:focus` + `Tab` navigation), `text_input.nim` (UTF-8 runes, selection, IME, clipboard) |
-| **Dynamic Data** | `virtualList(id, itemCount, rowHeight)` | `virtual_list.nim` O(visible) clipped rows + proportional scrollbar (`listRows` keyed lookup) |
+| **Interactive** | `button(id, text, i18nKey, variant)` (icon-only alias `iconButton(...)`), `textInput(id, text, placeholder, placeholderI18nKey)` (alias `searchBar(...)`), `checkbox(id, checked, label)` | `interaction.nim` (`:hover`/`:active`/`:focus` + `Tab` navigation), `text_input.nim` (UTF-8 runes, selection, IME, clipboard) |
+| **Dynamic Data** | `listView(id, itemCount, rowHeight)` (alias `virtualList(...)`) | `virtual_list.nim` O(visible) clipped rows + proportional scrollbar (`listRows` keyed lookup) |
 | **Hybrid Bridges** | `bakedView(id, bakedScreenId)` & `mountWidgetsInViewport(screen, viewportId, root, ...)` | Seamless bidirectional nesting between `.ssir.json` HTML layouts and Flutter-style widgets |
 | **Scenes & Custom Paint** | `scene2dView(id, scene)`, `scene3dView(id, scene)`, `customViewport(id, ...)` | `wkScene2D`/`wkScene3D`/`wkCustomViewport` emit `nkViewport` nodes carrying `Scene2D`/`Scene3D`; rendered by `draw_builder.nim` dual overlay pass + `render_gl_3d.nim` / software rasterizer |
 | **Tables & Rich Forms (Phase 16)** | `table(id, columns, rows, ...)`, `textArea(id, text, ...)`, `richText(id, spans)`, `radio(id, checked, label, group)`, `select(id, options, selectedIndex)`, `slider(id, min, max, step, value)` | Emit `nkTable`/`nkTextArea`/`nkRichText`/`nkRadio`/`nkSelect`/`nkSlider`; core behavior unchanged (`widgets_table.nim`, `widgets_forms.nim`, `multiline_text.nim`, `rich_text.nim`). Retained state across rebuilds: table rows/sort/scroll/selection, textarea text/caret/undo+redo stacks, radio checked, select index, slider value |
@@ -271,7 +342,7 @@ All sizes are then clamped by the incoming `BoxConstraints` via `constrain(...)`
 
 - `wkRadio`: identical to `wkCheckbox` — `w = 28 + measure(label) + pad.left + pad.right`, `h = max(24, lh + pad.top + pad.bottom)`.
 - `wkSelect`: `w = max(120, maxOptionMeasure + pad.left + pad.right + 28)`, `h = fixedH if explicit else 34`. Emitted `node.text`/`displayText` = `options[selectedIndex]` when in range, else the widget `text`.
-- `wkSlider`: `w = fixedW if explicit else 180`, `h = fixedH if explicit else 28`. Emitted value is clamped to `[sliderMin, sliderMax]` (with `sliderMax` lifted to at least `sliderMin + 0.0001`).
+- `wkSlider`: `w = fixedW if explicit else (200 if isRange else 180)`, `h = fixedH if explicit else 28`. Emitted value is clamped to `[sliderMin, sliderMax]` (with `sliderMax` lifted to at least `sliderMin + 0.0001`); `rangeSlider(...)` sets `isRange = true` and uses `rangeLo`/`rangeHi`. `iconButton(...)` is a `wkButton` with `iconOnly = true` and intrinsic square size `max(48, iconSize)`; `wkTabBar` presets set `TabGroupStyle` and share one retained/restyle path.
 - `wkTextArea`: `w = bounded ? maxW : 280`, `h = fixedH if explicit else 120`.
 - `wkRichText`: `w = sum(measure(resolvedSpanText)) + pad.left + pad.right`, `h = lh + pad.top + pad.bottom`. Span `i18nKey`s resolve through the same 5-step i18n fallback as labels.
 - `wkTable`: `w = bounded ? maxW : sum(max(1, column.width))`, `h = headerHeight + rowCount * rowHeight` (then constraint-clamped). Rows come from `TableSpec.initialRows`; a changed rows prop replaces retained rows and resets sort, an unchanged prop preserves retained rows/sort/scroll/selection.
@@ -363,7 +434,7 @@ shapeshifter is **Nim-only** (ADR-007, superseding ADR-003): no `-rust`/`-go`/`-
 
 1. **`spec/conformance/test_widget_layout_v1.json`**: `BoxConstraints` clamping, `Row`/`Column` with `gap`, `Expanded` flex ratios (`1:2:1`), `CrossAxisAlignment` (`start`, `center`, `end`, `stretch`), `MainAxisAlignment` (`spaceBetween`, `spaceEvenly`), `Padding`, `Stack` Z-ordering, intrinsic text sizing via the deterministic mock `TextMeasurer` (`runeLen * fontSize * 0.5`), and `BakedView` coordinate offsetting.
 2. **`spec/conformance/test_widget_reconciler_v1.json`**: rebuilding a tree while a `TextInput` holds UTF-8 text `"ação"` with `caretRuneIdx = 3`, `selectionAnchor = 1`, and `VirtualList` at `scrollY = 420.0`: asserts retained state survives rebuild when `id` matches, and is cleanly swept + blurred when removed.
-3. **`spec/conformance/test_widget_events_v1.json`** (ADR-008 router priority/wildcards), **`test_widget_forms_v1.json`** (forms/table intrinsic layout), **`test_widget_wrap_v1.json`** (`wkWrap` greedy flow), and 13 engine suites make up the 18 total suites (see `docs/11_TESTING_AND_CONFORMANCE.md`).
+3. **`spec/conformance/test_widget_events_v1.json`** (ADR-008 router priority/wildcards), **`test_widget_forms_v1.json`** (forms/table intrinsic layout), **`test_widget_wrap_v1.json`** (`wkWrap` greedy flow), and 13 engine suites make up the 19 total suites (see `docs/11_TESTING_AND_CONFORMANCE.md`).
 
 ### Nim Idioms Used (Single Implementation)
 
@@ -413,18 +484,18 @@ shapeshifter is **Nim-only** (ADR-007, superseding ADR-003): no `-rust`/`-go`/`-
 
 #### Parity matrix (Phases 0-12)
 
-Roadmap authority: `adr/ADR-012-flutter-parity-roadmap.md` (tiers A/B/C; desktop-only per ADR-007, events per ADR-008, WASM per ADR-010). **Icons landed** in ADR-013 (`wkIcon`/`wkIconButton`/`icon`/`iconButton`/`fallbackIcon`, `nkIcon` draw) after the original ADR-012 deferral. Status key: **Foundation** = frozen contracts/types landed; **Landed** = behavior implemented + tested; **Partial** = foundation landed but the post-v0.5.1 audit found pending wiring (see `AUDIT.md` §3.1).
+Roadmap authority: `adr/ADR-012-flutter-parity-roadmap.md` (tiers A/B/C; desktop-only per ADR-007, events per ADR-008, WASM per ADR-010). **Icons landed** in ADR-013 (`wkIcon`/`wkButton`/`icon`/`iconButton`/`fallbackIcon`, `nkIcon` draw) after the original ADR-012 deferral. Status key: **Foundation** = frozen contracts/types landed; **Landed** = behavior implemented + tested; **Partial** = foundation landed but the post-v0.5.1 audit found pending wiring (see `AUDIT.md` §3.1).
 
 | Phase | Scope | Status |
 | :--- | :--- | :--- |
 | 0 | ADR-012 + this parity matrix | Landed |
 | 1 | Framework core: `src/widgets/scope.nim` (`InheritedScope`: theme/direction/textScale/window/generation, `themeOf`, `effectiveFontSize`, `stateKey` for new code only), reconciler `scope` trailing parameter, mount/unmount lifecycle hooks (`onMountHook`/`onUnmountHook`, fired once per retained entry), focus-scope tagging/propagation (`focusGroup` -> retained `focusGroupR` + node focusGroup, `skipFocus` honored by traversals) | Landed (theme override, `textScale` typography/measurement scaling, and `direction` RTL row/align/text mirroring consumed by reconcile; window size remains informational; focus groups/skipFocus — WF-03/WF-17 fixed) |
 | 2 | Layout completion: `intrinsicWidth`/`intrinsicHeight` exported from `flex_layout_ext.nim` (leaf formulas mirror `flex_leaf`; containers sum/max children); `wkIntrinsicWidth`/`wkIntrinsicHeight` tight-axis layout; `wkConstrainedBox` min clamp; `wkAspectRatio`; `wkFractionallySized`; `wkOverflowBox`; `wkOffstage` (true = min size, no child); `wkPositioned` stack offsets; `wkFittedBox` (natural-size layout; BoxFit applied at draw time); `wkBaseline` padding-aware baseline wrapper | Landed (layout kinds + BoxFit draw wiring — WF-01 fixed; `TextMetricsMeasurer` threaded through `layoutWidgetTree`/`reconcileAndLayout`/`mountWidgetsInViewport` with EM fallback, `wkBaseline` padding matches `baselineOf` — WF-12 fixed) |
-| 3 | Scroll views: `wkListView`, `wkGridView`, `wkPageView`, `wkCarousel`, `wkSingleChildScroll`; `spClamping`/`spBouncing`/`spNeverScroll`; `axVertical`/`axHorizontal`; `VirtualListState.scrollX`/`axisHorizontal`/`pageIndex`/`crossCount` | Landed (retained `pageIdx` read/write + page geometry for `wkPageView`/`wkCarousel`, horizontal swipe/drag page snapping syncing `VirtualListState.pageIndex`, `spBouncing` overscroll preserved across rebuilds with unified `BounceOverscroll` ±64px envelope — WF-07 fixed) |
+| 3 | Scroll views: `wkListView` (with `virtualList` alias), `wkGridView`, `wkPageView` (with `carousel` alias), `wkSingleChildScroll`; `spClamping`/`spBouncing`/`spNeverScroll`; `axVertical`/`axHorizontal`; `VirtualListState.scrollX`/`axisHorizontal`/`pageIndex`/`crossCount` | Landed (retained `pageIdx` read/write + page geometry for `wkPageView` (carousel alias), horizontal swipe/drag page snapping syncing `VirtualListState.pageIndex`, `spBouncing` overscroll preserved across rebuilds with unified `BounceOverscroll` ±64px envelope — WF-07 fixed) |
 | 4 | Gestures & pointer: `wkGestureDetector`, `wkAbsorbPointer`, `wkIgnorePointer`, `wkMouseRegion`, `wkFocusScope`; `evTap`, `evDoubleTap`, `evLongPress`, `evPanStart`, `evPanUpdate`, `evPanEnd`, `evScaleUpdate`, `evPointerMove`, `evPointerCancel`; `UiEvent.px/py/deltaX/deltaY/scaleFactor/pointerId/pointerKind`; `UiInputState.pointerKind/pointerCount/secondX/secondY/pointerCancelled/prevMouseX/prevMouseY` | Landed (external arena members persist across press resets; multi-pointer events carry primary/secondary `pointerId` 0/1 including dual cancel and pinch scale — WF-14 fixed) |
-| 5 | Animation: `wkAnimatedBuilder`, `wkAnimatedContainer`, `wkAnimatedOpacity`, `wkAnimatedSwitcher`; retained `animFrom/animTo/animElapsed/animDurationR/animActive`; explicit-`dt` stepping (no wall-clock reads) | Landed (`wkAnimatedBuilder` retains controller + builder closure, re-runs the builder each reconcile with the retained curved value and steps via explicit `dt` in `syncRetainedState`; external controller snapshot changes still win — WF-05 fixed) |
+| 5 | Animation: `wkAnimatedBuilder`, `wkAnimatedContainer` (with `animatedOpacity` alias), `wkAnimatedSwitcher`; retained `animFrom/animTo/animElapsed/animDurationR/animActive`; explicit-`dt` stepping (no wall-clock reads) | Landed (`wkAnimatedBuilder` retains controller + builder closure, re-runs the builder each reconcile with the retained curved value and steps via explicit `dt` in `syncRetainedState`; external controller snapshot changes still win — WF-05 fixed) |
 | 6 | Navigation & overlays: `wkNavigator`, `wkDialog`, `wkBottomSheet`, `wkPopupMenu`, `wkTooltip`; retained `routeStack`/`routeResult` | Landed (reconciler retains overlay open ownership so dismissed overlays stay closed across rebuilds; open/close events sync retained/app state; retained `popRoute` overload sets `routeResult` separate from `AnimatedSwitcher`'s `switcherChildId` — WF-08 fixed) |
-| 7 | Material/desktop catalog: `wkAppBar`, `wkNavigationBar`, `wkNavigationRail`, `wkTabBar`, `wkTabView`, `wkSwitch` (`nkSwitch` drawn + toggled in core), `wkChip`, `wkProgress` (`nkProgress` drawn in core), `wkListTile`, `wkCard`, `wkExpansionTile` (retained `expanded` + clickable header/chevron), `wkAvatar`, `wkSearchBar`, `wkSegmented` (= row), `wkRangeSlider`, `wkBadge`, `wkStepper` (= column), `wkCarousel`, `wkDatePicker`, `wkTimePicker` | Landed (ExpansionTile retained/clickable; tabBar/tabView/navigationBar/navigationRail/segmented retain click selection and wire callbacks; write-only picker props removed — WF-06/WF-16 fixed) |
+| 7 | Material/desktop catalog: `wkAppBar`, `wkTabBar` (with `navigationBar`/`navigationRail`/`segmented` presets), `wkTabView`, `wkSwitch` (`nkSwitch` drawn + toggled in core), `wkChip`, `wkProgress` (`nkProgress` drawn in core), `wkListTile`, `wkCard`, `wkExpansionTile` (retained `expanded` + clickable header/chevron), `wkAvatar`, `wkTextInput` (with `searchBar` alias), `wkSlider` (with `rangeSlider` alias), `wkBadge`, `wkStepper` (= column), `wkPageView` (with `carousel` alias), `wkDatePicker`, `wkTimePicker` | Landed (ExpansionTile retained/clickable; tabBar/tabView/navigationBar/navigationRail/segmented retain click selection and wire callbacks; write-only picker props removed — WF-06/WF-16 fixed) |
 | 8 | Text & media: `wkSelectableText`, `wkTextField`, `wkImage` (`imgId`, `fit` BoxFit applied to draw rect + UV `srcRect` for all 7 modes using baked dimensions) | Landed (`catalog_media.nim`: photos keep true colors, `wkSelectableText` readOnly, textField danger errors; `wkImage.fit` applied in `draw_builder`; Vulkan 1.x subset also honors `srcRect` crops/mirroring — see `docs/06` §7) |
 | 9 | Snapshot states: `wkSnapshot` (`snapKind` 0=loading, 1=data, 2=error) | Landed (`ValueNotifier` tracks dirty/generation, `SnapshotBinding` listener updates snapshot + dirty for frame loops; loading label uses i18n key `state.loading` — WF-15 fixed) |
 | 10 | Data-surface completion: grid/page/carousel behaviors, `crossCount`/`crossSpacing`/`childAspect` geometry, form-surface hardening | Landed (grid payload + selection; page/carousel retained paging, horizontal geometry, swipe/drag snapping and bounce retention — WF-07 fixed) |
@@ -446,7 +517,7 @@ Deferred/partial notes (verified limitations, not silent gaps):
 FreeType metrics) with embedded Inter fallback; semantic icons resolved
 OS-first (`backends/icon_system.nim`) with embedded vector fallback
 (`core/icon_fallback.nim`, `icon`/`iconButton` in `widgets/catalog_icons.nim`,
-building on the ADR-014 button icon slot; both emit the `wkIcon` / `wkIconButton`
+building on the ADR-014 button icon slot; both emit the `wkIcon` / `wkButton`
 widget kinds, which are additive parity kinds alongside `wkImage` and the
 `nkIcon` node kind); one blue tonal token palette with
 radius/type scales, focus rings, elevation shadows and WCAG contrast asserts

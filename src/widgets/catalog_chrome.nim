@@ -4,9 +4,6 @@
 import contracts/[events, geometry, style]
 import ./[catalog, theme, widget_types]
 
-func navVariant(sel: bool): ButtonVariant {.inline.} =
-  if sel: bvPrimary else: bvNav
-
 proc appBar*(id: string; title = ""; leading: Widget = Widget(visible: false);
              actions: seq[Widget] = @[]; bottom: Widget = Widget(visible: false);
              theme = defaultDarkTheme()): Widget =
@@ -38,56 +35,61 @@ proc appBar*(id: string; title = ""; leading: Widget = Widget(visible: false);
   Widget(id: id, kind: wkAppBar, fixedW: -1.0'f32, fixedH: -1.0'f32,
          styleNormal: sty, hasExplicitStyle: true, text: title, visible: true, children: ch)
 
+proc makeTabGroup(id: string; labels: seq[string]; selectedIndex: int32;
+                  style: TabGroupStyle; theme: ThemeData; fixedW = -1.0'f32;
+                  onEvent: proc (ev: UiEvent) {.closure.} = nil): Widget =
+  ## Single implementation for every tab/navigation strip preset: the buttons
+  ## share role="tab" and retained selection; TabGroupStyle only chooses layout
+  ## orientation (row/column) and joined-corner styling.
+  let baseVariant = if style == tgNavRail: bvNav else: bvDefault
+  let prefix = if style == tgSegmented: ":opt:" else: ":tab:"
+  var btns: seq[Widget] = @[]
+  for i, lab in labels:
+    var tb = button(id & prefix & $i, lab, "",
+                    (if int32(i) == selectedIndex: bvPrimary else: baseVariant),
+                    onEvent = onEvent, theme = theme)
+    tb.semRole = "tab"
+    if style == tgSegmented:
+      applyJoinedTabStyle(tb.styleNormal, i, labels.len, theme)
+      applyJoinedTabStyle(tb.styleHover, i, labels.len, theme)
+      applyJoinedTabStyle(tb.styleActive, i, labels.len, theme)
+      applyJoinedTabStyle(tb.styleFocus, i, labels.len, theme)
+    btns.add(tb)
+  let bg = if style == tgSegmented: theme.bgSurface else: theme.bgElevated
+  let radius = if style == tgSegmented: theme.radiusMd else: 0.0'f32
+  let sty = baseVisualStyle(theme, bg, theme.border, theme.textMain,
+                            400'i32, 0.0'f32, 1.0'f32, radius)
+  var ch: seq[Widget] = @[]
+  case style
+  of tgNavRail:
+    ch = @[column(id = id & ":col", gap = 6.0'f32, padding = padAll(8.0'f32), children = btns)]
+  of tgSegmented:
+    ch = btns
+  of tgTabs, tgNavBar:
+    ch = @[row(id = id & ":row", gap = 4.0'f32, padding = padAll(6.0'f32), children = btns)]
+  Widget(id: id, kind: wkTabBar, fixedW: fixedW, fixedH: -1.0'f32,
+         styleNormal: sty, hasExplicitStyle: true, onEvent: onEvent,
+         hasTabSel: true, tabSel: selectedIndex, tabStyle: style, visible: true,
+         children: ch)
+
 proc navigationBar*(id: string; labels: seq[string]; selectedIndex = 0'i32;
                     theme = defaultDarkTheme();
                     onEvent: proc (ev: UiEvent) {.closure.} = nil): Widget =
   requireWidgetId(id, "navigationBar")
-  var btns: seq[Widget] = @[]
-  for i, lab in labels:
-    var tb = button(id & ":tab:" & $i, lab, "", selVariant(int32(i) == selectedIndex),
-                    onEvent = onEvent, theme = theme)
-    tb.semRole = "tab"
-    btns.add(tb)
-  let sty = baseVisualStyle(theme, theme.bgElevated, theme.border, theme.textMain,
-                            400'i32, 0.0'f32, 1.0'f32, 0.0'f32)
-  Widget(id: id, kind: wkNavigationBar, fixedW: -1.0'f32, fixedH: -1.0'f32,
-         styleNormal: sty, hasExplicitStyle: true, onEvent: onEvent,
-         hasTabSel: true, tabSel: selectedIndex, visible: true,
-         children: @[row(id = id & ":row", gap = 4.0'f32, padding = padAll(6.0'f32), children = btns)])
+  makeTabGroup(id, labels, selectedIndex, tgNavBar, theme, onEvent = onEvent)
 
 proc navigationRail*(id: string; labels: seq[string]; selectedIndex = 0'i32;
                      fixedW = -1.0'f32; theme = defaultDarkTheme();
                      onEvent: proc (ev: UiEvent) {.closure.} = nil): Widget =
   requireWidgetId(id, "navigationRail")
-  var btns: seq[Widget] = @[]
-  for i, lab in labels:
-    var tb = button(id & ":tab:" & $i, lab, "", navVariant(int32(i) == selectedIndex),
-                    onEvent = onEvent, theme = theme)
-    tb.semRole = "tab"
-    btns.add(tb)
-  let sty = baseVisualStyle(theme, theme.bgElevated, theme.border, theme.textMain,
-                            400'i32, 0.0'f32, 1.0'f32, 0.0'f32)
-  Widget(id: id, kind: wkNavigationRail, fixedW: fixedW, fixedH: -1.0'f32,
-         styleNormal: sty, hasExplicitStyle: true, onEvent: onEvent,
-         hasTabSel: true, tabSel: selectedIndex, visible: true,
-         children: @[column(id = id & ":col", gap = 6.0'f32, padding = padAll(8.0'f32), children = btns)])
+  makeTabGroup(id, labels, selectedIndex, tgNavRail, theme, fixedW = fixedW,
+               onEvent = onEvent)
 
 proc tabBar*(id: string; labels: seq[string]; selectedIndex = 0'i32;
              onEvent: proc (ev: UiEvent) {.closure.} = nil;
              theme = defaultDarkTheme()): Widget =
   requireWidgetId(id, "tabBar")
-  var btns: seq[Widget] = @[]
-  for i, lab in labels:
-    var tb = button(id & ":tab:" & $i, lab, "", selVariant(int32(i) == selectedIndex),
-                    onEvent = onEvent, theme = theme)
-    tb.semRole = "tab"
-    btns.add(tb)
-  let sty = baseVisualStyle(theme, theme.bgElevated, theme.border, theme.textMain,
-                            400'i32, 0.0'f32, 1.0'f32, 0.0'f32)
-  Widget(id: id, kind: wkTabBar, fixedW: -1.0'f32, fixedH: -1.0'f32,
-         styleNormal: sty, hasExplicitStyle: true, onEvent: onEvent,
-         hasTabSel: true, tabSel: selectedIndex, visible: true,
-         children: @[row(id = id & ":row", gap = 4.0'f32, padding = padAll(6.0'f32), children = btns)])
+  makeTabGroup(id, labels, selectedIndex, tgTabs, theme, onEvent = onEvent)
 
 proc tabView*(id: string; selectedIndex: int32; pages: seq[Widget];
               onEvent: proc (ev: UiEvent) {.closure.} = nil): Widget =
@@ -187,73 +189,31 @@ proc avatar*(id: string; imgId = ""; initials = ""; radius = 20.0'f32;
 proc searchBar*(id: string; hint = "";
                 onEvent: proc (ev: UiEvent) {.closure.} = nil;
                 theme = defaultDarkTheme()): Widget =
+  ## Alias for `textInput` with a search hint placeholder (same wkTextInput
+  ## host, styling, focus/selection and events).
   requireWidgetId(id, "searchBar")
-  let pad = EdgeInsets(top: 8.0'f32, right: 12.0'f32, bottom: 8.0'f32, left: 12.0'f32)
-  let sn = baseVisualStyle(theme, theme.bgSurface, theme.border, theme.textMain, 400'i32, 0.0'f32, 1.0'f32, theme.radiusMd, pad)
-  let sh = baseVisualStyle(theme, theme.bgSurface, theme.textMuted, theme.textMain, 400'i32, 0.0'f32, 1.0'f32, theme.radiusMd, pad)
-  let sf = baseVisualStyle(theme, theme.bgElevated, theme.accent, theme.textMain, 400'i32, 0.0'f32, 2.0'f32, theme.radiusMd, pad)
-  Widget(id: id, kind: wkSearchBar, fixedW: -1.0'f32, fixedH: 40.0'f32,
-         styleNormal: sn, styleHover: sh, styleActive: sf, styleFocus: sf,
-         hasExplicitStyle: true, cursor: ckText, text: "", placeholder: hint,
-         placeholderColor: theme.textMuted, overflowPolicy: opClip,
-         minFontSize: theme.fontSizeBase, onEvent: onEvent, visible: true)
+  textInput(id = id, placeholder = hint, onEvent = onEvent, theme = theme)
 
 proc segmented*(id: string; options: seq[string]; selectedIndex = 0'i32;
                 onEvent: proc (ev: UiEvent) {.closure.} = nil;
                 theme = defaultDarkTheme()): Widget =
+  ## Joined segmented button strip: preset of wkTabBar (tgSegmented).
   requireWidgetId(id, "segmented")
-  ## AUDIT §5.2: GTK `.linked` segmentation — outer corners rounded, inner
-  ## corners square, and no doubled interior borders (left edge dropped on
-  ## every segment after the first).
-  var btns: seq[Widget] = @[]
-  for i, opt in options:
-    var seg = button(id & ":opt:" & $i, opt, "", selVariant(int32(i) == selectedIndex),
-                     onEvent = onEvent, theme = theme)
-    seg.semRole = "tab"
-    let r = theme.radiusMd
-    let tl = if i == 0: r else: 0.0'f32
-    let tr = if i == options.len - 1: r else: 0.0'f32
-    let segRadii = CornerRadii(topLeft: tl, topRight: tr, bottomRight: tr, bottomLeft: tl)
-    proc joinify(st: var VisualStyle; dropLeft: bool) =
-      st.hasRadii = true
-      st.radii = segRadii
-      st.radius = r
-      if dropLeft:
-        let bc = st.borderColor
-        st.hasEdgeBorders = true
-        st.edgeWidths = EdgeInsets(top: st.borderWidth, right: st.borderWidth,
-                                   bottom: st.borderWidth, left: 0.0'f32)
-        st.edgeColors = EdgeColors(top: bc, right: bc, bottom: bc, left: bc)
-    joinify(seg.styleNormal, i > 0)
-    joinify(seg.styleHover, i > 0)
-    joinify(seg.styleActive, i > 0)
-    joinify(seg.styleFocus, i > 0)
-    btns.add(seg)
-  let sn = baseVisualStyle(theme, theme.bgSurface, theme.border, theme.textMain, 400'i32, 0.0'f32, 1.0'f32, theme.radiusMd)
-  Widget(id: id, kind: wkSegmented, fixedW: -1.0'f32, fixedH: -1.0'f32,
-         styleNormal: sn, hasExplicitStyle: true, onEvent: onEvent,
-         hasTabSel: true, tabSel: selectedIndex, visible: true, children: btns)
+  makeTabGroup(id, options, selectedIndex, tgSegmented, theme, onEvent = onEvent)
 
 proc rangeSlider*(id: string; minValue: float32; maxValue: float32; lo: float32; hi: float32;
                   step = 0.0'f32; disabled = false;
                   onEvent: proc (ev: UiEvent) {.closure.} = nil;
                   theme = defaultDarkTheme()): Widget =
+  ## Dual-thumb mode of `slider` (same wkSlider kind, events and drawing).
   requireWidgetId(id, "rangeSlider")
   let effMax = max(minValue + 0.0001'f32, maxValue)
   var loV = clamp(lo, minValue, effMax)
   var hiV = clamp(hi, minValue, effMax)
   if loV > hiV:
     let tmp = loV; loV = hiV; hiV = tmp
-  let sn = baseVisualStyle(theme, theme.bgSurface, theme.border, theme.textMain, 400'i32, 0.0'f32, 1.0'f32, theme.radiusMd)
-  let sh = baseVisualStyle(theme, theme.bgElevated, theme.accent, theme.textMain, 400'i32, 0.0'f32, 1.0'f32, theme.radiusMd)
-  var sf = baseVisualStyle(theme, theme.bgElevated, theme.accent, theme.textMain, 400'i32, 0.0'f32, 2.0'f32, theme.radiusMd)
-  sf.outlineColor = theme.focusRing
-  sf.outlineWidth = 2.0'f32
-  sf.outlineOffset = 2.0'f32
-  Widget(id: id, kind: wkRangeSlider, fixedW: -1.0'f32, fixedH: -1.0'f32,
-         styleNormal: sn, styleHover: sh, styleActive: sh, styleFocus: sf,
-         hasExplicitStyle: true, cursor: ckPointer,
-         overflowPolicy: opClip, minFontSize: theme.fontSizeBase, disabled: disabled,
-         sliderMin: minValue, sliderMax: effMax, sliderStep: max(0.0'f32, step),
-         sliderValue: hiV, rangeLo: loV, rangeHi: hiV,
-         accentColor: theme.accent, onEvent: onEvent, visible: true)
+  result = slider(id = id, minValue = minValue, maxValue = effMax, step = step,
+                  value = hiV, disabled = disabled, onEvent = onEvent, theme = theme)
+  result.isRange = true
+  result.rangeLo = loV
+  result.rangeHi = hiV

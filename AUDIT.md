@@ -177,7 +177,7 @@ Loopholes (details in TA-07): commented cfg tokens pass; include-expanded LOC ov
 - Evidence: layout reads prop `w.expandedInit` (`flex_layout_ext.nim:353-361`); `reconciler_state.nim:262-268` writes `stE.expanded` never read elsewhere; constructor emits plain header/body (`catalog_surfaces.nim:65-73`); chevron node is `nkPanel` which hit-testing skips (`interaction.nim:50`); showcase flips prop manually (`audit_showcase_main.nim:180-182`).
 - Fix: read retained expanded state, make header/chevron clickable/toggleable, preserve state across rebuilds; test.
 
-**WF-07 [P1] `wkCarousel` / `wkPageView` paging behavior is static; bounce state lost on rebuild**
+**WF-07 [P1] `wkPageView` (carousel preset) paging behavior is static; bounce state lost on rebuild**
 - Evidence: `catalog_surfaces.nim:93-100` carousel selects one page at construction without setting `axis = axHorizontal` or page-view flag; `scroll_widgets.nim:34-47` pageView defaults horizontal and preselects child; `reconciler.nim:241-247` sets `isPageView` only for `wkPageView` and axis from `w.axis`; `RetainedWidgetState.pageIdx` (`widget_types.nim:250`) never read/written; no swipe/drag paging in `gesture_dispatch.nim`; `clampVirtualListState` clamps `scrollY` every rebuild (`reconciler_state.nim:18-24,110-111`), discarding `spBouncing` overscroll; bounce envelope ±48 in wheel path (`virtual_list.nim:139,152`) vs ±64 constant (`:238`).
 - Fix: retained page index + horizontal page geometry/snapping, swipe/drag page change, sync `VirtualListState.pageIndex`; preserve bounce state across rebuilds.
 
@@ -214,7 +214,7 @@ Loopholes (details in TA-07): commented cfg tokens pass; include-expanded LOC ov
 - Fix: reactive snapshot state or explicit documented limitation; i18n loading label; tests.
 
 **WF-16 [P1] Tab/navigation selection app-driven; picker props write-only**
-- Evidence: `wkTabBar` retained `tabIndex` initialized once and only updated if app mutates retained state directly (`reconciler.nim:363-370`, `audit_showcase_main.nim:310-323`); `wkTabView`/`wkNavigationBar`/`wkNavigationRail`/`wkSegmented` set `hasTabSel/tabSel` (`catalog_chrome.nim:58,72,96,230`) but reconciler ignores them (only `wkTabBar` at `reconciler.nim:370,273`); navigation bar/rail tab buttons have no callbacks (`catalog_chrome.nim:50-53,64-67`); `dateY/dateM/dateD/hour/minute` set by pickers (`catalog_surfaces.nim:181,236`) never read (`widget_types.nim:190-194`).
+- Evidence: `wkTabBar` retained `tabIndex` initialized once and only updated if app mutates retained state directly (`reconciler.nim:363-370`, `audit_showcase_main.nim:310-323`); `wkTabView` / `wkTabBar` presets (`navigationBar`/`navigationRail`/`segmented`) set `hasTabSel/tabSel` (`catalog_chrome.nim:58,72,96,230`) but reconciler ignores them (only `wkTabBar` at `reconciler.nim:370,273`); navigation bar/rail tab buttons have no callbacks (`catalog_chrome.nim:50-53,64-67`); `dateY/dateM/dateD/hour/minute` set by pickers (`catalog_surfaces.nim:181,236`) never read (`widget_types.nim:190-194`).
 - Fix: make tab containers/nav bars interactive with retained selection and callbacks; wire picker props or remove dead fields; tests.
 
 **WF-17 [P1] `InheritedScope` direction/window/textScale not consumed**
@@ -524,7 +524,7 @@ Loopholes (details in TA-07): commented cfg tokens pass; include-expanded LOC ov
 - multi-language targets `:22,368-372` contradict ADR-007 Nim-only;
 - backend diagram/history `:20,61` presents SDL2-only/future backends;
 - residual list `:464-470` lists landed items (HarfBuzz, LCD subpixel, emoji/variable fonts, native popups, Wayland frame/IME, Vulkan) as deferred;
-- kinds list `:220` omits `wkIcon`/`wkIconButton`;
+- kinds list `:220` omits `wkIcon` (icon buttons are `wkButton.iconOnly`);
 - section numbering jumps §10 (`:387`) to §12 (`:510`), no §11;
 - header spec v2.0.0 vs package v0.5.1; `:472-506` text-phase claims conflicting with older residual list; docs/13:468 lists baseline/key-repeat/etc stale status.
 
@@ -767,7 +767,7 @@ Work strictly in order within each wave unless noted. After every step run `nimb
 - **Steps**:
   1. `wkAnimatedBuilder`: add retained builder/controller state or explicit documented construction-only behavior; if implementing, step with explicit `dt` in widget animate path, preserve keyed child, test values over multiple frames.
   2. `wkExpansionTile`: use retained `expanded` for layout/body visibility, make header/chevron interactive (`nkButton` or hit-testable node) toggling retained state; test click across rebuilds.
-  3. `wkCarousel`/`wkPageView`: set horizontal axis/page geometry; retained `pageIdx` read/write; emit page-view viewport payload for carousel; support swipe drag page change; sync `VirtualListState.pageIndex`; preserve `spBouncing` overscroll across rebuilds (fix clamp; unify bounce ±48/±64 constants).
+  3. `wkPageView` (with `carousel` preset): set horizontal axis/page geometry; retained `pageIdx` read/write; emit page-view viewport payload for carousel; support swipe drag page change; sync `VirtualListState.pageIndex`; preserve `spBouncing` overscroll across rebuilds (fix clamp; unify bounce ±48/±64 constants).
   4. Update docs/13 rows 3/5/7/10 accurately.
 - **Tests/acceptance**: tests in `test_widgets_parity_c/d` or new suite (split if nearing 450 lines); `nimble gate`.
 - **Verify**: `nimble gate`.

@@ -6,14 +6,14 @@ func rootOverlayForNode*(index: NodeIndex; nodes: openArray[InteractiveNode]; no
   var curIdx = nodeIdx
   var steps = 0
   while curIdx >= 0 and curIdx < nodes.len and steps <= nodes.len:
-    if nodes[curIdx].overlay.kind != okNone:
-      return nodes[curIdx].id
-    let pid =
-      if nodes[curIdx].parentId.len > 0: nodes[curIdx].parentId
-      else: nodes[curIdx].parentClipId
-    if pid.len == 0:
+    let n = nodes[curIdx]
+    if n.overlay.kind != okNone:
+      return n.id
+    if n.parentId.len == 0 and n.parentClipId.len == 0:
       return ""
-    curIdx = findNodeIndex(index, pid)
+    curIdx =
+      if n.parentId.len > 0: parentNodeIndex(index, nodes, curIdx)
+      else: clipNodeIndex(index, nodes, curIdx)
     inc steps
   result = ""
 

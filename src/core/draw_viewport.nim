@@ -131,7 +131,7 @@ proc emitViewport*(node: InteractiveNode; style: VisualStyle;
             emitFlatRect(cellRect, scaleAlpha(vp.rowHoverColor, effOpacity), 0.0'f32, cmds)
           let fit = fitTextToWidthCached(
             rows[idx], cellTextW, style.fontSize,
-            style.fontWeight, opEllipsis, node.minFontSize, measure)
+            style.fontWeight, opEllipsis, node.minFontSize, measure, mono = style.monospace)
           if fit.fittedText.len > 0:
             emitTextLine(cellX + vp.rowPaddingX, rowY + (cellH - style.lineHeight) * 0.5'f32,
                          style, fit.fittedText, fit.fittedFontSize, effText, cmds)
@@ -161,7 +161,7 @@ proc emitViewport*(node: InteractiveNode; style: VisualStyle;
             emitFlatRect(cellRect, scaleAlpha(vp.rowHoverColor, effOpacity), 0.0'f32, cmds)
           let fit = fitTextToWidthCached(
             rows[idx], cellTextW, style.fontSize,
-            style.fontWeight, opEllipsis, node.minFontSize, measure)
+            style.fontWeight, opEllipsis, node.minFontSize, measure, mono = style.monospace)
           if fit.fittedText.len > 0:
             emitTextLine(colX + vp.rowPaddingX, cellY + (cellH - style.lineHeight) * 0.5'f32,
                          style, fit.fittedText, fit.fittedFontSize, effText, cmds)
@@ -181,7 +181,7 @@ proc emitViewport*(node: InteractiveNode; style: VisualStyle;
           emitFlatRect(itemRect, scaleAlpha(vp.rowHoverColor, effOpacity), 0.0'f32, cmds)
         let fit = fitTextToWidthCached(
           rows[idx], itemTextW, style.fontSize,
-          style.fontWeight, opEllipsis, node.minFontSize, measure)
+          style.fontWeight, opEllipsis, node.minFontSize, measure, mono = style.monospace)
         if fit.fittedText.len > 0:
           emitTextLine(itemX + vp.rowPaddingX, node.rect.y + (node.rect.h - style.lineHeight) * 0.5'f32,
                        style, fit.fittedText, fit.fittedFontSize, effText, cmds)
@@ -195,7 +195,7 @@ proc emitViewport*(node: InteractiveNode; style: VisualStyle;
         emitFlatRect(rowRect, scaleAlpha(vp.rowHoverColor, effOpacity), 0.0'f32, cmds)
       let fit = fitTextToWidthCached(
         rows[idx], maxTextW, style.fontSize, style.fontWeight,
-        opEllipsis, node.minFontSize, measure
+        opEllipsis, node.minFontSize, measure, mono = style.monospace
       )
       if fit.fittedText.len > 0:
         emitTextLine(node.rect.x + vp.rowPaddingX, rowY + (vp.rowHeight - style.lineHeight) * 0.5'f32,

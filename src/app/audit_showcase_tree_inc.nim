@@ -184,6 +184,7 @@ proc buildTree(app: ShowcaseApp): Widget =
               child = button(id = "semBtn", text = "Semantics button", theme = th))
   ]))
 
+  page.add(buildCanonicalKindsSection(th, app.animOn)); page.add(buildParityCoverageSection(th, app.segIdx))
   page.add(buildLayoutSection(th)); page.add(buildTypographyShowcaseSection(th, app.tracker.arenaWinner))
 
   for s in buildAdvancedShowcaseSections(app.orbitYaw, app.pageIdx, app.carIdx, th,

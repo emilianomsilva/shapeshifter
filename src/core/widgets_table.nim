@@ -204,7 +204,8 @@ proc emitAlignedCell(text: string; x, y, w, h, padX, fontSize, lineHeight: float
                      measure: TextMeasurer; cmds: var seq[DrawCmd]; letterSpacing = 0.0'f32) =
   if text.len == 0 or w <= padX * 2.0'f32: return
   let avail = max(1.0'f32, w - padX * 2.0'f32)
-  let fit = fitTextToWidthCached(text, avail, fontSize, fontWeight, opEllipsis, fontSize, measure)
+  let fit = fitTextToWidthCached(text, avail, fontSize, fontWeight, opEllipsis, fontSize, measure,
+                                 letterSpacing = letterSpacing)
   if fit.fittedText.len == 0: return
   let tw = fit.fittedWidth
   let tx =

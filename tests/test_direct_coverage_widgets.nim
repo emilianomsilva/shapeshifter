@@ -36,16 +36,16 @@ proc testCatalogChrome() =
   let noBottom = appBar("ab2", title = "T", theme = th)
   doAssert noBottom.children.len == 1 and noBottom.children[0].kind == wkRow
   let nav = navigationBar("nav", @["A", "B"], selectedIndex = 1'i32, theme = th)
-  doAssert nav.kind == wkNavigationBar and nav.hasTabSel and nav.tabSel == 1'i32
+  doAssert nav.kind == wkTabBar and nav.tabStyle == tgNavBar and nav.hasTabSel and nav.tabSel == 1'i32
   doAssert nav.children[0].children.len == 2 and
            nav.children[0].children[0].variant == bvDefault and
            nav.children[0].children[1].variant == bvPrimary and
            nav.children[0].children[0].semRole == "tab"
   let rail = navigationRail("rail", @["X"], selectedIndex = 0'i32, fixedW = 72.0'f32, theme = th)
-  doAssert rail.kind == wkNavigationRail and rail.fixedW == 72.0'f32 and
+  doAssert rail.kind == wkTabBar and rail.tabStyle == tgNavRail and rail.fixedW == 72.0'f32 and
            rail.children[0].kind == wkColumn
   let tb = tabBar("tb", @["A", "B"], selectedIndex = 0'i32, theme = th)
-  doAssert tb.kind == wkTabBar and tb.children[0].children.len == 2
+  doAssert tb.kind == wkTabBar and tb.tabStyle == tgTabs and tb.children[0].children.len == 2
   let tv = tabView("tv", 1'i32, @[text(id = "p0", text = "0"), text(id = "p1", text = "1")])
   doAssert tv.kind == wkTabView and tv.children.len == 1 and tv.children[0].id == "p1"
   doAssert tabView("tv2", 9'i32, @[text(id = "p0", text = "0")]).children.len == 0
@@ -69,10 +69,11 @@ proc testCatalogChrome() =
   let av = avatar("av", imgId = "pic", initials = "AB", radius = 10.0'f32, theme = th)
   doAssert av.fixedW == 20.0'f32 and av.fixedH == 20.0'f32 and av.imgId == "pic" and av.text == "AB"
   let sb = searchBar("sb", hint = "Buscar", theme = th)
-  doAssert sb.kind == wkSearchBar and sb.placeholder == "Buscar" and
+  doAssert sb.kind == wkTextInput and sb.placeholder == "Buscar" and
            sb.placeholderColor == th.textMuted
   let seg = segmented("seg", @["A", "B", "C"], selectedIndex = 1'i32, theme = th)
-  doAssert seg.kind == wkSegmented and seg.children.len == 3 and seg.tabSel == 1'i32
+  doAssert seg.kind == wkTabBar and seg.tabStyle == tgSegmented and
+           seg.children.len == 3 and seg.tabSel == 1'i32
   let s0 = seg.children[0].styleNormal
   let s1 = seg.children[1].styleNormal
   let s2 = seg.children[2].styleNormal
@@ -81,7 +82,7 @@ proc testCatalogChrome() =
   doAssert not s0.hasEdgeBorders and s1.hasEdgeBorders and s1.edgeWidths.left == 0.0'f32
   let rs = rangeSlider("rs", 10.0'f32, 0.0'f32, 99.0'f32, -5.0'f32, step = -2.0'f32,
                        disabled = true, theme = th)
-  doAssert rs.kind == wkRangeSlider and rs.disabled and rs.sliderMin == 10.0'f32 and
+  doAssert rs.kind == wkSlider and rs.isRange and rs.disabled and rs.sliderMin == 10.0'f32 and
            near(rs.sliderMax, 10.0001'f32) and near(rs.rangeLo, 10.0'f32) and
            near(rs.rangeHi, 10.0001'f32) and rs.sliderStep == 0.0'f32
   let rs2 = rangeSlider("rs2", 0.0'f32, 100.0'f32, 80.0'f32, 20.0'f32, theme = th)
@@ -102,7 +103,7 @@ proc testCatalogIconsAndMedia() =
   doAssert resolved.paths[1].strokeColor == red and w.iconSpec.paths[1].strokeColor != red
   let ib = fallbackIconButton("ib", ikSearch, "Buscar", tooltip = "dica", disabled = true,
     iconSize = 20.0'f32, theme = th)
-  doAssert ib.kind == wkIconButton and ib.semLabel == "Buscar" and ib.semHint == "dica" and
+  doAssert ib.kind == wkButton and ib.iconOnly and ib.semLabel == "Buscar" and ib.semHint == "dica" and
            ib.disabled and ib.iconSize == 20.0'f32 and ib.iconPaths.len == 2 and
            ib.iconPaths[1].strokeColor == th.textMain and ib.styleNormal.bgColor.a == 0'u8
   let glyphSpec = IconSpec(kind: ikSearch, source: iksGlyph, codepoint: int32(ord('A')),
@@ -168,7 +169,7 @@ proc testCatalogSurfaces() =
   doAssert stp.children[2].children[0].text == "○ 3. C" and
            stp.children[2].children[0].styleNormal.textColor == th.textMuted
   let car = carousel("car", 1'i32, @[text(id = "c0", text = "0"), text(id = "c1", text = "1")])
-  doAssert car.kind == wkCarousel and car.listItemCount == 2'i32 and car.children.len == 1 and
+  doAssert car.kind == wkPageView and car.listItemCount == 2'i32 and car.children.len == 1 and
            car.children[0].id == "c1"
   doAssert carousel("car2", 5'i32, @[text(id = "c0", text = "0")]).children.len == 0
   doAssert daysInMonth(2024'i32, 2'i32) == 29'i32 and daysInMonth(2000'i32, 2'i32) == 29'i32 and

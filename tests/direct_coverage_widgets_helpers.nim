@@ -1,7 +1,8 @@
 ## Shared helpers and animation/notifier coverage for tests/test_direct_coverage_widgets.nim.
 
-import std/tables
-import contracts/[geometry, style]
+import std/[tables, unicode]
+import contracts/[geometry, i18n_types, style]
+import core/[draw_builder, i18n]
 import widgets/[animation, notifier, widgets_core]
 
 
@@ -77,7 +78,7 @@ proc testAnimationAndNotifier() =
   doAssert ab.kind == wkAnimatedBuilder and ab.children.len == 1 and
            near(built, controllerValue(ctl))
   let ao = animatedOpacity("ao", text(id = "c", text = "C"), 2.0'f32, duration = -1.0'f32)
-  doAssert ao.kind == wkAnimatedOpacity and ao.progValue == 1.0'f32 and ao.animDuration == 0.0'f32
+  doAssert ao.kind == wkAnimatedContainer and ao.progValue == 1.0'f32 and ao.animDuration == 0.0'f32
   let ac = animatedContainer("ac", text(id = "c", text = "C"), -1.0'f32)
   doAssert ac.kind == wkAnimatedContainer and ac.progValue == 0.0'f32
   doAssert animatedSwitcher("as", text(id = "c", text = "C")).kind == wkAnimatedSwitcher
@@ -125,5 +126,33 @@ proc testAnimationAndNotifier() =
 
 
 
+proc testMonoTextMetricsAndFitCache() =
+  ## Regression: monospace style width must use the mono face (leafTextInfo),
+  ## and fitTextToWidthCached must key on mono + letterSpacing and report the
+  ## spacing-aware fitted width.
+  let dualMeas: TextMeasurer = proc (text: string; fontSize: float32;
+                                     fontWeight: int32; mono: bool): float32 =
+    discard fontSize; discard fontWeight
+    float32(text.runeLen) * (if mono: 10.0'f32 else: 6.0'f32)
+  let store = initI18nStore()
+  var monoText = text(id = "monoW", text = "AB")
+  monoText.styleNormal.monospace = true
+  doAssert abs(intrinsicWidth(monoText, dualMeas, store) - 20.0'f32) < 0.01'f32
+  var propText = text(id = "propW", text = "AB")
+  doAssert abs(intrinsicWidth(propText, dualMeas, store) - 12.0'f32) < 0.01'f32
+  let propFit = fitTextToWidthCached("Ação", 100.0'f32, 14.0'f32, 400'i32,
+                                     opEllipsis, 10.0'f32, dualMeas, 0.0'f32, false)
+  let monoFit = fitTextToWidthCached("Ação", 100.0'f32, 14.0'f32, 400'i32,
+                                     opEllipsis, 10.0'f32, dualMeas, 0.0'f32, true)
+  doAssert propFit.fittedText == "Ação" and abs(propFit.fittedWidth - 24.0'f32) < 0.01'f32
+  doAssert monoFit.fittedText == "Ação" and abs(monoFit.fittedWidth - 40.0'f32) < 0.01'f32
+  let spaced = fitTextToWidthCached("AB", 200.0'f32, 14.0'f32, 400'i32,
+                                    opEllipsis, 10.0'f32, dualMeas, 2.0'f32, true)
+  doAssert abs(spaced.fittedWidth - 22.0'f32) < 0.01'f32
+  let tightMono = fitTextToWidthCached("Ação", 30.0'f32, 14.0'f32, 400'i32,
+                                       opEllipsis, 10.0'f32, dualMeas, 0.0'f32, true)
+  doAssert tightMono.fittedText != "Ação" and tightMono.fittedWidth <= 30.5'f32
+
 proc runDirectCoverageWidgetsTail*() =
   testAnimationAndNotifier()
+  testMonoTextMetricsAndFitCache()

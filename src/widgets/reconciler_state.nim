@@ -59,88 +59,90 @@ proc syncRetainedState*(nodes: openArray[InteractiveNode]; retained: var Retaine
   ## Copies caret, text, checkbox, VirtualList scroll, and smooth hoverT back into retained store.
   ## Also advances retained implicit animations (incl. no-panel switchers
   ## and nkPanel animated-opacity entries) by explicit `dt` seconds.
-  var animKeys: seq[string] = @[]
-  for k, v in retained.pairs:
-    if v.animActive or (v.hasCtrlInit and v.ctrlPlaying): animKeys.add(k)
-  for k in animKeys:
-    var stA = retained[k]
-    stepAnimState(stA, dt)
-    stepRetainedController(stA, dt)
-    retained[k] = stA
+  ## Mutates table entries in place (no RetainedWidgetState copies per node).
+  for _, stA in retained.mpairs:
+    if stA.animActive or (stA.hasCtrlInit and stA.ctrlPlaying):
+      stepAnimState(stA, dt)
+      stepRetainedController(stA, dt)
   for n in nodes:
     if n.kind in {nkButton, nkTextInput, nkTextArea, nkViewport, nkTable, nkCheckbox, nkRadio, nkSelect, nkSlider, nkSwitch, nkDocument} and
        n.id in retained:
-      var st = retained[n.id]
-      st.textValue = n.text; st.hasTextInit = n.kind in {nkTextInput, nkTextArea}
-      st.caretRuneIdx = n.caretRuneIdx; st.selectionAnchor = n.selectionAnchor
-      st.scrollOffsetX = n.scrollOffsetX
-      st.scrollY = n.list.scrollY; st.selectedRow = n.list.selectedIndex; st.hoveredRow = n.list.hoveredIndex
-      if n.kind in {nkCheckbox, nkRadio, nkSwitch}: st.checked = n.form.checked; st.hasCheckedInit = true
-      elif n.kind in {nkSelect, nkSlider}:
-        st.selectedIndex = n.form.selectedIndex; st.sliderValue = n.form.sliderValue; st.hasFormInit = true
-        st.selectOpen = n.form.open
-        st.rangeLo = n.form.rangeMin; st.rangeHi = n.form.rangeMax
-        st.rangeLowActive = n.rangeLowActive
-        st.draggingSlider = n.form.draggingSlider ## AUDIT IMP-06
-      if n.kind == nkViewport:
-        ## AUDIT IMP-06: transient list drag/glide state.
-        st.draggingListScrollbar = n.list.draggingScrollbar
-        st.listGrabOffsetY = n.list.dragGrabOffsetY
-        st.listScrollTargetY = n.list.scrollTargetY
-        st.listScrollTargetX = n.list.scrollTargetX
-        st.listHasScrollTarget = n.list.hasScrollTarget
-        st.scrollX = n.list.scrollX
-        if n.list.isPageView:
-          st.pageIdx = n.list.pageIndex
-          st.hasPageCtrlInit = true
-      if n.kind == nkTable:
-        st.tableRows = n.tableState.rows
-        st.hasTableInit = true
-        st.scrollY = n.tableState.scrollY
-        st.selectedRow = n.tableState.selectedRow
-        st.hoveredRow = n.tableState.hoveredRow
-        st.sortCol = n.tableState.sortCol
-        st.sortDescending = n.tableState.sortDescending
-        st.draggingTableScrollbar = n.tableState.draggingScrollbar ## AUDIT IMP-06
-        st.tableGrabOffsetY = n.tableState.scrollbarGrabOffsetY
-      if n.kind in {nkTextArea, nkTextInput}:
-        ## AUDIT IMP-08: undo history for single-line inputs too.
-        st.taUndo = n.taState.undoStack
-        st.taRedo = n.taState.redoStack
-      if n.kind == nkTextArea:
-        st.scrollY = n.taState.scrollY
-        st.scrollOffsetX = n.taState.scrollX
-        st.taRevision = n.taState.textRevision
-        let textPtr = if n.text.len > 0: cast[uint64](n.text[0].addr) else: 0'u64
-        let cacheOk = n.taState.wrapCacheValid and
-          n.taState.wrapCacheTextBytes == int32(n.text.len) and
-          n.taState.wrapCacheTextPtr == textPtr and
-          n.taState.wrapCacheTextRevision == n.taState.textRevision
-        st.taWrapValid = cacheOk
-        if cacheOk:
-          st.taWrapLines = n.taState.wrapCacheLines
-          st.taWrapTextRevision = n.taState.wrapCacheTextRevision
-          st.taWrapWidth = n.taState.wrapCacheWidth
-          st.taWrapFontSize = n.taState.wrapCacheFontSize
-          st.taWrapFontWeight = n.taState.wrapCacheFontWeight
-          st.taWrapMono = n.taState.wrapCacheMono
-          st.taWrapWordWrap = n.taState.wrapCacheWordWrap
-        else:
-          st.taWrapLines = @[]
-      if n.kind == nkDocument:
-        st.scrollY = st.docHost.scrollY
-      let targetHov = if hoveredId == n.id and not n.disabled: 1.0'f32 else: 0.0'f32
-      let step = clamp(dt * 8.0'f32, 0.0'f32, 1.0'f32)
-      st.hoverT = st.hoverT + (targetHov - st.hoverT) * step
-      retained[n.id] = st
+      retained.withValue(n.id, st):
+        st.textValue = n.text; st.hasTextInit = n.kind in {nkTextInput, nkTextArea}
+        st.caretRuneIdx = n.caretRuneIdx; st.selectionAnchor = n.selectionAnchor
+        st.scrollOffsetX = n.scrollOffsetX
+        st.scrollY = n.list.scrollY; st.selectedRow = n.list.selectedIndex; st.hoveredRow = n.list.hoveredIndex
+        if n.kind in {nkCheckbox, nkRadio, nkSwitch}: st.checked = n.form.checked; st.hasCheckedInit = true
+        elif n.kind in {nkSelect, nkSlider}:
+          st.selectedIndex = n.form.selectedIndex; st.sliderValue = n.form.sliderValue; st.hasFormInit = true
+          st.selectOpen = n.form.open
+          st.rangeLo = n.form.rangeMin; st.rangeHi = n.form.rangeMax
+          st.rangeLowActive = n.rangeLowActive
+          st.draggingSlider = n.form.draggingSlider ## AUDIT IMP-06
+        if n.kind == nkViewport:
+          ## AUDIT IMP-06: transient list drag/glide state.
+          st.draggingListScrollbar = n.list.draggingScrollbar
+          st.listGrabOffsetY = n.list.dragGrabOffsetY
+          st.listScrollTargetY = n.list.scrollTargetY
+          st.listScrollTargetX = n.list.scrollTargetX
+          st.listHasScrollTarget = n.list.hasScrollTarget
+          st.scrollX = n.list.scrollX
+          if n.list.isPageView:
+            st.pageIdx = n.list.pageIndex
+            st.hasPageCtrlInit = true
+        if n.kind == nkTable:
+          st.tableRows = n.tableState.rows
+          st.hasTableInit = true
+          st.scrollY = n.tableState.scrollY
+          st.selectedRow = n.tableState.selectedRow
+          st.hoveredRow = n.tableState.hoveredRow
+          st.sortCol = n.tableState.sortCol
+          st.sortDescending = n.tableState.sortDescending
+          st.draggingTableScrollbar = n.tableState.draggingScrollbar ## AUDIT IMP-06
+          st.tableGrabOffsetY = n.tableState.scrollbarGrabOffsetY
+        if n.kind in {nkTextArea, nkTextInput}:
+          ## AUDIT IMP-08: undo history for single-line inputs too.
+          st.taUndo = n.taState.undoStack
+          st.taRedo = n.taState.redoStack
+        if n.kind == nkTextArea:
+          st.scrollY = n.taState.scrollY
+          st.scrollOffsetX = n.taState.scrollX
+          st.taRevision = n.taState.textRevision
+          let textPtr = if n.text.len > 0: cast[uint64](n.text[0].addr) else: 0'u64
+          let cacheOk = n.taState.wrapCacheValid and
+            n.taState.wrapCacheTextBytes == int32(n.text.len) and
+            n.taState.wrapCacheTextPtr == textPtr and
+            n.taState.wrapCacheTextRevision == n.taState.textRevision
+          st.taWrapValid = cacheOk
+          if cacheOk:
+            st.taWrapLines = n.taState.wrapCacheLines
+            st.taWrapTextRevision = n.taState.wrapCacheTextRevision
+            st.taWrapWidth = n.taState.wrapCacheWidth
+            st.taWrapFontSize = n.taState.wrapCacheFontSize
+            st.taWrapFontWeight = n.taState.wrapCacheFontWeight
+            st.taWrapMono = n.taState.wrapCacheMono
+            st.taWrapWordWrap = n.taState.wrapCacheWordWrap
+          else:
+            st.taWrapLines = @[]
+        if n.kind == nkDocument:
+          st.scrollY = st.docHost.scrollY
+        let targetHov = if hoveredId == n.id and not n.disabled: 1.0'f32 else: 0.0'f32
+        let step = clamp(dt * 8.0'f32, 0.0'f32, 1.0'f32)
+        st.hoverT = st.hoverT + (targetHov - st.hoverT) * step
 
-proc defaultWidgetTransitions*(): seq[TransitionSpec] =
-  ## AUDIT §6.1: declarative widgets get 160ms ease-out state transitions
-  ## (the reconciler previously populated none, so everything hard-snapped).
-  let spec = CubicBezier(x1: 0.0'f32, y1: 0.0'f32, x2: 0.58'f32, y2: 1.0'f32) ## ease-out
-  result = @[]
-  for p in [tpBackgroundColor, tpBorderColor, tpColor, tpOpacity, tpBorderRadius, tpBoxShadow, tpTransform]:
-    result.add(TransitionSpec(property: p, durationSec: 0.16'f32, delaySec: 0.0'f32, timing: spec))
+let defaultWidgetTransitionsSeq*: seq[TransitionSpec] = block:
+  let ease = CubicBezier(x1: 0.0'f32, y1: 0.0'f32, x2: 0.58'f32, y2: 1.0'f32)
+  var s: seq[TransitionSpec] = @[]
+  for p in [tpBackgroundColor, tpBorderColor, tpColor, tpOpacity,
+            tpBorderRadius, tpBoxShadow, tpTransform]:
+    s.add(TransitionSpec(property: p, durationSec: 0.16'f32,
+                         delaySec: 0.0'f32, timing: ease))
+  s
+
+proc defaultWidgetTransitions*(): seq[TransitionSpec] {.inline.} =
+  ## AUDIT §6.1: declarative widgets get 160ms ease-out state transitions.
+  ## Shared immutable table: no per-node allocation on rebuild.
+  defaultWidgetTransitionsSeq
 
 proc markTreeRetainedSeen*(w: Widget; path: string; ownerScope: string;
                            retained: var RetainedStateStore) =
@@ -151,10 +153,8 @@ proc markTreeRetainedSeen*(w: Widget; path: string; ownerScope: string;
   ## scaffold slots use `_top/_side/_body/_status`).
   let aid = if w.id.len > 0: w.id else: path
   if aid in retained:
-    var st = retained[aid]
-    if st.ownerScope == ownerScope:
-      st.seenInFrame = true
-      retained[aid] = st
+    retained.withValue(aid, st):
+      if st.ownerScope == ownerScope: st.seenInFrame = true
   if w.kind == wkBakedView:
     ## Baked-view children are keyed `host__node`; keep them while the host lives.
     let prefix = aid & "__"
@@ -162,10 +162,8 @@ proc markTreeRetainedSeen*(w: Widget; path: string; ownerScope: string;
     for k in retained.keys:
       if k.startsWith(prefix): bakedKeys.add(k)
     for k in bakedKeys:
-      var bakedState = retained[k]
-      if bakedState.ownerScope == ownerScope:
-        bakedState.seenInFrame = true
-        retained[k] = bakedState
+      retained.withValue(k, bakedState):
+        if bakedState.ownerScope == ownerScope: bakedState.seenInFrame = true
   if w.kind == wkScaffold:
     const SlotPaths = ["_top", "_side", "_body", "_status"]
     for i, ch in w.children:
@@ -227,7 +225,7 @@ proc emitPostChildChrome*(w: Widget; ln: LaidOutNode; theme: ThemeData;
     stE.ownerScope = ownerScope
     stE.expanded = expandedNow; stE.hasExpandedInitR = true; stE.seenInFrame = true
     retained[ln.autoId] = stE
-  if w.kind == wkTabBar:
+  if w.kind == wkTabBar and w.tabStyle == tgTabs:
     ## AUDIT §5.2: active underline under the selected tab (`:row` wrapper
     ## holds `:tab:<idx>` buttons, so resolve by id, never index ln.children).
     var selIdx = if w.hasTabSel: w.tabSel else: 0'i32

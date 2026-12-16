@@ -87,11 +87,13 @@ proc stepper*(id: string; stepTitles: seq[string]; currentStep = 0'i32;
 
 proc carousel*(id: string; pageIndex: int32; pages: seq[Widget];
                fixedW = -1.0'f32; fixedH = -1.0'f32): Widget =
+  ## Convenience alias for the horizontal/clamping `pageView` preset (wkPageView),
+  ## without the pageView border/background surface style.
   requireWidgetId(id, "carousel")
   var ch: seq[Widget] = @[]
   if pageIndex >= 0'i32 and int(pageIndex) < pages.len:
     ch = @[pages[int(pageIndex)]]
-  Widget(id: id, kind: wkCarousel, fixedW: fixedW, fixedH: fixedH,
+  Widget(id: id, kind: wkPageView, fixedW: fixedW, fixedH: fixedH,
          listItemCount: int32(pages.len), pages: pages,
          pageIndex: pageIndex, axis: axHorizontal, scrollPhys: spClamping,
          visible: true, children: ch)

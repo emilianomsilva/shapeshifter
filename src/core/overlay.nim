@@ -146,23 +146,27 @@ func isHitCandidate(n: InteractiveNode): bool {.inline.} =
 
 func isMotionClipVisible(screen: ScreenIR; animator: AnimatorState; input: UiInputState;
                          nodeIdx: int; px, py: float32; index: NodeIndex): bool =
-  var cid = screen.nodes[nodeIdx].parentClipId
+  var cIdx = clipNodeIndex(index, screen.nodes, nodeIdx)
+  if cIdx < 0 and screen.nodes[nodeIdx].parentClipId.len > 0: return false
   var steps = 0
-  while cid.len > 0 and steps <= screen.nodes.len:
-    let cIdx = findNodeIndex(index, cid)
-    if cIdx < 0: return false
+  while cIdx >= 0 and steps <= screen.nodes.len:
     let cm = resolveNodeMotion(animator, screen, cIdx, input, index)
     if not cm.visible or not rectContains(cm.rect, px, py): return false
-    cid = screen.nodes[cIdx].parentClipId
+    let nextIdx = clipNodeIndex(index, screen.nodes, cIdx)
+    if nextIdx < 0 and screen.nodes[cIdx].parentClipId.len > 0: return false
+    cIdx = nextIdx
     inc steps
-  result = cid.len == 0
+  result = cIdx < 0
+
+var overlayRootsScratch {.threadvar.}: seq[string]
 
 proc hitTestWithOverlaysIndexed(screen: ScreenIR; overlays: OverlayState;
                                 animator: AnimatorState; input: UiInputState;
                                 px, py: float32; index: NodeIndex): string =
-  var roots = newSeq[string](screen.nodes.len)
+  overlayRootsScratch.setLen(screen.nodes.len)
+  let roots = addr overlayRootsScratch
   for i in 0 .. screen.nodes.high:
-    roots[i] = rootOverlayForNode(index, screen.nodes, i)
+    roots[][i] = rootOverlayForNode(index, screen.nodes, i)
   ## Reverse Z-order hit-testing across active overlay layers first, blocking background behind modals.
   for oIdx in countdown(overlays.openIds.high, 0):
     let ovId = overlays.openIds[oIdx]
@@ -170,7 +174,7 @@ proc hitTestWithOverlaysIndexed(screen: ScreenIR; overlays: OverlayState;
     if ovNodeIdx < 0: continue
     for i in countdown(screen.nodes.high, 0):
       let n = screen.nodes[i]
-      if not isHitCandidate(n) or roots[i] != ovId:
+      if not isHitCandidate(n) or roots[][i] != ovId:
         continue
       if not isAncestorTreeVisible(index, screen.nodes, i): continue
       let rm = resolveNodeMotion(animator, screen, i, input, index)
@@ -183,7 +187,7 @@ proc hitTestWithOverlaysIndexed(screen: ScreenIR; overlays: OverlayState;
 
   for i in countdown(screen.nodes.high, 0):
     let n = screen.nodes[i]
-    if not isHitCandidate(n) or roots[i].len > 0:
+    if not isHitCandidate(n) or roots[][i].len > 0:
       continue
     if not isAncestorTreeVisible(index, screen.nodes, i): continue
     let rm = resolveNodeMotion(animator, screen, i, input, index)

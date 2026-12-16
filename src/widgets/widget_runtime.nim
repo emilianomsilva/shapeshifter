@@ -8,48 +8,69 @@
 ## events into retained-state mutations used by the next reconcile.
 
 import std/[math, strutils, tables]
-import contracts/[events, geometry, nodes, style]
+import contracts/[events, nodes, style]
 import core/interaction
-import ./[animation, document_widget, theme, widget_types]
+import ./[animation, catalog, document_widget, theme, widget_types]
 
-proc ensureSeen(retained: var RetainedStateStore; id, ownerScope: string): RetainedWidgetState =
-  if id in retained:
-    result = retained[id]
-  else:
-    result = RetainedWidgetState()
-  result.ownerScope = ownerScope
-  result.seenInFrame = true
+proc ensureSeenPtr(retained: var RetainedStateStore; id, ownerScope: string): ptr RetainedWidgetState {.inline.} =
+  if id notin retained:
+    retained[id] = RetainedWidgetState()
+  result = addr retained[id]
+  result[].ownerScope = ownerScope
+  result[].seenInFrame = true
 
-proc scaleStyle(st: var VisualStyle; textScale: float32; rtl: bool) =
+proc scaleStyle(st: var VisualStyle; textScale: float32; rtl: bool): bool {.inline.} =
   if textScale != 1.0'f32:
     if st.fontSize > 0.0'f32:
-      st.fontSize = max(1.0'f32, st.fontSize * textScale)
-      st.lineHeight = max(1.0'f32, st.lineHeight * textScale)
+      let fs = max(1.0'f32, st.fontSize * textScale)
+      if fs != st.fontSize:
+        st.fontSize = fs
+        result = true
+      let lh = max(1.0'f32, st.lineHeight * textScale)
+      if lh != st.lineHeight:
+        st.lineHeight = lh
+        result = true
   if rtl:
-    if st.textAlign == taLeft: st.textAlign = taRight
-    elif st.textAlign == taRight: st.textAlign = taLeft
+    if st.textAlign == taLeft:
+      st.textAlign = taRight; result = true
+    elif st.textAlign == taRight:
+      st.textAlign = taLeft; result = true
 
-proc applyTextScale(w: var Widget; textScale: float32; rtl: bool) =
-  scaleStyle(w.styleNormal, textScale, rtl)
-  scaleStyle(w.styleHover, textScale, rtl)
-  scaleStyle(w.styleActive, textScale, rtl)
-  scaleStyle(w.styleFocus, textScale, rtl)
+proc applyTextScale(w: var Widget; textScale: float32; rtl: bool): bool {.inline.} =
+  if textScale == 1.0'f32 and not rtl:
+    return false
+  result = scaleStyle(w.styleNormal, textScale, rtl)
+  result = scaleStyle(w.styleHover, textScale, rtl) or result
+  result = scaleStyle(w.styleActive, textScale, rtl) or result
+  result = scaleStyle(w.styleFocus, textScale, rtl) or result
   if textScale != 1.0'f32 and w.minFontSize > 0.0'f32:
-    w.minFontSize = max(1.0'f32, w.minFontSize * textScale)
+    let mfs = max(1.0'f32, w.minFontSize * textScale)
+    if mfs != w.minFontSize:
+      w.minFontSize = mfs; result = true
 
-proc countTabsOf(w: Widget; kind: WidgetKind): int =
-  let shortPre = if kind == wkSegmented: w.id & ":opt:" else: w.id & ":tab:"
+proc cloneWidgetTree(w: Widget): Widget =
+  result = w
+  if w.children.len > 0:
+    result.children = newSeq[Widget](w.children.len)
+    for i in 0 ..< w.children.len:
+      result.children[i] = cloneWidgetTree(w.children[i])
+
+proc tabPrefixOf(w: Widget): string {.inline.} =
+  if w.tabStyle == tgSegmented: ":opt:" else: ":tab:"
+
+proc countTabsOf(w: Widget): int =
+  let pre = w.id & tabPrefixOf(w)
   var n = 0
   proc walk(x: Widget) =
-    if x.id.startsWith(shortPre): inc n
+    if x.id.startsWith(pre): inc n
     for ch in x.children: walk(ch)
   walk(w)
   n
 
 proc restyleTabButtons(w: var Widget; containerId: string; selIdx: int32;
-                       kind: WidgetKind; theme: ThemeData) =
-  let baseVariant = if kind == wkNavigationRail: bvNav else: bvDefault
-  let pre = if kind == wkSegmented: containerId & ":opt:" else: containerId & ":tab:"
+                       style: TabGroupStyle; theme: ThemeData) =
+  let baseVariant = if style == tgNavRail: bvNav else: bvDefault
+  let pre = containerId & (if style == tgSegmented: ":opt:" else: ":tab:")
   var tabIdx = 0
   var total = 0
   proc countTabs(x: Widget) =
@@ -67,23 +88,11 @@ proc restyleTabButtons(w: var Widget; containerId: string; selIdx: int32;
       sf.borderColor = theme.accent
       x.styleFocus = sf
       x.variant = variant
-      if kind == wkSegmented and total > 0:
-        let r = theme.radiusMd
-        let tl = if tabIdx == 0: r else: 0.0'f32
-        let tr = if tabIdx == total - 1: r else: 0.0'f32
-        let radii = CornerRadii(topLeft: tl, topRight: tr, bottomRight: tr, bottomLeft: tl)
-        proc joinify(st: var VisualStyle; dropLeft: bool) =
-          st.hasRadii = true; st.radii = radii; st.radius = r
-          if dropLeft:
-            let bc = st.borderColor
-            st.hasEdgeBorders = true
-            st.edgeWidths = EdgeInsets(top: st.borderWidth, right: st.borderWidth,
-                                       bottom: st.borderWidth, left: 0.0'f32)
-            st.edgeColors = EdgeColors(top: bc, right: bc, bottom: bc, left: bc)
-        joinify(x.styleNormal, tabIdx > 0)
-        joinify(x.styleHover, tabIdx > 0)
-        joinify(x.styleActive, tabIdx > 0)
-        joinify(x.styleFocus, tabIdx > 0)
+      if style == tgSegmented and total > 0:
+        applyJoinedTabStyle(x.styleNormal, tabIdx, total, theme)
+        applyJoinedTabStyle(x.styleHover, tabIdx, total, theme)
+        applyJoinedTabStyle(x.styleActive, tabIdx, total, theme)
+        applyJoinedTabStyle(x.styleFocus, tabIdx, total, theme)
       inc tabIdx
     for i in 0 ..< x.children.len:
       var ch = x.children[i]
@@ -91,86 +100,140 @@ proc restyleTabButtons(w: var Widget; containerId: string; selIdx: int32;
       x.children[i] = ch
   walkButtons(w)
 
+proc prepareRetainedImpl(w: Widget; retained: var RetainedStateStore;
+                         ownerScope: string; theme: ThemeData;
+                         direction: LayoutDirection; textScale: float32;
+                         changed: var bool): Widget =
+  changed = false
+  var res = w
+  var local = false
+  let rtl = direction == ldRtl
+  case w.kind
+  of wkAnimatedBuilder:
+    if w.animBuilder != nil and w.id.len > 0:
+      let v = syncBuilderController(retained, ownerScope, w)
+      res.children = @[w.animBuilder(v)]
+      local = true
+  of wkExpansionTile:
+    if w.id.len > 0:
+      let st = ensureSeenPtr(retained, w.id, ownerScope)
+      if not st[].hasExpandedInitR:
+        st[].expanded = if w.hasExpandedInit: w.expandedInit else: false
+        st[].hasExpandedInitR = true
+      let expandedNow = st[].expanded
+      if res.expandedInit != expandedNow or not res.hasExpandedInit:
+        res.expandedInit = expandedNow
+        res.hasExpandedInit = true
+        local = true
+  of wkPageView:
+    let st = ensureSeenPtr(retained, w.id, ownerScope)
+    let total = if w.pages.len > 0: w.pages.len else: max(1, w.children.len)
+    if not st[].hasPageCtrlInit:
+      st[].pageIdx = clamp(w.pageIndex, 0'i32, int32(max(0, total - 1)))
+      st[].hasPageCtrlInit = true
+    st[].pageIdx = clamp(st[].pageIdx, 0'i32, int32(max(0, total - 1)))
+    if w.pages.len > 0:
+      res.children = @[w.pages[int(st[].pageIdx)]]
+      local = true
+  of wkTabBar:
+    let total = countTabsOf(w)
+    let st = ensureSeenPtr(retained, w.id, ownerScope)
+    if not st[].hasTabInit:
+      st[].tabIndex = if w.hasTabSel: w.tabSel else: 0'i32
+      st[].hasTabInit = true
+    st[].tabIndex = clamp(st[].tabIndex, 0'i32, int32(max(0, total - 1)))
+    res = cloneWidgetTree(w)
+    restyleTabButtons(res, w.id, st[].tabIndex, w.tabStyle, theme)
+    local = true
+  of wkTabView:
+    let total = if w.pages.len > 0: w.pages.len else: max(1, w.children.len)
+    let st = ensureSeenPtr(retained, w.id, ownerScope)
+    if not st[].hasTabInit:
+      st[].tabIndex = if w.hasTabSel: w.tabSel else: 0'i32
+      st[].hasTabInit = true
+    st[].tabIndex = clamp(st[].tabIndex, 0'i32, int32(max(0, total - 1)))
+    if w.pages.len > 0:
+      res.children = @[w.pages[int(st[].tabIndex)]]
+      local = true
+  of wkDialog, wkBottomSheet, wkPopupMenu, wkTooltip:
+    if w.id.len > 0:
+      let st = ensureSeenPtr(retained, w.id, ownerScope)
+      if not st[].hasOverlayInit:
+        st[].overlayOpenR = if w.hasOverlayOpen: w.overlayOpen else: w.kind != wkTooltip
+        st[].hasOverlayInit = true
+  of wkDocument:
+    if w.id.len > 0: adoptDocumentProps(retained, w.id, ownerScope, w)
+  of wkRow, wkColumn, wkStack, wkExpanded, wkFlexible, wkPadding, wkAlign, wkSizedBox, wkContainer,
+     wkScaffold, wkDivider, wkText, wkButton, wkTextInput, wkCheckbox, wkBakedView,
+     wkCustomViewport, wkScene2D, wkScene3D, wkTable, wkTextArea, wkRichText, wkRadio, wkSelect,
+     wkSlider, wkWrap, wkPositioned, wkConstrainedBox, wkAspectRatio, wkFittedBox,
+     wkFractionallySized, wkOverflowBox, wkIntrinsicWidth, wkIntrinsicHeight, wkOffstage,
+     wkBaseline, wkListView, wkGridView, wkSingleChildScroll, wkGestureDetector, wkAbsorbPointer,
+     wkIgnorePointer, wkMouseRegion, wkFocusScope, wkAnimatedContainer, wkAnimatedSwitcher,
+     wkNavigator, wkAppBar, wkSwitch, wkChip, wkProgress, wkListTile, wkCard, wkAvatar, wkBadge,
+     wkStepper, wkDatePicker, wkTimePicker, wkSelectableText, wkTextField, wkImage, wkSemantics,
+     wkSnapshot, wkIcon, wkTerminal:
+    discard
+  # Layout-direction mirroring for RTL scopes.
+  if rtl:
+    case w.kind
+    of wkAlign:
+      let ax = 1.0'f32 - clamp(w.alignX, 0.0'f32, 1.0'f32)
+      if ax != res.alignX: res.alignX = ax; local = true
+    of wkPositioned:
+      let newL = if w.posL >= 0.0'f32 and w.posR < 0.0'f32: -1.0'f32
+                 elif w.posR >= 0.0'f32 and w.posL < 0.0'f32: w.posR else: w.posR
+      let newR = if w.posL >= 0.0'f32 and w.posR < 0.0'f32: w.posL
+                 elif w.posR >= 0.0'f32 and w.posL < 0.0'f32: -1.0'f32 else: w.posL
+      if newL != res.posL or newR != res.posR:
+        res.posL = newL; res.posR = newR; local = true
+    of wkRow, wkColumn, wkStack, wkExpanded, wkFlexible, wkPadding, wkSizedBox, wkContainer,
+       wkScaffold, wkDivider, wkText, wkButton, wkTextInput, wkCheckbox, wkBakedView,
+       wkCustomViewport, wkScene2D, wkScene3D, wkTable, wkTextArea, wkRichText, wkRadio, wkSelect,
+       wkSlider, wkWrap, wkConstrainedBox, wkAspectRatio, wkFittedBox, wkFractionallySized,
+       wkOverflowBox, wkIntrinsicWidth, wkIntrinsicHeight, wkOffstage, wkBaseline, wkListView,
+       wkGridView, wkPageView, wkSingleChildScroll, wkGestureDetector, wkAbsorbPointer,
+       wkIgnorePointer, wkMouseRegion, wkFocusScope, wkAnimatedBuilder, wkAnimatedContainer,
+       wkAnimatedSwitcher, wkNavigator, wkDialog, wkBottomSheet, wkPopupMenu, wkTooltip, wkAppBar,
+       wkTabBar, wkTabView, wkSwitch, wkChip, wkProgress, wkListTile, wkCard, wkExpansionTile,
+       wkAvatar, wkBadge, wkStepper, wkDatePicker, wkTimePicker, wkSelectableText, wkTextField,
+       wkImage, wkSemantics, wkSnapshot, wkIcon, wkDocument, wkTerminal:
+      discard
+    if w.kind == wkRow or (w.kind == wkTabBar and w.tabStyle == tgSegmented):
+      if res.children.len > 1:
+        var rev = newSeqOfCap[Widget](res.children.len)
+        for i in countdown(res.children.high, 0): rev.add(res.children[i])
+        res.children = rev
+        local = true
+  if applyTextScale(res, textScale, rtl): local = true
+  # Recurse over res.children (which may be a freshly built/restyled tree).
+  if res.children.len > 0:
+    var newChildren: seq[Widget]
+    for i in 0 ..< res.children.len:
+      var chChanged = false
+      let pc = prepareRetainedImpl(res.children[i], retained, ownerScope, theme,
+                                   direction, textScale, chChanged)
+      if chChanged:
+        if newChildren.len == 0:
+          newChildren = newSeq[Widget](res.children.len)
+          for j in 0 ..< i: newChildren[j] = res.children[j]
+        newChildren[i] = pc
+        local = true
+      elif newChildren.len > 0:
+        newChildren[i] = pc
+    if newChildren.len > 0: res.children = newChildren
+  changed = local
+  if local: res else: w
+
 proc prepareRetainedWidgets*(w: Widget; retained: var RetainedStateStore;
                              ownerScope: string; theme: ThemeData;
                              direction: LayoutDirection; textScale: float32): Widget =
-  ## Resolves retained-owned widget props into a fresh copy before layout.
-  result = w
-  result.children = @[]
-  for c in w.children: result.children.add(c)
-  let rtl = direction == ldRtl
-  if w.kind == wkAnimatedBuilder:
-    if w.animBuilder != nil and w.id.len > 0:
-      let v = syncBuilderController(retained, ownerScope, w)
-      result.children = @[w.animBuilder(v)]
-  elif w.kind == wkExpansionTile:
-    if w.id.len > 0:
-      var st = ensureSeen(retained, w.id, ownerScope)
-      if not st.hasExpandedInitR:
-        st.expanded = if w.hasExpandedInit: w.expandedInit else: false
-        st.hasExpandedInitR = true
-      result.expandedInit = st.expanded
-      result.hasExpandedInit = true
-      retained[w.id] = st
-  elif w.kind in {wkPageView, wkCarousel}:
-    var st = ensureSeen(retained, w.id, ownerScope)
-    let total = if w.pages.len > 0: w.pages.len else: max(1, w.children.len)
-    if not st.hasPageCtrlInit:
-      st.pageIdx = clamp(w.pageIndex, 0'i32, int32(max(0, total - 1)))
-      st.hasPageCtrlInit = true
-    st.pageIdx = clamp(st.pageIdx, 0'i32, int32(max(0, total - 1)))
-    retained[w.id] = st
-    if w.pages.len > 0:
-      result.children = @[w.pages[int(st.pageIdx)]]
-  elif w.kind in {wkTabBar, wkNavigationBar, wkNavigationRail, wkSegmented}:
-    let total = countTabsOf(w, w.kind)
-    var st = ensureSeen(retained, w.id, ownerScope)
-    if not st.hasTabInit:
-      st.tabIndex = if w.hasTabSel: w.tabSel else: 0'i32
-      st.hasTabInit = true
-    st.tabIndex = clamp(st.tabIndex, 0'i32, int32(max(0, total - 1)))
-    retained[w.id] = st
-    restyleTabButtons(result, w.id, st.tabIndex, w.kind, theme)
-  elif w.kind == wkTabView:
-    let total = if w.pages.len > 0: w.pages.len else: max(1, w.children.len)
-    var st = ensureSeen(retained, w.id, ownerScope)
-    if not st.hasTabInit:
-      st.tabIndex = if w.hasTabSel: w.tabSel else: 0'i32
-      st.hasTabInit = true
-    st.tabIndex = clamp(st.tabIndex, 0'i32, int32(max(0, total - 1)))
-    retained[w.id] = st
-    if w.pages.len > 0:
-      result.children = @[w.pages[int(st.tabIndex)]]
-  elif w.kind in {wkDialog, wkBottomSheet, wkPopupMenu, wkTooltip}:
-    if w.id.len > 0:
-      var st = ensureSeen(retained, w.id, ownerScope)
-      if not st.hasOverlayInit:
-        st.overlayOpenR = if w.hasOverlayOpen: w.overlayOpen else: w.kind != wkTooltip
-        st.hasOverlayInit = true
-      retained[w.id] = st
-  elif w.kind == wkDocument:
-    ## Adopt document props before layout so retained layout can be reused.
-    if w.id.len > 0: adoptDocumentProps(retained, w.id, ownerScope, w)
-
-  # Layout-direction mirroring for RTL scopes.
-  if rtl:
-    if w.kind == wkAlign:
-      result.alignX = 1.0'f32 - clamp(w.alignX, 0.0'f32, 1.0'f32)
-    elif w.kind == wkPositioned:
-      if w.posL >= 0.0'f32 and w.posR < 0.0'f32:
-        result.posR = w.posL; result.posL = -1.0'f32
-      elif w.posR >= 0.0'f32 and w.posL < 0.0'f32:
-        result.posL = w.posR; result.posR = -1.0'f32
-      else:
-        result.posL = w.posR; result.posR = w.posL
-    if w.kind in {wkRow, wkSegmented}:
-      var rev: seq[Widget] = @[]
-      for i in countdown(result.children.high, 0): rev.add(result.children[i])
-      result.children = rev
-  applyTextScale(result, textScale, rtl)
-  for i in 0 ..< result.children.len:
-    result.children[i] = prepareRetainedWidgets(result.children[i], retained,
-                                                ownerScope, theme, direction, textScale)
+  ## Resolves retained-owned widget props before layout. Subtrees with no
+  ## retained/RTL/text-scale transformation are returned unchanged (zero
+  ## per-node children seq allocations on the common LTR scale=1 path).
+  var changed = false
+  result = prepareRetainedImpl(w, retained, ownerScope, theme, direction,
+                               textScale, changed)
 
 proc parseTabTarget(id: string): tuple[ok: bool, container: string, idx: int32] =
   for marker in [":tab:", ":opt:"]:
@@ -202,12 +265,10 @@ proc applyRetainedWidgetEvents*(nodes: openArray[InteractiveNode];
       if id.len > 0 and id.endsWith(":label") and id notin retained:
         let pref = id[0 ..< id.len - ":label".len]
         if pref in retained: id = pref
-      if id in retained:
-        var st = retained[id]
+      retained.withValue(id, st):
         st.overlayOpenR = ev.kind == evOverlayOpen
         st.hasOverlayInit = true
         st.seenInFrame = true
-        retained[id] = st
       continue
     if ev.kind != evClick: continue
     let idx = findNodeIndex(nodes, ev.targetId)
@@ -224,13 +285,14 @@ proc applyRetainedWidgetEvents*(nodes: openArray[InteractiveNode];
       elif cur.endsWith(":header"):
         tileId = cur[0 ..< cur.len - ":header".len]
       if tileId.len > 0 and tileId in retained:
-        var st = retained[tileId]
-        st.expanded = not st.expanded
-        st.hasExpandedInitR = true
-        st.seenInFrame = true
-        retained[tileId] = st
+        var expandedNow = false
+        retained.withValue(tileId, st):
+          st.expanded = not st.expanded
+          st.hasExpandedInitR = true
+          st.seenInFrame = true
+          expandedNow = st.expanded
         events.add(UiEvent(kind: evChange, targetId: tileId, rowIndex:
-          if st.expanded: 1'i32 else: 0'i32))
+          if expandedNow: 1'i32 else: 0'i32))
         toggled = true
         break
       let nIdx = findNodeIndex(nodes, cur)
@@ -242,10 +304,9 @@ proc applyRetainedWidgetEvents*(nodes: openArray[InteractiveNode];
     let target = parseTabTarget(ev.targetId)
     if target.ok and target.container.len > 0:
       if target.container in retained and findNodeIndex(nodes, target.container) >= 0:
-        var st = retained[target.container]
-        st.tabIndex = max(0'i32, target.idx)
-        st.hasTabInit = true
-        st.seenInFrame = true
-        retained[target.container] = st
+        retained.withValue(target.container, st):
+          st.tabIndex = max(0'i32, target.idx)
+          st.hasTabInit = true
+          st.seenInFrame = true
         events.add(UiEvent(kind: evChange, targetId: target.container,
                            rowIndex: target.idx))

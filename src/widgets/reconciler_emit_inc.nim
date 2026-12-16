@@ -4,7 +4,9 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
                         layoutRects: ptr Table[string, Rect];
                         focusGroup = ""; skipFocus = false; semExcluded = false) =
   if not ln.widget.visible: return
-  let w = ln.widget
+  ## Alias, not a copy: `let w = ln.widget` triggered Nim's `=dup`, which
+  ## deep-copies the whole child subtree for every emitted node (O(n^2)).
+  template w: untyped = ln.widget
   let curGroup = if w.focusGroup.len > 0: w.focusGroup else: focusGroup
   let curSkip = skipFocus or w.skipFocus
   let curExcl = semExcluded or w.semExcluded
@@ -68,7 +70,7 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
   let nKind =
     case w.kind
     of wkButton, wkChip, wkListTile: nkButton
-    of wkTextInput, wkSearchBar, wkSelectableText: nkTextInput
+    of wkTextInput, wkSelectableText: nkTextInput
     of wkCheckbox: nkCheckbox
     of wkTable: nkTable
     of wkTextArea: nkTextArea
@@ -77,23 +79,22 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
     of wkTerminal: nkTerminal
     of wkRadio: nkRadio
     of wkSelect: nkSelect
-    of wkSlider, wkRangeSlider: nkSlider
+    of wkSlider: nkSlider
     of wkSwitch: nkSwitch
     of wkIcon: nkIcon
-    of wkIconButton: nkButton
     of wkProgress: nkProgress
-    of wkVirtualList, wkCustomViewport, wkScene2D, wkScene3D,
-       wkListView, wkGridView, wkPageView, wkCarousel, wkSingleChildScroll: nkViewport
+    of wkCustomViewport, wkScene2D, wkScene3D,
+       wkListView, wkGridView, wkPageView, wkSingleChildScroll: nkViewport
     of wkContainer, wkStack, wkScaffold, wkDivider, wkText, wkRow, wkColumn, wkExpanded,
        wkFlexible, wkPadding, wkAlign, wkSizedBox, wkBakedView, wkWrap,
        wkPositioned, wkConstrainedBox, wkAspectRatio, wkFittedBox,
        wkFractionallySized, wkOverflowBox, wkIntrinsicWidth, wkIntrinsicHeight,
        wkOffstage, wkBaseline, wkGestureDetector, wkAbsorbPointer,
        wkIgnorePointer, wkMouseRegion, wkFocusScope, wkAnimatedBuilder,
-       wkAnimatedContainer, wkAnimatedOpacity, wkAnimatedSwitcher, wkNavigator,
+       wkAnimatedContainer, wkAnimatedSwitcher, wkNavigator,
        wkDialog, wkBottomSheet, wkPopupMenu, wkTooltip, wkAppBar,
-       wkNavigationBar, wkNavigationRail, wkTabBar, wkTabView,
-       wkCard, wkExpansionTile, wkAvatar, wkSegmented, wkBadge,
+       wkTabBar, wkTabView,
+       wkCard, wkExpansionTile, wkAvatar, wkBadge,
        wkStepper, wkDatePicker, wkTimePicker, wkImage, wkTextField,
        wkSemantics, wkSnapshot: nkPanel
   if nKind == nkPanel and w.kind in {wkExpanded, wkFlexible, wkPadding, wkAlign, wkSizedBox} and
@@ -126,9 +127,11 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
       wrappedText: w.wrapText,
       textVAlign: tvCenter, cursor: w.cursor, disabled: w.disabled, visible: true, baseVisible: true
     )
-    n.icon = resolvedIconSpec(w, stN.textColor)
+    if w.kind == wkIcon or w.kind == wkButton or w.iconSpec.kind != ikNone or
+       w.iconSpec.paths.len > 0:
+      n.icon = resolvedIconSpec(w, stN.textColor)
     n.fit = w.fit
-    if w.kind in {wkButton, wkIconButton} and w.iconPaths.len > 0: n.svgPaths = w.iconPaths
+    if w.kind == wkButton and w.iconPaths.len > 0: n.svgPaths = w.iconPaths
     if w.semLabel.len > 0: n.a11yLabel = w.semLabel
     n.a11yHint = w.semHint
     n.a11yValue = w.semValue
@@ -138,10 +141,7 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
     if w.imgId.len > 0: n.imageId = w.imgId
     if w.semRole.len > 0: n.a11yRole = w.semRole
     elif w.kind == wkImage: n.a11yRole = "image"
-    if w.kind == wkAnimatedOpacity:
-      n.styleNormal.opacity = touchAnimState(retained, ln.autoId, ownerScope,
-                                             w.progValue, w.animDuration)
-    elif w.kind == wkAnimatedContainer:
+    if w.kind == wkAnimatedContainer:
       let tgtW = if w.fixedW >= 0.0'f32: w.fixedW else: ln.rect.w
       let tgtH = if w.fixedH >= 0.0'f32: w.fixedH else: ln.rect.h
       let anim = touchAnimStateContainer(retained, ln.autoId, ownerScope,
@@ -159,16 +159,23 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
       n.form = FormControlSpec(progressValue: clamp(w.progValue, 0.0'f32, 1.0'f32),
                                indeterminate: w.progIndeterminate, circular: w.circular,
                                accentColor: if w.accentColor.a > 0'u8: w.accentColor else: theme.accent)
-    elif w.kind == wkRangeSlider:
-      let rMax = max(w.sliderMin + 0.0001'f32, w.sliderMax)
-      n.form = FormControlSpec(sliderMin: w.sliderMin,
-                               sliderMax: rMax,
-                               sliderStep: max(0.0'f32, w.sliderStep),
-                               sliderValue: clamp(w.sliderValue, w.sliderMin, rMax),
-                               rangeMin: clamp(w.rangeLo, w.sliderMin, rMax),
-                               rangeMax: clamp(w.rangeHi, w.sliderMin, rMax), isRange: true,
-                               accentColor: if w.accentColor.a > 0'u8: w.accentColor else: theme.accent)
-    elif w.kind in {wkListView, wkGridView, wkPageView, wkCarousel, wkSingleChildScroll}:
+    elif w.kind == wkSlider:
+      let sMin = w.sliderMin
+      let sMax = max(sMin + 0.0001'f32, w.sliderMax)
+      let acc = if w.accentColor.a > 0'u8: w.accentColor else: theme.accent
+      if w.isRange:
+        n.form = FormControlSpec(sliderMin: sMin, sliderMax: sMax,
+                                 sliderStep: max(0.0'f32, w.sliderStep),
+                                 sliderValue: clamp(w.sliderValue, sMin, sMax),
+                                 rangeMin: clamp(w.rangeLo, sMin, sMax),
+                                 rangeMax: clamp(w.rangeHi, sMin, sMax), isRange: true,
+                                 accentColor: acc)
+      else:
+        n.form = FormControlSpec(sliderMin: sMin, sliderMax: sMax,
+                                 sliderStep: max(0.0'f32, w.sliderStep),
+                                 sliderValue: clamp(w.sliderValue, sMin, sMax),
+                                 accentColor: acc)
+    elif w.kind in {wkListView, wkGridView, wkPageView, wkSingleChildScroll, wkDocument}:
       let vpRowH = max(16.0'f32, w.listRowHeight)
       n.viewport = ViewportSpec(rowHeight: vpRowH, rowPaddingX: 10.0'f32,
         rowHoverColor: theme.bgElevated, rowSelectedColor: theme.selectionColor,
@@ -181,7 +188,7 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
         ## page could never scroll (showcase report).
         let contentH = max(0.0'f32, laidContentBottom(ln) - ln.rect.y)
         vpCount = int32(ceil(contentH / vpRowH))
-      let isPage = w.kind in {wkPageView, wkCarousel}
+      let isPage = w.kind == wkPageView
       n.list = VirtualListState(itemCount: vpCount, selectedIndex: NoRow,
                                 hoveredIndex: NoRow,
                                 axisHorizontal: w.axis == axHorizontal or isPage,
@@ -191,17 +198,8 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
                                 physics: w.scrollPhys)
       if isPage and ln.autoId in retained:
         n.list.pageIndex = retained[ln.autoId].pageIdx
-    if w.kind == wkCheckbox:
+    elif w.kind == wkCheckbox:
       n.form = FormControlSpec(checked: w.checked, accentColor: if w.accentColor.a > 0'u8: w.accentColor else: theme.accent)
-    elif w.kind in {wkVirtualList, wkDocument}:
-      n.viewport = ViewportSpec(
-        rowHeight: max(16.0'f32, w.listRowHeight), rowPaddingX: 10.0'f32,
-        rowHoverColor: theme.bgElevated, rowSelectedColor: theme.selectionColor,
-        scrollbarThumbColor: if w.accentColor.a > 0'u8: w.accentColor else: theme.accent,
-        scrollbarTrackColor: theme.bgApp, scrollbarWidth: 8.0'f32, scrollbarRadius: 4.0'f32
-      )
-      n.list = VirtualListState(itemCount: max(0'i32, w.listItemCount), selectedIndex: NoRow,
-                                hoveredIndex: NoRow, physics: w.scrollPhys)
     elif w.kind == wkTable:
       n.table = w.tableSpec
       n.tableState = TableState(selectedRow: NoRow, hoveredRow: NoRow, sortCol: -1'i32)
@@ -228,15 +226,10 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
       if w.options.len > 0:
         n.text = w.options[int(selIdx)]
         n.displayText = n.text
-    elif w.kind == wkSlider:
-      let sMin = w.sliderMin
-      let sMax = max(sMin + 0.0001'f32, w.sliderMax)
-      n.form = FormControlSpec(sliderMin: sMin, sliderMax: sMax, sliderStep: max(0.0'f32, w.sliderStep),
-                               sliderValue: clamp(w.sliderValue, sMin, sMax),
-                               accentColor: if w.accentColor.a > 0'u8: w.accentColor else: theme.accent)
-    if w.kind in {wkButton, wkChip, wkTextInput, wkSelectableText, wkSearchBar, wkCheckbox, wkVirtualList, wkCustomViewport, wkScene2D, wkScene3D,
-                  wkTable, wkTextArea, wkRadio, wkSelect, wkSlider, wkRangeSlider, wkSwitch,
-                   wkListView, wkGridView, wkPageView, wkCarousel, wkSingleChildScroll}:
+    if w.kind in {wkButton, wkChip, wkTextInput, wkSelectableText, wkCheckbox,
+                  wkCustomViewport, wkScene2D, wkScene3D,
+                  wkTable, wkTextArea, wkRadio, wkSelect, wkSlider, wkSwitch,
+                  wkListView, wkGridView, wkPageView, wkSingleChildScroll}:
       reconcileTextAndCheckProps(n, ln.autoId, w.text, w.checked,
                                  (if w.kind == wkTable: w.tableSpec.initialRows else: @[]),
                                  ownerScope, retained, w.onMountHook, w.onUnmountHook)

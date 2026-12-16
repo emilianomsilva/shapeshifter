@@ -99,7 +99,7 @@ proc testPagePagingRetainedAndBounce() =
   reconcileAndLayout(carRoot(), 400.0'f32, 300.0'f32, r2, n2, input, evs, meas)
   doAssert findNodeIndex(n2, "c0") >= 0 and findNodeIndex(n2, "c1") < 0
   ## spBouncing overscroll survives rebuild and uses the unified 64px envelope.
-  let vl = Widget(id: "bvl", kind: wkVirtualList, fixedW: 200.0'f32, fixedH: 100.0'f32,
+  let vl = Widget(id: "bvl", kind: wkListView, fixedW: 200.0'f32, fixedH: 100.0'f32,
                   listItemCount: 50'i32, listRowHeight: 20.0'f32,
                   scrollPhys: spBouncing, visible: true)
   proc bvlRoot(): Widget = column(id = "bvlRootC", crossAlign = caaStart, children = @[vl])

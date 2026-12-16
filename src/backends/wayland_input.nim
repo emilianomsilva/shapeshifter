@@ -10,11 +10,19 @@ proc onPtrEnter*(data, pr: pointer; ser: uint32; surf: pointer; fx, fy: int32) {
   discard pr; discard surf
   let wp = cast[WaylandPlatform](data)
   wp.lastSerial = ser; wp.enterSerial = ser
+  ## A new enter is authoritative: drop any grab state a swallowed button
+  ## release left behind, and force the cursor shape to be re-sent with the
+  ## fresh serial (a stale shape would otherwise never be re-applied).
+  wp.mouseDown = false; wp.moveStarted = false; wp.resizing = false
+  wp.lastCursorShape = 0'u32
   wp.lastX = float32(fx) / 256.0'f32; wp.lastY = float32(fy) / 256.0'f32; wp.redrawn = true
 
 proc onPtrLeave*(data, pr: pointer; ser: uint32; surf: pointer) {.cdecl.} =
   discard pr; discard ser; discard surf
   let wp = cast[WaylandPlatform](data)
+  ## Leaving the surface must never leave the pointer stuck in a pressed or
+  ## compositor-grab state: the release may be delivered to another client.
+  wp.mouseDown = false; wp.moveStarted = false; wp.resizing = false
   wp.lastX = -1.0'f32; wp.lastY = -1.0'f32; wp.redrawn = true
 
 proc onPtrMotion*(data, pr: pointer; tm: uint32; fx, fy: int32) {.cdecl.} =
@@ -38,7 +46,12 @@ proc onPtrButton*(data, pr: pointer; ser, tm, btn, st: uint32) {.cdecl.} =
   wp.lastSerial = ser
   if st == 0'u32:
     wp.moveStarted = false; wp.resizing = false
-  if btn == 0x110'u32 and st == 1'u32 and not wp.resizing:
+  if btn == 0x110'u32 and st == 1'u32:
+    ## A compositor move/resize grab can swallow the button release. A fresh
+    ## left press is authoritative: re-synchronize instead of staying frozen
+    ## in resize mode (which used to ignore every later click).
+    wp.resizing = false
+    wp.moveStarted = false
     ## AUDIT Tier 3: press on a window edge starts compositor resize
     ## (the press is consumed, never delivered to widgets).
     let edges = wlEdgeAt(wp)
@@ -99,35 +112,51 @@ proc onKbdLeave*(data, k: pointer; s: uint32; surf: pointer) {.cdecl.} =
     wp.shiftHeld = false
     wp.ctrlHeld = false
 
+proc waylandSymAction*(sym: uint32; ctrlHeld, shiftHeld: bool): KeyAction =
+  ## Pure xkb keysym -> KeyAction mapping shared by key press, repeat and
+  ## tests. Keypad and ISO variants map exactly like the X11 backend
+  ## (KP_Enter, KP_Home/End/Left/Right/Up/Down/Delete, ISO_Left_Tab).
+  if ctrlHeld and sym <= 0xFF'u32:
+    result = shortcutAction(char(sym), shiftHeld)
+    if result != kaNone: return
+  result =
+    case sym
+    of 0xFF08'u32: kaBackspace                       # BackSpace
+    of 0xFFFF'u32, 0xFF9F'u32: kaDelete               # Delete, KP_Delete
+    of 0xFF51'u32, 0xFF96'u32: kaLeft                 # Left, KP_Left
+    of 0xFF53'u32, 0xFF98'u32: kaRight                # Right, KP_Right
+    of 0xFF52'u32, 0xFF97'u32: kaUp                   # Up, KP_Up
+    of 0xFF54'u32, 0xFF99'u32: kaDown                 # Down, KP_Down
+    of 0xFF50'u32, 0xFF95'u32: kaHome                 # Home, KP_Home
+    of 0xFF57'u32, 0xFF9C'u32: kaEnd                  # End, KP_End
+    of 0xFF0D'u32, 0xFF8D'u32: kaEnter                # Return, KP_Enter
+    of 0xFF09'u32, 0xFE20'u32: kaTab                  # Tab, ISO_Left_Tab
+    of 0xFF1B'u32: kaEscape
+    else: kaNone
+
+proc isModifierSym*(sym: uint32): bool =
+  ## Modifier/lock keysyms carry no text and no KeyAction. They are consumed
+  ## quietly instead of queueing empty key events.
+  (sym >= 0xFFE1'u32 and sym <= 0xFFEE'u32) or sym == 0xFF7F'u32 or
+    (sym >= 0xFE00'u32 and sym <= 0xFE0F'u32)
+
 proc buildWaylandKeyEvent*(wp: WaylandPlatform; key: uint32; ev: var TextInputEvent): bool =
-  ## Maps an xkb keycode to a TextInputEvent; false when consumed (F12 toggle).
+  ## Maps an xkb keycode to a TextInputEvent; false when consumed (F12 toggle
+  ## or a modifier-only key).
   ev = TextInputEvent(shiftDown: wp.shiftHeld, ctrlDown: wp.ctrlHeld)
   if wp.xkbState == nil: return true
   let sym = wp.libs.xkb.xkbKeySym(wp.xkbState, key + 8'u32)
   if sym == 0xFFC9'u32: wp.f12Pressed = true; wp.redrawn = true; return false
-  if wp.ctrlHeld and sym <= 0xFF'u32:
-    ev.keyAction = shortcutAction(char(sym), wp.shiftHeld)
-    if ev.keyAction != kaNone: return true
-  case sym
-  of 0xFF08'u32: ev.keyAction = kaBackspace
-  of 0xFFFF'u32: ev.keyAction = kaDelete
-  of 0xFF51'u32: ev.keyAction = kaLeft
-  of 0xFF53'u32: ev.keyAction = kaRight
-  of 0xFF52'u32: ev.keyAction = kaUp
-  of 0xFF54'u32: ev.keyAction = kaDown
-  of 0xFF50'u32: ev.keyAction = kaHome
-  of 0xFF57'u32: ev.keyAction = kaEnd
-  of 0xFF0D'u32: ev.keyAction = kaEnter
-  of 0xFF09'u32: ev.keyAction = kaTab
-  of 0xFF1B'u32: ev.keyAction = kaEscape
-  else:
-    var buf = newString(32)
-    let n = wp.libs.xkb.xkbKeyUtf8(wp.xkbState, key + 8'u32, buf.cstring, 31)
-    if n > 0:
-      var clean = ""
-      for bi in 0 ..< min(int(n), 31):
-        if uint8(buf[bi]) >= 32'u8 and uint8(buf[bi]) != 127'u8: clean.add(buf[bi])
-      ev.textInput = clean
+  ev.keyAction = waylandSymAction(sym, wp.ctrlHeld, wp.shiftHeld)
+  if ev.keyAction != kaNone: return true
+  if isModifierSym(sym): return false
+  var buf = newString(32)
+  let n = wp.libs.xkb.xkbKeyUtf8(wp.xkbState, key + 8'u32, buf.cstring, 31)
+  if n > 0:
+    var clean = ""
+    for bi in 0 ..< min(int(n), 31):
+      if uint8(buf[bi]) >= 32'u8 and uint8(buf[bi]) != 127'u8: clean.add(buf[bi])
+    ev.textInput = clean
   result = true
 
 proc repeatableKey(ev: TextInputEvent): bool =
@@ -168,6 +197,9 @@ proc onKbdRepeat*(data, k: pointer; r, d: int32) {.cdecl.} =
 proc onSeatCaps*(data, seat: pointer; caps: uint32) {.cdecl.} =
   let wp = cast[WaylandPlatform](data)
   if (caps and WlSeatCapPointer) != 0'u32 and wp.pointerObj == nil:
+    ## New pointer object: any serial from the previous one is stale.
+    wp.enterSerial = 0'u32
+    wp.lastCursorShape = 0'u32
     var args = [wlArgP(nil)]
     wp.pointerObj = wp.wlMarshal(seat, WlSeatGetPointer, wp.libs.wl.ifacePointer, wp.libs.wl.wlProxyVersion(seat), 0'u32, addr args[0])
     if wp.pointerObj != nil: discard wp.libs.wl.wlAddListener(wp.pointerObj, addr wp.ptrL, cast[pointer](wp))

@@ -132,7 +132,7 @@ proc leafTextInfo*(w: Widget; measure: TextMeasurer; store: I18nStore): LeafText
   result.padH = result.st.padding.left + result.st.padding.right
   result.padV = result.st.padding.top + result.st.padding.bottom
   result.tw = if result.txt.len > 0:
-    measure(result.txt, result.fs, result.st.fontWeight)
+    measure(result.txt, result.fs, result.st.fontWeight, result.st.monospace)
   else: 0.0'f32
   result.base = Size(w: result.tw + result.padH, h: result.lh + result.padV)
 
@@ -193,17 +193,23 @@ proc leafNaturalSize*(w: Widget; measure: TextMeasurer; store: I18nStore): Size 
      wkOverflowBox, wkIntrinsicWidth, wkIntrinsicHeight, wkOffstage,
      wkBaseline, wkSingleChildScroll, wkGestureDetector, wkAbsorbPointer,
      wkIgnorePointer, wkMouseRegion, wkFocusScope, wkAnimatedBuilder,
-     wkAnimatedContainer, wkAnimatedOpacity, wkAnimatedSwitcher, wkNavigator,
+     wkAnimatedContainer, wkAnimatedSwitcher, wkNavigator,
      wkDialog, wkBottomSheet, wkPopupMenu, wkTooltip, wkAppBar,
-     wkNavigationBar, wkNavigationRail, wkTabBar, wkTabView, wkListTile,
-     wkCard, wkExpansionTile, wkSegmented, wkStepper, wkSemantics, wkSnapshot:
+     wkTabBar, wkTabView, wkListTile,
+     wkCard, wkExpansionTile, wkStepper, wkSemantics, wkSnapshot:
     return Size()
   of wkDivider:
     result = Size(w: 120.0'f32, h: max(1.0'f32, w.fixedH))
-  of wkText, wkButton, wkSelectableText, wkCheckbox, wkRadio, wkSwitch,
+  of wkButton:
+    if w.iconOnly:
+      let s = max(48.0'f32, if w.iconSize > 0.0'f32: w.iconSize else: 24.0'f32)
+      result = Size(w: s, h: s)
+    else:
+      result = leafNaturalLabeled(w, leafTextInfo(w, measure, store))
+  of wkText, wkSelectableText, wkCheckbox, wkRadio, wkSwitch,
      wkChip, wkBadge:
     result = leafNaturalLabeled(w, leafTextInfo(w, measure, store))
-  of wkTextInput, wkTextField, wkSearchBar:
+  of wkTextInput, wkTextField:
     result = Size(w: if w.hasExplicitWidth(): w.fixedW else: 180.0'f32,
                   h: if w.hasExplicitHeight(): w.fixedH else: 34.0'f32)
   of wkSelect:
@@ -213,10 +219,8 @@ proc leafNaturalSize*(w: Widget; measure: TextMeasurer; store: I18nStore): Size 
     result = Size(w: max(120.0'f32, maxOpt + padH + 28.0'f32),
                   h: if w.hasExplicitHeight(): w.fixedH else: 34.0'f32)
   of wkSlider:
-    result = Size(w: if w.hasExplicitWidth(): w.fixedW else: 180.0'f32,
-                  h: if w.hasExplicitHeight(): w.fixedH else: 28.0'f32)
-  of wkRangeSlider:
-    result = Size(w: if w.hasExplicitWidth(): w.fixedW else: 200.0'f32,
+    result = Size(w: if w.hasExplicitWidth(): w.fixedW
+                    elif w.isRange: 200.0'f32 else: 180.0'f32,
                   h: if w.hasExplicitHeight(): w.fixedH else: 28.0'f32)
   of wkProgress:
     result = Size(w: 180.0'f32, h: if w.hasExplicitHeight(): w.fixedH else: 16.0'f32)
@@ -244,17 +248,11 @@ proc leafNaturalSize*(w: Widget; measure: TextMeasurer; store: I18nStore): Size 
       let contentH = docContentHeight(w, availW, measure)
       let natH = contentH + padV
       result = Size(w: nw, h: if natH > 0.0'f32: natH else: 120.0'f32)
-  of wkVirtualList:
-    let rh = max(16.0'f32, w.listRowHeight)
-    result = Size(w: 280.0'f32, h: float32(max(1'i32, w.listItemCount)) * rh)
-  of wkListView, wkGridView, wkPageView, wkCarousel:
+  of wkListView, wkGridView, wkPageView:
     let rh = max(16.0'f32, w.listRowHeight)
     result = Size(w: 320.0'f32, h: float32(max(1'i32, w.listItemCount)) * rh)
   of wkIcon:
     let s = if w.iconSize > 0.0'f32: w.iconSize else: 24.0'f32
-    result = Size(w: s, h: s)
-  of wkIconButton:
-    let s = max(48.0'f32, if w.iconSize > 0.0'f32: w.iconSize else: 24.0'f32)
     result = Size(w: s, h: s)
   of wkBakedView:
     result = Size(w: 300.0'f32, h: 200.0'f32)

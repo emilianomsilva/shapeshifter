@@ -26,7 +26,6 @@ type
     wkButton
     wkTextInput
     wkCheckbox
-    wkVirtualList
     wkBakedView       ## Embeds a pre-baked ScreenIR (*.ssir.json) inside widgets
     wkCustomViewport  ## Exposes resolved Rect for custom 2D/3D/CAD painters
     wkScene2D         ## First-class PixiJS-style 2D SceneGraph widget
@@ -59,7 +58,6 @@ type
     wkFocusScope      ## focus traversal group (Phase 4)
     wkAnimatedBuilder ## builder re-run per animation value (parity Phase 5)
     wkAnimatedContainer ## implicit style animation (Phase 5)
-    wkAnimatedOpacity ## implicit opacity animation (Phase 5)
     wkAnimatedSwitcher ## keyed child transition (Phase 5)
     wkNavigator       ## route-stack host (parity Phase 6)
     wkDialog          ## modal dialog surface (Phase 6)
@@ -67,8 +65,6 @@ type
     wkPopupMenu       ## anchored popup menu surface (Phase 6)
     wkTooltip         ## hover tooltip surface (Phase 6)
     wkAppBar          ## top application bar (parity Phase 7)
-    wkNavigationBar   ## bottom navigation bar (Phase 7)
-    wkNavigationRail  ## side navigation rail (Phase 7)
     wkTabBar          ## tab selector row (Phase 7)
     wkTabView         ## selected tab page host (Phase 7)
     wkSwitch          ## on/off switch (Phase 7)
@@ -78,12 +74,8 @@ type
     wkCard            ## elevated surface card (Phase 7)
     wkExpansionTile   ## expandable header+body (Phase 7)
     wkAvatar          ## circular image/initials avatar (Phase 7)
-    wkSearchBar       ## decorated search field (Phase 7)
-    wkSegmented       ## segmented button group (Phase 7)
-    wkRangeSlider     ## dual-thumb range slider (Phase 7)
     wkBadge           ## count badge overlay box (Phase 7)
     wkStepper         ## stepped flow container (Phase 7)
-    wkCarousel        ## paging carousel (Phase 7 P1)
     wkDatePicker      ## calendar date dialog (Phase 7 P1)
     wkTimePicker      ## time dialog (Phase 7 P1)
     wkSelectableText  ## copyable selectable text (parity Phase 8)
@@ -92,9 +84,14 @@ type
     wkSemantics       ## semantics boundary (parity Phase 11)
     wkSnapshot        ## loading/data/error snapshot host (parity Phase 9)
     wkIcon            ## resolved icon glyph/vector/image (ADR-013)
-    wkIconButton      ## icon-only button with required semantic label (ADR-013)
     wkDocument        ## Scrollable block-document view (core/document_view)
     wkTerminal        ## Embedded PTY terminal (ADR-011; host PTY ops injected by app)
+
+  TabGroupStyle* = enum
+    tgTabs      ## underline tab strip (tabBar)
+    tgNavBar    ## bottom navigation bar (navigationBar)
+    tgNavRail   ## vertical navigation rail (navigationRail)
+    tgSegmented ## joined segment buttons (segmented)
 
   ButtonVariant* = enum
     bvDefault
@@ -134,8 +131,8 @@ type
     variant*: ButtonVariant
     checked*: bool            ## wkCheckbox
     accentColor*: Color       ## wkCheckbox
-    listItemCount*: int32     ## wkVirtualList
-    listRowHeight*: float32   ## wkVirtualList
+    listItemCount*: int32     ## wkListView/wkGridView/wkPageView (and document/table rows)
+    listRowHeight*: float32   ## wkListView/wkGridView row/cell height
     bakedScreenId*: string    ## wkBakedView
     scene2d*: Scene2D         ## wkScene2D
     scene3d*: Scene3D         ## wkScene3D
@@ -152,6 +149,7 @@ type
     sliderMax*: float32       ## wkSlider
     sliderStep*: float32      ## wkSlider (0 = continuous)
     sliderValue*: float32     ## wkSlider initial value (prop)
+    isRange*: bool            ## wkSlider dual-thumb range mode (rangeSlider)
     options*: seq[string]     ## wkSelect popup options
     selectedIndex*: int32     ## wkSelect initial selection (prop)
     onEvent*: proc (ev: UiEvent) {.closure.} ## ADR-008 Nim sugar: any event for this id
@@ -184,28 +182,30 @@ type
     semExcluded*: bool        ## excludeSemantics: layout stays, a11y tree skips
     imgId*: string            ## wkImage baked asset id
     initialRoute*: string     ## wkNavigator initial route id
-    pages*: seq[Widget]       ## wkPageView/wkCarousel/wkTabView full page list
-    pageIndex*: int32         ## wkPageView/wkCarousel initial page prop
+    pages*: seq[Widget]       ## wkPageView/wkTabView full page list
+    pageIndex*: int32         ## wkPageView initial page prop
     animBuilder*: proc (v: float32): Widget {.closure.} ## wkAnimatedBuilder live builder
     ctrlValue*: float32       ## controller snapshot at construction
     ctrlElapsed*: float32
     ctrlPlaying*: bool
     ctrlCurve*: int32
-    hasTabSel*: bool          ## wkTabBar/TabView selected index present
+    hasTabSel*: bool          ## wkTabBar/wkTabView selected index present
     tabSel*: int32            ## selected tab index prop
+    tabStyle*: TabGroupStyle  ## wkTabBar visual/layout preset (tabs/navBar/navRail/segmented)
     expandedInit*: bool       ## wkExpansionTile initial expansion
     hasExpandedInit*: bool    ## expandedInit present flag
     progValue*: float32       ## wkProgress value 0..1
     progIndeterminate*: bool  ## wkProgress indeterminate mode
-    rangeLo*: float32         ## wkRangeSlider low thumb value
-    rangeHi*: float32         ## wkRangeSlider high thumb value
+    rangeLo*: float32         ## wkSlider range low thumb value
+    rangeHi*: float32         ## wkSlider range high thumb value
     circular*: bool           ## wkProgress circular arc mode
     snapKind*: int32          ## wkSnapshot: 0 loading, 1 data, 2 error
     skipFocus*: bool          ## focus traversal opt-out
     focusGroup*: string       ## wkFocusScope group id
     animDuration*: float32    ## implicit animation duration seconds (0 = instant)
-    iconSpec*: IconSpec       ## wkIcon/wkIconButton resolved icon (ADR-013)
-    iconSize*: float32        ## wkIcon rendered size px (0 = 24)
+    iconSpec*: IconSpec       ## wkIcon/wkButton icon payload (ADR-013)
+    iconSize*: float32        ## wkIcon rendered size px (0 = 24); wkButton icon-only size
+    iconOnly*: bool           ## wkButton icon-only square mode (iconButton)
     iconPaths*: seq[VectorPathOp] ## wkButton leading icon, normalized [0..1] paths (empty = no icon)
     onGesture*: proc (ev: UiEvent) {.closure.} ## wkGestureDetector any-gesture sugar
     onTap*: proc () {.closure.} ## wkGestureDetector tap sugar
@@ -265,7 +265,7 @@ type
     termHost*: TerminalHost   ## wkTerminal retained parser/grid/PTY host (ADR-011)
     hasDocInit*: bool         ## wkDocument host initialized from props
     # ---- Parity retained extensions (Phases 1-11) ----
-    pageIdx*: int32           ## wkPageView / wkCarousel current page
+    pageIdx*: int32           ## wkPageView current page
     tabIndex*: int32          ## wkTabBar/wkTabView selected index (-1 = none)
     expanded*: bool           ## wkExpansionTile expansion state
     hasPageCtrlInit*: bool    ## pageIdx initialized from widget prop
@@ -286,8 +286,8 @@ type
     ctrlPropDuration*: float32
     ctrlPropPlaying*: bool
     ctrlPropCurve*: int32
-    rangeLo*: float32         ## wkRangeSlider low thumb (retained across rebuilds)
-    rangeHi*: float32         ## wkRangeSlider high thumb
+    rangeLo*: float32         ## wkSlider range low thumb (retained across rebuilds)
+    rangeHi*: float32         ## wkSlider range high thumb
     animWFrom*, animWTo*: float32   ## wkAnimatedContainer size channels
     animHFrom*, animHTo*: float32
     animBgFrom*, animBgTo*: Color

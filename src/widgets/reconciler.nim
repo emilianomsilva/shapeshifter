@@ -25,11 +25,8 @@ proc reconcileAndLayout*(root: Widget; winW, winH: float32; retained: var Retain
   ## `scope` consumes theme override, textScale (font/line measurement + draw
   ## scale), direction (RTL row mirroring + text alignment) and is recorded on
   ## the prepared widget copy; window size is informational.
-  var keys: seq[string] = @[]
-  for k, v in retained.pairs:
-    if v.ownerScope == ownerScope: keys.add(k)
-  for k in keys:
-    var st = retained[k]; st.seenInFrame = false; retained[k] = st
+  for _, v in retained.mpairs:
+    if v.ownerScope == ownerScope: v.seenInFrame = false
   var effTheme = themeOf(scope, theme)
   let ts = max(0.0'f32, scope.textScale)
   if ts != 1.0'f32 and ts > 0.0'f32:
@@ -54,9 +51,10 @@ proc reconcileAndLayout*(root: Widget; winW, winH: float32; retained: var Retain
     fireUnmountFor(retained, k)
     retained.del(k)
 
-  let outIndex = buildNodeIndex(outNodes)
-  if inputState.focusedId.len > 0 and findNodeIndex(outIndex, inputState.focusedId) < 0:
-    events.add(UiEvent(kind: evBlur, targetId: inputState.focusedId, rowIndex: NoRow))
-    inputState.focusedId = ""
-  if inputState.activeId.len > 0 and findNodeIndex(outIndex, inputState.activeId) < 0: inputState.activeId = ""
-  if inputState.hoveredId.len > 0 and findNodeIndex(outIndex, inputState.hoveredId) < 0: inputState.hoveredId = ""
+  if inputState.focusedId.len > 0 or inputState.activeId.len > 0 or inputState.hoveredId.len > 0:
+    let outIndex = buildNodeIndex(outNodes)
+    if inputState.focusedId.len > 0 and findNodeIndex(outIndex, inputState.focusedId) < 0:
+      events.add(UiEvent(kind: evBlur, targetId: inputState.focusedId, rowIndex: NoRow))
+      inputState.focusedId = ""
+    if inputState.activeId.len > 0 and findNodeIndex(outIndex, inputState.activeId) < 0: inputState.activeId = ""
+    if inputState.hoveredId.len > 0 and findNodeIndex(outIndex, inputState.hoveredId) < 0: inputState.hoveredId = ""

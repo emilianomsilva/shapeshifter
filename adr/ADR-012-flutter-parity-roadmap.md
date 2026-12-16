@@ -60,11 +60,11 @@ surfaces reference baked assets by `imgId` only.
 | 0 | ADR/docs: this ADR + `docs/13` parity matrix |
 | 1 | Framework core: `InheritedScope`/MediaQuery-lite, mount/unmount lifecycle hooks, focus-scope tagging, `stateKey` helper |
 | 2 | Layout completion: intrinsic sizes, `wkConstrainedBox`/`wkAspectRatio`/`wkFractionallySized`/`wkOverflowBox`/`wkIntrinsicWidth`/`wkIntrinsicHeight`/`wkOffstage`/`wkBaseline`/`wkPositioned`/`wkFittedBox` |
-| 3 | Scroll views: `wkListView`/`wkGridView`/`wkPageView`/`wkCarousel`/`wkSingleChildScroll`, `ScrollPhysics`, `AxisKind`, geometry payloads |
+| 3 | Scroll views: `wkListView`/`wkGridView`/`wkPageView`/`wkSingleChildScroll` (with `virtualList`/`carousel` presets), `ScrollPhysics`, `AxisKind`, geometry payloads |
 | 4 | Gestures & pointer: `wkGestureDetector`/`wkAbsorbPointer`/`wkIgnorePointer`/`wkMouseRegion`/`wkFocusScope` over the `evTap`..`evPointerCancel` event kinds (ADR-008 router + closure sugar unchanged) |
-| 5 | Animation: `wkAnimatedBuilder`/`wkAnimatedContainer`/`wkAnimatedOpacity`/`wkAnimatedSwitcher`, retained anim fields, explicit-`dt` stepping |
+| 5 | Animation: `wkAnimatedBuilder`/`wkAnimatedContainer`/`wkAnimatedSwitcher` (with `animatedOpacity` preset), retained anim fields, explicit-`dt` stepping |
 | 6 | Navigation & overlays: `wkNavigator`/`wkDialog`/`wkBottomSheet`/`wkPopupMenu`/`wkTooltip` |
-| 7 | Material/desktop catalog: `wkAppBar`/`wkNavigationBar`/`wkNavigationRail`/`wkTabBar`/`wkTabView`/`wkSwitch`/`wkChip`/`wkProgress`/`wkListTile`/`wkCard`/`wkExpansionTile`/`wkAvatar`/`wkSearchBar`/`wkSegmented`/`wkRangeSlider`/`wkBadge`/`wkStepper`, date/time pickers, carousel bodies |
+| 7 | Material/desktop catalog: `wkAppBar`/`wkTabBar` (with `navigationBar`/`navigationRail`/`segmented` presets)/`wkTabView`/`wkSwitch`/`wkChip`/`wkProgress`/`wkListTile`/`wkCard`/`wkExpansionTile`/`wkAvatar`/`wkTextInput` (with `searchBar` preset)/`wkSlider` (with `rangeSlider` preset)/`wkBadge`/`wkStepper`, date/time pickers, `wkPageView` carousel preset |
 | 8 | Text & media: `wkSelectableText`/`wkTextField`/`wkImage` (BoxFit scaling applied at draw time) |
 | 9 | Snapshot states: `wkSnapshot` loading/data/error hosts |
 | 10 | Data-surface completion: grid/page/carousel behaviors and form-surface hardening |

@@ -4,12 +4,12 @@
 import std/[math, strutils, tables]
 import contracts/[draw_cmd, events, geometry, i18n_types, nodes, scene_types, style,
                   terminal_types, typography_types, widget_types]
-import core/[animator, draw_builder, frame_step, gesture_recognizers, icon_fallback, mesh3d_forms, overlay, scene3d]
+import core/[animator, art2d, draw_builder, frame_step, gesture_recognizers, icon_fallback, mesh3d_forms, overlay, scene3d]
 import backends/[font_config, font_stb, platform_native, render_backend, render_gl]
 import widgets/widgets
 when not defined(shapeshifterTiny):
   import shapeshifter_lucide_icons ## companion package (pkgs/): Lucide fallback vectors (excluded from tiny builds)
-import ./[bootstrap, icon_setup, native_popup_host, showcase_3d_ext]
+import ./[bootstrap, icon_setup, native_popup_host, showcase_3d_ext, showcase_canonical_ext]
 type
   ShowcaseApp = ref object
     screen: ScreenIR
@@ -141,6 +141,7 @@ proc runShowcaseApp() =
     animCtrl: initAnimationController(2.4'f32), anim3d: true, waveMesh: buildWaveTerrainMesh(18'i32, 0.25'f32))
   app.animator.reducedMotion = boot.appearance.reducedMotion
   registerAppIcons(app.screen)
+  for asset in generateBuiltInPixelAndAnimeAssets(3'i32): app.screen.images.add(asset) ## wkImage demo assets
   let plat = initNativePlatform(title = app.screen.title, width = 1100'i32, height = 760'i32,
                                 minW = 800'i32, minH = 560'i32, hidden = false)
   echo "[platform] ", plat.backendSummary, " caps=", plat.capabilities()

@@ -28,6 +28,7 @@ type
     resolved: seq[ResolvedNode]
     roots: seq[string]
     clipIdxs: seq[int]
+    trackIdx: seq[int]
 
 var drawFrameScratch {.threadvar.}: DrawFrame
 var drawOverlayScratch {.threadvar.}: seq[string]
@@ -42,14 +43,15 @@ proc emitSingleNode(screen: var ScreenIR; i: int; state: UiInputState;
   if not rm.visible:
     return
   frame.clipIdxs.setLen(0)
-  var cid = screen.nodes[i].parentClipId
+  var cIdx = clipNodeIndex(frame.index, screen.nodes, i)
+  if cIdx < 0 and screen.nodes[i].parentClipId.len > 0: return
   var hops = 0
-  while cid.len > 0 and hops <= screen.nodes.len:
-    let ancIdx = findNodeIndex(frame.index, cid)
-    if ancIdx < 0: return
-    if not frame.resolved[ancIdx].visible: return
-    frame.clipIdxs.add(ancIdx)
-    cid = screen.nodes[ancIdx].parentClipId
+  while cIdx >= 0 and hops <= screen.nodes.len:
+    if not frame.resolved[cIdx].visible: return
+    frame.clipIdxs.add(cIdx)
+    let nextIdx = clipNodeIndex(frame.index, screen.nodes, cIdx)
+    if nextIdx < 0 and screen.nodes[cIdx].parentClipId.len > 0: return
+    cIdx = nextIdx
     inc hops
   for ci in countdown(frame.clipIdxs.high, 0):
     cmds.add(DrawCmd(kind: cmdClipPush,
@@ -130,11 +132,12 @@ proc buildFrameDrawCmds*(screen: var ScreenIR; state: UiInputState;
                          docHosts: Table[string, DocViewHost] = initTable[string, DocViewHost](); termHosts: Table[string, TerminalHost] = initTable[string, TerminalHost]()) =
   ## Rebuilds painter's-order DrawCmds with transitions, @keyframes, transforms, and overlays.
   cmds.setLen(0); let frame = addr drawFrameScratch
-  frame[].index = buildNodeIndex(screen.nodes); frame[].resolved.setLen(screen.nodes.len)
-  frame[].roots.setLen(screen.nodes.len)
-  frame[].clipIdxs.setLen(0)
+  populateNodeIndex(frame[].index, screen.nodes)
+  frame[].resolved.setLen(screen.nodes.len); frame[].roots.setLen(screen.nodes.len)
+  frame[].trackIdx.setLen(screen.nodes.len); frame[].clipIdxs.setLen(0)
   for i in 0 .. screen.nodes.high:
-    frame[].resolved[i] = resolveNodeMotion(animator, screen, i, state, frame[].index)
+    frame[].trackIdx[i] = findMotionTrackIdx(animator, screen.nodes[i].id)
+    frame[].resolved[i] = resolveNodeMotionWithTracks(animator, screen, i, state, frame[].index, frame[].trackIdx)
     frame[].roots[i] = rootOverlayForNode(frame[].index, screen.nodes, i)
   for i in 0 .. screen.nodes.high:
     if frame[].roots[i].len == 0:

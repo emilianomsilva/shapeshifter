@@ -276,8 +276,9 @@ proc animatedBuilder*(id: string; controller: AnimationController;
 
 proc animatedOpacity*(id: string; child: Widget; opacity: float32;
                       duration = 0.25'f32): Widget =
+  ## Opacity-only alias of `animatedContainer` (same wkAnimatedContainer kind).
   requireWidgetId(id, "animatedOpacity")
-  Widget(id: id, kind: wkAnimatedOpacity, fixedW: -1.0'f32, fixedH: -1.0'f32,
+  Widget(id: id, kind: wkAnimatedContainer, fixedW: -1.0'f32, fixedH: -1.0'f32,
          progValue: clamp(opacity, 0.0'f32, 1.0'f32),
          animDuration: max(0.0'f32, duration), visible: true,
          children: @[child])

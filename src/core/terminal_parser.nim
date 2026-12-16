@@ -7,20 +7,28 @@ import contracts/[events, terminal_types]
 import ./terminal_grid
 import ./terminal_sgr
 
+var csiParamsScratch {.threadvar.}: seq[int32]
+
 proc parseCsiParams(buf: string): seq[int32] =
+  ## Allocation-free CSI parameter parse (reuses a per-thread buffer; callers
+  ## consume the result synchronously inside dispatchCsi).
+  csiParamsScratch.setLen(0)
   if buf.len == 0:
-    return @[]
-  for part in buf.split(';'):
-    if part.len == 0:
-      result.add(0'i32)
-    else:
+    return csiParamsScratch
+  var start = 0
+  for i in 0 .. buf.len:
+    if i == buf.len or buf[i] == ';':
       var v = 0
-      for ch in part:
+      var j = start
+      while j < i:
+        let ch = buf[j]
         if ch in Digits:
           v = v * 10 + (ord(ch) - ord('0'))
-          if v > 65535:
-            v = 65535
-      result.add(int32(v))
+          if v > 65535: v = 65535
+        inc j
+      csiParamsScratch.add(int32(v))
+      start = i + 1
+  csiParamsScratch
 
 proc paramOr(params: seq[int32]; idx: int; fallback: int32): int32 =
   if idx < params.len and params[idx] != 0'i32: params[idx] else: fallback
@@ -116,8 +124,12 @@ proc feedTerminalBytes*(host: TerminalHost; chunk: string) =
   ## including inside UTF-8 sequences and CSI/OSC sequences).
   if chunk.len == 0:
     return
-  var data = host.pendingUtf8 & chunk
-  host.pendingUtf8 = ""
+  var data: string
+  if host.pendingUtf8.len > 0:
+    data = host.pendingUtf8 & chunk
+    host.pendingUtf8 = ""
+  else:
+    data = chunk
   var i = 0
   while i < data.len:
     let b = uint8(data[i])

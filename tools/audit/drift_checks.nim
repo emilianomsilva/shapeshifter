@@ -12,20 +12,20 @@ const
   "nkPanel",
   "wkRow", "wkColumn", "wkStack", "wkExpanded", "wkFlexible",
   "wkPadding", "wkAlign", "wkSizedBox", "wkContainer", "wkScaffold", "wkDivider",
-  "wkText", "wkButton", "wkTextInput", "wkCheckbox", "wkVirtualList", "wkBakedView",
+  "wkText", "wkButton", "wkTextInput", "wkCheckbox", "wkBakedView",
   "wkCustomViewport", "wkScene2D", "wkScene3D", "wkTable", "wkTextArea", "wkRichText",
   "wkRadio", "wkSelect", "wkSlider", "wkWrap", "wkPositioned", "wkConstrainedBox",
   "wkAspectRatio", "wkFittedBox", "wkFractionallySized", "wkOverflowBox",
   "wkIntrinsicWidth", "wkIntrinsicHeight", "wkOffstage", "wkBaseline", "wkListView",
   "wkGridView", "wkPageView", "wkSingleChildScroll", "wkGestureDetector",
   "wkAbsorbPointer", "wkIgnorePointer", "wkMouseRegion", "wkFocusScope",
-  "wkAnimatedBuilder", "wkAnimatedContainer", "wkAnimatedOpacity", "wkAnimatedSwitcher",
+  "wkAnimatedBuilder", "wkAnimatedContainer", "wkAnimatedSwitcher",
   "wkNavigator", "wkDialog", "wkBottomSheet", "wkPopupMenu", "wkTooltip", "wkAppBar",
-  "wkNavigationBar", "wkNavigationRail", "wkTabBar", "wkTabView", "wkSwitch", "wkChip",
-  "wkProgress", "wkListTile", "wkCard", "wkExpansionTile", "wkAvatar", "wkSearchBar",
-  "wkSegmented", "wkRangeSlider", "wkBadge", "wkStepper", "wkCarousel", "wkDatePicker",
+  "wkTabBar", "wkTabView", "wkSwitch", "wkChip",
+  "wkProgress", "wkListTile", "wkCard", "wkExpansionTile", "wkAvatar",
+  "wkBadge", "wkStepper", "wkDatePicker",
   "wkTimePicker", "wkSelectableText", "wkTextField", "wkImage", "wkSemantics",
-  "wkSnapshot", "wkDocument"
+  "wkSnapshot", "wkIcon", "wkDocument", "wkTerminal"
   ]
   CoreForbiddenModules* = [
     "backends", "widgets", "app", "cli",

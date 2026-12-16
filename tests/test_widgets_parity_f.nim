@@ -1,4 +1,4 @@
-## Wave I (Icons) headless tests: fallback vector specs, wkIcon/wkIconButton
+## Wave I (Icons) headless tests: fallback vector specs, wkIcon/iconButton (wkButton iconOnly)
 ## reconciler+draw paths (vector/glyph/image), RTL mirroring, system-first
 ## resolvers, and the ADR-014 button icon slot via buttonWithIcon.
 

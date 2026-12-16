@@ -1,10 +1,21 @@
 #!/usr/bin/env -S nim r --verbosity:0
 ## Convenience launcher for the Shapeshifter AUDIT Showcase app.
-## Usage:
-##   ./scripts/showcase.nim            # build if needed and launch
+## Usage (any of these works):
+##   ./scripts/showcase.nim            # execute directly (Nim shebang)
+##   bash scripts/showcase.nim         # polyglot guard re-execs `nim r`
+##   nim r scripts/showcase.nim        # explicit Nim runner
 ##   ./scripts/showcase.nim --rebuild  # force release rebuild and launch
 ##   ./scripts/showcase.nim --tiny     # size-optimized tiny build (-d:shapeshifterTiny)
 ##   ./scripts/showcase.nim --build-only
+
+#[
+  exec nim r --verbosity:0 "$0" "$@"
+]#
+## Bash/sh polyglot guard: the block above re-execs the Nim interpreter when a
+## shell parses this file (bash treats `#[` as a comment, runs the exec line,
+## and never reaches `]#`; Nim sees the whole block as a comment). Without it,
+## `bash scripts/showcase.nim` spawned ImageMagick's `import` on the stdlib
+## import line and grabbed the pointer.
 
 import std/[monotimes, os, osproc, strutils, times]
 
@@ -94,10 +105,12 @@ proc main() =
     if nimExe.len == 0:
       stderr.writeLine("Error: 'nim' compiler not found in PATH.")
       quit(1)
-    var args = @["c", "-d:release", "-d:shapeshifterGui", "--opt:size"]
+    var args = @["c", "-d:release", "-d:shapeshifterGui", "--opt:speed"]
     if hostOS == "macosx":
       args.add(["--passL:-Wl,-dead_strip", "--passL:-s"])
     else:
+      # GCC LTO false positives on Nim's generated seq growth code.
+      args.add(["--passC:-Wno-stringop-overflow"])
       # GNU ld (Linux/BSD, and MinGW GCC on Windows) supports section GC.
       args.add(["--passC:-ffunction-sections", "--passC:-fdata-sections",
                 "--passL:-Wl,--gc-sections", "--passL:-s"])

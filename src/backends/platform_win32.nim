@@ -29,7 +29,11 @@ when defined(windows):
   proc winCursorFor(p: Win32Platform; kind: CursorKind): HCURSOR =
     ## ADR-015 full cursor set; IDC_* shapes are shared system cursors.
     case kind
-    of ckDefault: p.curArrow
+    of ckDefault:
+      ## The arrow must always be available: fall back to the system arrow
+      ## if the cached handle is missing.
+      if p.curArrow != nil: p.curArrow
+      else: winLoadCursorW(nil, cast[pointer](32512)) ## IDC_ARROW
     of ckPointer: p.curHand
     of ckText: p.curIbeam
     of ckResizeEW: winLoadCursorW(nil, cast[pointer](32644)) ## IDC_SIZEWE
@@ -86,8 +90,11 @@ when defined(windows):
       wpRef.redrawn = true; return 0
     of WmSetCursor:
       if (lp and 0xFFFF'i64) == 1'i64:
-        discard winSetCursor(winCursorFor(wpRef, wpRef.curKind))
-        return 1
+        let cur = winCursorFor(wpRef, wpRef.curKind)
+        if cur != nil:
+          discard winSetCursor(cur)
+          return 1
+        return winDefWindowProcW(hwnd, msg, wp, lp) ## class arrow fallback
       return winDefWindowProcW(hwnd, msg, wp, lp)
     of WmMouseWheel:
       wpRef.pendWheel += float32(winSignedWord(wp shr 16)) / 120.0'f32
@@ -311,8 +318,10 @@ when defined(windows):
   proc syncCursor*(p: Win32Platform; hoveredId: string; nodes: openArray[InteractiveNode]) =
     let want = hoveredCursor(hoveredId, nodes, p.lastHoverIdx)
     if want != p.curKind:
-      p.curKind = want
-      discard winSetCursor(winCursorFor(p, want))
+      let cur = winCursorFor(p, want)
+      if cur != nil:
+        p.curKind = want
+        discard winSetCursor(cur)
 
   proc popF12Pressed*(p: Win32Platform): bool = (result = p.f12Pressed; p.f12Pressed = false)
   proc popDroppedFiles*(p: Win32Platform): seq[DropFileEvent] = (result = p.pendingDrops; p.pendingDrops.setLen(0))

@@ -9,19 +9,14 @@ const
   DefaultScrollbackLines* = 10000'i32
   DefaultTerminalCols* = 80'i32
   DefaultTerminalRows* = 24'i32
-
 proc blankCell*(): TerminalCell = TerminalCell(text: "", fg: Color(), bg: Color())
-
 proc blankRow*(cols: int32): seq[TerminalCell] =
+  ## NewSeq default-initializes every cell to blankCell()'s zero fields.
   result = newSeq[TerminalCell](max(0, cols.int))
-  for i in 0 ..< result.len:
-    result[i] = blankCell()
-
 proc blankGrid*(cols, rows: int32): seq[seq[TerminalCell]] =
   result = newSeq[seq[TerminalCell]](max(0, rows.int))
   for i in 0 ..< result.len:
     result[i] = blankRow(cols)
-
 proc newTerminalHost*(cols, rows: int32; maxScrollbackLines = DefaultScrollbackLines): TerminalHost =
   ## Fresh host with a blank screen; sizes clamp to at least 1x1.
   let c = max(1'i32, cols)
@@ -31,23 +26,19 @@ proc newTerminalHost*(cols, rows: int32; maxScrollbackLines = DefaultScrollbackL
     scrollback: @[], cursorVisible: true, blinkOn: true, autowrap: true,
     scrollBottom: r - 1'i32, maxScrollbackLines: max(0'i32, maxScrollbackLines), alive: true
   )
-
 proc clampCursor*(host: TerminalHost) =
   host.cursorX = clamp(host.cursorX, 0'i32, max(0'i32, host.cols - 1'i32))
   host.cursorY = clamp(host.cursorY, 0'i32, max(0'i32, host.rows - 1'i32))
-
 proc trimScrollback(host: TerminalHost) =
   if int32(host.scrollback.len) > host.maxScrollbackLines:
     let excess = int32(host.scrollback.len) - host.maxScrollbackLines
     for _ in 0 ..< excess.int:
       host.scrollback.delete(0)
-
 proc pushScrollbackLine(host: TerminalHost; line: seq[TerminalCell]) =
   if host.maxScrollbackLines <= 0'i32:
     return
   host.scrollback.add(line)
   host.trimScrollback()
-
 proc scrollUpRegion*(host: TerminalHost; count: int32; top, bottom: int32) =
   ## Scroll region content up; lines leaving the top spill to scrollback
   ## only for a full-screen region (top == 0), matching real terminals.
@@ -61,7 +52,6 @@ proc scrollUpRegion*(host: TerminalHost; count: int32; top, bottom: int32) =
     for y in top ..< bottom:
       host.screen[y.int] = host.screen[y.int + 1]
     host.screen[bottom.int] = blankRow(host.cols)
-
 proc scrollDownRegion*(host: TerminalHost; count: int32; top, bottom: int32) =
   let n = max(0'i32, count)
   if n == 0 or top < 0'i32 or bottom < top or bottom >= host.rows:
@@ -70,7 +60,6 @@ proc scrollDownRegion*(host: TerminalHost; count: int32; top, bottom: int32) =
     for y in countdown(bottom, top + 1'i32):
       host.screen[y.int] = host.screen[y.int - 1]
     host.screen[top.int] = blankRow(host.cols)
-
 proc lineFeed*(host: TerminalHost) =
   ## LF/IND: move down, scrolling the region at its bottom edge.
   host.wrapPending = false
@@ -78,7 +67,6 @@ proc lineFeed*(host: TerminalHost) =
     host.scrollUpRegion(1'i32, host.scrollTop, host.scrollBottom)
   elif host.cursorY < host.rows - 1'i32:
     inc host.cursorY
-
 proc reverseIndex*(host: TerminalHost) =
   ## RI (ESC M): move up, scrolling the region down at its top edge.
   host.wrapPending = false
@@ -86,7 +74,6 @@ proc reverseIndex*(host: TerminalHost) =
     host.scrollDownRegion(1'i32, host.scrollTop, host.scrollBottom)
   elif host.cursorY > 0'i32:
     dec host.cursorY
-
 proc carriageReturn*(host: TerminalHost) =
   host.cursorX = 0'i32
   host.wrapPending = false
@@ -196,6 +183,20 @@ proc styleCell(host: TerminalHost; text: string; cont: bool): TerminalCell =
                underline: host.curUnderline, strike: host.curStrike,
                reverse: host.curReverse, cont: cont)
 
+var asciiCellText {.threadvar.}: array[128, string]
+var asciiCellReady {.threadvar.}: bool
+
+proc runeCellText(r: Rune): string {.inline.} =
+  ## ASCII cells reuse immutable one-char strings (Nim string assignment is
+  ## copy-on-write on append), avoiding one heap allocation per printed byte.
+  let cp = int32(r)
+  if cp >= 0'i32 and cp < 128'i32:
+    if not asciiCellReady:
+      for i in 0 .. 127: asciiCellText[i] = $char(i)
+      asciiCellReady = true
+    return asciiCellText[int(cp)]
+  $r
+
 proc putRune*(host: TerminalHost; r: Rune; width: int32) =
   ## Place one decoded rune at the cursor with current attrs (parser entry).
   if width == 0'i32:
@@ -222,7 +223,7 @@ proc putRune*(host: TerminalHost; r: Rune; width: int32) =
       return
   let y = host.cursorY.int
   let x = host.cursorX.int
-  host.screen[y][x] = host.styleCell($r, false)
+  host.screen[y][x] = host.styleCell(runeCellText(r), false)
   if width == 2'i32 and x + 1 < host.screen[y].len:
     host.screen[y][x + 1] = host.styleCell("", true)
   if host.cursorX >= host.cols - 1'i32:

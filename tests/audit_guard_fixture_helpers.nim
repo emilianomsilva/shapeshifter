@@ -35,7 +35,7 @@ proc fixtureWidgetKinds(): seq[string] =
   result = @[]
   for v in CoreEnumVariants:
     if v.startsWith("wk"): result.add(v)
-  for extra in ["wkIcon", "wkIconButton"]:
+  for extra in ["wkIcon"]:
     if extra notin result: result.add(extra)
 
 proc writeWidgetTypes(root: string; kinds: seq[string]) =

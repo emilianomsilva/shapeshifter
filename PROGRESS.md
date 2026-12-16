@@ -2,60 +2,45 @@
 
 - **Project**: `shapeshifter` (Nim 2.x only per ADR-007; package `v0.5.3`, post-v0.5.1 AUDIT closeout complete)
 - **Last Updated**: 2026-12-16
-- **Last Verified Nim Version**: Nim 2.4.2 + 2.4.4 (Linux x86_64, strict `nim.cfg`, 0 warnings/errors; CI pins 2.4.4, package floor >= 2.4.2)
-- **Closure status** (`AUDIT.md` §9): 92 findings = **84 CLOSED / 8 SCOPED-DOCUMENTED / 0 OPEN** (scoped: WF-20, CL-04, BE-07, BE-09, WM-01, TA-07, CI-04, CI-09; hardware-only sign-off remains owner-accepted unverified per ADR-007 D2 and `docs/HARDWARE_VERIFICATION.md`).
+- **Last Verified Nim Version**: Nim 2.4.2 + 2.4.4 (Linux x86_64, strict `nim.cfg`, 0 warnings/errors)
+- **Closure status** (`AUDIT.md` §9): 92 findings = **84 CLOSED / 8 SCOPED-DOCUMENTED / 0 OPEN** (historical closure matrix; widget consolidation below is a new 2026-12-16 change set).
+- **Working tree**: uncommitted changes by explicit owner request (commit only when the owner asks).
 
-## Current Phase: Embedded Terminal (ADR-019) landed; CI green-up in flight
+## Current Phase: Widget Catalog Consolidation, Naming Standardization & Runtime Speed (2026-12-16)
 
-Embedded PTY terminal (T0–T4): CI fixes (stdin choosenim pin honoured, Nim 2.4.4 ObservableStores cleanups, libsdl2 runtime in gate job, wasm `-lsetjmp` probe); T1 pure VT grid/parser + `test_terminal_v1` conformance (19/19); T2 POSIX forkpty backend (`backends/pty_posix.nim`) + live round-trip test; T3 `wkTerminal` widget (lazy spawn, poll/feed, keys, selection, wheel, blink) + `draw_terminal` hosts plumbing; T4 hybrid demo wiring (Terminal toggle button + panel, Vault-style cwd default process dir). Follow-up: Windows ConPTY backend (`backends/pty_win32.nim`, dynamic kernel32 lookup, graceful unavailable pre-1809) wired via `platform_native.makeTerminalOps`; terminal cell geometry now measures the monospace face (`mono = true`) fixing character spacing in the showcase. HTML baking remains a later follow-up. Lucide companion package `pkgs/shapeshifter-lucide-icons` (60 icons, ISC/MIT with `LICENSE` in repo, pure-Nim importer tool, `fallbackIconProvider` hook in `core/icon_fallback`) replaces the geometric fallback vectors when `initLucideIcons()` is called; selection is swappable by re-running the importer. Release `v0.5.3` includes the 2.4.4 compile fixes the published `v0.5.2` lacked (registry users on Nim 2.4.4 could not build v0.5.2).
+Cleanup of duplicate widgets and naming confusion, with all existing constructor names kept as thin presets and all canonical `WidgetKind`s reduced **84 → 75**:
 
-All post-v0.5.1 AUDIT lanes are merged on local `main` (local-only commits, no remote pushes; `v0.5.1` tag/history intact). Every finding is closed or scoped/documented with evidence in `AUDIT.md` §9; the release handoff is complete, with only optional P2/hardware-sign-off work remaining.
+- **Merged duplicate kinds**: `wkTextInput` ← `searchBar`; `wkSlider` ← `rangeSlider` (`isRange`); `wkListView` ← `virtualList`; `wkPageView` ← `carousel`; `wkButton` ← `iconButton`/`fallbackIconButton` (`iconOnly`, 48px square, required semantic label); `wkTabBar` ← `navigationBar`/`navigationRail`/`segmented` (`TabGroupStyle`: `tgTabs`/`tgNavBar`/`tgNavRail`/`tgSegmented`); `wkAnimatedContainer` ← `animatedOpacity`.
+- **Shared implementations**: one `makeTabGroup`/`restyleTabButtons` path for all tab/navigation/segmented strips, one joined-segment style helper, one `setAllStatePadding`/`setAllStateRadius` helper, one slider/range slider style and draw/event path, unified viewport emission for list/grid/page/scroll/document, conditional icon resolution, and static shared default transitions.
+- **Correctness fixes**: `leafTextInfo` measures with `style.monospace`; `fitTextToWidthCached` keys on `mono` + `letterSpacing` and reports spacing-aware `fittedWidth`; `fitTextToWidth`/`fitEllipsis` accept mono; table cell fitting forwards `letterSpacing`; terminal cell width already uses `mono = true` (previous fix); `blankRow` zero-init and ASCII cell string reuse for VT throughput.
+- **Speed work**: retained-state mutations are in-place (`withValue`/pointer; no full `RetainedWidgetState` copies in `syncRetainedState`, prop reconciliation and event handling); `prepareRetainedWidgets` uses a changed-flag recursive pass so unchanged subtrees allocate no children sequences; `NodeIndex` precomputes integer parent/clip links reused by frame draw/overlay/a11y/virtual-list walks; `DrawFrame` reuses index storage and a precomputed motion-track map; `resolveNodeMotion` uses integer ancestor links and optional track map; duplicate transform transition lookup removed; CSI parsing uses a reusable thread-local scratch buffer; `populateNodeIndex` reuses table/seq storage.
+- **Docs & catalog**: 75 canonical kinds with constructor aliases documented in `docs/WIDGET_QUICKREF.md`, `docs/13_FLUTTER_STYLE_WIDGET_SPEC.md`, `spec/widgets_catalog.json`, and the new full widget catalog in `llms.txt`; stale widget references updated in `README.md`, `AGENTS.md`, `AUDIT.md`, `adr/ADR-012-flutter-parity-roadmap.md`; audit fixture/fallback lists synced.
+- **Regression tests**: `test_direct_coverage_widgets` asserts canonical kinds/flags for every merged alias (`searchBar`, `rangeSlider`, `carousel`, `iconButton`, `navigationBar`/`navigationRail`/`segmented`, `animatedOpacity`) and adds `testMonoTextMetricsAndFitCache` (dual proportional/mono measurer, fit cache keys and spacing width).
+- **Showcase coverage (2026-12-16)**: the AUDIT showcase now exercises every consolidated host in canonical form side by side with its preset (`textInput`/`searchBar`, `slider`/`rangeSlider`, `listView`/`virtualList`, `pageView`/`carousel`, icon-only buttons, all four `wkTabBar` styles, both animation hosts) plus previously uncovered parity kinds (layout boxes, `tabView`, `navigator`, absorb/ignore pointer, merged/excluded semantics, `wkImage`, `customViewport`, string snapshots) via `src/app/showcase_canonical_ext.nim`.
+- **Input/cursor robustness (2026-12-16)**: Wayland pointer state now recovers from swallowed compositor-grab releases (reset on enter/leave/fresh press), the cursor shape is re-sent with the fresh enter serial, keypad/ISO keysyms (`KP_Enter`, `KP_Home/End/Left/Right/Up/Down/Delete`, `ISO_Left_Tab`) map exactly like X11, modifier-only keys no longer queue empty events, and Win32/SDL cursor setters never apply a nil cursor. Regression coverage: `test_native_os_p11` (`hoveredCursor` arrow fallback + `waylandSymAction`).
+- **Perf diagnosis (2026-12-16)**: no memory leak (RSS ~299 MB and occupied heap ~126 MB flat over 300+ frames / 65 s). The AUDIT showcase ran ~117 ms/frame (~8.5 FPS, one saturated core) because every frame rebuilds/reconciles the whole tree; gprof shows Nim's `=dup` on `seq[Widget]` deep-copies subtrees on every by-value `Widget` pass. Applied: `reconciler_emit_inc` aliases `ln.widget` via template (no copy) and `scripts/showcase.nim` builds `--opt:speed` (~94 ms/frame). Remaining options pending owner decision: broader `lent`/`sink` Widget params (views is unavailable in Nim 2.4.4) or an incremental frame loop.
+- **Showcase launcher (2026-12-16)**: `scripts/showcase.nim` is now a bash/sh polyglot: a shell invocation re-execs `nim r` instead of parsing Nim as shell (which spawned ImageMagick's `import` on the import line and grabbed the pointer). `bash scripts/showcase.nim`, `./scripts/showcase.nim` and `nim r scripts/showcase.nim` all launch.
 
-## Completed Milestones (post-v0.5.1)
+## Previous Milestones (continued)
 
-- **Audit Waves 0–5 (archived summary)**: P0 gate headless/correctness fixes; docs/spec/drift-guard truth; Wave 2 core/widget parity (BoxFit, a11y, forms/tables/document, theme reskin, RTL); Wave 3 performance (indexed lookups, text/rich/table/document caches, persistent animator/overlay, backend caches); Wave 4 Vulkan subset, Wayland/X11/Win32/Cocoa hardening, WASM ABI v2; Wave 5 dedup/LOC splits, portable tasks, CI cache/timeouts, repo-root CWD helper, 42 unit suites, 18/18 conformance.
-- **Final hardening & docs**: composite `setup-nim` action + Ubuntu 24.04 pin, two-way widget-kind/catalog-constructor drift guard, include-expanded >450 hard error, docs/03/11/CONTRIBUTING sync, link/reference sweep, closure matrix reconciled (84/8/0), `audit_showcase_tiny` naming fix, per-OS `nim.cfg` release flags + README build commands and size docs sync.
-- **Deep-review bug fixes**: isolated document height cache per host (`src/widgets/flex_leaf_sizing.nim`) and validated themed baked-screen cache content (`src/widgets/theme.nim`), each with regression tests; no open correctness regressions found in post-v0.5.1 automation changes.
-- **Final residual bug fixes** (`audit/residual-bugs` + clean-ABI fix): tab-bar underline resolves `:tab:<idx>` by id instead of child index; Vulkan out-of-date retry reuses the 3D `preDrawCb` so the retried frame keeps 3D scenes; byte-budgeted per-thread image-dim cache (max 64 entries, 1 MiB/thread, 256 KiB/entry, validated against a payload snapshot on hit); reactive binding sync bumps `taState.textRevision` for textareas; empty `ss_set_rows` payload returns 0 rows (not one empty row), asserted in WASM tests and `abi_stress`. Regression tests added for each.
-- **Python `.so` target**: `nimble build_so` builds the linker-stripped native shared library (`build/lib/libshapeshifter.so` on Linux, ~523 KiB / ~0.51 MiB, SONAME `libshapeshifter.so`; `.dylib` with `-x` + install name `@rpath/libshapeshifter.dylib` / `.dll` with `-s` per host) reusing flat C ABI v2; `nimble test_so` (`tools/so_smoke.nim` via `std/dynlib`, checks `SS_HASH`/`SS_HASH_COV` pins) is wired into `nimble gate`; documented in `docs/14_PYTHON_SHARED_LIBRARY.md`.
-- **C ABI header, stress tool & drift guard**: portable C11 `include/shapeshifter_abi.h` (34 `ss_*` prototypes, constants, slot layouts; `NimMain()` runtime init) + `docs/15_C_ABI_REFERENCE.md`; `tools/audit/drift_abi.nim` guards header exports/constants/enum ordinals in `nimble audit`; `tools/abi_stress.nim` covers error codes, bounds, UTF-8 text, events, a11y, i18n, overlays, and hash determinism; wired into `nimble gate` via `nimble test_abi_stress` (compiles to `build/bin/abi_stress`), and also runnable standalone via `nim c -r -o:build/bin/abi_stress tools/abi_stress.nim`.
-- **Suite watchdog (TA-07 scoped/documented)**: `tests/suite_watchdog.nim` adds a per-suite timeout (`SS_SUITE_TIMEOUT_MS`, default 120000 ms, `0` disables, exit 124) wired into both `tests/test_all.nim` (42 suites) and `tests/test_conformance.nim` (19 suites); its self-test runs in `nimble gate` via `nimble test_watchdog`; single-process sequential runners and panic-abort cleanup remain future P2 work.
-- **Docs links**: `README.md`, `PROGRESS.md`, and `llms.txt` link `docs/14_PYTHON_SHARED_LIBRARY.md`, `docs/15_C_ABI_REFERENCE.md`, `include/shapeshifter_abi.h`, `tools/abi_stress.nim`, and the `.so` build/test commands.
+- **Embedded Terminal (ADR-019)**: POSIX `forkpty` + Windows ConPTY backend (`src/backends/pty_win32.nim`, dynamic kernel32 lookup, unavailable state pre-1809), pure VT grid/parser/SGR in `src/core/terminal*.nim`, `wkTerminal` widget + draw host plumbing, live round-trip and flood tests; monospace cell geometry fixed (`measure(..., mono = true)`) in `draw_terminal.nim`/`terminal_widget.nim`.
+- **Lucide companion package**: `pkgs/shapeshifter-lucide-icons` (60 icons, ISC/MIT, pure-Nim importer, `initLucideIcons()` fallback provider); showcase integration commit `576d3f3` added terminal toggle + Lucide + stress suite.
+- **AUDIT closeout & release `v0.5.3`**: all post-v0.5.1 findings closed or scoped/documented (`AUDIT.md` §9); C ABI v2 header/stress/guard; native `.so`; WASM ABI v2; restored fixtures and docs; Nim 2.4.4 compile fixes.
 
-## Quality Gate Status (2026-12-15, verified with isolated cache)
+## Quality Gate Status (verified 2026-12-16)
 
-- [x] `nimble audit` — 0 violations (strict cfg, layers, enums, LOC/anti-drift/template/fixture/C ABI header-guard rules)
-- [x] `nim c -r tests/test_all.nim` / `nimble test` — 42 unit test suites, 100% headless, suite watchdog active, 0 warnings/errors
-- [x] `nimble conformance` — 18/18 language-agnostic JSON conformance suites passing (100%), suite watchdog active
-- [x] `nimble gate` — exit 0 (audit + unit + conformance + suite watchdog self-test `test_watchdog` + C ABI stress `test_abi_stress` [`tools/abi_stress.nim` → `build/bin/abi_stress`] + native WASM ABI + native shared-library `test_so` build/smoke + templates/showcase `nim check` + 8 app type-checks + WASM Canvas2D host tests + `test_serve`)
-- [x] `nimble test_abi_stress` — pass (C ABI stress: errors/boundaries/UTF-8/events/a11y/i18n/overlays/hash determinism; inside gate; standalone `nim c -r -o:build/bin/abi_stress tools/abi_stress.nim` also works)
-- [x] `nimble test_watchdog` — pass (suite watchdog self-test; inside gate)
-- [x] `nimble test_so` — pass (stripped `.so` ~523 KiB / ~0.51 MiB, SONAME `libshapeshifter.so` on Linux; `tools/so_smoke.nim`; inside gate)
-- [x] `nimble cross_check` — exit 0 (Win32/macOS backend compile checks)
-- [x] Live sweep (separate from gate, all passing 2026-12-15) — `nimble test_live` (Chrome CDP, all 7 screens), `test_native_gl_smoke` (X11/GLX + Wayland/EGL, 4K, 120Hz), `test_gpu_smoke`, `nimble test_vulkan` (live Vulkan 2D/3D + lifecycle), `nimble test_install` (isolated `NIMBLE_DIR` + consumer), WASM (`nimble wasm_spike`, `wasm_test`, `wasm_host_test`)
-- [x] Release budgets (approximate, build-dependent within ~4 KiB/one linker page, measured 2026-12-15 on Linux x86_64) — `shapeshifter_app` ~3.63 MiB (~3.80 MB; exact `<= 4,194,304 B` guard via `nimble release`), `shapeshifter_app_tiny` ~1.22 MiB (~1.28 MB; exact `<= 2,000,000 B` guard via `nimble check_size`/`release_tiny`), CLI ~860 KB (~0.82 MiB), `audit_showcase` ~4.33 MiB/tiny ~1.77 MiB (terminal+Lucide integrated; tiny excludes Lucide data), native `libshapeshifter.so` ~523 KiB (~0.51 MiB; stripped, SONAME on Linux)
-
-## Final Verification Commands (repository root, 2026-12-15)
-
-Run from the repository root; optionally prefix commands with an isolated
-`XDG_CACHE_HOME=/tmp/shapeshifter-cache` (or any writable cache directory).
-
-```bash
-nimble audit
-nim c -r tests/test_all.nim
-nimble conformance
-nimble gate
-nimble test_abi_stress
-nimble test_watchdog
-nimble test_so
-```
+- [x] `nimble audit` — 0 violations, no soft LOC notes
+- [x] `nimble gate` — exit 0 on Nim 2.4.2 (42 unit suites, 19/19 conformance, watchdog, ABI stress, WASM API, `.so` smoke, templates/showcase checks, 8 app type-checks, WASM host, Lucide, serve)
+- [x] `nimble gate` — exit 0 on Nim 2.4.4 (same full gate; zero warnings/errors)
+- [x] `nimble cross_check` — Windows/macOS backend `nim check` branches clean
+- [x] Focused regression runs: `test_widgets`, `test_widgets_parity_{a,c,d,e,f,g,h}`, `test_direct_coverage_widgets`, `test_core_unit`, `test_native_os_p11`, `test_contracts`, `test_conformance` (19/19)
 
 ## Deferred / Owner-Gated Items
 
-- **Hardware-only sign-off** (all checkboxes open in `docs/HARDWARE_VERIFICATION.md`; owner accepted unverified status 2026-12-12): Windows/macOS physical runs, Wayland external inter-client clipboard/cursor-hover/IME/key-repeat, X11/GNOME probes, Vulkan long-session checklist, manual browser WASM demo; Windows/macOS CI legs stay experimental/non-blocking per ADR-007 D2.
-- **Scoped/documented residuals (8, not open blockers)**: WF-20 (ADR-015 contract-only), CL-04 (ADR-012 frozen fields), BE-07 (Vulkan subset), BE-09 (D-Bus announcement bridge only), WM-01 (ABI v2 subset), TA-07 (subprocess-per-suite isolation future P2), CI-04 (upstream choosenim `init.sh` unversioned checksum), CI-09 (apt versions and experimental Windows/macOS `-latest` runners).
-- **Owner-gated deferrals**: WebP decode, animated GIF playback, glTF skeletal animation, spatial audio; full AT-SPI2/UIA/NSAccessibility accessible trees.
+- Hardware-only sign-off (`docs/HARDWARE_VERIFICATION.md`): Windows/macOS physical runs, Wayland external clipboard/cursor/IME, Vulkan long-session; Windows/macOS CI legs experimental/non-blocking per ADR-007 D2.
+- Scoped/documented residuals (8): WF-20, CL-04, BE-07, BE-09, WM-01, TA-07, CI-04, CI-09.
+- Owner-gated deferrals: WebP, animated GIF, glTF skeletal animation, spatial audio; full AT-SPI2/UIA/NSAccessibility accessible trees; HTML baking of terminal widget.
 
 ## Next Atomic Task
 
-None required — audit closeout and release handoff are complete (0 OPEN findings; 92/92 closed or scoped). Optional future work: owner-gated hardware verification per `docs/HARDWARE_VERIFICATION.md`, or P2 TA-07 subprocess-per-suite isolation/abort-safe cleanup.
+Owner review/approval of the uncommitted widget consolidation + docs + speed fixes; then commit/push only on explicit owner request and check CI.

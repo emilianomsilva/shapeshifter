@@ -79,9 +79,8 @@ func isSemanticsExcluded(index: NodeIndex; nodes: openArray[InteractiveNode]; id
   var steps = 0
   while cur >= 0 and cur < nodes.len and steps <= nodes.len:
     if nodes[cur].excludeSemantics: return true
-    let pid = nodes[cur].parentId
-    if pid.len == 0: return false
-    cur = findNodeIndex(index, pid)
+    if nodes[cur].parentId.len == 0: return false
+    cur = parentNodeIndex(index, nodes, cur)
     inc steps
   result = false
 

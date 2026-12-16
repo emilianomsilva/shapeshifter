@@ -264,15 +264,13 @@ proc updateVirtualListInContext*(nodes: var openArray[InteractiveNode]; idx: int
     else:
       let hIdx = findNodeIndex(ctx.index, state.hoveredId)
       if hIdx >= 0:
-        var anc = nodes[hIdx].parentId
+        var aIdx = parentNodeIndex(ctx.index, nodes, hIdx)
         var steps = 0
-        while anc.len > 0 and steps <= nodes.len:
-          let aIdx = findNodeIndex(ctx.index, anc)
-          if aIdx < 0: break
+        while aIdx >= 0 and steps <= nodes.len:
           if nodes[aIdx].kind == nkViewport:
             scrollHover = aIdx == idx
             break
-          anc = nodes[aIdx].parentId
+          aIdx = parentNodeIndex(ctx.index, nodes, aIdx)
           inc steps
   updateVirtualList(nodes[idx], state, events, dt, scrollHover)
 

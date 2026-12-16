@@ -53,17 +53,21 @@ proc intrinsicSize(w: Widget; measure: TextMeasurer; store: I18nStore): Size =
   let wPadH = w.padding.left + w.padding.right
   let wPadV = w.padding.top + w.padding.bottom
   case w.kind
-  of wkDivider, wkText, wkButton, wkTextInput, wkCheckbox, wkVirtualList,
+  of wkDivider, wkText, wkButton, wkTextInput, wkCheckbox,
      wkBakedView, wkCustomViewport, wkScene2D, wkScene3D, wkTable,
      wkTextArea, wkRichText, wkRadio, wkSelect, wkSlider, wkListView,
      wkGridView, wkPageView, wkSwitch, wkChip, wkProgress, wkAvatar,
-     wkSearchBar, wkRangeSlider, wkBadge, wkCarousel, wkDatePicker,
-     wkTimePicker, wkSelectableText, wkTextField, wkImage, wkIcon,
-     wkIconButton, wkDocument, wkTerminal:
+     wkBadge, wkDatePicker, wkTimePicker, wkSelectableText, wkTextField,
+     wkImage, wkIcon, wkDocument, wkTerminal:
     return leafNaturalSize(w, measure, store)
-  of wkRow, wkSegmented:
+  of wkRow:
     let ex = childExtents(w, measure, store)
     return Size(w: ex.sumW + gapsTotal(w, ex.cnt) + wPadH, h: ex.maxH + wPadV)
+  of wkTabBar:
+    if w.tabStyle == tgSegmented:
+      let ex = childExtents(w, measure, store)
+      return Size(w: ex.sumW + gapsTotal(w, ex.cnt) + wPadH, h: ex.maxH + wPadV)
+    return singleChildSize(w, measure, store)
   of wkColumn, wkStepper:
     let ex = childExtents(w, measure, store)
     return Size(w: ex.maxW + wPadH, h: ex.sumH + gapsTotal(w, ex.cnt) + wPadV)
@@ -103,8 +107,8 @@ proc intrinsicSize(w: Widget; measure: TextMeasurer; store: I18nStore): Size =
   of wkPositioned, wkOverflowBox, wkIntrinsicWidth, wkIntrinsicHeight, wkBaseline,
      wkFittedBox, wkFractionallySized, wkSingleChildScroll, wkGestureDetector, wkAbsorbPointer,
      wkIgnorePointer, wkMouseRegion, wkFocusScope, wkAnimatedBuilder, wkAnimatedContainer,
-     wkAnimatedOpacity, wkAnimatedSwitcher, wkNavigator, wkDialog, wkBottomSheet, wkPopupMenu,
-     wkTooltip, wkAppBar, wkNavigationBar, wkNavigationRail, wkTabBar, wkTabView, wkListTile,
+     wkAnimatedSwitcher, wkNavigator, wkDialog, wkBottomSheet, wkPopupMenu,
+     wkTooltip, wkAppBar, wkTabView, wkListTile,
      wkCard, wkExpansionTile, wkSemantics, wkSnapshot:
     return singleChildSize(w, measure, store)
 
@@ -252,11 +256,11 @@ proc layoutParityKind*(w: Widget; path: string; aid: string; ec: BoxConstraints;
     return (true, LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h), children: outCh))
   of wkSingleChildScroll, wkGestureDetector, wkAbsorbPointer,
      wkIgnorePointer, wkMouseRegion, wkFocusScope, wkAnimatedBuilder,
-     wkAnimatedContainer, wkAnimatedOpacity, wkAnimatedSwitcher,
+     wkAnimatedContainer, wkAnimatedSwitcher,
      wkDialog, wkBottomSheet, wkPopupMenu, wkTooltip, wkAppBar,
-     wkNavigationBar, wkNavigationRail, wkTabBar, wkTabView, wkListTile,
+     wkTabView, wkListTile,
      wkCard, wkSemantics, wkSnapshot, wkDatePicker, wkTextField,
-     wkTimePicker, wkPageView, wkCarousel:
+     wkTimePicker, wkPageView:
     if w.children.len > 0:
       var firstVis = -1
       for i in 0 .. w.children.high:
@@ -277,16 +281,28 @@ proc layoutParityKind*(w: Widget; path: string; aid: string; ec: BoxConstraints;
         maxW = max(maxW, lc.rect.w); totH += lc.rect.h; outCh.add(lc)
     let sz = constrain(ec, Size(w: maxW, h: totH))
     return (true, LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h), children: outCh))
-  of wkSegmented:
-    var seg = w; seg.kind = wkRow
-    return (true, flexFn(seg, path, ec, true, measure, store, bakedScreens))
+  of wkTabBar:
+    if w.tabStyle == tgSegmented:
+      var seg = w; seg.kind = wkRow
+      return (true, flexFn(seg, path, ec, true, measure, store, bakedScreens))
+    if w.children.len > 0:
+      var firstVis = -1
+      for i in 0 .. w.children.high:
+        if w.children[i].visible: firstVis = i; break
+      if firstVis >= 0:
+        var ch = recurse(w.children[firstVis], path & "_" & $firstVis, ec,
+                         measure, store, bakedScreens)
+        ch.rect.x = 0.0'f32; ch.rect.y = 0.0'f32
+        let sz = constrain(ec, Size(w: ch.rect.w, h: ch.rect.h))
+        return (true, LaidOutNode(autoId: aid, widget: w, rect: Rect(w: sz.w, h: sz.h), children: @[ch]))
+    return (true, layoutLeaf(w, path, aid, ec, measure, store, bakedScreens))
   of wkStepper:
     var stp = w; stp.kind = wkColumn
     return (true, flexFn(stp, path, ec, false, measure, store, bakedScreens))
-  of wkDivider, wkText, wkButton, wkTextInput, wkCheckbox, wkVirtualList, wkBakedView,
+  of wkDivider, wkText, wkButton, wkTextInput, wkCheckbox, wkBakedView,
      wkCustomViewport, wkScene2D, wkScene3D, wkTable, wkTextArea, wkRichText, wkRadio,
-     wkSelect, wkSlider, wkDocument, wkTerminal, wkSwitch, wkProgress, wkRangeSlider, wkSelectableText,
-     wkSearchBar, wkImage, wkAvatar, wkBadge, wkChip, wkListView, wkGridView, wkIcon, wkIconButton, wkRow,
+     wkSelect, wkSlider, wkDocument, wkTerminal, wkSwitch, wkProgress, wkSelectableText,
+     wkImage, wkAvatar, wkBadge, wkChip, wkListView, wkGridView, wkIcon, wkRow,
      wkColumn, wkWrap, wkScaffold, wkExpanded, wkFlexible, wkPadding, wkContainer,
      wkAlign, wkSizedBox, wkStack:
     discard

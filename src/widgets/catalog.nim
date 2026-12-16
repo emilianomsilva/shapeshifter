@@ -30,6 +30,35 @@ func selVariant*(sel: bool): ButtonVariant {.inline.} =
 
 include ./catalog_layout_inc
 
+proc applyJoinedTabStyle*(st: var VisualStyle; idx, total: int; theme: ThemeData) =
+  ## GTK `.linked` segmentation: outer corners rounded, inner corners square,
+  ## and interior seams drop their left edge so borders do not double.
+  let r = theme.radiusMd
+  let tl = if idx == 0: r else: 0.0'f32
+  let tr = if idx == total - 1: r else: 0.0'f32
+  st.hasRadii = true
+  st.radii = CornerRadii(topLeft: tl, topRight: tr, bottomRight: tr, bottomLeft: tl)
+  st.radius = r
+  if idx > 0:
+    let bc = st.borderColor
+    st.hasEdgeBorders = true
+    st.edgeWidths = EdgeInsets(top: st.borderWidth, right: st.borderWidth,
+                               bottom: st.borderWidth, left: 0.0'f32)
+    st.edgeColors = EdgeColors(top: bc, right: bc, bottom: bc, left: bc)
+
+proc setAllStatePadding*(w: var Widget; pad: EdgeInsets) {.inline.} =
+  w.styleNormal.padding = pad
+  w.styleHover.padding = pad
+  w.styleActive.padding = pad
+  w.styleFocus.padding = pad
+
+proc setAllStateRadius*(w: var Widget; radius: float32) {.inline.} =
+  w.styleNormal.radius = radius
+  w.styleHover.radius = radius
+  w.styleActive.radius = radius
+  w.styleFocus.radius = radius
+
+
 proc text*(id = ""; text = ""; i18nKey = ""; i18nArgs = initTable[string, string]();
            fontSize = 0.0'f32; fontWeight = 500'i32; color = Color();
            overflow = opEllipsis; minFontSize = 10.0'f32;
@@ -90,11 +119,13 @@ proc checkbox*(id: string; checked = false; label = ""; i18nKey = "";
 proc virtualList*(id: string; itemCount: int32; rowHeight = 28.0'f32;
                   fixedW = -1.0'f32; fixedH = -1.0'f32;
                   theme = defaultDarkTheme()): Widget =
+  ## Convenience alias for the vertical/clamping `listView` preset (wkListView).
   requireWidgetId(id, "virtualList")
   let sn = baseVisualStyle(theme, theme.bgSurface, theme.border, theme.textMain, 400'i32, 0.0'f32, 1.0'f32, theme.radiusMd)
-  Widget(id: id, kind: wkVirtualList, fixedW: fixedW, fixedH: fixedH,
+  Widget(id: id, kind: wkListView, fixedW: fixedW, fixedH: fixedH,
          styleNormal: sn, hasExplicitStyle: true, listItemCount: max(0'i32, itemCount),
-         listRowHeight: max(16.0'f32, rowHeight), accentColor: theme.accent, visible: true)
+         listRowHeight: max(16.0'f32, rowHeight), scrollPhys: spClamping,
+         axis: axVertical, accentColor: theme.accent, visible: true)
 
 proc bakedView*(id, bakedScreenId: string; fixedW = -1.0'f32; fixedH = -1.0'f32): Widget =
   requireWidgetId(id, "bakedView")

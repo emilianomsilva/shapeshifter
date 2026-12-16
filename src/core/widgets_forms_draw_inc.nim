@@ -79,7 +79,7 @@ proc emitFormWidgetDrawCmds*(node: InteractiveNode; style: VisualStyle; state: U
                          strokeWidth: 2.2'f32))
     let lx = bx + boxS + 8.0'f32
     let avail = max(1.0'f32, node.rect.x + node.rect.w - lx - style.padding.right)
-    let fit = fitTextToWidthCached(node.displayText, avail, style.fontSize, style.fontWeight, node.overflowPolicy, node.minFontSize, measure)
+    let fit = fitTextToWidthCached(node.displayText, avail, style.fontSize, style.fontWeight, node.overflowPolicy, node.minFontSize, measure, mono = style.monospace)
     if fit.fittedText.len > 0:
       cmds.add(DrawCmd(kind: cmdText, x: lx, y: node.rect.y + max(0.0'f32, (node.rect.h - style.lineHeight) * 0.5'f32),
                        lineHeight: style.lineHeight, text: fit.fittedText, fontSize: fit.fittedFontSize, fontWeight: style.fontWeight, color: txtCol, letterSpacing: style.letterSpacing))
@@ -126,7 +126,7 @@ proc emitFormWidgetDrawCmds*(node: InteractiveNode; style: VisualStyle; state: U
         node.form.options[int(node.form.selectedIndex)]
       else: node.displayText
     let avail = max(1.0'f32, node.rect.w - style.padding.left - 28.0'f32)
-    let fit = fitTextToWidthCached(label, avail, style.fontSize, style.fontWeight, node.overflowPolicy, node.minFontSize, measure)
+    let fit = fitTextToWidthCached(label, avail, style.fontSize, style.fontWeight, node.overflowPolicy, node.minFontSize, measure, mono = style.monospace)
     if fit.fittedText.len > 0:
       cmds.add(DrawCmd(kind: cmdText, x: node.rect.x + style.padding.left,
                        y: node.rect.y + max(0.0'f32, (node.rect.h - style.lineHeight) * 0.5'f32),
@@ -157,7 +157,7 @@ proc emitFormWidgetDrawCmds*(node: InteractiveNode; style: VisualStyle; state: U
                      borderColor: TransparentColor, borderWidth: 0.0'f32, radius: knobD * 0.5'f32))
     let lx6 = tx6 + tw6 + 8.0'f32
     let avail6 = max(1.0'f32, node.rect.x + node.rect.w - lx6 - style.padding.right)
-    let fit6 = fitTextToWidthCached(node.displayText, avail6, style.fontSize, style.fontWeight, node.overflowPolicy, node.minFontSize, measure)
+    let fit6 = fitTextToWidthCached(node.displayText, avail6, style.fontSize, style.fontWeight, node.overflowPolicy, node.minFontSize, measure, mono = style.monospace)
     if fit6.fittedText.len > 0:
       cmds.add(DrawCmd(kind: cmdText, x: lx6, y: node.rect.y + max(0.0'f32, (node.rect.h - style.lineHeight) * 0.5'f32),
                        lineHeight: style.lineHeight, text: fit6.fittedText, fontSize: fit6.fittedFontSize, fontWeight: style.fontWeight, color: txtCol, letterSpacing: style.letterSpacing))
@@ -247,7 +247,7 @@ proc emitSelectPopupDrawCmds*(node: InteractiveNode; style: VisualStyle; state: 
     if int32(oi) == node.form.selectedIndex or hov:
       let fill = if int32(oi) == node.form.selectedIndex: scaleAlpha(selFill, effOpacity) else: scaleAlpha(hovBg, effOpacity)
       cmds.add(DrawCmd(kind: cmdRect, rect: orRect, fillColor: fill, borderColor: TransparentColor, borderWidth: 0.0'f32, radius: 0.0'f32))
-    let fit = fitTextToWidthCached(opt, max(1.0'f32, popR.w - 34.0'f32), style.fontSize, style.fontWeight, opEllipsis, 10.0'f32, measure)
+    let fit = fitTextToWidthCached(opt, max(1.0'f32, popR.w - 34.0'f32), style.fontSize, style.fontWeight, opEllipsis, 10.0'f32, measure, mono = style.monospace)
     if fit.fittedText.len > 0:
       cmds.add(DrawCmd(kind: cmdText, x: popR.x + 10.0'f32, y: oy + max(0.0'f32, (OptionRowHeight - style.lineHeight) * 0.5'f32),
                        lineHeight: style.lineHeight, text: fit.fittedText, fontSize: fit.fittedFontSize, fontWeight: style.fontWeight,

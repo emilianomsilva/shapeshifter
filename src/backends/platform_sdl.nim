@@ -229,7 +229,6 @@ proc pollEvents*(p: SdlPlatform; timeoutMs: int32;
 proc syncCursor*(p: SdlPlatform; hoveredId: string; nodes: openArray[InteractiveNode]) =
   let want = hoveredCursor(hoveredId, nodes, p.lastHoverIdx)
   if want != p.currentCursor:
-    p.currentCursor = want
     if p.cursorCache[want] == nil:
       p.cursorCache[want] =
         case want
@@ -245,6 +244,7 @@ proc syncCursor*(p: SdlPlatform; hoveredId: string; nodes: openArray[Interactive
         of ckWait: sdlCreateSystemCursor(SdlSysCursorWait)
         of ckCrosshair: sdlCreateSystemCursor(SdlSysCursorCrosshair)
     if p.cursorCache[want] != nil:
+      p.currentCursor = want
       sdlSetCursor(p.cursorCache[want])
 
 proc syncIme*(p: SdlPlatform; focusedId: string; nodes: openArray[InteractiveNode]) =

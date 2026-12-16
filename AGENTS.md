@@ -16,7 +16,7 @@ The human project owner may have little or no programming background:
 - **Always** report results in clear, plain language alongside the exact single command to run or verify.
 
 ### Quick Widget Discovery (AI-Friendly)
-Before scanning `src/widgets/*.nim`, read `docs/WIDGET_QUICKREF.md` (1-page cheat sheet covering every `WidgetKind`, constructor, HTML/CDP attr, and gotcha) or run `shapeshifter widgets --json` (`spec/widgets_catalog.json`). Use `hydrateWidgetTree` (`src/widgets/ir_hydrate.nim`) to instantiate live widget trees directly from `.ssir.json`.
+Before scanning `src/widgets/*.nim`, read `docs/WIDGET_QUICKREF.md` (1-page cheat sheet covering all 75 canonical `WidgetKind`s, constructors/alias presets, HTML/CDP attrs, and gotchas) or run `shapeshifter widgets --json` (`spec/widgets_catalog.json`). Use `hydrateWidgetTree` (`src/widgets/ir_hydrate.nim`) to instantiate live widget trees directly from `.ssir.json`.
 
 ---
 

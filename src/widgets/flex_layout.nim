@@ -128,18 +128,18 @@ proc layoutRel*(w: Widget; path: string; c: BoxConstraints; measure: TextMeasure
      wkFractionallySized, wkOverflowBox, wkIntrinsicWidth, wkIntrinsicHeight,
      wkOffstage, wkBaseline, wkSingleChildScroll, wkGestureDetector,
      wkAbsorbPointer, wkIgnorePointer, wkMouseRegion, wkFocusScope,
-     wkAnimatedBuilder, wkAnimatedContainer, wkAnimatedOpacity,
+     wkAnimatedBuilder, wkAnimatedContainer,
      wkAnimatedSwitcher, wkNavigator, wkDialog, wkBottomSheet, wkPopupMenu,
-     wkTooltip, wkAppBar, wkNavigationBar, wkNavigationRail, wkTabBar,
-     wkTabView, wkListTile, wkCard, wkExpansionTile, wkSegmented, wkStepper,
+     wkTooltip, wkAppBar, wkTabBar,
+     wkTabView, wkListTile, wkCard, wkExpansionTile, wkStepper,
      wkDatePicker, wkTimePicker, wkSemantics, wkSnapshot:
     return layoutLeaf(w, path, aid, ec, measure, store, bakedScreens)
-  of wkDivider, wkText, wkButton, wkTextInput, wkCheckbox, wkVirtualList,
+  of wkDivider, wkText, wkButton, wkTextInput, wkCheckbox,
      wkBakedView, wkCustomViewport, wkScene2D, wkScene3D,
      wkTable, wkTextArea, wkRichText, wkRadio, wkSelect, wkSlider, wkDocument, wkTerminal,
-     wkSwitch, wkProgress, wkRangeSlider, wkSelectableText, wkTextField,
-     wkSearchBar, wkImage, wkAvatar, wkBadge, wkChip,
-     wkListView, wkGridView, wkPageView, wkCarousel, wkIcon, wkIconButton:
+     wkSwitch, wkProgress, wkSelectableText, wkTextField,
+     wkImage, wkAvatar, wkBadge, wkChip,
+     wkListView, wkGridView, wkPageView, wkIcon:
     return layoutLeaf(w, path, aid, ec, measure, store, bakedScreens)
 proc shiftAbsoluteRects(ln: var LaidOutNode; offX, offY: float32) =
   ln.rect.x += offX; ln.rect.y += offY

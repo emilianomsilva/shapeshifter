@@ -5,7 +5,7 @@
 ## (post-audit dedupe, Phase 21); breaking the draw_builder<->draw_viewport
 ## import cycle in the process.
 
-import std/[base64, math, tables]
+import std/[base64, math, tables, unicode]
 import contracts/[draw_cmd, geometry, layout_ext_types, i18n_types, nodes, style]
 import ./[i18n, text_utf8]
 
@@ -181,6 +181,7 @@ type
     maxWidth, fontSize, minFontSize, letterSpacing: float32
     fontWeight: int32
     policy: OverflowPolicy
+    mono: bool
     procPtr, envPtr: uint
   FitCacheEntry = object
     fittedText: string
@@ -196,7 +197,8 @@ var fitCacheInit {.threadvar.}: bool
 
 proc fitTextToWidthCached*(text: string; maxWidth, fontSize: float32; fontWeight: int32;
                            policy: OverflowPolicy; minFontSize: float32;
-                           measure: TextMeasurer; letterSpacing = 0.0'f32):
+                           measure: TextMeasurer; letterSpacing = 0.0'f32;
+                           mono = false):
     tuple[fittedText: string, fittedFontSize: float32, needsClip: bool, fittedWidth: float32] =
   ## Bounded FIFO cache around fitTextToWidth for per-frame table/viewport/form
   ## cells; the cache key covers every fit input (content, geometry, policy and
@@ -208,14 +210,17 @@ proc fitTextToWidthCached*(text: string; maxWidth, fontSize: float32; fontWeight
     fitCacheInit = true
   let key = FitCacheKey(text: text, maxWidth: maxWidth, fontSize: fontSize,
     minFontSize: minFontSize, letterSpacing: letterSpacing, fontWeight: fontWeight,
-    policy: policy, procPtr: cast[uint](rawProc(measure)), envPtr: cast[uint](rawEnv(measure)))
+    policy: policy, mono: mono, procPtr: cast[uint](rawProc(measure)),
+    envPtr: cast[uint](rawEnv(measure)))
   fitCache.withValue(key, entry):
     return (entry.fittedText, entry.fittedFontSize, entry.needsClip, entry.fittedWidth)
   let fit = fitTextToWidth(text, maxWidth, fontSize, fontWeight, policy, minFontSize,
-                           measure, letterSpacing)
+                           measure, letterSpacing, mono)
+  var fittedW = measure(fit.fittedText, fit.fittedFontSize, fontWeight, mono)
+  if letterSpacing != 0.0'f32 and fit.fittedText.len > 0:
+    fittedW += float32(max(0, fit.fittedText.runeLen - 1)) * letterSpacing
   var entry = FitCacheEntry(fittedText: fit.fittedText, fittedFontSize: fit.fittedFontSize,
-                            needsClip: fit.needsClip,
-                            fittedWidth: measure(fit.fittedText, fit.fittedFontSize, fontWeight))
+                            needsClip: fit.needsClip, fittedWidth: fittedW)
   if fitCacheOrder.len < FitCacheCap:
     fitCacheOrder.add(key)
   else:
@@ -225,7 +230,6 @@ proc fitTextToWidthCached*(text: string; maxWidth, fontSize: float32; fontWeight
     fitCacheHead = (fitCacheHead + 1) mod FitCacheCap
   fitCache[key] = entry
   result = (fit.fittedText, fit.fittedFontSize, fit.needsClip, entry.fittedWidth)
-
 # ---- Image metadata + BoxFit draw-rect / UV-srcRect math (WF-01) ----
 
 func readBe32(raw: string; off: int): int32 {.inline.} =

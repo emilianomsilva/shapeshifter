@@ -67,13 +67,16 @@ proc layoutLeaf*(w: Widget; path: string; aid: string; ec: BoxConstraints; measu
     let sz = constrain(ec, info.base)
     return leafNode(w, aid, sz, resolvedText = info.txt)
   of wkButton:
+    if w.iconOnly:
+      let sz = constrain(ec, leafNaturalSize(w, measure, store))
+      return leafNode(w, aid, sz)
     let info = leafTextInfo(w, measure, store)
     var sz = constrain(ec, info.base)
     if w.iconPaths.len > 0 and info.txt.len > 0:
       let iconBox = min(max(0.0'f32, sz.h * 0.62'f32), 20.0'f32)
       sz = constrain(ec, Size(w: sz.w + iconBox + 6.0'f32, h: info.base.h))
     return leafNode(w, aid, sz, resolvedText = info.txt)
-  of wkTextInput, wkTextField, wkSearchBar:
+  of wkTextInput, wkTextField:
     let sz = constrain(ec, leafNaturalSize(w, measure, store))
     let ph = resolveWidgetPlaceholder(w, store)
     return leafNode(w, aid, sz, resolvedText = w.text, resolvedPlaceholder = ph)
@@ -81,12 +84,6 @@ proc layoutLeaf*(w: Widget; path: string; aid: string; ec: BoxConstraints; measu
     let info = leafTextInfo(w, measure, store)
     let sz = constrain(ec, leafNaturalLabeled(w, info))
     return leafNode(w, aid, sz, resolvedText = info.txt)
-  of wkVirtualList:
-    var nat = leafNaturalSize(w, measure, store)
-    if ec.isBoundedW(): nat.w = ec.maxW
-    if ec.isBoundedH(): nat.h = ec.maxH
-    let sz = constrain(ec, nat)
-    return leafNode(w, aid, sz)
   of wkBakedView:
     var nat = leafNaturalSize(w, measure, store)
     if w.bakedScreenId in bakedScreens:
@@ -103,7 +100,7 @@ proc layoutLeaf*(w: Widget; path: string; aid: string; ec: BoxConstraints; measu
   of wkSelect:
     let sz = constrain(ec, leafNaturalSize(w, measure, store))
     return leafNode(w, aid, sz)
-  of wkSlider, wkRangeSlider:
+  of wkSlider:
     let sz = constrain(ec, leafNaturalSize(w, measure, store))
     return leafNode(w, aid, sz)
   of wkTextArea:
@@ -153,9 +150,6 @@ proc layoutLeaf*(w: Widget; path: string; aid: string; ec: BoxConstraints; measu
   of wkIcon:
     let sz = constrain(ec, leafNaturalSize(w, measure, store))
     return leafNode(w, aid, sz)
-  of wkIconButton:
-    let sz = constrain(ec, leafNaturalSize(w, measure, store))
-    return leafNode(w, aid, sz, resolvedText = resolveWidgetLabel(w, store))
   of wkSwitch:
     let info = leafTextInfo(w, measure, store)
     let sz = constrain(ec, leafNaturalLabeled(w, info))
@@ -187,7 +181,7 @@ proc layoutLeaf*(w: Widget; path: string; aid: string; ec: BoxConstraints; measu
   of wkDatePicker, wkTimePicker:
     let sz = constrain(ec, leafNaturalSize(w, measure, store))
     return leafNode(w, aid, sz)
-  of wkListView, wkGridView, wkPageView, wkCarousel:
+  of wkListView, wkGridView, wkPageView:
     var nat = leafNaturalSize(w, measure, store)
     if ec.isBoundedW(): nat.w = ec.maxW
     if ec.isBoundedH(): nat.h = ec.maxH
@@ -199,10 +193,10 @@ proc layoutLeaf*(w: Widget; path: string; aid: string; ec: BoxConstraints; measu
      wkOverflowBox, wkIntrinsicWidth, wkIntrinsicHeight, wkOffstage,
      wkBaseline, wkSingleChildScroll, wkGestureDetector, wkAbsorbPointer,
      wkIgnorePointer, wkMouseRegion, wkFocusScope, wkAnimatedBuilder,
-     wkAnimatedContainer, wkAnimatedOpacity, wkAnimatedSwitcher, wkNavigator,
+     wkAnimatedContainer, wkAnimatedSwitcher, wkNavigator,
      wkDialog, wkBottomSheet, wkPopupMenu, wkTooltip, wkAppBar,
-     wkNavigationBar, wkNavigationRail, wkTabBar, wkTabView, wkListTile,
-     wkCard, wkExpansionTile, wkSegmented, wkStepper, wkSemantics, wkSnapshot:
+     wkTabBar, wkTabView, wkListTile,
+     wkCard, wkExpansionTile, wkStepper, wkSemantics, wkSnapshot:
     # Container kinds are laid out by flex_layout.layoutRel, never here.
     let sz = constrain(ec, Size())
     return leafNode(w, aid, sz)

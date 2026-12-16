@@ -1,20 +1,22 @@
 # shapeshifter
 
-> Build-time HTML/CSS to native desktop UI compiler and pure-Nim 2D/3D engine (`v0.5.3`, Nim 2.x only per ADR-007). Zero runtime Chromium/WebView, OpenGL 3.3 Core default, optional Vulkan 1.x subset (`SHAPESHIFTER_BACKEND=vulkan`), Flutter-style declarative widgets, and an optional native shared library (`.so`/`.dylib`/`.dll`) exposing flat C ABI v2 for Python `ctypes`/C callers.
+> Build-time HTML/CSS to native desktop UI compiler and pure-Nim 2D/3D engine (`v0.5.3`, Nim 2.x only per ADR-007). Zero runtime Chromium/WebView, OpenGL 3.3 Core default, optional Vulkan 1.x subset (`SHAPESHIFTER_BACKEND=vulkan`), Flutter-style declarative widgets (75 canonical `WidgetKind`s), embedded PTY terminal (POSIX + Windows ConPTY), and an optional native shared library (`.so`/`.dylib`/`.dll`) exposing flat C ABI v2 for Python `ctypes`/C callers.
 
 ## Quick Start for AI Agents
 
 - [AGENTS.md](AGENTS.md): Mandatory invariants, Nim 2.x rules, and `nimble gate` workflow.
-- [README.md](README.md): Overview, verified binaries/quality gate (re-measured 2026-12-15), quick-start commands, and limitations.
+- [README.md](README.md): Overview, verified binaries/quality gate, quick-start commands, and limitations.
 - [AUDIT.md](AUDIT.md): Post-v0.5.1 audit findings, STEP-01..28 continuity playbook, and 2026-12-15 closure matrix (§9).
-- [docs/WIDGET_QUICKREF.md](docs/WIDGET_QUICKREF.md): 1-page cheat sheet for all 84 `WidgetKind`s, constructors, HTML/CDP attributes, and pitfalls.
+- [docs/WIDGET_QUICKREF.md](docs/WIDGET_QUICKREF.md): 1-page cheat sheet for all 75 canonical `WidgetKind`s, constructors, alias presets, HTML/CDP attributes, and pitfalls.
 - [spec/widgets_catalog.json](spec/widgets_catalog.json): Machine-readable widget catalog (also printed via `shapeshifter widgets --json`).
+- [docs/13_FLUTTER_STYLE_WIDGET_SPEC.md](docs/13_FLUTTER_STYLE_WIDGET_SPEC.md): Full Flutter-style widget specification, reconciliation rules, presets, and theme parity.
 
-## Current Status (2026-12-15)
+## Current Status (2026-12-16)
 
-- **Verification**: `nimble gate` exit 0 — audit 0 violations (incl. C ABI header/export/constant/enum drift guard via `tools/audit/drift_abi.nim`), 42 unit test suites (100% headless), 19/19 conformance suites, suite watchdog self-test (`nimble test_watchdog`), C ABI stress (`nimble test_abi_stress`, `tools/abi_stress.nim` → `build/bin/abi_stress`), native WASM ABI v2 tests, native shared-library build/smoke (`nimble test_so`: `nimble build_so` + `tools/so_smoke.nim`), template/showcase `nim check`, 8 demo app type-checks, WASM Canvas2D host tests, and static-server test; both unit and conformance runners use the per-suite watchdog (`SS_SUITE_TIMEOUT_MS`, default 120000 ms, exit 124). Separate live smokes pass: Chrome CDP (`nimble test_live`), GL X11/GLX + Wayland/EGL, Vulkan (`nimble test_vulkan`), WASM determinism (`nimble wasm_spike`/`wasm_test`), and clean-room `nimble test_install`.
+- **Verification**: `nimble gate` exit 0 on Nim 2.4.2 and 2.4.4 — audit 0 violations (incl. C ABI header/export/constant/enum drift guard via `tools/audit/drift_abi.nim`), 42 unit test suites (100% headless), 19/19 conformance suites, suite watchdog self-test (`nimble test_watchdog`), C ABI stress (`nimble test_abi_stress`, `tools/abi_stress.nim` → `build/bin/abi_stress`), native WASM ABI v2 tests, native shared-library build/smoke (`nimble test_so`: `nimble build_so` + `tools/so_smoke.nim`), template/showcase `nim check`, 8 demo app type-checks, WASM Canvas2D host tests, Lucide icon tests, and static-server test; both unit and conformance runners use the per-suite watchdog (`SS_SUITE_TIMEOUT_MS`, default 120000 ms, exit 124). Separate live smokes pass: Chrome CDP (`nimble test_live`), GL X11/GLX + Wayland/EGL, Vulkan (`nimble test_vulkan`), WASM determinism (`nimble wasm_spike`/`wasm_test`), and clean-room `nimble test_install`.
 - **Install**: `nimble install shapeshifter` (official Nimble registry listing merged 2026-12-12 via nim-lang/packages PR #3653; installs the latest git tag, currently `v0.5.3`), or from a local clone (`git clone` + `nimble install` in the repo).
-- **Latest merged fixes (2026-12-15)**: tab-bar underline resolves selected `:tab:<idx>` id; Vulkan out-of-date retry reuses 3D `preDrawCb`; byte-budgeted per-thread image-dim cache (max 64 entries, 1 MiB/thread, 256 KiB/entry, validated against a payload snapshot on hit); reactive binding sync bumps `taState.textRevision`; empty `ss_set_rows` payload yields zero rows (asserted in WASM tests and `tools/abi_stress.nim`).
+- **Widget catalog consolidation (2026-12-16)**: 84 → **75 canonical `WidgetKind`s**; duplicate widget kinds were folded into canonical hosts while constructor names remain as thin presets: `textInput` ← `searchBar`; `slider` ← `rangeSlider` (`isRange`); `listView` ← `virtualList`; `pageView` ← `carousel`; `button` ← `iconButton`/`fallbackIconButton` (`iconOnly`); `tabBar` ← `navigationBar`/`navigationRail`/`segmented` (`TabGroupStyle`); `animatedContainer` ← `animatedOpacity`. Renderer/widget speed: retained-state mutations are in-place, transformed subtrees skip per-node widget copies, frame indices precompute integer parent/clip links and motion track maps, widget text fitting caches honor mono/letter-spacing, and the VT parser avoids per-CSI allocations.
+- **Embedded terminal (ADR-019)**: POSIX `forkpty` (Linux/macOS/BSD) and Windows ConPTY (`backends/pty_win32.nim`, dynamic kernel32 lookup; unavailable state before Windows 10 1809) behind the same `TerminalPtyOps`; pure VT parser in `core/terminal_*.nim`; monospace cell geometry uses `measure(..., mono = true)`.
 - **Binaries (Linux x86_64, Nim 2.4.2; approximate, build-dependent within ~4 KiB / one linker page)**: `shapeshifter_app` full release ~3.63 MiB (~3.80 MB; four Inter weights, exact <=4,194,304 B guard); `shapeshifter_app_tiny` ~1.22 MiB (~1.28 MB; exact <=2,000,000 B guard via `nimble check_size`/`release_tiny`); CLI release ~860 KB (~0.82 MiB); `audit_showcase` ~4.33 MiB (~4.54 MB) / tiny ~1.77 MiB (~1.85 MB); native shared library `libshapeshifter.so` ~523 KiB (~0.51 MiB; linker-stripped, SONAME `libshapeshifter.so` on Linux).
 - **Known limits**: hardware-only checklists in [docs/HARDWARE_VERIFICATION.md](docs/HARDWARE_VERIFICATION.md) remain open (Win32/Cocoa physical, Wayland external clipboard/cursor/IME, Vulkan long-session); Windows/macOS CI legs stay experimental; owner-gated deferrals: WebP, animated GIF, glTF skeletal animation, spatial audio; a11y is a D-Bus announcement bridge, not a full native accessible tree; Vulkan is an explicit partial subset (no depth buffer/shadow map/MSAA/offscreen layers).
 
@@ -25,6 +27,93 @@
 - [src/widgets/ir_hydrate.nim](src/widgets/ir_hydrate.nim): `hydrateWidgetTree(screen, actions, theme)` — turns extracted `.ssir.json` directly into live `Widget` trees.
 - [src/backends/render_backend.nim](src/backends/render_backend.nim): Unified GPU backend (`OpenGL 3.3 Core` default, `Vulkan 1.x` optional subset).
 - [pkgs/shapeshifter-lucide-icons/](pkgs/shapeshifter-lucide-icons/README.md): Companion Nimble package with Lucide icons (ISC/MIT, see its `LICENSE`) as `IconSpec`s; `initLucideIcons()` replaces built-in fallback vectors. Regenerate with its `tools/import_lucide.nim`.
+
+## Widget Catalog (75 canonical `WidgetKind`s)
+
+> Canonical rule: new code should call the canonical constructor. Alias presets below return the same canonical `WidgetKind` (no duplicate engine/layout/draw paths); `widget_types.nim` is authoritative. All interactive constructors require a non-empty `id`.
+
+### Layout & Constraints (`widgets/catalog`)
+- `wkRow` — `row(id, gap, padding, mainAlign, crossAlign, fixedW, fixedH, children, visible)`
+- `wkColumn` — `column(...)`
+- `wkStack` — `stack(id, padding, alignX, alignY, fixedW, fixedH, children, visible)`
+- `wkWrap` — `wrap(...)`
+- `wkExpanded` — `expanded(flex, child, id)`
+- `wkFlexible` — `flexible(flex, child, id)`
+- `wkPadding` — `padding(pad, child, id)` / alias `paddingBox`
+- `wkAlign` — `align(alignX, alignY, child, id, fixedW, fixedH)` / sugar `center(child, id)`
+- `wkSizedBox` — `sizedBox(w, h, child, id)` / sugar `spacer(id)`
+- `wkContainer` — `container(id, bg, border, borderWidth, radius, padding, fixedW, fixedH, clipChildren, theme, child)`
+- `wkPositioned` — `positioned(posL, posT, posR, posB, child, id)`
+- `wkConstrainedBox` — `constrainedBox(minW, maxW, minH, maxH, child, id)`
+- `wkAspectRatio` — `aspectRatio(ratio, child, id)`
+- `wkFittedBox` — `fittedBox(fit, child, id)`
+- `wkFractionallySized` — `fractionallySized(wFactor, hFactor, child, id)`
+- `wkOverflowBox` — `overflowBox(maxW, maxH, child, id)`
+- `wkIntrinsicWidth` — `intrinsicWidthBox(child, id)`
+- `wkIntrinsicHeight` — `intrinsicHeightBox(child, id)`
+- `wkOffstage` — `offstage(offstage, child, id)`
+- `wkBaseline` — `baselineBox(child, id)`
+- `wkDivider` — `divider(id, thickness, color, theme)`
+
+### Text, Documents, Icons & Scenes
+- `wkText` — `text(id, text, i18nKey, i18nArgs, fontSize, fontWeight, color, overflow, minFontSize, align, fixedW, fixedH, wrapText, theme)`
+- `wkRichText` — `richText(id, spans, fixedW, fixedH, theme)`
+- `wkSelectableText` — `selectableText(id, text, i18nKey, fixedW, fixedH, theme)`
+- `wkDocument` — `documentView(id, blocks, styles, blocksVersion, styleKey, fixedW, fixedH, disabled, onEvent, theme)`
+- `wkTerminal` — `terminalView(id, shellArgv, cwd, fontSize, fixedW, fixedH, disabled, theme)`
+- `wkImage` — `imageBox(id, imageId, fit, fixedW, fixedH, semanticLabel, theme)` / alias `imageWidget(id, imgId, w, h, fit, semanticLabel, theme)`
+- `wkIcon` — `icon(id, spec, size, semanticLabel, theme)` / helper `fallbackIcon(id, kind, size, semanticLabel, theme)`
+- `wkBakedView` — `bakedView(id, bakedScreenId, fixedW, fixedH)`
+- `wkCustomViewport` — `customViewport(id, fixedW, fixedH, bg, border, radius, theme)`
+- `wkScene2D` — `scene2dView(id, scene, fixedW, fixedH, border, radius, theme)`
+- `wkScene3D` — `scene3dView(id, scene, fixedW, fixedH, border, radius, theme)`
+
+### Buttons, Inputs & Forms
+- `wkButton` — `button(id, text, i18nKey, variant, disabled, fixedW, fixedH, onPress, onEvent, theme, icon)` / `buttonWithIcon(...)` (leading icon) / `iconButton(id, spec, semanticLabel, tooltip, onPress, onEvent, disabled, iconSize, theme)` / `fallbackIconButton(...)` (`iconOnly = true`, 48px square, required `semanticLabel`)
+- `wkTextInput` — `textInput(id, text, placeholder, placeholderI18nKey, fixedW, fixedH, disabled, onEvent, theme)` / alias `searchBar(id, hint, onEvent, theme)`
+- `wkTextField` — `textField(id, label, placeholder, helper, errorText, leading, trailing, fixedW, fixedH, disabled, onEvent, theme)` (labeled composite wrapping `wkTextInput`)
+- `wkTextArea` — `textArea(id, text, placeholder, placeholderI18nKey, showLineNumbers, wordWrap, fixedW, fixedH, disabled, monospace, onEvent, theme, currentLineHighlight)`
+- `wkCheckbox` — `checkbox(id, checked, label, i18nKey, disabled, fixedW, fixedH, onEvent, theme)`
+- `wkRadio` — `radio(id, checked, label, i18nKey, group, disabled, fixedW, fixedH, onEvent, theme)`
+- `wkSwitch` — `switchCtl(id, on, label, disabled, onEvent, theme)` (`Ctl` avoids Nim's `switch` keyword)
+- `wkSelect` — `select(id, options, selectedIndex, disabled, fixedW, fixedH, onEvent, theme)`
+- `wkSlider` — `slider(id, minValue, maxValue, step, value, disabled, fixedW, fixedH, onEvent, theme)` / `rangeSlider(id, minValue, maxValue, lo, hi, step, disabled, onEvent, theme)` (`isRange = true`, dual thumb)
+- `wkProgress` — `progressLinear(id, value, indeterminate, fixedW, theme)` / `progressCircular(id, value, indeterminate, size, theme)`
+- `wkTable` — `table(id, columns, rows, headerHeight, rowHeight, cellPaddingX, fixedW, fixedH, theme)`
+
+### Scroll, Chrome, Surfaces, Overlays, Gestures, Animation & Semantics
+- `wkSingleChildScroll` — `singleChildScroll(id, child, axis, physics, fixedW, fixedH, theme)`
+- `wkListView` — `listView(id, itemCount, rowHeight, axis, physics, fixedW, fixedH, theme)` / alias `virtualList(id, itemCount, rowHeight, fixedW, fixedH, theme)` (vertical/clamping preset)
+- `wkGridView` — `gridView(id, itemCount, crossCount, childAspect, spacing, axis, physics, fixedW, fixedH, theme)`
+- `wkPageView` — `pageView(id, pageIndex, pages, axis, fixedW, fixedH, theme)` / alias `carousel(id, pageIndex, pages, fixedW, fixedH)` (horizontal/clamping preset, no border surface)
+- `wkScaffold` — `scaffold(id, theme, topBar, sidebar, body, statusBar)`
+- `wkAppBar` — `appBar(id, title, leading, actions, bottom, theme)`
+- `wkTabBar` — `tabBar(id, labels, selectedIndex, onEvent, theme)` (`tgTabs`, underline) / presets `navigationBar(...)` (`tgNavBar`), `navigationRail(...)` (`tgNavRail`), `segmented(id, options, selectedIndex, onEvent, theme)` (`tgSegmented`)
+- `wkTabView` — `tabView(id, selectedIndex, pages)`
+- `wkCard` — `card(id, child, theme)`
+- `wkListTile` — `listTile(id, title, subtitle, leading, trailing, theme, onPress, onEvent)`
+- `wkChip` — `chip(id, label, selected, onEvent, theme)`
+- `wkBadge` — `badgeOn(id, child, label, theme)` / `badge(id, label, theme)`
+- `wkAvatar` — `avatar(id, imgId, initials, radius, theme)`
+- `wkExpansionTile` — `expansionTile(id, header, body, initiallyExpanded, theme)`
+- `wkStepper` — `stepper(id, stepTitles, currentStep, theme)`
+- `wkNavigator` — `navigator(id, initialRoute, pages)`
+- `wkDialog` — `dialog(id, child, title, theme, open, triggerId)`
+- `wkBottomSheet` — `bottomSheet(id, child, theme, open, triggerId)`
+- `wkPopupMenu` — `popupMenu(id, items, theme, open, triggerId)`
+- `wkTooltip` — `toolTip(id, child, text, triggerId, open)`
+- `wkDatePicker` — `datePicker(id, year, month, day, theme, onEvent)`
+- `wkTimePicker` — `timePicker(id, hour, minute, theme, onEvent)`
+- `wkGestureDetector` — `gestureDetector(id, child, onGesture, onTap)`
+- `wkAbsorbPointer` — `absorbPointer(id, child)`
+- `wkIgnorePointer` — `ignorePointer(id, child)`
+- `wkMouseRegion` — `mouseRegion(id, child, cursor)`
+- `wkFocusScope` — `focusScope(id, child, group)`
+- `wkAnimatedBuilder` — `animatedBuilder(id, controller, builder)`
+- `wkAnimatedContainer` — `animatedContainer(id, child, opacity, duration)` / alias `animatedOpacity(id, child, opacity, duration)` (opacity-only)
+- `wkAnimatedSwitcher` — `animatedSwitcher(id, child, duration)`
+- `wkSemantics` — `semantics(id, child, label, hint, value)` / `mergeSemantics(id, label, children)` / `excludeSemantics(child)`
+- `wkSnapshot` — `snapshotHost(id, kind, loading, content, error)` / `snapshotString(id, snap, theme)` (kind 0=loading, 1=data, 2=error)
 
 ## Native Shared Library & C ABI
 
@@ -39,5 +128,5 @@
 - [docs/03_STRICT_COMPILATION_AND_QUALITY.md](docs/03_STRICT_COMPILATION_AND_QUALITY.md): Strict `nim.cfg`, static audit rules, and quality gate/budget commands.
 - [docs/06_RENDERER_AND_PLATFORM_SPEC.md](docs/06_RENDERER_AND_PLATFORM_SPEC.md): OpenGL 3.3 Core, Vulkan 1.x subset, Wayland/X11/Win32/Cocoa adapters, Native OS Popups.
 - [docs/11_TESTING_AND_CONFORMANCE.md](docs/11_TESTING_AND_CONFORMANCE.md): Unit/conformance test matrix, suite watchdog, and deterministic headless mocks.
-- [docs/13_FLUTTER_STYLE_WIDGET_SPEC.md](docs/13_FLUTTER_STYLE_WIDGET_SPEC.md): Full Flutter-style widget specification and theme parity.
+- [docs/13_FLUTTER_STYLE_WIDGET_SPEC.md](docs/13_FLUTTER_STYLE_WIDGET_SPEC.md): Full Flutter-style widget specification, canonical 75-kind catalog, presets, and theme parity.
 - [spec/ir_schema_v2.json](spec/ir_schema_v2.json): JSON schema for baked `.ssir.json` screens (incl. `widgetHint`, `scene2d`, `scene3d`).
