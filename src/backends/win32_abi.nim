@@ -38,6 +38,57 @@ proc utf16LeToUtf8*(units: openArray[uint16]): string =
       result.add(Rune(int32(u)).toUTF8())
     inc i
 
+proc quoteWin32Arg*(arg: string): string =
+  ## Quote one argv element per Windows CommandLineToArgvW / MSVCRT parsing
+  ## rules (CreateProcessW accepts only a command line, never an argv array).
+  if arg.len == 0:
+    return "\"\""
+  var needsQuote = false
+  for c in arg:
+    if c == ' ' or c == '\t' or c == '"':
+      needsQuote = true
+      break
+  if not needsQuote:
+    return arg
+  result = "\""
+  var backslashes = 0
+  for c in arg:
+    if c == '\\':
+      inc backslashes
+    elif c == '"':
+      for _ in 0 ..< backslashes * 2 + 1:
+        result.add('\\')
+      result.add('"')
+      backslashes = 0
+    else:
+      for _ in 0 ..< backslashes:
+        result.add('\\')
+      backslashes = 0
+      result.add(c)
+  for _ in 0 ..< backslashes * 2:
+    result.add('\\')
+  result.add('"')
+
+proc buildWin32CommandLine*(argv: openArray[string]): string =
+  ## Joins argv into the single command line CreateProcessW expects (callers
+  ## convert the result to a mutable UTF-16LE buffer).
+  for i, a in argv:
+    if i > 0:
+      result.add(' ')
+    result.add(quoteWin32Arg(a))
+
+proc resolveWin32Argv*(argv: openArray[string]; comSpec: string): seq[string] =
+  ## Windows spawn argv: explicit argv wins; otherwise %ComSpec% (surrounding
+  ## quotes stripped) with cmd.exe fallback when the variable is absent.
+  if argv.len > 0:
+    return @argv
+  var sh = comSpec
+  if sh.len >= 2 and sh[0] == '"' and sh[^1] == '"':
+    sh = sh[1 .. ^2]
+  if sh.len == 0:
+    sh = "cmd.exe"
+  result = @[sh]
+
 func winSignedWord*(v: uint64): int32 =
   ## LOWORD/HIWORD from lParam as a signed 16-bit coordinate/delta (no
   ## RangeDefect on negative values; plain int16() conversions can raise).

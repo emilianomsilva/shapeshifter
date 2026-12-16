@@ -29,7 +29,10 @@ proc emitTerminalDrawCmds*(host: TerminalHost; node: InteractiveNode;
     return
   let fontSize = if style.fontSize > 0.0'f32: style.fontSize else: 14.0'f32
   let lineH = if style.lineHeight > 0.0'f32: style.lineHeight else: fontSize * 1.25'f32
-  var cellW = measure("MMMMMMMMMM", fontSize, 400'i32) / 10.0'f32
+  ## Cell width MUST come from the monospace face (mono = true): the terminal
+  ## renders with mono = true, and measuring the proportional UI face made
+  ## every cell wider than a mono glyph (gappy character spacing).
+  var cellW = measure("MMMMMMMMMM", fontSize, 400'i32, true) / 10.0'f32
   if cellW <= 0.0'f32:
     cellW = fontSize * 0.6'f32
   cmds.add(DrawCmd(kind: cmdClipPush, clipRect: inner))

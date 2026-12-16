@@ -21,7 +21,8 @@ sub-decisions delegated.
 1. **Layering (unchanged invariants)**: pure grid+VT parser in
    `src/contracts/terminal_types.nim` (types) + `src/core/terminal_grid.nim` /
    `terminal_sgr.nim` / `terminal_parser.nim` (model, style state, incremental
-   parser); PTY processes ONLY in `src/backends/pty_posix.nim` behind the
+   parser); PTY processes ONLY in `src/backends/pty_posix.nim` (Linux/macOS/BSD
+   `forkpty`) and `src/backends/pty_win32.nim` (Windows ConPTY) behind the
    `TerminalPtyOps` callback object (contracts), injected by the app exactly
    like `ClipboardOps`. Widgets/core never import OS/FFI. Spawn capability is
    gated by ops injection: nil spawn proc = unavailable state, never an error.
@@ -36,8 +37,15 @@ sub-decisions delegated.
    `/bin/sh`); cwd from prop; argv-array exec only (never a shell string).
    Changing argv/cwd props while mounted does not respawn in v1.
 4. **Platforms**: POSIX `forkpty` path serves Linux + macOS/BSD from one
-   module. Windows is unavailable-stub in v1 (ConPTY is a follow-up phase
-   behind the same `TerminalPtyOps` interface). WASM always unavailable.
+   module (`backends/pty_posix.nim`). Windows uses ConPTY
+   (`backends/pty_win32.nim`): dynamically resolved `CreatePseudoConsole` /
+   `ResizePseudoConsole` / `ClosePseudoConsole` (graceful unavailable state
+   before Windows 10 1809), pipe pair + `STARTUPINFOEXW` pseudoconsole
+   attribute, `CreateProcessW` with quoted UTF-16 command line (empty argv
+   resolves `%ComSpec%` → `cmd.exe`), non-blocking
+   `PeekNamedPipe`/`ReadFile` poll with bounded chunks and exit drain, UTF-8
+   `WriteFile` input, and `TerminateProcess` + `ClosePseudoConsole` kill.
+   WASM is always unavailable.
 5. **Lifecycle**: PTY output drains per frame via `ops.poll()` (empty chunk =
    EOF/exit), input encodes via `encodeTerminalKey` (Enter=CR, Ctrl+letter =
    control bytes, arrows/Home/End = xterm sequences; Ctrl+Shift+C copies the
@@ -55,10 +63,11 @@ sub-decisions delegated.
 ## Consequences
 
 - Accepted: full-screen TUIs (vim/less full fidelity, htop) are partial in
-  v1 (subset parser); Windows has no embedded terminal until ConPTY lands.
+  v1 (subset parser). Windows ConPTY is implemented and cross-checked, with
+  runtime execution still requiring Windows hardware verification.
 - Conformance: `spec/conformance/test_terminal_v1.json` (19th suite) pins
   parser semantics deterministically; PTY round-trip itself is covered by a
   live test in `test_native_os_p11` (SKIP-echoed where unavailable).
-- Revisit triggers: ConPTY when Windows hardware sign-off happens (ADR-007
-  D2 checklist); mouse reporting/bracketed paste when a TUIs-in-terminal use
-  case is demonstrated in a demo app.
+- Revisit triggers: Windows ConPTY hardware sign-off (ADR-007 D2 checklist);
+  mouse reporting/bracketed paste when a TUIs-in-terminal use case is
+  demonstrated in a demo app.

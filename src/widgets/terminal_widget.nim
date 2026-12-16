@@ -11,7 +11,9 @@ import ./widget_types
 proc terminalCellSize(node: InteractiveNode;
                       measure: TextMeasurer): tuple[cellW, lineH: float32] =
   let fs = if node.styleNormal.fontSize > 0.0'f32: node.styleNormal.fontSize else: 14.0'f32
-  var cw = measure("MMMMMMMMMM", fs, 400'i32) / 10.0'f32
+  ## Same mono-face metric as draw_terminal (mono = true) so layout/cursor/
+  ## selection cell geometry matches the fixed-width glyphs actually drawn.
+  var cw = measure("MMMMMMMMMM", fs, 400'i32, true) / 10.0'f32
   if cw <= 0.0'f32:
     cw = fs * 0.6'f32
   let lh = if node.styleNormal.lineHeight > 0.0'f32: node.styleNormal.lineHeight

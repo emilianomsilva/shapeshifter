@@ -228,6 +228,23 @@ proc testNativeAbisAndHelpers() =
   doAssert winSignedWord(0xFFFF'u64) == -1'i32
   doAssert winSignedWord(0x7FFF'u64) == 32767'i32
   doAssert winSignedWord(0x8000'u64) == -32768'i32
+  ## Windows command-line quoting + default shell resolution (ConPTY argv).
+  doAssert quoteWin32Arg("") == "\"\""
+  doAssert quoteWin32Arg("cmd.exe") == "cmd.exe"
+  doAssert quoteWin32Arg("/c") == "/c"
+  doAssert quoteWin32Arg("C:\\Program Files\\Shapeshifter\\app.exe") ==
+    "\"C:\\Program Files\\Shapeshifter\\app.exe\""
+  doAssert quoteWin32Arg("say \"hi\"") == "\"say \\\"hi\\\"\""
+  doAssert quoteWin32Arg("a\\\"b") == "\"a\\\\\\\"b\""
+  doAssert quoteWin32Arg("C:\\dir with space\\") == "\"C:\\dir with space\\\\\""
+  doAssert quoteWin32Arg("trail\\") == "trail\\"
+  doAssert buildWin32CommandLine(@["C:\\Program Files\\cmd.exe", "/c", "echo aç"]) ==
+    "\"C:\\Program Files\\cmd.exe\" /c \"echo aç\""
+  doAssert resolveWin32Argv(@[], "") == @["cmd.exe"]
+  doAssert resolveWin32Argv(@[], "C:\\Windows\\system32\\cmd.exe") ==
+    @["C:\\Windows\\system32\\cmd.exe"]
+  doAssert resolveWin32Argv(@[], "\"C:\\Windows\\cmd.exe\"") == @["C:\\Windows\\cmd.exe"]
+  doAssert resolveWin32Argv(@["pwsh.exe", "-NoLogo"], "cmd.exe") == @["pwsh.exe", "-NoLogo"]
   ## WM_CHAR UTF-16 streaming: surrogate pairs, lone/stray surrogates,
   ## and control filtering (no silently dropped following character).
   var high: uint16 = 0'u16

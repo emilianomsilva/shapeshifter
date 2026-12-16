@@ -140,6 +140,7 @@ task cross_check, "Compile-only cross-OS check of Windows/macOS backend branches
   exec "nim check --os:windows --cpu:amd64 src/backends/icon_system.nim"
   exec "nim check --os:windows --cpu:amd64 src/backends/os_services.nim"
   exec "nim check --os:windows --cpu:amd64 src/backends/platform_win32.nim"
+  exec "nim check --os:windows --cpu:amd64 src/backends/pty_win32.nim"
   exec "nim check --os:windows --cpu:amd64 src/backends/win32_abi.nim"
   exec "nim check --os:windows --cpu:amd64 src/backends/platform_win32_popup.nim"
   exec "nim check --os:windows --cpu:amd64 src/backends/native_popup.nim"

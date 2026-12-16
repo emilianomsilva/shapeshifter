@@ -3,7 +3,7 @@
 
 import std/[strutils, tables, times]
 import contracts/[draw_cmd, events, geometry, i18n_types, layout_ext_types, nodes, style, terminal_types]
-import core/[draw_builder, icon_fallback, interaction, terminal]
+import core/[draw_builder, draw_terminal, icon_fallback, interaction, terminal]
 import widgets/[catalog_chrome, catalog_icons, catalog_media, catalog_surfaces, catalog_term, terminal_widget,
                 scope, scroll_widgets, semantics_widgets, theme_ext, widgets_core]
 import ./direct_coverage_widgets_helpers
@@ -365,6 +365,55 @@ proc testTerminalWidgetFakePty() =
       discard
   doAssert sawStressText
 
+proc testTerminalMonoCellWidth() =
+  ## Regression: terminal cell geometry must use the monospace face advance
+  ## (measure mono=true), not the proportional UI width, so glyphs sit flush.
+  let dualMeas: TextMeasurer = proc (text: string; fontSize: float32;
+                                     fontWeight: int32; mono: bool): float32 =
+    discard fontSize; discard fontWeight
+    float32(text.len) * (if mono: 8.0'f32 else: 20.0'f32)
+  let th = defaultDarkTheme()
+  let ops = TerminalPtyOps(
+    spawn: proc (argv: openArray[string]; cwd: string;
+                 cols, rows: int32): int32 {.gcsafe, raises: [].} =
+      discard argv; discard cwd; discard cols; discard rows
+      9'i32)
+  let tree = terminalView(id = "termMono", fixedW = 400.0'f32,
+                          fixedH = 120.0'f32, fontSize = 14.0'f32, theme = th)
+  var retained = initRetainedStore()
+  var nodes: seq[InteractiveNode] = @[]
+  var input = UiInputState(focusedId: "termMono")
+  var evs: seq[UiEvent] = @[]
+  reconcileAndLayout(tree, 800.0'f32, 600.0'f32, retained, nodes, input, evs, dualMeas, theme = th)
+  let nIdx = findNodeIndex(nodes, "termMono")
+  doAssert nIdx >= 0 and nodes[nIdx].kind == nkTerminal
+  var termEvents: seq[UiEvent] = @[]
+  let hosts = stepTerminalWidgets(nodes, retained, input, [TextInputEvent()],
+    ops, ClipboardOps(), 0.016'f32, dualMeas, termEvents)
+  doAssert "termMono" in hosts and hosts["termMono"].spawned
+  let host = hosts["termMono"]
+  let pad = nodes[nIdx].styleNormal.padding
+  let availW = nodes[nIdx].rect.w - pad.left - pad.right
+  doAssert host.cols == max(1'i32, int32(availW / 8.0'f32))
+  host.feedTerminalBytes("AB")
+  host.cursorX = 3'i32
+  var cmds: seq[DrawCmd] = @[]
+  emitTerminalDrawCmds(host, nodes[nIdx], nodes[nIdx].styleNormal, 1.0'f32,
+                       true, dualMeas, cmds)
+  var sawCursor = false
+  for c in cmds:
+    case c.kind
+    of cmdRect:
+      if c.borderWidth == 1.0'f32:
+        sawCursor = true
+        let baseX = nodes[nIdx].rect.x + pad.left
+        doAssert abs(c.rect.x - (baseX + 3.0'f32 * 8.0'f32)) < 0.01'f32
+        doAssert abs(c.rect.w - 8.0'f32) < 0.01'f32
+    of cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage,
+       cmdPath, cmdLayerPush, cmdLayerPop:
+      discard
+  doAssert sawCursor
+
 proc runDirectCoverageWidgetsTests*() =
   testCatalogChrome()
   testCatalogIconsAndMedia()
@@ -373,6 +422,7 @@ proc runDirectCoverageWidgetsTests*() =
   testThemeExtAndScope()
   runDirectCoverageWidgetsTail()
   testTerminalWidgetFakePty()
+  testTerminalMonoCellWidth()
   echo "test_direct_coverage_widgets.nim passed (direct widgets coverage A)."
 
 when isMainModule:

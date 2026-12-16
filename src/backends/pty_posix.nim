@@ -1,8 +1,9 @@
 ## POSIX PTY host for the embedded terminal (ADR-019 T2): forkpty spawn,
 ## nonblocking master reads, resize ioctl, process-group kill. Layer 3
 ## (backends): the only place terminal processes exist; contracts/core/
-## widgets only ever see opaque int32 handles and byte chunks. Windows
-## ConPTY is a later phase (stub ops below return unavailable).
+## widgets only ever see opaque int32 handles and byte chunks. Windows uses
+## the sibling ConPTY backend (pty_win32.nim); non-POSIX/non-Windows hosts
+## get unavailable ops below.
 
 when defined(linux) or defined(macosx) or defined(bsd):
   import std/[os, posix, tables]
@@ -178,6 +179,6 @@ else:
   import contracts/terminal_types
 
   proc makePtyOps*(): TerminalPtyOps =
-    ## No PTY on this OS yet (Windows ConPTY is a later phase, ADR-019):
+    ## No POSIX PTY on this OS (Windows uses pty_win32 ConPTY):
     ## all procs nil -> widgets render the unavailable state.
     TerminalPtyOps()

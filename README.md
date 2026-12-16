@@ -53,7 +53,7 @@ Equal 2D and 3D scene capabilities work through **both** the Chrome CLI (`data-s
 
 ### Text, Typography, Forms & Native OS Integration
 - **Unicode & BiDi**: UTF-8 rune indexing everywhere, UAX #29 graphemes, UAX #9 BiDi + RTL mirroring, CLDR pluralization, 5-step locale fallback (`activeLocale -> baseLang -> fallbackLocale -> htmlFallback -> rawKey`), FreeType/HarfBuzz shaping + `stb_truetype` atlas.
-- **Embedded Terminal**: `wkTerminal` runs a real shell inside the window via a POSIX PTY (forkpty) behind an injected `TerminalPtyOps` host service — pure incremental VT parser (SGR 16/256/RGB, scroll regions, alternate screen, DEC graphics, UTF-8/wide runes) in `core/`, process handling only in `backends/pty_posix.nim`; Windows ConPTY and WASM PTY are deferred (ADR-019, `spec/conformance/test_terminal_v1.json`).
+- **Embedded Terminal**: `wkTerminal` runs a real shell inside the window via POSIX PTY (`forkpty`) on Linux/macOS/BSD or Windows ConPTY behind an injected `TerminalPtyOps` host service — pure incremental VT parser (SGR 16/256/RGB, scroll regions, alternate screen, DEC graphics, UTF-8/wide runes) in `core/`, process handling only in `backends/pty_posix.nim` and `backends/pty_win32.nim`; WASM PTY is unavailable (ADR-019, `spec/conformance/test_terminal_v1.json`).
 - **Interactive Controls**: Sortable multi-column `nkTable`, `nkVirtualList` with draggable scrollbars, multi-line `nkTextArea` with Undo/Redo & line numbers, rich inline text (`nkRichText`), and `nkCheckbox` / `nkRadio` / `nkSelect` / `nkSlider` — all also available as declarative widgets (`table`, `textArea`, `richText`, `radio`, `select`, `slider`) with retained sort/scroll/undo state across rebuilds (Phase 16, `spec/conformance/test_widget_forms_v1.json`).
 
 ---

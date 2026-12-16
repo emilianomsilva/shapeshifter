@@ -2,7 +2,11 @@
 ## Layer 3 (backends): zero libSDL2 linkage or dependency on any OS target!
 
 import contracts/[events, i18n_types, nodes, os_types, terminal_types]
-import ./[native_popup, platform_cocoa, platform_win32, pty_posix]
+import ./[native_popup, platform_cocoa, platform_win32]
+when defined(windows):
+  import ./pty_win32
+else:
+  import ./pty_posix
 
 when defined(linux) or defined(bsd):
   import std/[os, strutils]
@@ -211,9 +215,10 @@ proc makeClipboardOps*(p: NativePlatform): ClipboardOps =
   else: ClipboardOps(getText: proc (): string = "", setText: proc (t: string) = discard t)
 
 proc makeTerminalOps*(): TerminalPtyOps =
-  ## Embedded-terminal PTY service (ADR-011): POSIX forkpty on Linux/macOS/BSD;
-  ## nil-spawn unavailable ops elsewhere (Windows ConPTY is a later phase).
-  makePtyOps()
+  ## Embedded-terminal PTY service (ADR-019): POSIX forkpty on Linux/macOS/BSD,
+  ## Windows ConPTY on Windows (dynamic kernel32 lookup), unavailable elsewhere.
+  when defined(windows): makeWin32PtyOps()
+  else: makePtyOps()
 
 proc pollEvents*(p: NativePlatform; timeoutMs: int32; input: var UiInputState;
                  keyEv: var TextInputEvent; dt: var float32; hadInput: var bool): bool =
