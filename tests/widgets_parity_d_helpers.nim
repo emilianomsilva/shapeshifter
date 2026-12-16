@@ -2,7 +2,7 @@
 
 import std/[base64, math, tables]
 import contracts/[draw_cmd, events, geometry, layout_ext_types, nodes, style]
-import core/[draw_builder, interaction, widgets_forms]
+import core/[draw_builder, draw_viewport, interaction, widgets_forms]
 import widgets/widgets
 import ./mocks/mock_backends
 
@@ -114,12 +114,16 @@ proc testThemeExt() =
   doAssert vals3.len == 2 and extColor(vals3, "brand", fb) == seed
 
 
-proc pngHeaderB64(w, h: int32): string =
+proc pngPayloadB64(w, h: int32; rawLen: int): string =
   var raw = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR"
   for v in [w, h]:
     for sh in [24, 16, 8, 0]:
       raw.add(cast[char](uint8((uint32(v) shr sh) and 0xff'u32)))
+  if rawLen > raw.len:
+    raw.setLen(rawLen)
   encode(raw)
+
+proc pngHeaderB64(w, h: int32): string = pngPayloadB64(w, h, 24)
 
 proc imageSrcRectFor(asset: ImageAsset; fit: BoxFit): tuple[hasSrc: bool, src: Rect] =
   var scr = ScreenIR(schemaVersion: "2.0.0", screenId: "imgDimCache",
@@ -172,8 +176,92 @@ proc testImageDimSniffCache() =
     let exp = fitImageRect(Rect(x: 0.0'f32, y: 0.0'f32, w: 100.0'f32, h: 100.0'f32),
                            w, h, bfCover)
     doAssert got.hasSrc == exp.hasSrcRect and got.src == exp.srcRect
+  # Persistent distinct payload buffers exercise the 64-entry count bound and
+  # byte accounting: the last 64 of 70 32-byte payloads remain cached.
+  var cyc = newSeq[ImageAsset](70)
+  for k in 0 ..< 70:
+    let w = int32(1 + (k mod 5))
+    let h = int32(1 + ((k div 5) mod 3))
+    cyc[k] = ImageAsset(id: "cyc2" & $k, mimeType: "image/png",
+                        dataBase64: pngHeaderB64(w, h))
+  for k in 0 ..< 70:
+    doAssert cachedImageDimsById(cyc, cyc[k].id) ==
+      (int32(1 + (k mod 5)), int32(1 + ((k div 5) mod 3)))
+  let cycStats = imageDimsCacheStats()
+  doAssert cycStats.entries == 64 and cycStats.bytes == 64 * 32
+
+proc testImageDimCacheBudget() =
+  let mediumRawLen = 187_500 # encodes to 250_000 base64 chars
+  let smallRawLen = 75_000   # encodes to 100_000 base64 chars
+  let overRawLen = 225_000   # encodes to 300_000 base64 chars (> entry cap)
+  # Oversized payloads bypass the cache and still return exact dimensions.
+  let overPayload = pngPayloadB64(7'i32, 3'i32, overRawLen)
+  doAssert overPayload.len == 300_000 and
+    overPayload.len > ImageDimsCacheMaxEntryBytes
+  let before = imageDimsCacheStats()
+  let overAsset = ImageAsset(id: "over", mimeType: "image/png",
+                             dataBase64: overPayload)
+  doAssert cachedImageDimsById([overAsset], "over") == (7'i32, 3'i32)
+  let overGot = imageSrcRectFor(overAsset, bfCover)
+  let overExp = fitImageRect(Rect(x: 0.0'f32, y: 0.0'f32, w: 100.0'f32, h: 100.0'f32),
+                             7'i32, 3'i32, bfCover)
+  doAssert overGot.hasSrc == overExp.hasSrcRect and overGot.src == overExp.srcRect
+  doAssert imageDimsCacheStats() == before
+  let emptyAsset = ImageAsset(id: "empty", mimeType: "image/png", dataBase64: "")
+  doAssert cachedImageDimsById([emptyAsset], "empty") == (0'i32, 0'i32)
+  doAssert imageDimsCacheStats() == before
+  # Five 250 KB payloads exceed the 1 MiB thread budget; FIFO keeps the last 4.
+  var medium = newSeq[ImageAsset]()
+  for i in 0 ..< 5:
+    medium.add(ImageAsset(id: "medium" & $i, mimeType: "image/png",
+      dataBase64: pngPayloadB64(int32(i + 1), int32(i + 2), mediumRawLen)))
+    doAssert medium[^1].dataBase64.len == 250_000
+  for i in 0 ..< 5:
+    doAssert cachedImageDimsById(medium, medium[i].id) ==
+      (int32(i + 1), int32(i + 2))
+  var st = imageDimsCacheStats()
+  doAssert st.entries == 4 and st.bytes == 1_000_000
+  doAssert st.entries <= ImageDimsCacheCap and st.bytes <= ImageDimsCacheMaxBytes
+  # In-place payload mutation (same pointer/len, new content) misses validation,
+  # re-sniffs, and replaces the entry without double-counting its bytes.
+  let replacement = pngPayloadB64(9'i32, 8'i32, mediumRawLen)
+  doAssert replacement.len == medium[4].dataBase64.len
+  for i in 0 ..< replacement.len:
+    if medium[4].dataBase64[i] != replacement[i]:
+      medium[4].dataBase64[i] = replacement[i]
+  doAssert medium[4].dataBase64 == replacement
+  let statsBeforeReplace = imageDimsCacheStats()
+  doAssert cachedImageDimsById(medium, medium[4].id) == (9'i32, 8'i32)
+  doAssert imageDimsCacheStats() == statsBeforeReplace
+  doAssert imageDimsCacheStats().bytes == 1_000_000
+  # A new 250 KB payload evicts the oldest cached medium entry.
+  var extra = @[ImageAsset(id: "mediumExtra", mimeType: "image/png",
+    dataBase64: pngPayloadB64(6'i32, 7'i32, mediumRawLen))]
+  doAssert cachedImageDimsById(extra, extra[0].id) == (6'i32, 7'i32)
+  st = imageDimsCacheStats()
+  doAssert st.entries == 4 and st.bytes == 1_000_000
+  # Mixed sizes: 100 KB evicts the oldest 250 KB entry; next 100 KB fits; the
+  # third crosses the cap by 1,424 bytes and evicts the next 250 KB entry.
+  var small = @[
+    ImageAsset(id: "small0", mimeType: "image/png",
+               dataBase64: pngPayloadB64(1'i32, 9'i32, smallRawLen)),
+    ImageAsset(id: "small1", mimeType: "image/png",
+               dataBase64: pngPayloadB64(2'i32, 9'i32, smallRawLen)),
+    ImageAsset(id: "small2", mimeType: "image/png",
+               dataBase64: pngPayloadB64(3'i32, 9'i32, smallRawLen))]
+  doAssert small[0].dataBase64.len == 100_000
+  doAssert cachedImageDimsById(small, small[0].id) == (1'i32, 9'i32)
+  st = imageDimsCacheStats()
+  doAssert st.entries == 4 and st.bytes == 850_000
+  doAssert cachedImageDimsById(small, small[1].id) == (2'i32, 9'i32)
+  st = imageDimsCacheStats()
+  doAssert st.entries == 5 and st.bytes == 950_000
+  doAssert cachedImageDimsById(small, small[2].id) == (3'i32, 9'i32)
+  st = imageDimsCacheStats()
+  doAssert st.entries == 5 and st.bytes == 800_000
 
 proc runWidgetsParityDTail*() =
   testImageFitWiring()
   testThemeExt()
   testImageDimSniffCache()
+  testImageDimCacheBudget()
