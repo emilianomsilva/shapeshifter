@@ -19,8 +19,9 @@ proc emitIconDrawCmds*(node: InteractiveNode; style: VisualStyle;
   ## square inscribed in node.rect (uniform scale, never stretched);
   ## directional specs (mirrorRtl) flip horizontally in RTL.
   let spec = node.icon
-  if spec.kind == ikNone:
-    return
+  if spec.kind == ikNone and spec.paths.len == 0 and
+     spec.codepoint == 0'i32 and spec.imageId.len == 0:
+    return ## empty spec; named vector specs (kind=ikNone with paths) still draw
   case spec.source
   of iksVector:
     let s = min(node.rect.w, node.rect.h)

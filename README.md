@@ -155,7 +155,7 @@ shapeshifter build -nim --release
 shapeshifter build -nim --tiny
 ```
 
-### Use as a Nimble Package (v0.5.2)
+### Use as a Nimble Package (v0.5.3)
 
 shapeshifter is published on the official Nimble registry (MIT for the code;
 the bundled Inter font stays SIL OFL-1.1 and the vendored stb headers stay
@@ -178,10 +178,14 @@ Note: the binary Nimble installs from this package is named
 `shapeshifter_cli` (the `bin` entry); the repo-local `build_cli` task outputs
 `build/bin/shapeshifter` instead. In your consuming package, declare the
 dependency in your `.nimble` file
-(`requires "shapeshifter >= 0.5.2"`). Verified with an isolated
+(`requires "shapeshifter >= 0.5.3"`). Verified with an isolated
 `NIMBLE_DIR` clean-room consumer (`nimble test_install` automates this smoke):
 `nimble install` succeeds (CLI binary built and installed) and a downstream
 program importing only `shapeshifter` builds and runs headlessly.
+Optional companion package: `shapeshifter-lucide-icons` (in
+`pkgs/shapeshifter-lucide-icons/`, ISC/MIT) provides Lucide icons as
+`IconSpec`s; call `initLucideIcons()` once to render them in place of the
+built-in fallback vectors everywhere (`nimble test_lucide_icons`).
 
 Then, in your own Nim program, the umbrella module exposes the pure headless
 surface (contracts + core engine entry points + the widget layer — no display,

@@ -38,3 +38,10 @@ Third-party components (NOT covered by the MIT license above):
    - Public domain (also available under the MIT license at the copyright
      holder's option; see src/vendor/stb_truetype.LICENSE and
      src/vendor/stb_image.LICENSE for the full license texts).
+
+3. pkgs/shapeshifter-lucide-icons/assets/lucide/*.svg (Lucide icons)
+   - Copyright (c) Lucide Icons and Contributors - ISC License
+   - Icons derived from the Feather project (listed in the file):
+     Copyright (c) Cole Bemis - MIT License
+   - Full license texts: pkgs/shapeshifter-lucide-icons/LICENSE
+     (companion package; not shipped inside this package's srcDir)

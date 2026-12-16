@@ -1,5 +1,5 @@
 # Package
-version       = "0.5.2"
+version       = "0.5.3"
 author        = "Emiliano M. Silva"
 description   = "Build-time HTML/CSS to native desktop UI compiler and engine (100% pure-Nim toolchain, Nim-only target per ADR-007)"
 license       = "MIT"
@@ -167,6 +167,9 @@ task wasm_host_test, "Phase D (ADR-010): Node mock-canvas tests for the Canvas2D
 task test_serve, "Loopback regression test for the WASM demo static server (tools/wasm/serve.nim)":
   exec "nim c -r tests/test_serve.nim"
 
+task test_lucide_icons, "Lucide icons companion package test (pkgs/shapeshifter-lucide-icons)":
+  exec "nim c -r --path:src --path:pkgs/shapeshifter-lucide-icons/src pkgs/shapeshifter-lucide-icons/tests/test_lucide.nim"
+
 task test_install, "Clean-room Nimble install smoke: isolated temp NIMBLE_DIR install + downstream consumer (umbrella + font_stb/vendor)":
   exec "nim c -r tools/install_smoke.nim"
 
@@ -193,6 +196,7 @@ task gate, "Run full toolchain-free quality gate (audit + unit/conformance + wat
   exec "nimble check_apps_compile"
   exec "nimble wasm_host_test"
   exec "nimble test_serve"
+  exec "nimble test_lucide_icons"
 
 # NOTE: there is deliberately no `check` task -- Nimble's builtin `nimble check`
 # only validates package metadata. The full quality gate is `nimble gate`.

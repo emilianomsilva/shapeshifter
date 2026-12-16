@@ -62,6 +62,7 @@ shapeshifter/
 ├── spec/                          # JSON Schemas (IR v1/v2, DrawCmd v1/v2, i18n) + conformance suites (19, count audit-guarded)
 ├── prompts/                       # Copy-paste LLM prompt recipes (01..07 + PLAYBOOK)
 ├── templates/                     # Verified starter Nim contracts, CDP skeleton, HTML, locales
+├── pkgs/                          # Companion Nimble packages (shapeshifter-lucide-icons: Lucide icons ISC/MIT, ADR-019 follow-up)
 ├── ui/                            # User HTML/CSS screens (7 showcases: main, phase9, p10..p14)
 ├── locales/                       # Runtime i18n JSON catalogs (en-US, pt-BR, ar-SA)
 ├── src/vendor/fonts/              # Embedded open-source fonts (Inter Regular/Medium/SemiBold/Bold + OFL); stb headers in src/vendor/

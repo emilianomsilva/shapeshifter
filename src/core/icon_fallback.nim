@@ -4,8 +4,18 @@
 import contracts/nodes
 import ./[icon_vec_a, icon_vec_b]
 
+var fallbackIconProvider*: proc (kind: IconKind): IconSpec {.nimcall.}
+  ## Optional host-registered vector provider (e.g. the
+  ## shapeshifter-lucide-icons companion package via `initLucideIcons()`).
+  ## Nil = built-in approximations below. A provider signals "no icon" by
+  ## returning an empty-paths spec; the built-in fallback then applies.
+
 proc fallbackIconSpec*(kind: IconKind): IconSpec =
   ## Vector fallback spec: 24x24 viewBox, currentColor, RTL-mirrored arrows.
+  if fallbackIconProvider != nil:
+    let custom = fallbackIconProvider(kind)
+    if custom.paths.len > 0:
+      return custom
   var paths: seq[VectorPathOp] = @[]
   var mirror = false
   case kind
