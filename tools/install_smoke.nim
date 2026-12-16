@@ -50,8 +50,11 @@ proc main() =
 
   let nimbleDir = tmp / "nimble-home"
   createDir(nimbleDir)
+  # Seed an empty official package list: Nimble's needsRefresh ignores
+  # --offline and would otherwise prompt/download packages.json into the temp dir.
+  writeFile(nimbleDir / "packages_official.json", "[]")
   let env = copyEnvWith("NIMBLE_DIR", nimbleDir)
-  runChecked("nimble", @["install", "-y"], repoRoot, env, "nimble install")
+  runChecked("nimble", @["--offline", "install", "-y"], repoRoot, env, "nimble install")
 
   var pkgDir = ""
   let pkgsDir = nimbleDir / "pkgs2"
