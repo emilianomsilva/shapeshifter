@@ -14,22 +14,34 @@ type
     dims: tuple[w, h: int32]
     data: string ## payload snapshot for exact hit validation
 
-const ImageDimsCacheCap = 64
+const
+  ImageDimsCacheCap* = 64
+  ImageDimsCacheMaxBytes* = 1_048_576 ## 1 MiB cached payload bytes per thread
+  ImageDimsCacheMaxEntryBytes* = 262_144 ## 256 KiB per-entry snapshot cap
 var imageDimsCache {.threadvar.}: Table[ImageDimsKey, ImageDimsEntry]
 var imageDimsOrder {.threadvar.}: seq[ImageDimsKey]
-var imageDimsHead {.threadvar.}: int
+var imageDimsBytes {.threadvar.}: int
 var imageDimsInit {.threadvar.}: bool
+
+proc imageDimsCacheStats*(): tuple[entries, bytes: int] =
+  ## Current per-thread cache occupancy (bytes = sum of payload snapshots).
+  if not imageDimsInit: return (0, 0)
+  result = (imageDimsCache.len, imageDimsBytes)
 
 proc sniffImageSizeCached(dataBase64: string): tuple[w, h: int32] =
   ## Bounded per-thread cache around header sniffing; baked dimensions take
   ## the explicit path in cachedImageDimsById and never touch this cache.
   ## The payload copy is compared on hit because same-length string assignment
-  ## can reuse the original buffer address with different content.
+  ## can reuse the original buffer address with different content. Entries
+  ## are bounded by count and total payload bytes; oversized payloads bypass
+  ## the cache and are sniffed directly.
   if dataBase64.len == 0: return (0'i32, 0'i32)
+  if dataBase64.len > ImageDimsCacheMaxEntryBytes:
+    return sniffImageSize(dataBase64)
   if not imageDimsInit:
     imageDimsCache = initTable[ImageDimsKey, ImageDimsEntry]()
     imageDimsOrder = @[]
-    imageDimsHead = 0
+    imageDimsBytes = 0
     imageDimsInit = true
   let key = ImageDimsKey(dataPtr: cast[uint](dataBase64[0].addr),
                          dataLen: int32(dataBase64.len))
@@ -42,15 +54,21 @@ proc sniffImageSizeCached(dataBase64: string): tuple[w, h: int32] =
   if hit: return hitDims
   let dims = sniffImageSize(dataBase64)
   if key in imageDimsCache:
+    imageDimsBytes -= imageDimsCache[key].data.len
     imageDimsCache[key] = ImageDimsEntry(dims: dims, data: dataBase64)
+    imageDimsBytes += dataBase64.len
     return dims
-  if imageDimsOrder.len < ImageDimsCacheCap:
-    imageDimsOrder.add(key)
-  else:
-    imageDimsCache.del(imageDimsOrder[imageDimsHead])
-    imageDimsOrder[imageDimsHead] = key
-    imageDimsHead = (imageDimsHead + 1) mod ImageDimsCacheCap
+  while imageDimsOrder.len > 0 and
+      (imageDimsOrder.len >= ImageDimsCacheCap or
+       imageDimsBytes + dataBase64.len > ImageDimsCacheMaxBytes):
+    let oldKey = imageDimsOrder[0]
+    imageDimsOrder.delete(0)
+    if oldKey in imageDimsCache:
+      imageDimsBytes -= imageDimsCache[oldKey].data.len
+      imageDimsCache.del(oldKey)
+  imageDimsOrder.add(key)
   imageDimsCache[key] = ImageDimsEntry(dims: dims, data: dataBase64)
+  imageDimsBytes += dataBase64.len
   result = dims
 
 proc cachedImageDimsById*(images: openArray[ImageAsset];
