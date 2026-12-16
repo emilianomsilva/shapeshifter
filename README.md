@@ -154,7 +154,7 @@ shapeshifter build -nim --release
 shapeshifter build -nim --tiny
 ```
 
-### Use as a Nimble Package (v0.5.1)
+### Use as a Nimble Package (v0.5.2)
 
 shapeshifter is published on the official Nimble registry (MIT for the code;
 the bundled Inter font stays SIL OFL-1.1 and the vendored stb headers stay
@@ -177,7 +177,7 @@ Note: the binary Nimble installs from this package is named
 `shapeshifter_cli` (the `bin` entry); the repo-local `build_cli` task outputs
 `build/bin/shapeshifter` instead. In your consuming package, declare the
 dependency in your `.nimble` file
-(`requires "shapeshifter >= 0.5.1"`). Verified with an isolated
+(`requires "shapeshifter >= 0.5.2"`). Verified with an isolated
 `NIMBLE_DIR` clean-room consumer (`nimble test_install` automates this smoke):
 `nimble install` succeeds (CLI binary built and installed) and a downstream
 program importing only `shapeshifter` builds and runs headlessly.

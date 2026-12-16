@@ -1,6 +1,6 @@
 # PROGRESS.md — Session Handoff State
 
-- **Project**: `shapeshifter` (Nim 2.x only per ADR-007; package `v0.5.1`, post-v0.5.1 AUDIT closeout complete)
+- **Project**: `shapeshifter` (Nim 2.x only per ADR-007; package `v0.5.2`, post-v0.5.1 AUDIT closeout complete)
 - **Last Updated**: 2026-12-15
 - **Last Verified Nim Version**: Nim 2.4.2 (Linux x86_64, strict `nim.cfg`, 0 warnings/errors)
 - **Closure status** (`AUDIT.md` §9): 92 findings = **84 CLOSED / 8 SCOPED-DOCUMENTED / 0 OPEN** (scoped: WF-20, CL-04, BE-07, BE-09, WM-01, TA-07, CI-04, CI-09; hardware-only sign-off remains owner-accepted unverified per ADR-007 D2 and `docs/HARDWARE_VERIFICATION.md`).

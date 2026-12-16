@@ -1,5 +1,5 @@
 # Package
-version       = "0.5.1"
+version       = "0.5.2"
 author        = "Emiliano M. Silva"
 description   = "Build-time HTML/CSS to native desktop UI compiler and engine (100% pure-Nim toolchain, Nim-only target per ADR-007)"
 license       = "MIT"
