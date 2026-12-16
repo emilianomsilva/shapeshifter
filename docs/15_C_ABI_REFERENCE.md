@@ -24,22 +24,58 @@ header carries the exact prototypes, constants, and slot-level layouts.
 
 ## Quick use
 
+Native `.so`/`.dylib`/`.dll` hosts (C or Python `ctypes`) must call
+`NimMain()` once after loading the library and before any stateful `ss_*`
+call; skipping it leaves engine globals uninitialized and crashes.
+`NimDestroyGlobals()` is optional teardown only before explicitly unloading
+the library; normal process exit does not require it (see
+[Required initialization](14_PYTHON_SHARED_LIBRARY.md#required-initialization)
+for the Python host).
+
 ```c
+#include <stdio.h>
+#include <stdlib.h>
 #include "shapeshifter_abi.h"
 
-if (ss_abi_version() != SS_ABI_VERSION) abort();
-if (ss_load_ir(ir_bytes, ir_len) != SS_OK) abort();
-ss_resize(1200.0f, 800.0f);
+/* Build: cc -std=c11 -Iinclude quick.c -Lbuild/lib -lshapeshifter
+ *          -Wl,-rpath,$PWD/build/lib -o quick
+ * Run:   ./quick tests/fixtures/main.ssir.json */
+int main(int argc, char **argv) {
+  if (argc != 2) return 2;
+  FILE *f = fopen(argv[1], "rb");
+  if (!f) return 1;
+  fseek(f, 0, SEEK_END);
+  long ir_len = ftell(f);
+  fseek(f, 0, SEEK_SET);
+  if (ir_len <= 0) { fclose(f); return 1; }
+  uint8_t *ir_bytes = malloc((size_t)ir_len);
+  if (!ir_bytes || fread(ir_bytes, 1, (size_t)ir_len, f) != (size_t)ir_len) {
+    fclose(f);
+    free(ir_bytes);
+    return 1;
+  }
+  fclose(f);
 
-/* Feed input, then step a frame. */
-ss_pointer(100.0f, 80.0f, 1);
-int32_t n = ss_frame(16.0f);
-if (n < 0) abort();
+  NimMain(); /* initialize the Nim runtime once before stateful ss_* calls */
+  if (ss_abi_version() != SS_ABI_VERSION) abort();
+  if (ss_load_ir(ir_bytes, (int32_t)ir_len) != SS_OK) abort();
+  free(ir_bytes);
+  ss_resize(1200.0f, 800.0f);
 
-float cmd[SS_CMD_FLOATS];
-for (int32_t i = 0; i < ss_drawcmd_count(); i++) {
-  if (ss_drawcmd_at(i, cmd, SS_CMD_FLOATS) != SS_CMD_FLOATS) abort();
-  /* cmd[0] is an SS_DRAWCMD_* kind; see header for slots 1..35. */
+  /* Feed input, then step a frame. */
+  ss_pointer(100.0f, 80.0f, 1);
+  int32_t n = ss_frame(16.0f);
+  if (n < 0) abort();
+
+  float cmd[SS_CMD_FLOATS];
+  for (int32_t i = 0; i < ss_drawcmd_count(); i++) {
+    if (ss_drawcmd_at(i, cmd, SS_CMD_FLOATS) != SS_CMD_FLOATS) abort();
+    /* cmd[0] is an SS_DRAWCMD_* kind; see header for slots 1..35. */
+  }
+  printf("abi=%d commands=%d\n", (int)ss_abi_version(), (int)n);
+
+  NimDestroyGlobals(); /* optional teardown; only before explicit unload */
+  return 0;
 }
 ```
 
@@ -47,6 +83,8 @@ Sizing strings (returned length is bytes, not code points; no NUL is
 written):
 
 ```c
+#include <stdlib.h>
+
 int32_t need = ss_drawcmd_text(i, NULL, 0);
 uint8_t *buf = malloc((size_t)(need > 0 ? need : 1));
 if (need > 0) ss_drawcmd_text(i, buf, need);
