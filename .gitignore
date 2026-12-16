@@ -42,3 +42,7 @@ Thumbs.db
 *.swp
 *.swo
 *~
+
+# Lucide companion package build outputs
+/pkgs/shapeshifter-lucide-icons/tests/test_lucide
+/pkgs/shapeshifter-lucide-icons/tools/import_lucide

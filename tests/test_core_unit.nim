@@ -2,7 +2,7 @@
 ## Covers ir_loader defaults/errors, word boundaries on UTF-8, Tab focus cycling,
 ## mouse drag-select, caret blink, applyLocale, VirtualList click, and draw clipping.
 
-import std/[os, strutils, tables]
+import std/[os, strutils, tables, times]
 import contracts/[draw_cmd, events, geometry, layout_ext_types, nodes, os_types, reactive_types, style, widget_types]
 import core/[draw_builder, i18n, ir_loader, physics, split_dock, terminal, text_input, text_utf8, virtual_list, widgets_table]
 import ./mocks/mock_backends
@@ -362,6 +362,19 @@ proc testTerminalModel() =
   h8.selAnchorX = 1'i32; h8.selAnchorY = 0'i32 ## combined line 0 = "aaa"
   h8.selFocusX = 1'i32; h8.selFocusY = 2'i32  ## combined line 2 = "ccc"
   doAssert h8.selectionText() == "aa\nbbb\ncc"
+  # Stress: ~190KB patterned ANSI flood parses fast and stays capped.
+  let hf = newTerminalHost(80'i32, 24'i32, maxScrollbackLines = 2000'i32)
+  var flood = ""
+  for i in 0 ..< 4096:
+    flood.add("\x1b[1;32mline" & $i & "\x1b[0m padded output here\r\n")
+  doAssert flood.len > 100_000
+  let floodStart = epochTime()
+  hf.feedTerminalBytes(flood)
+  let floodMs = (epochTime() - floodStart) * 1000.0
+  echo "  terminal flood: ", flood.len, " bytes in ", int(floodMs), " ms"
+  doAssert floodMs < 5000.0
+  doAssert hf.scrollback.len == 2000
+  doAssert hf.rowText(22'i32).startsWith("line4095 padded") and hf.rowText(23'i32) == ""
 
 proc runCoreUnitTests*() =
   testIrLoaderDefaultsAndErrors()

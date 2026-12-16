@@ -1,9 +1,9 @@
 ## Direct behavioral coverage for widget-layer modules previously exercised
 ## only through the widgets barrel (part A: catalog/theme/scope/animation/notifier).
 
-import std/tables
-import contracts/[events, geometry, i18n_types, layout_ext_types, nodes, style, terminal_types]
-import core/[icon_fallback, interaction, terminal]
+import std/[strutils, tables, times]
+import contracts/[draw_cmd, events, geometry, i18n_types, layout_ext_types, nodes, style, terminal_types]
+import core/[draw_builder, icon_fallback, interaction, terminal]
 import widgets/[catalog_chrome, catalog_icons, catalog_media, catalog_surfaces, catalog_term, terminal_widget,
                 scope, scroll_widgets, semantics_widgets, theme_ext, widgets_core]
 import ./direct_coverage_widgets_helpers
@@ -292,7 +292,7 @@ proc testTerminalWidgetFakePty() =
   ## ADR-019 T3: wkTerminal with a scripted fake PTY (no real process):
   ## lazy spawn on visible mount, chunk feed, key encoding to writes.
   var live = false
-  var fed = false
+  var polls = 0
   var spawnedArgv: seq[string] = @["unset"]
   var spawnedCols = 0'i32
   var writes: seq[string] = @[]
@@ -310,9 +310,9 @@ proc testTerminalWidgetFakePty() =
     kill: proc (id: int32) {.gcsafe, raises: [].} =
       live = false,
     poll: proc (): seq[PtyDataChunk] {.gcsafe, raises: [].} =
-      if live and not fed:
-        fed = true
-        @[(7'i32, "héllo-pty\r\n$ ")]
+      if live:
+        inc polls
+        @[(7'i32, (if polls == 1: "héllo-pty\r\n$ " else: "stress-line\r\n"))]
       else:
         @[]
   )
@@ -327,19 +327,43 @@ proc testTerminalWidgetFakePty() =
   let nIdx = findNodeIndex(nodes, "term1")
   doAssert nIdx >= 0 and nodes[nIdx].kind == nkTerminal
   var termEvents: seq[UiEvent] = @[]
-  let hosts = stepTerminalWidgets(nodes, retained, input,
+  var hosts = stepTerminalWidgets(nodes, retained, input,
     [TextInputEvent(textInput: "ls\n")], ops, ClipboardOps(), 0.016'f32, meas, termEvents)
   doAssert "term1" in hosts and hosts["term1"].spawned and hosts["term1"].alive
   doAssert spawnedArgv.len == 0 and spawnedCols > 10'i32
   doAssert writes == @["ls\n"]
   # Second frame: PTY chunk (shell output) is polled and fed into the grid.
-  discard stepTerminalWidgets(nodes, retained, input,
+  hosts = stepTerminalWidgets(nodes, retained, input,
     [TextInputEvent()], ops, ClipboardOps(), 0.016'f32, meas, termEvents)
   doAssert hosts["term1"].rowText(0'i32) == "héllo-pty"
   # Third frame: Enter key encodes to CR.
   discard stepTerminalWidgets(nodes, retained, input,
     [TextInputEvent(keyAction: kaEnter)], ops, ClipboardOps(), 0.016'f32, meas, termEvents)
   doAssert writes == @["ls\n", "\r"]
+  # Frame stress: 200 step+draw cycles with continuous PTY output.
+  var screen = ScreenIR(schemaVersion: "1.0.0", screenId: "stress",
+                        refW1: 800.0'f32, refH1: 600.0'f32, nodes: nodes)
+  var frameCmds: seq[DrawCmd] = @[]
+  let stressStart = epochTime()
+  for _ in 0 ..< 200:
+    hosts = stepTerminalWidgets(nodes, retained, input,
+      [TextInputEvent()], ops, ClipboardOps(), 0.016'f32, meas, termEvents)
+    screen.nodes = nodes
+    buildFrameDrawCmds(screen, input, initTable[string, seq[string]](), meas, frameCmds,
+                       800.0'f32, 600.0'f32, initTable[string, DocViewHost](), hosts)
+  let stressMs = (epochTime() - stressStart) * 1000.0
+  echo "  terminal frame stress: 200 frames in ", int(stressMs), " ms, last frame cmds=", frameCmds.len
+  doAssert stressMs < 5000.0 and frameCmds.len > 0
+  var sawStressText = false
+  for c in frameCmds:
+    case c.kind
+    of cmdText:
+      if "stress-line" in c.text:
+        sawStressText = true
+    of cmdRect, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage,
+       cmdPath, cmdLayerPush, cmdLayerPop:
+      discard
+  doAssert sawStressText
 
 proc runDirectCoverageWidgetsTests*() =
   testCatalogChrome()

@@ -78,8 +78,8 @@ Verified on Linux x86_64 (Nim 2.4.2, zero warnings, zero errors under strict `ni
 | `build/bin/shapeshifter_hybrid` | **~4.18 MiB (~4.39 MB)** (`-d:release -d:shapeshifterGui --passL:-s`, `platform_native`, zero SDL2, HTML shell + Flutter widgets + forms/wrap panel + 2D/3D) |
 | `build/bin/shapeshifter_studio` | **~3.68 MiB (~3.86 MB)** (`-d:release -d:shapeshifterGui --passL:-s`, `platform_native`, formatted table + form controls + 2D/3D viewport) |
 | `build/bin/shapeshifter_desk` | **~3.77 MiB (~3.95 MB)** (`-d:release -d:shapeshifterGui --passL:-s`, `platform_native`, Quant Workbench + `ClassDeltas` + split-docking) |
-| `build/bin/audit_showcase` | **~4.19 MiB (~4.39 MB)** (`scripts/showcase.nim`: `-d:release -d:shapeshifterGui --opt:size` + per-OS section-GC/dead-strip + `--passL:-s`) |
-| `build/bin/audit_showcase_tiny` | **~1.69 MiB (~1.77 MB)** (`scripts/showcase.nim --tiny`: adds `-d:shapeshifterTiny`) |
+| `build/bin/audit_showcase` | **~4.33 MiB (~4.54 MB)** (`scripts/showcase.nim`: `-d:release -d:shapeshifterGui --opt:size` + per-OS section-GC/dead-strip + `--passL:-s`) |
+| `build/bin/audit_showcase_tiny` | **~1.77 MiB (~1.85 MB)** (`scripts/showcase.nim --tiny`: adds `-d:shapeshifterTiny`) |
 | `build/bin/shapeshifter` | **~860 KB (~0.82 MiB)** release (`-d:release --passL:-s`; Unified CLI + Chrome CDP extractor + IR validator; debug builds are larger) |
 | `build/lib/libshapeshifter.so` | **~523 KiB (~0.51 MiB)** stripped (`nimble build_so`: `-d:release --app:lib --noMain`; linker strip + Linux `SONAME` `libshapeshifter.so`, macOS `-x` strip + install name `@rpath/libshapeshifter.dylib`, Windows `-s`; build-dependent within one linker page) |
 

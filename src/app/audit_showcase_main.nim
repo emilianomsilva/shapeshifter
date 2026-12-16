@@ -1,14 +1,14 @@
-## AUDIT widget showcase (2026-12-13): one scrollable inspection page with
-## every declarative widget feature — buttons/icons, forms, text, data,
-## chrome, surfaces/pickers, motion + overlays, and layout primitives.
+## AUDIT widget showcase (2026-12-13): one scrollable inspection page with every
+## declarative widget feature — buttons/icons, forms, text, data, chrome, surfaces/pickers, motion + overlays, and layout primitives.
 ## Layer 4 (app): pure-widget tree over the native GL platform; no baked IR.
-
 import std/[math, strutils, tables]
 import contracts/[draw_cmd, events, geometry, i18n_types, nodes, scene_types, style,
-                  typography_types, widget_types]
+                  terminal_types, typography_types, widget_types]
 import core/[animator, draw_builder, frame_step, gesture_recognizers, icon_fallback, mesh3d_forms, overlay, scene3d]
 import backends/[font_config, font_stb, platform_native, render_backend, render_gl]
 import widgets/widgets
+when not defined(shapeshifterTiny):
+  import shapeshifter_lucide_icons ## companion package (pkgs/): Lucide fallback vectors (excluded from tiny builds)
 import ./[bootstrap, icon_setup, native_popup_host, showcase_3d_ext]
 type
   ShowcaseApp = ref object
@@ -23,6 +23,9 @@ type
     tracker: GestureTracker
     layoutRects: Table[string, Rect]
     docHosts: Table[string, DocViewHost]
+    termOps: TerminalPtyOps
+    termHosts: Table[string, TerminalHost]
+    showTerminal: bool
     currentTree: Widget
     useLight: bool
     prevLight: bool
@@ -58,6 +61,8 @@ proc stepShowcaseFrame(app: var ShowcaseApp; keyEv: TextInputEvent; clip: Clipbo
                                           app.input, keyEv, clip, dt, measure, winH, app.events)
   result = stepped.navHandled or stepped.formsChanged or stepped.viewportsChanged or stepped.consumedOverlay
   app.docHosts = stepDocumentWidgets(app.screen.nodes, app.retained, app.input, app.events, measure, keyEv = keyEv)
+  app.termHosts = stepTerminalWidgets(app.screen.nodes, app.retained, app.input, [keyEv], app.termOps, clip, dt, measure, app.events)
+  if app.showTerminal and app.termHosts.len > 0: result = true ## live terminal animates per frame
   applyRetainedWidgetEvents(app.screen.nodes, app.retained, app.events)
   syncRetainedState(app.screen.nodes, app.retained, app.input.hoveredId, dt)
   stepAnimations(app.animator, app.screen, app.input, app.overlays.openIds, dt)
@@ -95,6 +100,7 @@ proc stepShowcaseFrame(app: var ShowcaseApp; keyEv: TextInputEvent; clip: Clipbo
             app.retained["tabs"] = st
         except CatchableError: discard
         result = true
+      elif tid == "btnTerm": app.showTerminal = not app.showTerminal; result = true
       elif tid.startsWith("popm:item:"):
         app.statusText = "Popup item: " & tid[10 .. ^1]
         app.showPopup = false
@@ -110,7 +116,6 @@ proc stepShowcaseFrame(app: var ShowcaseApp; keyEv: TextInputEvent; clip: Clipbo
       discard
   if app.events.len > 0:
     result = true
-
 proc runShowcaseApp() =
   let boot = initAppBootstrap()
   let font = boot.font
@@ -121,7 +126,6 @@ proc runShowcaseApp() =
        " | stem verified=", sr.verified, " delta=", sr.delta, " hintLoad=", sr.hintLoad
   let measure = boot.measure
   let metrics = boot.metrics
-
   let startLight = not boot.appearance.darkMode
   var app = ShowcaseApp(
     screen: ScreenIR(schemaVersion: "1.0.0", screenId: "auditShowcase",
@@ -137,12 +141,12 @@ proc runShowcaseApp() =
     animCtrl: initAnimationController(2.4'f32), anim3d: true, waveMesh: buildWaveTerrainMesh(18'i32, 0.25'f32))
   app.animator.reducedMotion = boot.appearance.reducedMotion
   registerAppIcons(app.screen)
-
   let plat = initNativePlatform(title = app.screen.title, width = 1100'i32, height = 760'i32,
                                 minW = 800'i32, minH = 560'i32, hidden = false)
   echo "[platform] ", plat.backendSummary, " caps=", plat.capabilities()
   defer: plat.destroy()
-  let clip = plat.makeClipboardOps()
+  let clip = plat.makeClipboardOps(); app.termOps = makeTerminalOps() ## ADR-019 embedded terminal PTY service
+  when not defined(shapeshifterTiny): initLucideIcons() ## Lucide vectors replace geometric fallbacks (full builds)
   let rb = initRenderBackend(plat, font)
   app.backendName = if rb.activeKind == gbVulkan: "Vulkan 1.x" else: "OpenGL 3.3 Core"
   app.fpsSmooth = 60.0'f32
@@ -184,7 +188,7 @@ proc runShowcaseApp() =
         app.prevLight = app.useLight
       buildFrameDrawCmds(app.screen, app.input, initTable[string, seq[string]](),
                          app.animator, app.overlays, measure, app.cmds,
-                         float32(sz.logicalW), float32(sz.logicalH), docHosts = app.docHosts)
+                         float32(sz.logicalW), float32(sz.logicalH), docHosts = app.docHosts, termHosts = app.termHosts)
       var sc3d: seq[tuple[frame: Scene3DFrame, clipRect: Rect]] = @[]
       for vp in collectScene3DViewports(app.screen.nodes):
         let clipR = if "pageScrollF" in app.layoutRects: intersectRect(vp.rect, app.layoutRects["pageScrollF"]) else: vp.rect
@@ -193,7 +197,7 @@ proc runShowcaseApp() =
       rb.renderFrame(plat, sz.logicalW, sz.logicalH, sz.drawableW, sz.drawableH, th.bgApp, app.cmds, sc3d)
       needsRedraw = false
     let timeoutMs = if app.anim3d or hasActiveAnimations(app.animator) or app.animCtrl.playing or
-                       app.input.focusedId.len > 0: 16'i32
+                       app.input.focusedId.len > 0 or (app.showTerminal and app.termHosts.len > 0): 16'i32
                     else: 100'i32
     if not plat.pollEvents(timeoutMs, app.input, keyEv, dt, hadInput):
       break

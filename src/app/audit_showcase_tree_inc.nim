@@ -2,7 +2,6 @@ proc buildTree(app: ShowcaseApp): Widget =
   let th = app.themeOf()
   let stext = proc (id, t: string): Widget = text(id = id, text = t, theme = th)
   var page: seq[Widget] = @[]
-
   # --- Buttons & icons ---
   page.add(section(app, "secButtons", "Buttons & icons", @[
     row(id = "btnRow", gap = 8.0'f32, children = @[
@@ -28,7 +27,6 @@ proc buildTree(app: ShowcaseApp): Widget =
       fallbackIcon(id = "icGear", kind = ikSettings, size = 32.0'f32, theme = th),
       stext("iconNote", "embedded vectors (heart/phone/refresh fixed) · toolbar icons resolve OS-first")])
   ]))
-
   # --- Forms ---
   page.add(section(app, "secForms", "Forms & progress (indeterminate animates!)", @[
     row(id = "formRow", gap = 16.0'f32, children = @[
@@ -52,7 +50,6 @@ proc buildTree(app: ShowcaseApp): Widget =
       progressCircular(id = "pcInd", value = 0.0'f32, indeterminate = true, size = 44.0'f32, theme = th),
       stext("progNote", "determinate (left) vs spinning indeterminate (right)")])
   ]))
-
   # --- Text ---
   page.add(section(app, "secText", "Text input, areas & rich text", @[
     textField(id = "tf1", label = "Name (ação)", placeholder = "Type here…",
@@ -75,7 +72,6 @@ proc buildTree(app: ShowcaseApp): Widget =
       RichSpan(text: "underlined link text runs on", underline: true, href: "https://example.com",
                color: th.accentFg, hasColor: true)])
   ]))
-
   # --- Data ---
   page.add(section(app, "secData", "Table, list, grid & paging (scroll/wheel)", @[
     table(id = "tbl1", fixedW = 560.0'f32, fixedH = 170.0'f32, theme = th,
@@ -93,7 +89,6 @@ proc buildTree(app: ShowcaseApp): Widget =
                fixedW = 300.0'f32, fixedH = 168.0'f32, theme = th)]),
     stext("dataNote", "list (left, 40 rows) · grid 4 cols (right) — sort the table by clicking Price twice")
   ]))
-
   # --- Chrome ---
   page.add(section(app, "secChrome", "Chrome: chips, tabs, segmented, bars", @[
     row(id = "chipRow", gap = 10.0'f32, children = @[
@@ -113,7 +108,6 @@ proc buildTree(app: ShowcaseApp): Widget =
                                       fixedW = 170.0'f32, theme = th)),
       stext("railNote", "navigation rail (left) — tabBar above has the animated underline")])
   ]))
-
   # --- Surfaces & pickers ---
   page.add(section(app, "secSurfaces", "Cards, tiles, stepper & pickers", @[
     card(id = "card1", theme = th,
@@ -199,7 +193,9 @@ proc buildTree(app: ShowcaseApp): Widget =
       proc () {.closure.} = app.carIdx = (app.carIdx + 1'i32) mod 2'i32):
     page.add(s)
 
-  page.add(section(app, "sec3d", "3D GPU Scene (" & app.backendName & ")", @[
+  page.add(section(app, "secTerm", "Embedded Terminal (ADR-019)",
+    @[button(id = "btnTerm", text = (if app.showTerminal: "Hide terminal" else: "Open terminal"), variant = bvPrimary, theme = th)] &
+    (if app.showTerminal: @[terminalView(id = "showcaseTerm", fixedH = 220.0'f32, theme = th)] else: @[]))); page.add(section(app, "sec3d", "3D GPU Scene (" & app.backendName & ")", @[
     row(id = "r3dCtrls", gap = 8.0'f32, children = @[
       button(id = "btn3dAnim", text = (if app.anim3d: "Pause 3D" else: "Resume 3D"),
              variant = bvPrimary, theme = th,

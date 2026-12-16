@@ -12,7 +12,8 @@ const
   CoreAllowed* = ["src/contracts/", "src/core/"]
   WidgetsAllowed* = ["src/contracts/", "src/core/", "src/widgets/"]
   BackendsAllowed* = ["src/contracts/", "src/backends/"]
-  AppAllowed* = ["src/contracts/", "src/core/", "src/widgets/", "src/backends/", "src/app/"]
+  AppAllowed* = ["src/contracts/", "src/core/", "src/widgets/", "src/backends/", "src/app/",
+               "pkgs/shapeshifter-lucide-icons/src/"] ## app may import the Lucide companion package
   CliAllowed* = ["src/contracts/", "src/core/ir_loader", "src/cli/", "tools/extractor/"]
   ExtractorAllowed* = ["src/contracts/", "tools/extractor/"]
   UmbrellaAllowed* = ["src/contracts/", "src/core/", "src/widgets/"]

@@ -2,7 +2,7 @@
 ## Scrollbar thumb drag & track click, parent visibility culling, flexbox resize,
 ## Xdnd URI drop list, Vulkan/Wayland/AT-SPI2 probes, A11y Tab cycle, AetherVault CPU render.
 
-import std/[json, os, posix, strutils]
+import std/[json, os, posix, strutils, times]
 import contracts/[animation_types, draw_cmd, events, geometry, layout_types, nodes, os_types]
 import core/[a11y_tree, draw_builder, flex_solver, interaction, overlay, virtual_list]
 import backends/[a11y_linux, cocoa_abi, font_stb, os_services, platform_cocoa,
@@ -277,6 +277,20 @@ proc testPtyPosixRoundTrip() =
       break
     sleep(50)
   doAssert "héllo-pty" in got, "PTY echo round-trip missing output: " & got
+  # Stress: flood ~220KB of shell output through the PTY drain path.
+  ops.write(id, "yes abcdefghij | head -n 20000; echo FLOOD-DONE-$((6*7))\n")
+  var floodGot = ""
+  let floodStart = epochTime()
+  for _ in 0 ..< 200:
+    for chunk in ops.poll():
+      if chunk.id == id:
+        floodGot.add(chunk.data)
+    if "FLOOD-DONE-42" in floodGot:
+      break
+    sleep(50)
+  doAssert "FLOOD-DONE-42" in floodGot, "PTY flood marker missing"
+  doAssert floodGot.len > 100_000
+  echo "  PTY flood drained ", floodGot.len, " bytes in ", int((epochTime() - floodStart) * 1000.0), " ms"
   ops.resize(id, 80'i32, 10'i32)
   ops.write(id, "exit\n")
   sleep(150)

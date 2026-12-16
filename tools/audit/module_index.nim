@@ -12,7 +12,7 @@ type
     modules*: HashSet[string]
 
 const
-  SearchRoots* = ["src", "tools", "tests"]
+  SearchRoots* = ["src", "tools", "tests", "pkgs/shapeshifter-lucide-icons/src"]
 
 proc buildModuleIndex*(rootDir: string): ModuleIndex =
   for root in SearchRoots:

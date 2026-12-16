@@ -33,7 +33,7 @@ All post-v0.5.1 AUDIT lanes are merged on local `main` (local-only commits, no r
 - [x] `nimble test_so` — pass (stripped `.so` ~523 KiB / ~0.51 MiB, SONAME `libshapeshifter.so` on Linux; `tools/so_smoke.nim`; inside gate)
 - [x] `nimble cross_check` — exit 0 (Win32/macOS backend compile checks)
 - [x] Live sweep (separate from gate, all passing 2026-12-15) — `nimble test_live` (Chrome CDP, all 7 screens), `test_native_gl_smoke` (X11/GLX + Wayland/EGL, 4K, 120Hz), `test_gpu_smoke`, `nimble test_vulkan` (live Vulkan 2D/3D + lifecycle), `nimble test_install` (isolated `NIMBLE_DIR` + consumer), WASM (`nimble wasm_spike`, `wasm_test`, `wasm_host_test`)
-- [x] Release budgets (approximate, build-dependent within ~4 KiB/one linker page, measured 2026-12-15 on Linux x86_64) — `shapeshifter_app` ~3.63 MiB (~3.80 MB; exact `<= 4,194,304 B` guard via `nimble release`), `shapeshifter_app_tiny` ~1.22 MiB (~1.28 MB; exact `<= 2,000,000 B` guard via `nimble check_size`/`release_tiny`), CLI ~860 KB (~0.82 MiB), `audit_showcase` ~4.19 MiB/tiny ~1.69 MiB, native `libshapeshifter.so` ~523 KiB (~0.51 MiB; stripped, SONAME on Linux)
+- [x] Release budgets (approximate, build-dependent within ~4 KiB/one linker page, measured 2026-12-15 on Linux x86_64) — `shapeshifter_app` ~3.63 MiB (~3.80 MB; exact `<= 4,194,304 B` guard via `nimble release`), `shapeshifter_app_tiny` ~1.22 MiB (~1.28 MB; exact `<= 2,000,000 B` guard via `nimble check_size`/`release_tiny`), CLI ~860 KB (~0.82 MiB), `audit_showcase` ~4.33 MiB/tiny ~1.77 MiB (terminal+Lucide integrated; tiny excludes Lucide data), native `libshapeshifter.so` ~523 KiB (~0.51 MiB; stripped, SONAME on Linux)
 
 ## Final Verification Commands (repository root, 2026-12-15)
 

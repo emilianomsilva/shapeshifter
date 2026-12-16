@@ -2,6 +2,7 @@
 ## from the shapeshifter repo root): generated data sanity, name/kind
 ## resolution, and fallback-provider integration with core/icon_fallback.
 
+import std/times
 import contracts/[draw_cmd, geometry, nodes, style]
 import core/[icon_draw, icon_fallback]
 import shapeshifter_lucide_icons
@@ -17,6 +18,18 @@ proc pointsInRange(spec: IconSpec): bool =
 
 proc main() =
   doAssert LucideIconNames.len == 60
+  # Stress: resolve + validate every bundled icon (normalization bounds).
+  let stressStart = epochTime()
+  var totalOps = 0
+  for name in LucideIconNames:
+    let spec = lucideIconSpec(name)
+    doAssert spec.paths.len > 0, name
+    doAssert pointsInRange(spec), name
+    totalOps += spec.paths.len
+  let stressMs = (epochTime() - stressStart) * 1000.0
+  echo "  lucide stress: ", LucideIconNames.len, " icons, ", totalOps,
+    " path ops resolved in ", int(stressMs), " ms"
+  doAssert stressMs < 5000.0 and totalOps > 100
   let search = lucideIconSpec("search")
   doAssert search.source == iksVector and search.paths.len >= 2 and search.useCurrentColor
   doAssert pointsInRange(search)
