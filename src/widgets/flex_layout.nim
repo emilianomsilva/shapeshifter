@@ -136,7 +136,7 @@ proc layoutRel*(w: Widget; path: string; c: BoxConstraints; measure: TextMeasure
     return layoutLeaf(w, path, aid, ec, measure, store, bakedScreens)
   of wkDivider, wkText, wkButton, wkTextInput, wkCheckbox, wkVirtualList,
      wkBakedView, wkCustomViewport, wkScene2D, wkScene3D,
-     wkTable, wkTextArea, wkRichText, wkRadio, wkSelect, wkSlider, wkDocument,
+     wkTable, wkTextArea, wkRichText, wkRadio, wkSelect, wkSlider, wkDocument, wkTerminal,
      wkSwitch, wkProgress, wkRangeSlider, wkSelectableText, wkTextField,
      wkSearchBar, wkImage, wkAvatar, wkBadge, wkChip,
      wkListView, wkGridView, wkPageView, wkCarousel, wkIcon, wkIconButton:

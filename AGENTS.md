@@ -59,7 +59,7 @@ shapeshifter/
 ├── AGENTS.md / CONTRIBUTING_LLM.md / PROGRESS.md (< 80 lines)
 ├── adr/                           # Eighteen ADR files (ADR-001..018; ADR-007 supersedes ADR-003)
 ├── docs/                          # Human & LLM specifications (00..15; docs/14 Python .so, docs/15 C ABI v2)
-├── spec/                          # JSON Schemas (IR v1/v2, DrawCmd v1/v2, i18n) + conformance suites (18, count audit-guarded)
+├── spec/                          # JSON Schemas (IR v1/v2, DrawCmd v1/v2, i18n) + conformance suites (19, count audit-guarded)
 ├── prompts/                       # Copy-paste LLM prompt recipes (01..07 + PLAYBOOK)
 ├── templates/                     # Verified starter Nim contracts, CDP skeleton, HTML, locales
 ├── ui/                            # User HTML/CSS screens (7 showcases: main, phase9, p10..p14)
@@ -80,9 +80,9 @@ shapeshifter/
 ├── src/
 │   ├── shapeshifter.nim           # Umbrella module (`import shapeshifter`, Phase A): contracts + core entry points + widgets barrel ONLY (audit-enforced, no backends/tools)
 │   ├── vendor/                    # Pinned single-header C files inside srcDir so Nimble installs carry them (stb_truetype.h, stb_image.h + LICENSE)
-│   ├── contracts/                 # Layer 1: pure value types (15 files, ZERO OS/C imports)
-│   ├── core/                      # Layer 2: pure deterministic headless engine (55 files, ZERO OS/GPU/C)
-│   ├── widgets/                   # Layer 2.5: declarative widgets (35 files: constraints, widget_types, theme/theme_ext,
+│   ├── contracts/                 # Layer 1: pure value types (16 files, ZERO OS/C imports)
+│   ├── core/                      # Layer 2: pure deterministic headless engine (59 files, ZERO OS/GPU/C)
+│   ├── widgets/                   # Layer 2.5: declarative widgets (36 files: constraints, widget_types, theme/theme_ext,
 │   │                              # flex_layout/flex_leaf/flex_layout_ext, reconciler*/event_router/scope, catalog*/catalog_{chrome,media,icons,surfaces},
 │   │                              # scroll_widgets/gesture_dispatch/animation/navigator/notifier/semantics_widgets/document_widget/ir_hydrate, widgets*)
 │   ├── backends/                  # Layer 3: swappable OS/GPU adapters (ONLY C FFI layer; 97 files:
@@ -92,7 +92,7 @@ shapeshifter/
 │   └── app/                       # Layer 4: demo apps (main/showcase/pipeline/vault/studio/desk/hybrid + states/scenes)
 └── tests/
     ├── test_all.nim               # Headless unit runner (42 suites)
-    ├── test_conformance.nim       # Conformance runner (18 suites, derived count)
+    ├── test_conformance.nim       # Conformance runner (19 suites, derived count)
     ├── conformance_v2*.nim, conformance_golden.nim
     ├── test_extractor_cdp.nim     # Live Chrome CDP tests (nimble test_live; not in gate)
     ├── test_native_gl_smoke.nim / test_gpu_smoke.nim  # Live GPU smokes (manual/CI-live)

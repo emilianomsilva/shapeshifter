@@ -1,0 +1,103 @@
+{
+  "suite": "terminal_v1",
+  "schemaVersion": "1.0.0",
+  "description": "ADR-011 embedded terminal: VT byte-stream parser subset (ground/ESC/CSI/OSC, SGR, scroll regions, alternate screen, DEC graphics, UTF-8/wide runes) from chunked feeds to final grid text, cursor, title, and scrollback lines. Pure/deterministic: no process, no clock.",
+  "cases": [
+    {
+      "name": "plain_text_crlf",
+      "cols": 10,
+      "rows": 3,
+      "feeds": ["hello\r\nworld"],
+      "expectedRows": ["hello", "world", ""],
+      "expectedCursor": { "x": 5, "y": 1 }
+    },
+    {
+      "name": "sgr_text_and_reset",
+      "cols": 10,
+      "rows": 2,
+      "feeds": ["\u001b[1;31mRED\u001b[0m plain"],
+      "expectedRows": ["RED plain", ""],
+      "expectedCursor": { "x": 9, "y": 0 }
+    },
+    {
+      "name": "cursor_address_and_erase_line",
+      "cols": 10,
+      "rows": 2,
+      "feeds": ["hello\u001b[1;1HXY\u001b[K"],
+      "expectedRows": ["XY", ""],
+      "expectedCursor": { "x": 2, "y": 0 }
+    },
+    {
+      "name": "wrap_and_scroll_spills_scrollback",
+      "cols": 4,
+      "rows": 2,
+      "feeds": ["abcdefghij"],
+      "expectedRows": ["efgh", "ij"],
+      "expectedScrollback": ["abcd"],
+      "expectedCursor": { "x": 2, "y": 1 }
+    },
+    {
+      "name": "utf8_wide_runes",
+      "cols": 10,
+      "rows": 2,
+      "feeds": ["aé日本語"],
+      "expectedRows": ["aé日本語", ""],
+      "expectedCursor": { "x": 8, "y": 0 }
+    },
+    {
+      "name": "alternate_screen_roundtrip",
+      "cols": 8,
+      "rows": 2,
+      "feeds": ["main", "\u001b[?1049hALT", "\u001b[?1049l"],
+      "expectedRows": ["main", ""],
+      "expectedCursor": { "x": 4, "y": 0 }
+    },
+    {
+      "name": "osc_title",
+      "cols": 8,
+      "rows": 1,
+      "feeds": ["\u001b]2;My Title\u0007x"],
+      "expectedRows": ["x"],
+      "expectedTitle": "My Title",
+      "expectedCursor": { "x": 1, "y": 0 }
+    },
+    {
+      "name": "dec_special_graphics",
+      "cols": 8,
+      "rows": 1,
+      "feeds": ["\u001b(0lqk\u001b(Bx"],
+      "expectedRows": ["┌─┐x"],
+      "expectedCursor": { "x": 4, "y": 0 }
+    },
+    {
+      "name": "scroll_region_linefeed",
+      "cols": 6,
+      "rows": 4,
+      "feeds": ["top\r\nAAA\r\nBBB\r\nCCC", "\u001b[2;3r\u001b[3;1H\n"],
+      "expectedRows": ["top", "BBB", "", "CCC"]
+    },
+    {
+      "name": "sgr_256_and_rgb_do_not_corrupt_text",
+      "cols": 6,
+      "rows": 1,
+      "feeds": ["\u001b[38;5;196mR\u001b[48;2;0;255;0mG\u001b[0m"],
+      "expectedRows": ["RG"],
+      "expectedCursor": { "x": 2, "y": 0 }
+    },
+    {
+      "name": "insert_lines_at_cursor",
+      "cols": 6,
+      "rows": 4,
+      "feeds": ["aaa\r\nbbb\r\nccc\r\nddd", "\u001b[2;1H\u001b[L"],
+      "expectedRows": ["aaa", "", "bbb", "ccc"]
+    },
+    {
+      "name": "erase_display_and_save_restore_cursor",
+      "cols": 8,
+      "rows": 2,
+      "feeds": ["junkjunk", "\u001b7", "\u001b[2J", "\u001b8XY"],
+      "expectedRows": ["       X", "Y"],
+      "expectedCursor": { "x": 1, "y": 1 }
+    }
+  ]
+}

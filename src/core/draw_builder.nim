@@ -77,6 +77,7 @@ proc emitSingleNode(screen: var ScreenIR; i: int; state: UiInputState;
     emitIconDrawCmds(screen.nodes[i], rm.style, rm.effOpacity, screen.direction == ldRtl, cmds)
   of nkCheckbox, nkRadio, nkSelect, nkSlider, nkSwitch, nkProgress:
     emitFormWidgetDrawCmds(screen.nodes[i], rm.style, state, rm.effOpacity, measure, cmds, animator.elapsed)
+  of nkTerminal: emitBoxRect(rm.rect, rm.style, rm.effOpacity, cmds) ## host-drawn in T3 (draw_terminal)
   of nkDocument:
     emitStyleShadowAndOutline(rm.rect, rm.style, rm.effOpacity, cmds)
     emitBoxRect(rm.rect, rm.style, rm.effOpacity, cmds)
@@ -124,10 +125,8 @@ proc buildFrameDrawCmds*(screen: var ScreenIR; state: UiInputState;
                          viewportW = 0.0'f32; viewportH = 0.0'f32;
                          docHosts: Table[string, DocViewHost] = initTable[string, DocViewHost]()) =
   ## Rebuilds painter's-order DrawCmds with transitions, @keyframes, transforms, and overlays.
-  ## `docHosts` carries nkDocument host snapshots keyed by node id (nkViewport
-  ## listRows precedent); nodes without a host emit only their box.
-  cmds.setLen(0)
-  let frame = addr drawFrameScratch
+  ## `docHosts` carries nkDocument host snapshots keyed by node id (nkViewport precedent).
+  cmds.setLen(0); let frame = addr drawFrameScratch
   frame[].index = buildNodeIndex(screen.nodes)
   frame[].resolved.setLen(screen.nodes.len)
   frame[].roots.setLen(screen.nodes.len)

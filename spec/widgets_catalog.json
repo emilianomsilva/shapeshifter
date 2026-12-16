@@ -40,6 +40,7 @@
         { "kind": "wkRichText", "constructor": "richText(id, spans, fixedW, fixedH, theme)", "html": "p[data-rich]" },
         { "kind": "wkSelectableText", "constructor": "selectableText(id, text, i18nKey, fixedW, fixedH, theme)", "html": "user-select:text" },
         { "kind": "wkDocument", "constructor": "documentView(id, blocks, styles, blocksVersion, styleKey, fixedW, fixedH, disabled, onEvent, theme)", "html": "article / data-widget='document'" },
+        { "kind": "wkTerminal", "constructor": "terminalView(id, shellArgv, cwd, fontSize, fixedW, fixedH, disabled, theme)", "html": "div[data-widget='terminal']" },
         { "kind": "wkImage", "constructor": "imageWidget(id, imgId, w, h, fit, semanticLabel, theme) / imageBox(id, imageId, fit, fixedW, fixedH, semanticLabel, theme)", "html": "img" },
         { "kind": "wkIcon", "constructor": "icon(id, spec, size, semanticLabel, theme) / fallbackIcon(id, kind, size, semanticLabel, theme)", "html": "svg[data-panel]" },
         { "kind": "wkBakedView", "constructor": "bakedView(id, bakedScreenId, fixedW, fixedH)", "html": "*.ssir.json embed" },

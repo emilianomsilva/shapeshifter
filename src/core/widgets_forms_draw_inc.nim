@@ -201,8 +201,8 @@ proc emitFormWidgetDrawCmds*(node: InteractiveNode; style: VisualStyle; state: U
         if fw6 > 0.0'f32:
           cmds.add(DrawCmd(kind: cmdRect, rect: Rect(x: node.rect.x, y: py6, w: fw6, h: ph6),
                            fillColor: accCol, borderColor: TransparentColor, borderWidth: 0.0'f32, radius: ph6 * 0.5'f32))
-  of nkPanel, nkButton, nkTextInput, nkViewport, nkTextArea, nkRichText, nkTable, nkDocument, nkIcon:
-    discard
+  of nkPanel, nkButton, nkTextInput, nkViewport, nkTextArea, nkRichText, nkTable, nkDocument, nkIcon, nkTerminal:
+    discard ## nkTerminal is drawn by draw_terminal (host snapshots), never here
 
 proc emitSelectPopupDrawCmds*(node: InteractiveNode; style: VisualStyle; state: UiInputState;
                                 effOpacity: float32; measure: TextMeasurer;

@@ -4,7 +4,7 @@
 
 import std/[os, strutils, tables]
 import contracts/[draw_cmd, events, geometry, layout_ext_types, nodes, os_types, reactive_types, style, widget_types]
-import core/[draw_builder, i18n, ir_loader, physics, split_dock, text_input, text_utf8, virtual_list, widgets_table]
+import core/[draw_builder, i18n, ir_loader, physics, split_dock, terminal, text_input, text_utf8, virtual_list, widgets_table]
 import ./mocks/mock_backends
 
 const TinyPngB64 = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR42mP8z8Dwn4EIwDiqBgAACRcD/58wL2wAAAAASUVORK5CYII="
@@ -295,6 +295,74 @@ proc testBoxFitMathAndImageDims() =
   doAssert imageDimsById([asset], "a") == (40'i32, 20'i32)
   doAssert imageDimsById([asset], "missing") == (0'i32, 0'i32)
 
+
+proc testTerminalModel() =
+  ## ADR-011 T1: pure grid/parser behavior (no process, no clock).
+  let h = newTerminalHost(10'i32, 3'i32)
+  h.feedTerminalBytes("hello\r\nworld")
+  doAssert h.rowText(0'i32) == "hello" and h.rowText(1'i32) == "world"
+  doAssert h.cursorX == 5'i32 and h.cursorY == 1'i32
+  # SGR color + bold recorded on cells.
+  h.feedTerminalBytes("\x1b[1;31mRED\x1b[0m plain")
+  doAssert h.rowText(1'i32) == "worldRED p" and h.rowText(2'i32) == "lain" ## wraps at col 10
+  doAssert h.screen[1][5].bold and h.screen[1][5].fg == paletteColor(1'i32)
+  doAssert not h.screen[1][9].bold
+  # Cursor addressing + erase.
+  h.feedTerminalBytes("\x1b[1;1HXY\x1b[K")
+  doAssert h.rowText(0'i32) == "XY"
+  # Wrap pending + autowrap scroll into scrollback.
+  let h2 = newTerminalHost(4'i32, 2'i32, maxScrollbackLines = 10'i32)
+  h2.feedTerminalBytes("abcdefghij")
+  doAssert h2.rowText(0'i32) == "efgh" and h2.rowText(1'i32) == "ij"
+  doAssert h2.scrollback.len == 1 and h2.combinedLine(0'i32)[0].text == "a" and
+    h2.combinedLine(0'i32)[3].text == "d"
+  # UTF-8 split across chunk boundaries + wide runes.
+  let h3 = newTerminalHost(10'i32, 2'i32)
+  h3.feedTerminalBytes("a\xc3")          # first half of "é" held pending
+  doAssert h3.rowText(0'i32) == "a"
+  h3.feedTerminalBytes("\xa9\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e") # completes é + 日本語
+  doAssert h3.rowText(0'i32) == "aé日本語"
+  doAssert h3.cursorX == 8'i32            # a(1) + é(1) + 3 wide chars (6)
+  # Alt screen enter/exit restores main grid.
+  let h4 = newTerminalHost(8'i32, 2'i32)
+  h4.feedTerminalBytes("main")
+  h4.feedTerminalBytes("\x1b[?1049hALT")
+  doAssert h4.rowText(0'i32) == "ALT" and h4.altActive
+  h4.feedTerminalBytes("\x1b[?1049l")
+  doAssert h4.rowText(0'i32) == "main" and not h4.altActive
+  # OSC title.
+  h4.feedTerminalBytes("\x1b]2;My Title\x07")
+  doAssert h4.title == "My Title"
+  # DEC special graphics.
+  let h5 = newTerminalHost(8'i32, 1'i32)
+  h5.feedTerminalBytes("\x1b(0lqk\x1b(Bx")
+  doAssert h5.rowText(0'i32) == "┌─┐x"
+  # Scroll region: lines inside a sub-region scroll without touching outside.
+  let h6 = newTerminalHost(6'i32, 4'i32)
+  h6.feedTerminalBytes("top\r\nAAA\r\nBBB\r\nCCC")
+  h6.feedTerminalBytes("\x1b[2;3r\x1b[3;1H\n")
+  doAssert h6.rowText(0'i32) == "top" and h6.rowText(3'i32) == "CCC"
+  doAssert h6.rowText(1'i32) == "BBB" and h6.rowText(2'i32) == ""
+  # Resize truncates + spills, cursor follows content.
+  let h7 = newTerminalHost(6'i32, 3'i32)
+  h7.feedTerminalBytes("one\r\ntwo\r\nthree")
+  h7.resizeHost(4'i32, 2'i32)
+  doAssert h7.rows == 2'i32 and h7.rowText(0'i32) == "two" and h7.rowText(1'i32) == "thre"
+  doAssert h7.scrollback.len == 1
+  # Key encoding.
+  doAssert encodeTerminalKey(TextInputEvent(textInput: "hé", keyAction: kaNone)) == "hé"
+  doAssert encodeTerminalKey(TextInputEvent(keyAction: kaEnter)) == "\r"
+  doAssert encodeTerminalKey(TextInputEvent(keyAction: kaCopy, ctrlDown: true)) == "\x03"
+  doAssert encodeTerminalKey(TextInputEvent(keyAction: kaLeft)) == "\x1b[D"
+  doAssert encodeTerminalKey(TextInputEvent(keyAction: kaTab, shiftDown: true)) == "\x1b[Z"
+  # Selection extraction across scrollback + screen.
+  let h8 = newTerminalHost(6'i32, 2'i32, maxScrollbackLines = 10'i32)
+  h8.feedTerminalBytes("aaa\r\nbbb\r\nccc")
+  h8.selActive = true
+  h8.selAnchorX = 1'i32; h8.selAnchorY = 0'i32 ## combined line 0 = "aaa"
+  h8.selFocusX = 1'i32; h8.selFocusY = 2'i32  ## combined line 2 = "ccc"
+  doAssert h8.selectionText() == "aa\nbbb\ncc"
+
 proc runCoreUnitTests*() =
   testIrLoaderDefaultsAndErrors()
   testUtf8WordBoundariesAndMouseDrag()
@@ -302,6 +370,7 @@ proc runCoreUnitTests*() =
   testVirtualListClickAndDrawEdgeCases()
   testImp33And34Backfill()
   testBoxFitMathAndImageDims()
+  testTerminalModel()
   echo "test_core_unit.nim passed (ir_loader, word bounds, Tab, i18n applyLocale, VirtualList, DrawBuilder, BoxFit, IMP-33/34)."
 
 when isMainModule:

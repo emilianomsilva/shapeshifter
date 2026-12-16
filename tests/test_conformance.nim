@@ -8,7 +8,7 @@ import contracts/[draw_cmd, events, geometry, nodes, style]
 import core/[anchor_solver, draw_builder, i18n, interaction, ir_loader, text_input, virtual_list]
 import extractor/anchor_infer
 import ./mocks/mock_backends
-import ./[conformance_v2, conformance_v2_p12, conformance_v2_p13, conformance_v2_widgets, conformance_golden, conformance_vectors_motion, conformance_vectors_widgets, conformance_vectors_catalog, conformance_vectors_widget_events]
+import ./[conformance_v2, conformance_v2_p12, conformance_v2_p13, conformance_v2_widgets, conformance_golden, conformance_vectors_motion, conformance_vectors_widgets, conformance_vectors_catalog, conformance_vectors_widget_events, conformance_terminal]
 import ./conformance_runner_helpers
 import ./repo_root_helper
 import ./suite_watchdog
@@ -336,6 +336,8 @@ proc main() =
     inc suiteCount; runWidgetWrapV1Suite()
   withSuiteWatchdog("golden_pixels_v1"):
     inc suiteCount; runGoldenPixelsV1Suite()
+  withSuiteWatchdog("terminal_v1"):
+    inc suiteCount; runTerminalV1Suite()
   watchdogShutdown()
   echo "ALL " & $suiteCount & " CONFORMANCE SUITES PASSED 100%."
 

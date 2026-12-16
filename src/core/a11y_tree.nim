@@ -46,7 +46,7 @@ func inferA11yRole*(node: InteractiveNode): A11yRole =
     case node.kind
     of nkPanel: arGroup
     of nkButton: arButton
-    of nkTextInput, nkTextArea: arTextBox
+    of nkTextInput, nkTextArea, nkTerminal: arTextBox
     of nkViewport, nkTable: arList
     of nkCheckbox, nkRadio, nkSelect: arButton
     of nkSlider: arSlider
@@ -149,7 +149,7 @@ proc buildA11yTree*(screen: ScreenIR; input: UiInputState; overlays: OverlayStat
           let pct = int32(round(clamp(n.form.progressValue, 0.0'f32, 1.0'f32) * 100.0'f32))
           val = $pct & "%"
       of nkPanel, nkButton, nkTextInput, nkViewport, nkTextArea, nkRichText,
-         nkTable, nkSelect, nkDocument, nkIcon:
+         nkTable, nkSelect, nkDocument, nkIcon, nkTerminal:
         discard
 
     let pId = if n.parentId.len > 0: n.parentId else: "__root__"

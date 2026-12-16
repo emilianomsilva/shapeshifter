@@ -7,7 +7,7 @@
 [![Nim 2.x](https://img.shields.io/badge/Nim-2.4%2B-FFE953?style=for-the-badge&logo=nim&logoColor=111827)](#stack--architecture)
 [![OpenGL 3.3 Core](https://img.shields.io/badge/OpenGL-3.3%20Core-5586A4?style=for-the-badge&logo=opengl&logoColor=white)](#stack--architecture)
 [![Zero WebView](https://img.shields.io/badge/Runtime%20WebView-Zero-10B981?style=for-the-badge)](#architecture-in-one-minute)
-[![Conformance](https://img.shields.io/badge/Conformance-18%2F18%20JSON%20Suites-059669?style=for-the-badge)](#verified-binaries--quality-gate)
+[![Conformance](https://img.shields.io/badge/Conformance-19%2F19%20JSON%20Suites-059669?style=for-the-badge)](#verified-binaries--quality-gate)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=for-the-badge)](#repository-governance)
 
 **Build-time HTML/CSS to native desktop UI compiler and pure-Nim 2D/3D desktop engine.**
@@ -63,10 +63,10 @@ Verified on Linux x86_64 (Nim 2.4.2, zero warnings, zero errors under strict `ni
 
 | Check / Artifact | Measured Result |
 |---|---|
-| `nimble gate` | **exit 0** (audit, 42 unit suites with per-suite watchdog, 18/18 conformance, suite watchdog self-test `test_watchdog`, C ABI stress `test_abi_stress` [`tools/abi_stress.nim` → `build/bin/abi_stress`], native WASM ABI, native shared-library `test_so` smoke [`nimble build_so` + `tools/so_smoke.nim`], template/showcase `nim check`, 8 demo app type-checks, WASM Canvas2D host tests, static-server test) |
+| `nimble gate` | **exit 0** (audit, 42 unit suites with per-suite watchdog, 19/19 conformance, suite watchdog self-test `test_watchdog`, C ABI stress `test_abi_stress` [`tools/abi_stress.nim` → `build/bin/abi_stress`], native WASM ABI, native shared-library `test_so` smoke [`nimble build_so` + `tools/so_smoke.nim`], template/showcase `nim check`, 8 demo app type-checks, WASM Canvas2D host tests, static-server test) |
 | `nimble audit` | **0 violations** (strict `nim.cfg`, layer allowlists, derived enum exhaustiveness, 450-line hard cap, include-expanded `>450` fatal, anti-drift guards incl. C ABI header/export/constant/enum sync) |
 | `nimble test` | **42 unit test suites**, 100% passing headless, per-suite watchdog active |
-| `nimble conformance` | **18/18** language-agnostic JSON conformance suites passing, per-suite watchdog active |
+| `nimble conformance` | **19/19** language-agnostic JSON conformance suites passing, per-suite watchdog active |
 | `nimble test_watchdog` | **passes** suite watchdog self-test (timeout override/env exit 124, healthy/disabled exit 0; also in `nimble gate`) |
 | `nimble test_abi_stress` | **passes** C ABI v2 stress/edge-case verification (error codes, bounds, UTF-8 text, events, a11y, i18n, overlays, hash determinism; compiles `tools/abi_stress.nim` to `build/bin/abi_stress`; also in `nimble gate`, and standalone `nim c -r -o:build/bin/abi_stress tools/abi_stress.nim` works too) |
 | `nimble test_so` | **passes** native shared-library build + `tools/so_smoke.nim` smoke via `std/dynlib` (`SS_HASH`/`SS_HASH_COV` pins; also in `nimble gate`) |
@@ -99,7 +99,7 @@ Stripping and release-flag note: `nim.cfg` defines the symbol `strip` (`--define
 # 1. Extract all sample HTML/CSS screens via headless Chrome CDP
 nimble extract
 
-# 2. Run static audit + all 42 unit test suites + all 18 JSON conformance suites
+# 2. Run static audit + all 42 unit test suites + all 19 JSON conformance suites
 #    (`nimble gate` also runs test_watchdog self-test, test_abi_stress
 #     (`tools/abi_stress.nim` -> build/bin/abi_stress), test_wasm_api,
 #     `nimble test_so` native .so build + smoke, template + showcase nim-checks,
@@ -285,7 +285,7 @@ Documented transparently in [docs/13_FLUTTER_STYLE_WIDGET_SPEC.md](docs/13_FLUTT
 
 ### Schemas, Conformance & Showcase Fixtures
 - **Schemas**: [spec/ir_schema_v1.json](spec/ir_schema_v1.json) · [spec/ir_schema_v2.json](spec/ir_schema_v2.json) · [spec/draw_cmd_schema_v1.json](spec/draw_cmd_schema_v1.json) · [spec/draw_cmd_schema_v2.json](spec/draw_cmd_schema_v2.json) · [spec/i18n_catalog_schema_v1.json](spec/i18n_catalog_schema_v1.json) · [spec/css_supported_subset.md](spec/css_supported_subset.md)
-- **Conformance Suites (`spec/conformance/`)**: 18 cross-language JSON vector suites covering v1 core, v2 rich visuals/motion/typography/flex/a11y/reactive/tables/forms, and widget layout/reconciliation.
+- **Conformance Suites (`spec/conformance/`)**: 19 cross-language JSON vector suites covering v1 core, v2 rich visuals/motion/typography/flex/a11y/reactive/tables/forms, and widget layout/reconciliation.
 - **Showcase UIs (`ui/`)**: `main.html`, `showcase_phase9.html`, `cloud_pipeline_p10.html`, `media_vault_p11.html`, `quant_desk_p12.html`, `studio_3d_table_p13.html`, `hybrid_widgets_p14.html`.
 
 ### Repository Governance

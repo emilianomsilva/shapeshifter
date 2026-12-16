@@ -59,7 +59,7 @@ proc intrinsicSize(w: Widget; measure: TextMeasurer; store: I18nStore): Size =
      wkGridView, wkPageView, wkSwitch, wkChip, wkProgress, wkAvatar,
      wkSearchBar, wkRangeSlider, wkBadge, wkCarousel, wkDatePicker,
      wkTimePicker, wkSelectableText, wkTextField, wkImage, wkIcon,
-     wkIconButton, wkDocument:
+     wkIconButton, wkDocument, wkTerminal:
     return leafNaturalSize(w, measure, store)
   of wkRow, wkSegmented:
     let ex = childExtents(w, measure, store)
@@ -285,7 +285,7 @@ proc layoutParityKind*(w: Widget; path: string; aid: string; ec: BoxConstraints;
     return (true, flexFn(stp, path, ec, false, measure, store, bakedScreens))
   of wkDivider, wkText, wkButton, wkTextInput, wkCheckbox, wkVirtualList, wkBakedView,
      wkCustomViewport, wkScene2D, wkScene3D, wkTable, wkTextArea, wkRichText, wkRadio,
-     wkSelect, wkSlider, wkDocument, wkSwitch, wkProgress, wkRangeSlider, wkSelectableText,
+     wkSelect, wkSlider, wkDocument, wkTerminal, wkSwitch, wkProgress, wkRangeSlider, wkSelectableText,
      wkSearchBar, wkImage, wkAvatar, wkBadge, wkChip, wkListView, wkGridView, wkIcon, wkIconButton, wkRow,
      wkColumn, wkWrap, wkScaffold, wkExpanded, wkFlexible, wkPadding, wkContainer,
      wkAlign, wkSizedBox, wkStack:

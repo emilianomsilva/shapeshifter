@@ -1,7 +1,7 @@
 ## Pure UI screen IR and node contracts mirroring spec/ir_schema_v1.json & v2.0.0.
 ## Layer 1 (contracts): imports geometry and style only.
 
-import ./[animation_types, geometry, layout_ext_types, layout_types, reactive_types, scene_types, style, typography_types, widget_types]
+import ./[animation_types, geometry, layout_ext_types, layout_types, reactive_types, scene_types, style, terminal_types, typography_types, widget_types]
 
 const
   IrSchemaVersion* = "1.0.0"   ## spec/ir_schema_v1.json
@@ -25,6 +25,7 @@ type
     nkProgress
     nkIcon
     nkDocument
+    nkTerminal
 
   LayoutDirection* = enum
     ldLtr
@@ -248,6 +249,7 @@ type
     form*: FormControlSpec
     # ---- Declarative 2D (PixiJS) & 3D (Three.js) Scenes (IR v2, optional) ----
     icon*: IconSpec ## nkIcon payload; also leading icon for nkButton (Phase Icons)
+    termSpec*: TerminalLaunchSpec ## nkTerminal launch spec (ADR-011); host state lives in retained store
     scene2d*: Scene2D
     hasScene2d*: bool
     scene3d*: Scene3D

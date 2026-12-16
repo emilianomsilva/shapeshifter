@@ -47,6 +47,7 @@
 | `wkRichText` | `richText(id, spans, fixedW, fixedH, theme)` | `p[data-rich]` |
 | `wkSelectableText` | `selectableText(id, text, i18nKey, fixedW, fixedH, theme)` | `user-select:text` |
 | `wkDocument` | `documentView(id, blocks, styles, blocksVersion, styleKey, fixedW, fixedH, disabled, onEvent, theme)` | `<article>` / `data-widget="document"` |
+| `wkTerminal` | `terminalView(id, shellArgv, cwd, fontSize, fixedW, fixedH, disabled, theme)` | `<div data-widget="terminal">` (T4) |
 | `wkImage` | `imageWidget(id, imgId, w, h, fit, semanticLabel, theme)` / `imageBox(id, imageId, fit, fixedW, fixedH, semanticLabel, theme)` | `<img>` |
 | `wkIcon` | `icon(id, spec, size, semanticLabel, theme)` / `fallbackIcon(id, kind, size, semanticLabel, theme)` | `<svg data-panel>` |
 | `wkBakedView` | `bakedView(id, bakedScreenId, fixedW, fixedH)` | Embedded `.ssir.json` |

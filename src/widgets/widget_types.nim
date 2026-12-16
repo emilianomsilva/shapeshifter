@@ -3,7 +3,7 @@
 ## surface only), ./constraints, std/tables. Layer 2.5 may import core/*.
 
 import std/tables
-import contracts/[events, geometry, layout_ext_types, nodes, scene_types, style, typography_types, widget_types]
+import contracts/[events, geometry, layout_ext_types, nodes, scene_types, style, terminal_types, typography_types, widget_types]
 export layout_ext_types
 import core/document_view
 export document_view ## DocBlock/DocStyles/DocViewHost surface for wkDocument props
@@ -94,6 +94,7 @@ type
     wkIcon            ## resolved icon glyph/vector/image (ADR-013)
     wkIconButton      ## icon-only button with required semantic label (ADR-013)
     wkDocument        ## Scrollable block-document view (core/document_view)
+    wkTerminal        ## Embedded PTY terminal (ADR-011; host PTY ops injected by app)
 
   ButtonVariant* = enum
     bvDefault
@@ -145,6 +146,7 @@ type
     docStyles*: DocStyles     ## wkDocument style policy (prop)
     docBlocksVersion*: int32  ## wkDocument blocks cache key (prop)
     docStyleKey*: int32       ## wkDocument styles cache key (prop)
+    termSpec*: TerminalLaunchSpec ## wkTerminal spawn spec (prop, ADR-011)
     radioGroup*: string       ## wkRadio exclusivity group ("" = independent)
     sliderMin*: float32       ## wkSlider
     sliderMax*: float32       ## wkSlider
@@ -260,6 +262,7 @@ type
     draggingTableScrollbar*: bool ## nkTable scrollbar drag in flight
     tableGrabOffsetY*: float32  ## nkTable scrollbar grab offset
     docHost*: DocViewHost     ## wkDocument retained host (view+blocks+scroll+hover)
+    termHost*: TerminalHost   ## wkTerminal retained parser/grid/PTY host (ADR-011)
     hasDocInit*: bool         ## wkDocument host initialized from props
     # ---- Parity retained extensions (Phases 1-11) ----
     pageIdx*: int32           ## wkPageView / wkCarousel current page

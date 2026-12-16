@@ -232,6 +232,9 @@ proc leafNaturalSize*(w: Widget; measure: TextMeasurer; store: I18nStore): Size 
                   h: hdrH + float32(w.tableSpec.initialRows.len) * rh)
   of wkTextArea:
     result = Size(w: 280.0'f32, h: if w.hasExplicitHeight(): w.fixedH else: 120.0'f32)
+  of wkTerminal:
+    result = Size(w: if w.hasExplicitWidth(): w.fixedW else: 640.0'f32,
+                  h: if w.hasExplicitHeight(): w.fixedH else: 400.0'f32)
   of wkDocument:
     let nw = if w.hasExplicitWidth(): w.fixedW else: 320.0'f32
     if w.hasExplicitHeight():

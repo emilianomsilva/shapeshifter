@@ -74,6 +74,7 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
     of wkTextArea: nkTextArea
     of wkRichText: nkRichText
     of wkDocument: nkDocument
+    of wkTerminal: nkTerminal
     of wkRadio: nkRadio
     of wkSelect: nkSelect
     of wkSlider, wkRangeSlider: nkSlider
@@ -207,6 +208,8 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
     elif w.kind == wkTextArea:
       n.textArea = w.textAreaSpec
       n.text = w.text
+    elif w.kind == wkTerminal:
+      n.termSpec = w.termSpec
     elif w.kind == wkRichText:
       for span in w.spans:
         var sp = span

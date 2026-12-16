@@ -135,6 +135,7 @@ proc nodeKindName(k: NodeKind): string =
   of nkProgress: "nkProgress"
   of nkIcon: "nkIcon"
   of nkDocument: "nkDocument"
+  of nkTerminal: "nkTerminal"
 
 proc runWidgetFormsV1Suite*() =
   let rootDoc = parseJson(SuiteWidgetFormsJson)

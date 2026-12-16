@@ -155,7 +155,7 @@ proc updateFormWidgets*(nodes: var openArray[InteractiveNode]; state: UiInputSta
         if nodes[j].kind == nkSelect: nodes[j].form.open = false
       nodes[nIdx].form.open = nextOpen
       result = true
-    of nkPanel, nkButton, nkTextInput, nkViewport, nkTextArea, nkRichText, nkTable, nkSlider, nkProgress, nkDocument, nkIcon:
+    of nkPanel, nkButton, nkTextInput, nkViewport, nkTextArea, nkRichText, nkTable, nkSlider, nkProgress, nkDocument, nkIcon, nkTerminal:
       discard
 
 

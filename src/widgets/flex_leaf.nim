@@ -125,6 +125,14 @@ proc layoutLeaf*(w: Widget; path: string; aid: string; ec: BoxConstraints; measu
     if natH <= 0.0'f32: natH = 120.0'f32
     let sz = constrain(ec, Size(w: natW, h: natH))
     return leafNode(w, aid, sz)
+  of wkTerminal:
+    # Fill bounded constraints; otherwise the natural 640x400 terminal size.
+    let natW = if ec.isBoundedW(): ec.maxW
+               elif w.hasExplicitWidth(): w.fixedW else: 640.0'f32
+    let natH = if ec.isBoundedH(): ec.maxH
+               elif w.hasExplicitHeight(): w.fixedH else: 400.0'f32
+    let sz = constrain(ec, Size(w: natW, h: natH))
+    return leafNode(w, aid, sz)
   of wkRichText:
     let info = richTextInfo(w, measure, store)
     var natW = info.size.w

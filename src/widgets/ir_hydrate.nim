@@ -126,6 +126,11 @@ proc hydrateNode(idx: int; screen: ScreenIR; byParent: Table[string, seq[int]];
     w = documentView(id = n.id, blocks = toDocBlocks(wh.docBlocks),
                      fixedH = (if n.baseRect.h > 0.0'f32: n.baseRect.h else: 220.0'f32),
                      disabled = n.disabled, theme = theme)
+  of nkTerminal:
+    w = Widget(id: n.id, kind: wkTerminal, termSpec: n.termSpec,
+               fixedW: (if n.baseRect.w > 0.0'f32: n.baseRect.w else: -1.0'f32),
+               fixedH: (if n.baseRect.h > 0.0'f32: n.baseRect.h else: 220.0'f32),
+               disabled: n.disabled, visible: n.visible)
   of nkViewport:
     if n.hasScene2d:
       w = scene2dView(id = n.id, scene = n.scene2d, fixedH = max(120.0'f32, n.baseRect.h), theme = theme)

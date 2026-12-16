@@ -137,7 +137,7 @@ func resolveStyle*(node: InteractiveNode; state: UiInputState): VisualStyle =
   case node.kind
   of nkPanel, nkRichText, nkProgress, nkIcon:
     result = node.styleNormal
-  of nkViewport, nkTable, nkDocument:
+  of nkViewport, nkTable, nkDocument, nkTerminal:
     if not node.disabled and state.focusedId == node.id and
        state.focusVisible and hasUsableStyle(node.styleFocus, node.styleNormal):
       result = node.styleFocus
