@@ -74,13 +74,13 @@ Verified on Linux x86_64 (Nim 2.4.2, zero warnings, zero errors under strict `ni
 | Live GPU, Chrome CDP & Install Suites | `nimble test_live` (headless Chrome CDP, all 7 screens), `test_native_gl_smoke.nim` (X11/GLX + Wayland/EGL, 4K, 120Hz), `test_gpu_smoke.nim`, `test_vulkan_smoke.nim` (`nimble test_vulkan`, live Vulkan + swapchain lifecycle), `nimble test_install` (isolated `NIMBLE_DIR` install + downstream consumer), and WASM (`nimble wasm_spike` / `wasm_test`, `SS_HASH` pins) all passing on 2026-12-15 (not part of `nimble gate`) |
 | `build/bin/shapeshifter_app` | **~3.63 MiB (~3.80 MB)** (`-d:release -d:shapeshifterGui --passL:-s`; all four Inter weights embedded; legacy `platform_sdl` path dynamically loads `libSDL2-2.0.so.0` at runtime; `<= 4,194,304 B` guard via `nimble release`) |
 | `build/bin/shapeshifter_app_tiny` | **~1.22 MiB (~1.28 MB)** (`-d:release -d:shapeshifterGui -d:shapeshifterTiny --opt:size` + per-OS section-GC/dead-strip + `--passL:-s`; embeds only `Inter-Regular.ttf`; `<= 2,000,000 B` guard via `nimble check_size` / `release_tiny`) |
-| `build/bin/shapeshifter_hybrid` | **~4.16 MiB (~4.37 MB)** (`-d:release -d:shapeshifterGui --passL:-s`, `platform_native`, zero SDL2, HTML shell + Flutter widgets + forms/wrap panel + 2D/3D) |
+| `build/bin/shapeshifter_hybrid` | **~4.18 MiB (~4.39 MB)** (`-d:release -d:shapeshifterGui --passL:-s`, `platform_native`, zero SDL2, HTML shell + Flutter widgets + forms/wrap panel + 2D/3D) |
 | `build/bin/shapeshifter_studio` | **~3.68 MiB (~3.86 MB)** (`-d:release -d:shapeshifterGui --passL:-s`, `platform_native`, formatted table + form controls + 2D/3D viewport) |
 | `build/bin/shapeshifter_desk` | **~3.77 MiB (~3.95 MB)** (`-d:release -d:shapeshifterGui --passL:-s`, `platform_native`, Quant Workbench + `ClassDeltas` + split-docking) |
-| `build/bin/audit_showcase` | **~4.17 MiB (~4.38 MB)** (`scripts/showcase.nim`: `-d:release -d:shapeshifterGui --opt:size` + per-OS section-GC/dead-strip + `--passL:-s`) |
-| `build/bin/audit_showcase_tiny` | **~1.67 MiB (~1.75 MB)** (`scripts/showcase.nim --tiny`: adds `-d:shapeshifterTiny`) |
+| `build/bin/audit_showcase` | **~4.19 MiB (~4.39 MB)** (`scripts/showcase.nim`: `-d:release -d:shapeshifterGui --opt:size` + per-OS section-GC/dead-strip + `--passL:-s`) |
+| `build/bin/audit_showcase_tiny` | **~1.69 MiB (~1.77 MB)** (`scripts/showcase.nim --tiny`: adds `-d:shapeshifterTiny`) |
 | `build/bin/shapeshifter` | **~860 KB (~0.82 MiB)** release (`-d:release --passL:-s`; Unified CLI + Chrome CDP extractor + IR validator; debug builds are larger) |
-| `build/lib/libshapeshifter.so` | **~535 KB (~0.52 MiB)** stripped (`nimble build_so`: `-d:release --app:lib --noMain`; linker strip + Linux `SONAME` `libshapeshifter.so`, macOS `-x` strip + install name `@rpath/libshapeshifter.dylib`, Windows `-s`; build-dependent within one linker page) |
+| `build/lib/libshapeshifter.so` | **~523 KiB (~0.51 MiB)** stripped (`nimble build_so`: `-d:release --app:lib --noMain`; linker strip + Linux `SONAME` `libshapeshifter.so`, macOS `-x` strip + install name `@rpath/libshapeshifter.dylib`, Windows `-s`; build-dependent within one linker page) |
 
 Stripping and release-flag note: `nim.cfg` defines the symbol `strip` (`--define:strip`) in its release profile, but that project-config define is symbol-only — Nim's toolchain config evaluates its linker `strip` hook before the project `nim.cfg` is read, so it does **not** strip the binary. Explicit linker strip (`--passL:-s`, i.e. `-Wl,-s`/`-s`) is applied by `nimble release`, `nimble release_tiny`, `nimble check_size`, `scripts/showcase.nim`, and `shapeshifter build --tiny`; `nimble build_so` applies per-host linker flags (`--passL:-s --passL:-Wl,-soname,libshapeshifter.so` on Linux, `--passL:-Wl,-x --passL:-Wl,-install_name,@rpath/libshapeshifter.dylib` on macOS, `--passL:-s` on Windows). `nim.cfg` selects size flags per OS: macOS uses Apple-clang-safe `-ffunction-sections -fdata-sections` + `-Wl,-dead_strip` (no `-flto=auto`), while non-macOS keeps GCC `-flto=auto -ffunction-sections -fdata-sections` + `-Wl,--gc-sections`; `scripts/showcase.nim`, `nimble check_size`, and `shapeshifter build --tiny` also pass per-OS section-GC/dead-strip flags. `-flto=auto` requires GCC 10+ (GNU ld/GCC assumption on Linux/BSD/MinGW; older MinGW-w64 GCC toolchains may reject it). Budgets are enforced by `tools/check_size.nim`; see `AUDIT.md` CI-03/DOC-12.
 
@@ -116,7 +116,7 @@ nimble check_size
 
 # 3b. Optional native shared library (C ABI v2; Python ctypes / C callers):
 #     build/lib/libshapeshifter.so on Linux (.dylib/.dll per host), stripped
-#     ~535 KB (~0.52 MiB) with SONAME libshapeshifter.so on Linux; call NimMain() first
+#     ~523 KiB (~0.51 MiB) with SONAME libshapeshifter.so on Linux; call NimMain() first
 nimble build_so
 nimble test_so       # build_so + tools/so_smoke.nim via std/dynlib (also in gate)
 nimble test_abi_stress  # tools/abi_stress.nim -> build/bin/abi_stress (also in gate);
@@ -156,11 +156,16 @@ shapeshifter build -nim --tiny
 
 ### Use as a Nimble Package (v0.5.1)
 
-shapeshifter is publish-ready as a Nimble package (MIT for the code; the bundled
-Inter font stays SIL OFL-1.1 and the vendored stb headers stay public domain —
-see [`LICENSE`](LICENSE)). A registry submission was opened as **Nimble PR
-#3653** (commit `f8fac2d`); if that PR is not merged yet, install from a local
-clone:
+shapeshifter is published on the official Nimble registry (MIT for the code;
+the bundled Inter font stays SIL OFL-1.1 and the vendored stb headers stay
+public domain — see [`LICENSE`](LICENSE)). The registry listing was merged
+2026-12-12 via **Nimble PR #3653**. Install the latest tagged release with:
+
+```bash
+nimble install shapeshifter
+```
+
+or from a local clone:
 
 ```bash
 git clone https://github.com/emilianomsilva/shapeshifter.git
@@ -221,7 +226,7 @@ for Python `ctypes`/C callers: the portable C11 declaration is
 `ctypes` walkthrough in
 [docs/14_PYTHON_SHARED_LIBRARY.md](docs/14_PYTHON_SHARED_LIBRARY.md) (call
 `NimMain()` once after loading the library). The build is linker-stripped
-(~535 KB / ~0.52 MiB on Linux x86_64) with SONAME `libshapeshifter.so` on Linux
+(~523 KiB / ~0.51 MiB on Linux x86_64) with SONAME `libshapeshifter.so` on Linux
 and per-host strip/identity flags (macOS `-x` + install name
 `@rpath/libshapeshifter.dylib`, Windows `-s`).
 
