@@ -248,9 +248,17 @@ proc main() =
     exportFlags.add(" -Wl,--export=" & name)
   let passC = "--target=wasm32-wasi --sysroot=" & sysroot & resourceFlag &
     " -D_WASI_EMULATED_MMAN -D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_GETPID"
+  # libsetjmp.a is absent on some distros (e.g. Ubuntu noble wasi-libc keeps
+  # setjmp inside libc.a); only link it when the sysroot actually has it.
+  let setjmpFlag =
+    if fileExists(sysroot / "lib" / "libsetjmp.a") or
+       fileExists(sysroot / "lib" / "wasm32-wasi" / "libsetjmp.a"):
+      " -lsetjmp"
+    else:
+      ""
   let passL = "--target=wasm32-wasi --sysroot=" & sysroot & resourceFlag &
     " -mexec-model=reactor -Wl,--no-entry -Wl,-z,stack-size=8388608" & exportFlags &
-    " -lwasi-emulated-mman -lwasi-emulated-signal -lsetjmp"
+    " -lwasi-emulated-mman -lwasi-emulated-signal" & setjmpFlag
   createDir(outDir)
   createDir(parentDir(outPath))
   createDir(nimcache)

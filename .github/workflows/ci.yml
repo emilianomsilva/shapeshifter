@@ -47,6 +47,13 @@ jobs:
         shell: bash
         timeout-minutes: 3
         run: nim --version
+      - name: Install SDL2 runtime (Linux gate)
+        if: matrix.os == 'ubuntu-24.04'
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-2.0-0
       - name: Quality gate (audit + unit tests + conformance + host/server/template checks, headless)
         shell: bash
         timeout-minutes: 20
