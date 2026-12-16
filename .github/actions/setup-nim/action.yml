@@ -1,6 +1,7 @@
 # Local composite action: cache + install the pinned Nim toolchain via
-# choosenim, preserving the cache keys, PATH update, and step timeouts that
-# were previously duplicated across all four CI jobs.
+# choosenim, preserving the cache keys and PATH update that were previously
+# duplicated across all CI jobs. (No step timeouts here: timeout-minutes is
+# not supported inside composite actions; jobs set their own timeouts.)
 name: setup-nim
 description: Cache Nim toolchain/nimble/nimcache and install the pinned Nim version via choosenim.
 
@@ -19,7 +20,6 @@ runs:
   steps:
     - name: Cache Nim toolchain + nimble + nimcache
       uses: actions/cache@v4
-      timeout-minutes: 5
       with:
         path: |
           ~/.nimble
@@ -31,7 +31,6 @@ runs:
           ${{ runner.os }}-nim-${{ inputs.version }}-
     - name: Install Nim ${{ inputs.version }} (choosenim)
       shell: bash
-      timeout-minutes: 10
       env:
         NIM_VERSION: ${{ inputs.version }}
         CHOOSENIM_INIT_SHA256: ${{ inputs.checksum }}
