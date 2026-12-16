@@ -257,6 +257,33 @@ proc testNativeAbisAndHelpers() =
   doAssert CocoaPixelFormatAttrs[7] == 24'u32
   doAssert CocoaPixelFormatAttrs[8] == NsPfaDoubleBuffer
 
+
+proc testPtyPosixRoundTrip() =
+  ## ADR-019 T2 live PTY: real /bin/sh echo round-trip via forkpty backend.
+  ## Skips loudly when no PTY ops are available on this OS (Windows stub).
+  let ops = makeTerminalOps()
+  if ops.spawn == nil:
+    echo "  SKIP PTY live round-trip (no PTY backend on this OS)"
+    return
+  let id = ops.spawn(["/bin/sh"], "", 40'i32, 5'i32)
+  doAssert id > 0'i32, "PTY spawn failed"
+  ops.write(id, "echo héllo-pty\n")
+  var got = ""
+  for _ in 0 ..< 50:
+    for chunk in ops.poll():
+      if chunk.id == id:
+        got.add(chunk.data)
+    if "héllo-pty" in got and "$ héllo-pty" in got:
+      break
+    sleep(50)
+  doAssert "héllo-pty" in got, "PTY echo round-trip missing output: " & got
+  ops.resize(id, 80'i32, 10'i32)
+  ops.write(id, "exit\n")
+  sleep(150)
+  discard ops.poll()
+  ops.kill(id)
+  echo "  PTY live round-trip ok"
+
 proc runNativeOsP11Tests*() =
   testOsProbesAndDrops()
   testVaultFlowScrollbarDragAndA11y()
@@ -265,6 +292,7 @@ proc runNativeOsP11Tests*() =
   testWaylandAndPopupHelpers()
   testWaylandKeyRepeatAndClipboardPump()
   testVulkanStage1()
+  testPtyPosixRoundTrip()
   echo "test_native_os_p11.nim passed (zero-SDL2 probes, Win32/Cocoa/Wayland ABIs, Xdnd drops, A11y, audit)."
 
 when isMainModule:

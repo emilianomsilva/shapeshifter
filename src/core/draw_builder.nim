@@ -2,10 +2,10 @@
 ## Specification: docs/05_INTERACTION_AND_TEXT_ENGINE.md Section 4 & spec/draw_cmd_schema_v1.json.
 
 import std/[math, tables, unicode]
-import contracts/[animation_types, draw_cmd, events, geometry, i18n_types, nodes, style]
+import contracts/[animation_types, draw_cmd, events, geometry, i18n_types, nodes, style, terminal_types]
 import ./[animator, document_view, interaction, multiline_text, overlay, rich_text,
           text_input, widgets_forms, widgets_table]
-import ./[draw_primitives, draw_viewport, icon_draw]
+import ./[draw_primitives, draw_terminal, draw_viewport, icon_draw]
 export draw_primitives ## canonical emit helpers (single home: draw_primitives.nim)
 
 proc scaleGradient(g: GradientSpec; effOpacity: float32): GradientSpec =
@@ -34,7 +34,7 @@ var drawOverlayScratch {.threadvar.}: seq[string]
 
 proc emitSingleNode(screen: var ScreenIR; i: int; state: UiInputState;
                     listRows: Table[string, seq[string]];
-                    docHosts: Table[string, DocViewHost]; animator: AnimatorState;
+                    docHosts: Table[string, DocViewHost]; termHosts: Table[string, TerminalHost]; animator: AnimatorState;
                     measure: TextMeasurer; frame: var DrawFrame; cmds: var seq[DrawCmd]) =
   if not isAncestorTreeVisible(frame.index, screen.nodes, i):
     return
@@ -77,7 +77,11 @@ proc emitSingleNode(screen: var ScreenIR; i: int; state: UiInputState;
     emitIconDrawCmds(screen.nodes[i], rm.style, rm.effOpacity, screen.direction == ldRtl, cmds)
   of nkCheckbox, nkRadio, nkSelect, nkSlider, nkSwitch, nkProgress:
     emitFormWidgetDrawCmds(screen.nodes[i], rm.style, state, rm.effOpacity, measure, cmds, animator.elapsed)
-  of nkTerminal: emitBoxRect(rm.rect, rm.style, rm.effOpacity, cmds) ## host-drawn in T3 (draw_terminal)
+  of nkTerminal:
+    emitStyleShadowAndOutline(rm.rect, rm.style, rm.effOpacity, cmds)
+    emitBoxRect(rm.rect, rm.style, rm.effOpacity, cmds)
+    if screen.nodes[i].id in termHosts:
+      emitTerminalDrawCmds(termHosts[screen.nodes[i].id], screen.nodes[i], rm.style, rm.effOpacity, state.focusedId == screen.nodes[i].id, measure, cmds)
   of nkDocument:
     emitStyleShadowAndOutline(rm.rect, rm.style, rm.effOpacity, cmds)
     emitBoxRect(rm.rect, rm.style, rm.effOpacity, cmds)
@@ -123,12 +127,10 @@ proc buildFrameDrawCmds*(screen: var ScreenIR; state: UiInputState;
                          animator: AnimatorState; overlays: OverlayState;
                          measure: TextMeasurer; cmds: var seq[DrawCmd];
                          viewportW = 0.0'f32; viewportH = 0.0'f32;
-                         docHosts: Table[string, DocViewHost] = initTable[string, DocViewHost]()) =
+                         docHosts: Table[string, DocViewHost] = initTable[string, DocViewHost](); termHosts: Table[string, TerminalHost] = initTable[string, TerminalHost]()) =
   ## Rebuilds painter's-order DrawCmds with transitions, @keyframes, transforms, and overlays.
-  ## `docHosts` carries nkDocument host snapshots keyed by node id (nkViewport precedent).
   cmds.setLen(0); let frame = addr drawFrameScratch
-  frame[].index = buildNodeIndex(screen.nodes)
-  frame[].resolved.setLen(screen.nodes.len)
+  frame[].index = buildNodeIndex(screen.nodes); frame[].resolved.setLen(screen.nodes.len)
   frame[].roots.setLen(screen.nodes.len)
   frame[].clipIdxs.setLen(0)
   for i in 0 .. screen.nodes.high:
@@ -136,8 +138,7 @@ proc buildFrameDrawCmds*(screen: var ScreenIR; state: UiInputState;
     frame[].roots[i] = rootOverlayForNode(frame[].index, screen.nodes, i)
   for i in 0 .. screen.nodes.high:
     if frame[].roots[i].len == 0:
-      emitSingleNode(screen, i, state, listRows, docHosts, animator, measure, frame[], cmds)
-
+      emitSingleNode(screen, i, state, listRows, docHosts, termHosts, animator, measure, frame[], cmds)
   drawOverlayScratch.setLen(0)
   for ovId in overlays.openIds:
     drawOverlayScratch.add(ovId)
@@ -162,7 +163,7 @@ proc buildFrameDrawCmds*(screen: var ScreenIR; state: UiInputState;
         fillColor: scaleAlpha(ov.backdropColor, prog), borderColor: TransparentColor, borderWidth: 0.0'f32, radius: 0.0'f32))
     for i in 0 .. screen.nodes.high:
       if frame[].roots[i] == ovId:
-        emitSingleNode(screen, i, state, listRows, docHosts, animator, measure, frame[], cmds)
+        emitSingleNode(screen, i, state, listRows, docHosts, termHosts, animator, measure, frame[], cmds)
   let effWinH = if viewportH > 0.0'f32: viewportH else: screen.refH1
   for i in 0 .. screen.nodes.high:
     if screen.nodes[i].kind == nkSelect and screen.nodes[i].form.open and
@@ -175,8 +176,8 @@ proc buildFrameDrawCmds*(screen: var ScreenIR; state: UiInputState;
                          listRows: Table[string, seq[string]];
                          measure: TextMeasurer; cmds: var seq[DrawCmd];
                          viewportW = 0.0'f32; viewportH = 0.0'f32;
-                         docHosts: Table[string, DocViewHost] = initTable[string, DocViewHost]()) =
+                         docHosts: Table[string, DocViewHost] = initTable[string, DocViewHost](); termHosts: Table[string, TerminalHost] = initTable[string, TerminalHost]()) =
   ## Rebuilds painter's-order DrawCmds into reusable buffer cmds (backward-compatible entrypoint).
   let emptyAnim = AnimatorState()
   let ov = initOverlays(screen)
-  buildFrameDrawCmds(screen, state, listRows, emptyAnim, ov, measure, cmds, viewportW, viewportH, docHosts)
+  buildFrameDrawCmds(screen, state, listRows, emptyAnim, ov, measure, cmds, viewportW, viewportH, docHosts, termHosts)

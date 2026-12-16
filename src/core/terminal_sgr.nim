@@ -1,4 +1,4 @@
-## Terminal style state (ADR-011): ANSI palette, SGR application, DEC
+## Terminal style state (ADR-019): ANSI palette, SGR application, DEC
 ## graphics charset, cursor save/restore, alternate screen, full reset.
 ## Extracted from terminal_parser.nim to respect the 350-line file policy.
 

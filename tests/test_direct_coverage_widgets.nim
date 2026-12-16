@@ -2,9 +2,9 @@
 ## only through the widgets barrel (part A: catalog/theme/scope/animation/notifier).
 
 import std/tables
-import contracts/[events, geometry, layout_ext_types, nodes, style]
-import core/icon_fallback
-import widgets/[catalog_chrome, catalog_icons, catalog_media, catalog_surfaces,
+import contracts/[events, geometry, i18n_types, layout_ext_types, nodes, style, terminal_types]
+import core/[icon_fallback, interaction, terminal]
+import widgets/[catalog_chrome, catalog_icons, catalog_media, catalog_surfaces, catalog_term, terminal_widget,
                 scope, scroll_widgets, semantics_widgets, theme_ext, widgets_core]
 import ./direct_coverage_widgets_helpers
 import ./mocks/mock_backends
@@ -287,6 +287,60 @@ proc testThemeExtAndScope() =
   fireUnmountFor(retained, "missing")
   doAssert fired == 1 and "g1" in retained
 
+
+proc testTerminalWidgetFakePty() =
+  ## ADR-019 T3: wkTerminal with a scripted fake PTY (no real process):
+  ## lazy spawn on visible mount, chunk feed, key encoding to writes.
+  var live = false
+  var fed = false
+  var spawnedArgv: seq[string] = @["unset"]
+  var spawnedCols = 0'i32
+  var writes: seq[string] = @[]
+  let ops = TerminalPtyOps(
+    spawn: proc (argv: openArray[string]; cwd: string;
+                 cols, rows: int32): int32 {.gcsafe, raises: [].} =
+      live = true
+      spawnedArgv = @argv
+      spawnedCols = cols
+      7'i32,
+    write: proc (id: int32; data: string) {.gcsafe, raises: [].} =
+      writes.add(data),
+    resize: proc (id: int32; cols, rows: int32) {.gcsafe, raises: [].} =
+      discard cols; discard rows,
+    kill: proc (id: int32) {.gcsafe, raises: [].} =
+      live = false,
+    poll: proc (): seq[PtyDataChunk] {.gcsafe, raises: [].} =
+      if live and not fed:
+        fed = true
+        @[(7'i32, "héllo-pty\r\n$ ")]
+      else:
+        @[]
+  )
+  let th = defaultDarkTheme()
+  let meas = makeMockTextMeasurer()
+  let tree = terminalView(id = "term1", fixedW = 400.0'f32, fixedH = 200.0'f32, theme = th)
+  var retained = initRetainedStore()
+  var nodes: seq[InteractiveNode] = @[]
+  var input = UiInputState(focusedId: "term1")
+  var evs: seq[UiEvent] = @[]
+  reconcileAndLayout(tree, 800.0'f32, 600.0'f32, retained, nodes, input, evs, meas, theme = th)
+  let nIdx = findNodeIndex(nodes, "term1")
+  doAssert nIdx >= 0 and nodes[nIdx].kind == nkTerminal
+  var termEvents: seq[UiEvent] = @[]
+  let hosts = stepTerminalWidgets(nodes, retained, input,
+    [TextInputEvent(textInput: "ls\n")], ops, ClipboardOps(), 0.016'f32, meas, termEvents)
+  doAssert "term1" in hosts and hosts["term1"].spawned and hosts["term1"].alive
+  doAssert spawnedArgv.len == 0 and spawnedCols > 10'i32
+  doAssert writes == @["ls\n"]
+  # Second frame: PTY chunk (shell output) is polled and fed into the grid.
+  discard stepTerminalWidgets(nodes, retained, input,
+    [TextInputEvent()], ops, ClipboardOps(), 0.016'f32, meas, termEvents)
+  doAssert hosts["term1"].rowText(0'i32) == "héllo-pty"
+  # Third frame: Enter key encodes to CR.
+  discard stepTerminalWidgets(nodes, retained, input,
+    [TextInputEvent(keyAction: kaEnter)], ops, ClipboardOps(), 0.016'f32, meas, termEvents)
+  doAssert writes == @["ls\n", "\r"]
+
 proc runDirectCoverageWidgetsTests*() =
   testCatalogChrome()
   testCatalogIconsAndMedia()
@@ -294,6 +348,7 @@ proc runDirectCoverageWidgetsTests*() =
   testWidgetsCoreScrollSemantics()
   testThemeExtAndScope()
   runDirectCoverageWidgetsTail()
+  testTerminalWidgetFakePty()
   echo "test_direct_coverage_widgets.nim passed (direct widgets coverage A)."
 
 when isMainModule:

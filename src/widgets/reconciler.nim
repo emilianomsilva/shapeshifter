@@ -4,7 +4,7 @@
 import std/[math, tables]
 import contracts/[animation_types, events, geometry, i18n_types, nodes, style, widget_types]
 import core/[flex_solver, i18n, interaction]
-import ./[animation, catalog_icons, constraints, document_widget, flex_layout, flex_leaf, navigator, scope, theme, widget_runtime, widget_types]
+import ./[animation, catalog_icons, constraints, document_widget, terminal_widget, flex_layout, flex_leaf, navigator, scope, theme, widget_runtime, widget_types]
 
 import ./reconciler_state
 export reconciler_state

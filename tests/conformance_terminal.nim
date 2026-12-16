@@ -1,4 +1,4 @@
-## Conformance runner for spec/conformance/test_terminal_v1.json (ADR-011):
+## Conformance runner for spec/conformance/test_terminal_v1.json (ADR-019):
 ## deterministic VT parser vectors (chunked byte feeds -> grid/cursor/title).
 
 import std/[json, strutils]

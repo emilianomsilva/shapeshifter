@@ -1,7 +1,7 @@
 {
   "suite": "terminal_v1",
   "schemaVersion": "1.0.0",
-  "description": "ADR-011 embedded terminal: VT byte-stream parser subset (ground/ESC/CSI/OSC, SGR, scroll regions, alternate screen, DEC graphics, UTF-8/wide runes) from chunked feeds to final grid text, cursor, title, and scrollback lines. Pure/deterministic: no process, no clock.",
+  "description": "ADR-019 embedded terminal: VT byte-stream parser subset (ground/ESC/CSI/OSC, SGR, scroll regions, alternate screen, DEC graphics, UTF-8/wide runes) from chunked feeds to final grid text, cursor, title, and scrollback lines. Pure/deterministic: no process, no clock.",
   "cases": [
     {
       "name": "plain_text_crlf",

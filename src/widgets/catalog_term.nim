@@ -1,4 +1,4 @@
-## wkTerminal constructor (ADR-011 embedded PTY terminal).
+## wkTerminal constructor (ADR-019 embedded PTY terminal).
 ## Layer 2.5 (widgets): imports contracts/*, ./[catalog, theme, widget_types] ONLY.
 ## Deliberately NOT part of widgets_core (tiny builds): the terminal pulls the
 ## monospace face and PTY host wiring, which minimal binaries do not need.

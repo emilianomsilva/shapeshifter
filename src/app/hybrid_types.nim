@@ -3,7 +3,7 @@
 ## Layer 4 (app): type definitions + theme selection only.
 
 import std/tables
-import contracts/[draw_cmd, events, i18n_types, nodes]
+import contracts/[draw_cmd, events, i18n_types, nodes, terminal_types]
 import core/[animator, i18n, mesh3d_forms, overlay]
 import widgets/[theme, widget_types]
 
@@ -22,6 +22,9 @@ type
     appliedTheme*: ThemeData ## last theme skinned onto the baked shell
     hasAppliedTheme*: bool
     retained*: RetainedStateStore
+    termOps*: TerminalPtyOps ## ADR-011 PTY service injected by main (nil spawn = unavailable)
+    termHosts*: Table[string, TerminalHost] ## per-frame terminal snapshots for draw
+    showTerminal*: bool ## wBtnTerm toggle (default hidden)
     metrics*: TextMetricsMeasurer ## optional real baseline metrics (nil = EM fallback)
     animator*: AnimatorState ## AUDIT #15: real animator (was empty -> no transitions)
     overlays*: OverlayState

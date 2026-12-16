@@ -1,4 +1,4 @@
-## Embedded-terminal grid model (ADR-011 T1): pure cell grid, scrollback,
+## Embedded-terminal grid model (ADR-019 T1): pure cell grid, scrollback,
 ## cursor/scroll-region operations, resizing, selection text extraction.
 ## No I/O, no clock: byte feeds arrive from the VT parser (terminal_parser).
 
@@ -10,8 +10,7 @@ const
   DefaultTerminalCols* = 80'i32
   DefaultTerminalRows* = 24'i32
 
-proc blankCell*(): TerminalCell =
-  TerminalCell(text: "", fg: Color(), bg: Color())
+proc blankCell*(): TerminalCell = TerminalCell(text: "", fg: Color(), bg: Color())
 
 proc blankRow*(cols: int32): seq[TerminalCell] =
   result = newSeq[TerminalCell](max(0, cols.int))
@@ -28,36 +27,26 @@ proc newTerminalHost*(cols, rows: int32; maxScrollbackLines = DefaultScrollbackL
   let c = max(1'i32, cols)
   let r = max(1'i32, rows)
   result = TerminalHost(
-    cols: c, rows: r,
-    screen: blankGrid(c, r),
-    altScreen: blankGrid(c, r),
-    scrollback: @[],
-    cursorVisible: true,
-    blinkOn: true,
-    autowrap: true,
-    scrollBottom: r - 1'i32,
-    maxScrollbackLines: max(0'i32, maxScrollbackLines),
-    alive: true
+    cols: c, rows: r, screen: blankGrid(c, r), altScreen: blankGrid(c, r),
+    scrollback: @[], cursorVisible: true, blinkOn: true, autowrap: true,
+    scrollBottom: r - 1'i32, maxScrollbackLines: max(0'i32, maxScrollbackLines), alive: true
   )
 
 proc clampCursor*(host: TerminalHost) =
   host.cursorX = clamp(host.cursorX, 0'i32, max(0'i32, host.cols - 1'i32))
   host.cursorY = clamp(host.cursorY, 0'i32, max(0'i32, host.rows - 1'i32))
 
-proc pushScrollbackLine(host: TerminalHost; line: seq[TerminalCell]) =
-  if host.maxScrollbackLines <= 0'i32:
-    return
-  host.scrollback.add(line)
-  if int32(host.scrollback.len) > host.maxScrollbackLines:
-    let excess = int32(host.scrollback.len) - host.maxScrollbackLines
-    for _ in 0 ..< excess.int:
-      host.scrollback.delete(0)
-
 proc trimScrollback(host: TerminalHost) =
   if int32(host.scrollback.len) > host.maxScrollbackLines:
     let excess = int32(host.scrollback.len) - host.maxScrollbackLines
     for _ in 0 ..< excess.int:
       host.scrollback.delete(0)
+
+proc pushScrollbackLine(host: TerminalHost; line: seq[TerminalCell]) =
+  if host.maxScrollbackLines <= 0'i32:
+    return
+  host.scrollback.add(line)
+  host.trimScrollback()
 
 proc scrollUpRegion*(host: TerminalHost; count: int32; top, bottom: int32) =
   ## Scroll region content up; lines leaving the top spill to scrollback
@@ -244,7 +233,7 @@ proc putRune*(host: TerminalHost; r: Rune; width: int32) =
 proc resizeHost*(host: TerminalHost; newCols, newRows: int32) =
   ## Resize screen (+ scrollback widths) anchored top-left for columns and
   ## bottom-anchored for rows: shrinking spills top lines to scrollback,
-  ## growing pads blanks at the bottom (ADR-011 v1 policy, no reflow).
+  ## growing pads blanks at the bottom (ADR-019 v1 policy, no reflow).
   let nc = max(1'i32, newCols)
   let nr = max(1'i32, newRows)
   if nc == host.cols and nr == host.rows:
@@ -278,8 +267,7 @@ proc resizeHost*(host: TerminalHost; newCols, newRows: int32) =
   host.clampCursor()
   host.trimScrollback()
 
-proc combinedLineCount*(host: TerminalHost): int32 =
-  int32(host.scrollback.len) + host.rows
+proc combinedLineCount*(host: TerminalHost): int32 = int32(host.scrollback.len) + host.rows
 
 proc combinedLine*(host: TerminalHost; idx: int32): seq[TerminalCell] =
   if idx < int32(host.scrollback.len):
@@ -303,6 +291,23 @@ proc rowText*(host: TerminalHost; y: int32): string =
   for x in 0 .. last:
     let cell = host.screen[y.int][x]
     result.add(if cell.cont: "" else: (if cell.text.len > 0: cell.text else: " "))
+
+proc cellSelected*(host: TerminalHost; combinedIdx, x: int32): bool =
+  ## True when cell (combinedIdx, x) lies inside the current selection range.
+  if not host.selActive:
+    return false
+  let y0 = min(host.selAnchorY, host.selFocusY)
+  let y1 = max(host.selAnchorY, host.selFocusY)
+  if combinedIdx < y0 or combinedIdx > y1:
+    return false
+  if y0 == y1:
+    return x >= min(host.selAnchorX, host.selFocusX) and
+           x <= max(host.selAnchorX, host.selFocusX)
+  if combinedIdx == host.selAnchorY:
+    return x >= host.selAnchorX
+  if combinedIdx == host.selFocusY:
+    return x <= host.selFocusX
+  true
 
 proc selectionLines(host: TerminalHost): seq[string] =
   if not host.selActive:

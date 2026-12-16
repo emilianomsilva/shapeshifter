@@ -27,6 +27,7 @@ proc runHybridApp() =
   )
   defer: plat.destroy()
   let clip = plat.makeClipboardOps()
+  app.termOps = makeTerminalOps() ## ADR-011 embedded terminal PTY service
   let ren = initGlRenderer(nativeGlGetProcAddress, font)
   defer: ren.destroy()
   ren.registerImages(app.screen.images)

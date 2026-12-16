@@ -1,11 +1,13 @@
 # PROGRESS.md — Session Handoff State
 
 - **Project**: `shapeshifter` (Nim 2.x only per ADR-007; package `v0.5.2`, post-v0.5.1 AUDIT closeout complete)
-- **Last Updated**: 2026-12-15
-- **Last Verified Nim Version**: Nim 2.4.2 (Linux x86_64, strict `nim.cfg`, 0 warnings/errors)
+- **Last Updated**: 2026-12-16
+- **Last Verified Nim Version**: Nim 2.4.2 + 2.4.4 (Linux x86_64, strict `nim.cfg`, 0 warnings/errors; CI pins 2.4.4, package floor >= 2.4.2)
 - **Closure status** (`AUDIT.md` §9): 92 findings = **84 CLOSED / 8 SCOPED-DOCUMENTED / 0 OPEN** (scoped: WF-20, CL-04, BE-07, BE-09, WM-01, TA-07, CI-04, CI-09; hardware-only sign-off remains owner-accepted unverified per ADR-007 D2 and `docs/HARDWARE_VERIFICATION.md`).
 
-## Current Phase: Final Handoff — Audit Closeout Complete
+## Current Phase: Embedded Terminal (ADR-019) landed; CI green-up in flight
+
+Embedded PTY terminal (T0–T4): CI fixes (stdin choosenim pin honoured, Nim 2.4.4 ObservableStores cleanups, libsdl2 runtime in gate job, wasm `-lsetjmp` probe); T1 pure VT grid/parser + `test_terminal_v1` conformance (19/19); T2 POSIX forkpty backend (`backends/pty_posix.nim`) + live round-trip test; T3 `wkTerminal` widget (lazy spawn, poll/feed, keys, selection, wheel, blink) + `draw_terminal` hosts plumbing; T4 hybrid demo wiring (Terminal toggle button + panel, Vault-style cwd default process dir). Windows ConPTY and HTML baking are deferred follow-ups.
 
 All post-v0.5.1 AUDIT lanes are merged on local `main` (local-only commits, no remote pushes; `v0.5.1` tag/history intact). Every finding is closed or scoped/documented with evidence in `AUDIT.md` §9; the release handoff is complete, with only optional P2/hardware-sign-off work remaining.
 

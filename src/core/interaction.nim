@@ -176,7 +176,7 @@ func resolveStyle*(node: InteractiveNode; state: UiInputState): VisualStyle =
 
 func isFocusableNode*(n: InteractiveNode): bool {.inline.} =
   n.visible and not n.disabled and not n.skipFocus and
-    n.kind in {nkTextInput, nkTextArea, nkButton, nkCheckbox, nkRadio, nkSelect, nkSlider, nkViewport, nkSwitch, nkDocument}
+    n.kind in {nkTextInput, nkTextArea, nkButton, nkCheckbox, nkRadio, nkSelect, nkSlider, nkViewport, nkSwitch, nkDocument, nkTerminal}
 
 proc sliderRatio*(node: InteractiveNode): float32 {.inline.} =
   let span = max(0.0001'f32, node.form.sliderMax - node.form.sliderMin)

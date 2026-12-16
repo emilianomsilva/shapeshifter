@@ -208,8 +208,7 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
     elif w.kind == wkTextArea:
       n.textArea = w.textAreaSpec
       n.text = w.text
-    elif w.kind == wkTerminal:
-      n.termSpec = w.termSpec
+    elif w.kind == wkTerminal: n.termSpec = w.termSpec
     elif w.kind == wkRichText:
       for span in w.spans:
         var sp = span
@@ -243,6 +242,7 @@ proc emitNodeFromWidget(ln: LaidOutNode; theme: ThemeData; ownerScope, curClip, 
                                  ownerScope, retained, w.onMountHook, w.onUnmountHook)
     if w.kind == wkDocument:
       adoptDocumentProps(retained, ln.autoId, ownerScope, w)
+    if w.kind == wkTerminal: adoptTerminalProps(retained, ln.autoId, ownerScope)
     if w.focusGroup.len > 0: tagFocusGroup(ln.autoId, w.focusGroup, retained, ownerScope)
     if w.kind == wkScene2D: (n.scene2d = w.scene2d; n.hasScene2d = true)
     elif w.kind == wkScene3D: (n.scene3d = w.scene3d; n.hasScene3d = true)

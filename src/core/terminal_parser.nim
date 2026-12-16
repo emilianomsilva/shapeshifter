@@ -1,4 +1,4 @@
-## Incremental VT byte-stream parser for the embedded terminal (ADR-011):
+## Incremental VT byte-stream parser for the embedded terminal (ADR-019):
 ## ground/ESC/CSI/OSC/charset state machine over arbitrarily chunked PTY
 ## output, plus host key encoding. Pure: bytes in, grid mutations out.
 
@@ -45,7 +45,6 @@ proc setModes(host: TerminalHost; params: seq[int32]; enable: bool) =
 
 proc dispatchCsi(host: TerminalHost; finalByte: uint8) =
   let params = parseCsiParams(host.csiBuf)
-  host.scrollOffset = 0'i32 ## any terminal output snaps the view to bottom
   case char(finalByte)
   of 'A': host.moveCursor(host.cursorX, host.cursorY - paramOr(params, 0, 1'i32))
   of 'B': host.moveCursor(host.cursorX, host.cursorY + paramOr(params, 0, 1'i32))

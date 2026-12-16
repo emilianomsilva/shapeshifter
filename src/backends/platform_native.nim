@@ -1,8 +1,8 @@
 ## Unified Zero-SDL2 Native OS Platform Facade (Win32, macOS Cocoa, Linux Wayland + X11/GLX).
 ## Layer 3 (backends): zero libSDL2 linkage or dependency on any OS target!
 
-import contracts/[events, i18n_types, nodes, os_types]
-import ./[native_popup, platform_cocoa, platform_win32]
+import contracts/[events, i18n_types, nodes, os_types, terminal_types]
+import ./[native_popup, platform_cocoa, platform_win32, pty_posix]
 
 when defined(linux) or defined(bsd):
   import std/[os, strutils]
@@ -209,6 +209,11 @@ proc makeClipboardOps*(p: NativePlatform): ClipboardOps =
   elif defined(linux) or defined(bsd):
     if p.useWayland: makeWaylandClipboardOps(p.wl) else: makeX11ClipboardOps(p.x11)
   else: ClipboardOps(getText: proc (): string = "", setText: proc (t: string) = discard t)
+
+proc makeTerminalOps*(): TerminalPtyOps =
+  ## Embedded-terminal PTY service (ADR-011): POSIX forkpty on Linux/macOS/BSD;
+  ## nil-spawn unavailable ops elsewhere (Windows ConPTY is a later phase).
+  makePtyOps()
 
 proc pollEvents*(p: NativePlatform; timeoutMs: int32; input: var UiInputState;
                  keyEv: var TextInputEvent; dt: var float32; hadInput: var bool): bool =

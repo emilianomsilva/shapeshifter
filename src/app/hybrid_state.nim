@@ -42,6 +42,7 @@ proc buildMountedWidgetTree*(app: HybridApp): Widget =
         checkbox(id = "wChkActive", checked = app.onlyActive, label = "Active Only", theme = th),
         button(id = "wBtnAdd", text = "+ Add Item", variant = bvPrimary, theme = th),
         button(id = "wBtnClear", i18nKey = "search.clear", text = "Clear", variant = bvGhost, theme = th),
+        button(id = "wBtnTerm", text = "Terminal", variant = bvGhost, theme = th),
         # AUDIT §3.1: system-first icon resolution (icon_setup now wired).
         iconButton(id = "wIconSearch", spec = resolveIcon(ikSearch), semanticLabel = "Search", tooltip = "Search items", theme = th),
         iconButton(id = "wIconSettings", spec = resolveIcon(ikSettings), semanticLabel = "Settings", tooltip = "Open settings", theme = th)
@@ -91,7 +92,7 @@ proc buildMountedWidgetTree*(app: HybridApp): Widget =
           spacer(id = "wFormsSpacer"),
           textArea(id = "wNotes", text = app.formsNotes, placeholder = "Notes (ação)...",
                    fixedH = 84.0'f32, theme = th)
-        ])
+        ] & (if app.showTerminal: @[terminalView(id = "wTerminal", fixedH = 180.0'f32, theme = th)] else: @[]))
       ))
     ]),
     statusBar = container(
@@ -181,6 +182,10 @@ proc stepHybridFrame*(app: var HybridApp; winW, winH: float32; keyEv: TextInputE
                                           app.input, keyEv, clipboard, dt, measure, winH, app.events)
   if stepped.navHandled or stepped.formsChanged or stepped.viewportsChanged or stepped.consumedOverlay:
     result = true
+  app.termHosts = stepTerminalWidgets(app.screen.nodes, app.retained, app.input, [keyEv],
+                                      app.termOps, clipboard, dt, measure, app.events)
+  if app.showTerminal and app.termHosts.len > 0:
+    result = true ## live terminal: shell output + cursor blink animate per frame
   if fIdx >= 0 and app.screen.nodes[fIdx].text != beforeTxt:
     app.filterQuery = app.screen.nodes[fIdx].text
     app.uiDirty = true
@@ -221,6 +226,9 @@ proc stepHybridFrame*(app: var HybridApp; winW, winH: float32; keyEv: TextInputE
       elif ev.targetId == "wBtnAdd":
         app.items.add(HybridItem(label: "Dynamic Item #" & $(app.items.len + 1) & " (ação)", active: true))
         app.statusText = "Added dynamic Flutter item #" & $app.items.len
+        app.uiDirty = true
+      elif ev.targetId == "wBtnTerm":
+        app.showTerminal = not app.showTerminal
         app.uiDirty = true
       elif ev.targetId == "wBtnClear":
         app.filterQuery = ""
@@ -276,6 +284,7 @@ proc buildHybridDrawCmds*(app: var HybridApp; measure: TextMeasurer) =
   ## AUDIT #15: full animator + overlay pipeline (the old 5-arg call passed
   ## an empty AnimatorState, disabling CSS transitions and overlays).
   buildFrameDrawCmds(app.screen, app.input, app.listRows, app.animator, app.overlays,
-                     measure, app.cmds)
+                     measure, app.cmds, 0.0'f32, 0.0'f32,
+                     initTable[string, DocViewHost](), app.termHosts)
   app.overlayCmds.setLen(0)
   emitDualScene2DOverlayCmds(app.screen.nodes, app.overlayCmds)

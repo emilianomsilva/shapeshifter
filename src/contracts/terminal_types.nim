@@ -1,4 +1,4 @@
-## Embedded terminal contracts (ADR-011): cell/grid model, launch spec, host
+## Embedded terminal contracts (ADR-019): cell/grid model, launch spec, host
 ## PTY callback surface, and retained parser state. Layer 1 (contracts):
 ## pure value types only; no OS/FFI. The PTY itself lives in src/backends/;
 ## widgets/core only ever see opaque int32 handles and byte chunks.
@@ -27,7 +27,8 @@ type
     title*: string         ## optional initial window/tab title from the app
 
   PtyDataChunk* = tuple[id: int32, data: string]
-    ## One drained output chunk from TerminalPtyOps.poll.
+    ## One drained output chunk from TerminalPtyOps.poll; empty data = EOF
+    ## (the process exited or closed its output; the handle is then dead).
 
   TerminalPtyOps* = object
     ## Host PTY service injected by the app (ClipboardOps precedent).
@@ -58,6 +59,8 @@ type
     maxScrollbackLines*: int32            ## cap; oldest lines dropped beyond it
     title*: string
     ptyId*: int32
+    lastPtyCols*: int32          ## last size sent to the PTY (resize dedupe)
+    lastPtyRows*: int32
     spawned*: bool
     alive*: bool
     deadMsg*: string                      ## shown when unavailable/dead

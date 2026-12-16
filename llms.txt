@@ -7,7 +7,7 @@
 - [AGENTS.md](AGENTS.md): Mandatory invariants, Nim 2.x rules, and `nimble gate` workflow.
 - [README.md](README.md): Overview, verified binaries/quality gate (re-measured 2026-12-15), quick-start commands, and limitations.
 - [AUDIT.md](AUDIT.md): Post-v0.5.1 audit findings, STEP-01..28 continuity playbook, and 2026-12-15 closure matrix (§9).
-- [docs/WIDGET_QUICKREF.md](docs/WIDGET_QUICKREF.md): 1-page cheat sheet for all 83 `WidgetKind`s, constructors, HTML/CDP attributes, and pitfalls.
+- [docs/WIDGET_QUICKREF.md](docs/WIDGET_QUICKREF.md): 1-page cheat sheet for all 84 `WidgetKind`s, constructors, HTML/CDP attributes, and pitfalls.
 - [spec/widgets_catalog.json](spec/widgets_catalog.json): Machine-readable widget catalog (also printed via `shapeshifter widgets --json`).
 
 ## Current Status (2026-12-15)

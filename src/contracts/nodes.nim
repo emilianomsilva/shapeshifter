@@ -249,7 +249,7 @@ type
     form*: FormControlSpec
     # ---- Declarative 2D (PixiJS) & 3D (Three.js) Scenes (IR v2, optional) ----
     icon*: IconSpec ## nkIcon payload; also leading icon for nkButton (Phase Icons)
-    termSpec*: TerminalLaunchSpec ## nkTerminal launch spec (ADR-011); host state lives in retained store
+    termSpec*: TerminalLaunchSpec ## nkTerminal launch spec (ADR-019); host state lives in retained store
     scene2d*: Scene2D
     hasScene2d*: bool
     scene3d*: Scene3D
