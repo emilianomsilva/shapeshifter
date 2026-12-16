@@ -195,10 +195,9 @@ proc inlineSpriteImageSrcs(node: JsonNode; htmlDir: string; images: var seq[Json
             elif not fileExists(absPath):
               drop = "dropped (local file not found)"
             else:
-              let info = getFileInfo(absPath)
-              if info.kind != pcFile:
+              if getFileInfo(absPath).kind != pcFile:
                 drop = "dropped (not a regular file)"
-              elif info.size > 16_000_000'i64:
+              elif getFileInfo(absPath).size > 16_000_000'i64:
                 drop = "dropped (local file exceeds 16 MB cap)"
               else:
                 let bytes = readFile(absPath)

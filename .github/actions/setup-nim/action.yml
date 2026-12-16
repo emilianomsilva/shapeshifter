@@ -52,7 +52,7 @@ runs:
               exit 1
             fi
           fi
-          CHOOSENIM_NO_ANALYTICS=1 sh /tmp/choosenim-init.sh -y "$NIM_VERSION"
+          CHOOSENIM_NO_ANALYTICS=1 sh -s -- -y "$NIM_VERSION" < /tmp/choosenim-init.sh
           rm -f /tmp/choosenim-init.sh
         fi
         echo "$HOME/.nimble/bin" >> "$GITHUB_PATH"

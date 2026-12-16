@@ -52,37 +52,34 @@ proc runWidgetLayoutVectorExtensions*(rootDoc: JsonNode) =
     assertCmdTags(cmds, c["expectedCommands"], nm)
     if c.hasKey("expectedPath"):
       doAssert cmds[0].kind == cmdPath
-      let pv = pathView(cmds[0])
       let ep = c["expectedPath"]
-      doAssert pv.points.len == ep["pointsLen"].getInt()
-      doAssert near(pv.points[0], jF(ep["firstX"])) and
-        near(pv.points[1], jF(ep["firstY"])), nm & " first point"
-      doAssert near(pv.strokeWidth, jF(ep["strokeWidth"]))
-      doAssert pv.strokeColor == jColor(ep["strokeColor"])
-      doAssert pv.closed == ep["closed"].getBool()
+      doAssert pathView(cmds[0]).points.len == ep["pointsLen"].getInt()
+      doAssert near(pathView(cmds[0]).points[0], jF(ep["firstX"])) and
+        near(pathView(cmds[0]).points[1], jF(ep["firstY"])), nm & " first point"
+      doAssert near(pathView(cmds[0]).strokeWidth, jF(ep["strokeWidth"]))
+      doAssert pathView(cmds[0]).strokeColor == jColor(ep["strokeColor"])
+      doAssert pathView(cmds[0]).closed == ep["closed"].getBool()
     if c.hasKey("expectedText"):
       doAssert cmds[0].kind == cmdText
-      let tv = textView(cmds[0])
       let et = c["expectedText"]
-      doAssert tv.text == et["text"].getStr()
-      doAssert near(tv.x, jF(et["x"])) and near(tv.y, jF(et["y"]))
-      doAssert near(tv.lineHeight, jF(et["lineHeight"]))
-      doAssert near(tv.fontSize, jF(et["fontSize"]))
-      doAssert tv.fontWeight == int32(et["fontWeight"].getInt())
-      doAssert tv.fontRole == int32(et["fontRole"].getInt())
-      doAssert tv.monospace == et["monospace"].getBool()
-      doAssert near(tv.letterSpacing, jF(et["letterSpacing"]))
-      doAssert tv.color == jColor(et["color"])
+      doAssert textView(cmds[0]).text == et["text"].getStr()
+      doAssert near(textView(cmds[0]).x, jF(et["x"])) and near(textView(cmds[0]).y, jF(et["y"]))
+      doAssert near(textView(cmds[0]).lineHeight, jF(et["lineHeight"]))
+      doAssert near(textView(cmds[0]).fontSize, jF(et["fontSize"]))
+      doAssert textView(cmds[0]).fontWeight == int32(et["fontWeight"].getInt())
+      doAssert textView(cmds[0]).fontRole == int32(et["fontRole"].getInt())
+      doAssert textView(cmds[0]).monospace == et["monospace"].getBool()
+      doAssert near(textView(cmds[0]).letterSpacing, jF(et["letterSpacing"]))
+      doAssert textView(cmds[0]).color == jColor(et["color"])
     if c.hasKey("expectedImage"):
       doAssert cmds[0].kind == cmdImage
-      let iv = imageView(cmds[0])
       let ei = c["expectedImage"]
-      doAssert iv.imageId == ei["imageId"].getStr()
-      assertRectNear(iv.imageRect, jRect(ei["rect"]), nm & " image rect")
-      doAssert iv.hasSrcRect == ei["hasSrcRect"].getBool()
-      assertRectNear(iv.srcRect, jRect(ei["srcRect"]), nm & " srcRect")
+      doAssert imageView(cmds[0]).imageId == ei["imageId"].getStr()
+      assertRectNear(imageView(cmds[0]).imageRect, jRect(ei["rect"]), nm & " image rect")
+      doAssert imageView(cmds[0]).hasSrcRect == ei["hasSrcRect"].getBool()
+      assertRectNear(imageView(cmds[0]).srcRect, jRect(ei["srcRect"]), nm & " srcRect")
       if ei.hasKey("whiteTint") and ei["whiteTint"].getBool():
-        doAssert iv.tint == Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8)
+        doAssert imageView(cmds[0]).tint == Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8)
 
   let th = defaultDarkTheme()
   let meas = makeMockTextMeasurer()
@@ -127,11 +124,10 @@ proc runWidgetLayoutVectorExtensions*(rootDoc: JsonNode) =
     for i in 0 ..< cmds.len:
       if cmds[i].kind == cmdImage: imgIdx = i
     doAssert imgIdx >= 0, nm & " image cmd missing"
-    let iv = imageView(cmds[imgIdx])
     let ei = c["expectedImage"]
-    assertRectNear(iv.imageRect, jRect(ei["rect"]), nm & " image rect")
-    doAssert iv.hasSrcRect == ei["hasSrcRect"].getBool()
-    assertRectNear(iv.srcRect, jRect(ei["srcRect"]), nm & " srcRect")
+    assertRectNear(imageView(cmds[imgIdx]).imageRect, jRect(ei["rect"]), nm & " image rect")
+    doAssert imageView(cmds[imgIdx]).hasSrcRect == ei["hasSrcRect"].getBool()
+    assertRectNear(imageView(cmds[imgIdx]).srcRect, jRect(ei["srcRect"]), nm & " srcRect")
 
   let hc = rootDoc["hydrationCase"]
   let exp = hc["expected"]
@@ -204,8 +200,7 @@ proc runWidgetLayoutVectorExtensions*(rootDoc: JsonNode) =
   var sawJp = false
   for c in cmds:
     if c.kind == cmdText:
-      let txt = textView(c).text
-      if "Documenta" in txt: sawDocText = true
-      if "日本語" in txt: sawJp = true
+      if "Documenta" in textView(c).text: sawDocText = true
+      if "日本語" in textView(c).text: sawJp = true
   doAssert sawDocText and sawJp, "document draw missing UTF-8 text"
   echo "  widget_layout icons/boxfit/hydration vectors passed"

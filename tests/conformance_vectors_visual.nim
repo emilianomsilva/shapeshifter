@@ -63,14 +63,12 @@ proc runPhase7Adr015Vectors*(suite: JsonNode) =
   for v in pc["dashArray"]: dash.add(jF(v))
   let pathCmd = DrawCmd(kind: cmdPath, fillRule: frEvenOdd, strokeCap: scRound,
                         strokeJoin: sjBevel, dashArray: dash)
-  let pv = pathView(pathCmd)
-  doAssert ord(pv.fillRule) == pc["fillRuleOrdinal"].getInt()
-  doAssert ord(pv.strokeCap) == pc["strokeCapOrdinal"].getInt()
-  doAssert ord(pv.strokeJoin) == pc["strokeJoinOrdinal"].getInt()
-  doAssert pv.dashArray.len == dash.len and pv.dashArray[0] == dash[0]
-  let dpv = pathView(DrawCmd(kind: cmdPath))
-  doAssert dpv.fillRule == frNonZero and dpv.strokeCap == scButt and
-    dpv.strokeJoin == sjMiter and dpv.dashArray.len == 0
+  doAssert ord(pathView(pathCmd).fillRule) == pc["fillRuleOrdinal"].getInt()
+  doAssert ord(pathView(pathCmd).strokeCap) == pc["strokeCapOrdinal"].getInt()
+  doAssert ord(pathView(pathCmd).strokeJoin) == pc["strokeJoinOrdinal"].getInt()
+  doAssert pathView(pathCmd).dashArray.len == dash.len and pathView(pathCmd).dashArray[0] == dash[0]
+  doAssert pathView(DrawCmd(kind: cmdPath)).fillRule == frNonZero and pathView(DrawCmd(kind: cmdPath)).strokeCap == scButt and
+    pathView(DrawCmd(kind: cmdPath)).strokeJoin == sjMiter and pathView(DrawCmd(kind: cmdPath)).dashArray.len == 0
 
   let lc = a["layerContract"]
   let push = DrawCmd(kind: cmdLayerPush, layerRect: jRect(lc["rect"]),
@@ -79,14 +77,13 @@ proc runPhase7Adr015Vectors*(suite: JsonNode) =
                      layerRadii: jRadii(lc["radii"]), hasLayerRadii: true)
   let pop = DrawCmd(kind: cmdLayerPop)
   doAssert push.kind == cmdLayerPush and pop.kind == cmdLayerPop
-  let lv = layerView(push)
-  assertRectNear(lv.layerRect, jRect(lc["rect"]), "layer rect")
-  doAssert near(lv.layerOpacity, jF(lc["opacity"]))
-  doAssert near(lv.backdropBlurRadius, jF(lc["backdropBlur"]))
-  doAssert lv.hasLayerRadii and near(lv.layerRadii.topRight, 8.0'f32)
-  let dlv = layerView(DrawCmd(kind: cmdLayerPush))
-  doAssert dlv.layerOpacity == 0.0'f32 and dlv.backdropBlurRadius == 0.0'f32 and
-    not dlv.hasLayerRadii
+  assertRectNear(layerView(push).layerRect, jRect(lc["rect"]), "layer rect")
+  doAssert near(layerView(push).layerOpacity, jF(lc["opacity"]))
+  doAssert near(layerView(push).backdropBlurRadius, jF(lc["backdropBlur"]))
+  doAssert layerView(push).hasLayerRadii and near(layerView(push).layerRadii.topRight, 8.0'f32)
+  doAssert layerView(DrawCmd(kind: cmdLayerPush)).layerOpacity == 0.0'f32 and
+    layerView(DrawCmd(kind: cmdLayerPush)).backdropBlurRadius == 0.0'f32 and
+    not layerView(DrawCmd(kind: cmdLayerPush)).hasLayerRadii
 
   for c in a["styleEmissionCases"]:
     let nm = c["name"].getStr()
@@ -101,78 +98,72 @@ proc runPhase7Adr015Vectors*(suite: JsonNode) =
       for es in c["expectedShadows"]:
         let cmd = cmds[es["index"].getInt()]
         doAssert cmd.kind == cmdShadow
-        let sv = shadowView(cmd)
-        assertRectNear(sv.shadowRect, jRect(es["rect"]), nm & " shadow rect")
-        doAssert near(sv.offsetX, jF(es["offsetX"])) and near(sv.offsetY, jF(es["offsetY"]))
-        doAssert near(sv.blurRadius, jF(es["blurRadius"])) and
-          near(sv.spreadRadius, jF(es["spreadRadius"]))
-        doAssert sv.shadowColor.a == uint8(es["alpha"].getInt())
+        assertRectNear(shadowView(cmd).shadowRect, jRect(es["rect"]), nm & " shadow rect")
+        doAssert near(shadowView(cmd).offsetX, jF(es["offsetX"])) and near(shadowView(cmd).offsetY, jF(es["offsetY"]))
+        doAssert near(shadowView(cmd).blurRadius, jF(es["blurRadius"])) and
+          near(shadowView(cmd).spreadRadius, jF(es["spreadRadius"]))
+        doAssert shadowView(cmd).shadowColor.a == uint8(es["alpha"].getInt())
     if c.hasKey("expectedOutline"):
       let eo = c["expectedOutline"]
       let cmd = cmds[eo["index"].getInt()]
       doAssert cmd.kind == cmdRect
-      let rv = rectView(cmd)
-      assertRectNear(rv.rect, jRect(eo["rect"]), nm & " outline rect")
-      doAssert near(rv.borderWidth, jF(eo["borderWidth"]))
-      doAssert near(rv.radius, jF(eo["radius"]))
-      doAssert rv.radii.topLeft == jF(eo["radii"]["topLeft"]) and
-        rv.radii.bottomLeft == jF(eo["radii"]["bottomLeft"])
-      doAssert rv.borderColor == jColor(eo["color"])
-      doAssert rv.fillColor.a == 0'u8
-      doAssert rv.hasRadii == eo["hasRadii"].getBool()
-      doAssert rv.hasEdgeBorders == eo["hasEdgeBorders"].getBool()
+      assertRectNear(rectView(cmd).rect, jRect(eo["rect"]), nm & " outline rect")
+      doAssert near(rectView(cmd).borderWidth, jF(eo["borderWidth"]))
+      doAssert near(rectView(cmd).radius, jF(eo["radius"]))
+      doAssert rectView(cmd).radii.topLeft == jF(eo["radii"]["topLeft"]) and
+        rectView(cmd).radii.bottomLeft == jF(eo["radii"]["bottomLeft"])
+      doAssert rectView(cmd).borderColor == jColor(eo["color"])
+      doAssert rectView(cmd).fillColor.a == 0'u8
+      doAssert rectView(cmd).hasRadii == eo["hasRadii"].getBool()
+      doAssert rectView(cmd).hasEdgeBorders == eo["hasEdgeBorders"].getBool()
     if c.hasKey("expectedRects"):
       for er in c["expectedRects"]:
         let cmd = cmds[er["index"].getInt()]
         doAssert cmd.kind == cmdRect
-        let rv = rectView(cmd)
-        assertRectNear(rv.rect, jRect(er["rect"]), nm & " rect")
-        doAssert rv.fillColor == jColor(er["fillColor"]), nm & " fill"
-        doAssert near(rv.borderWidth, jF(er["borderWidth"]))
-        doAssert near(rv.radius, jF(er["radius"]))
-        doAssert rv.hasRadii == er["hasRadii"].getBool()
+        assertRectNear(rectView(cmd).rect, jRect(er["rect"]), nm & " rect")
+        doAssert rectView(cmd).fillColor == jColor(er["fillColor"]), nm & " fill"
+        doAssert near(rectView(cmd).borderWidth, jF(er["borderWidth"]))
+        doAssert near(rectView(cmd).radius, jF(er["radius"]))
+        doAssert rectView(cmd).hasRadii == er["hasRadii"].getBool()
     if c.hasKey("expectedTexts"):
       for et in c["expectedTexts"]:
         let cmd = cmds[et["index"].getInt()]
         doAssert cmd.kind == cmdText
-        let tv = textView(cmd)
-        doAssert tv.text == et["text"].getStr(), nm & " text=" & tv.text
-        doAssert near(tv.x, jF(et["x"])) and near(tv.y, jF(et["y"])), nm & " xy"
-        doAssert near(tv.lineHeight, jF(et["lineHeight"]))
-        doAssert near(tv.fontSize, jF(et["fontSize"]))
-        doAssert tv.fontWeight == int32(et["fontWeight"].getInt())
-        doAssert near(tv.letterSpacing, jF(et["letterSpacing"]))
-        doAssert tv.fontRole == int32(et["fontRole"].getInt())
-        doAssert tv.monospace == et["monospace"].getBool()
-        doAssert tv.color == jColor(et["color"])
+        doAssert textView(cmd).text == et["text"].getStr(), nm & " text=" & textView(cmd).text
+        doAssert near(textView(cmd).x, jF(et["x"])) and near(textView(cmd).y, jF(et["y"])), nm & " xy"
+        doAssert near(textView(cmd).lineHeight, jF(et["lineHeight"]))
+        doAssert near(textView(cmd).fontSize, jF(et["fontSize"]))
+        doAssert textView(cmd).fontWeight == int32(et["fontWeight"].getInt())
+        doAssert near(textView(cmd).letterSpacing, jF(et["letterSpacing"]))
+        doAssert textView(cmd).fontRole == int32(et["fontRole"].getInt())
+        doAssert textView(cmd).monospace == et["monospace"].getBool()
+        doAssert textView(cmd).color == jColor(et["color"])
     if c.hasKey("expectedPaths"):
       for ep in c["expectedPaths"]:
         let cmd = cmds[ep["index"].getInt()]
         doAssert cmd.kind == cmdPath
-        let pv = pathView(cmd)
-        doAssert pv.points.len == ep["pointsLen"].getInt(), nm & " path len"
-        doAssert near(pv.points[0], jF(ep["first"][0])) and
-          near(pv.points[1], jF(ep["first"][1])), nm & " path first"
+        doAssert pathView(cmd).points.len == ep["pointsLen"].getInt(), nm & " path len"
+        doAssert near(pathView(cmd).points[0], jF(ep["first"][0])) and
+          near(pathView(cmd).points[1], jF(ep["first"][1])), nm & " path first"
         if ep.hasKey("midIndex"):
           let mi = ep["midIndex"].getInt()
-          doAssert near(pv.points[mi], jF(ep["mid"][0])) and
-            near(pv.points[mi + 1], jF(ep["mid"][1])), nm & " path mid"
-        doAssert pv.closed == ep["closed"].getBool()
-        doAssert near(pv.strokeWidth, jF(ep["strokeWidth"]))
-        doAssert capName(pv.strokeCap) == ep["cap"].getStr()
-        doAssert joinName(pv.strokeJoin) == ep["join"].getStr()
-        doAssert pv.strokeColor == jColor(ep["strokeColor"])
+          doAssert near(pathView(cmd).points[mi], jF(ep["mid"][0])) and
+            near(pathView(cmd).points[mi + 1], jF(ep["mid"][1])), nm & " path mid"
+        doAssert pathView(cmd).closed == ep["closed"].getBool()
+        doAssert near(pathView(cmd).strokeWidth, jF(ep["strokeWidth"]))
+        doAssert capName(pathView(cmd).strokeCap) == ep["cap"].getStr()
+        doAssert joinName(pathView(cmd).strokeJoin) == ep["join"].getStr()
+        doAssert pathView(cmd).strokeColor == jColor(ep["strokeColor"])
     if c.hasKey("expectedImages"):
       for ei in c["expectedImages"]:
         let cmd = cmds[ei["index"].getInt()]
         doAssert cmd.kind == cmdImage
-        let iv = imageView(cmd)
-        doAssert iv.imageId == ei["imageId"].getStr()
-        assertRectNear(iv.imageRect, jRect(ei["rect"]), nm & " image rect")
-        doAssert iv.hasSrcRect == ei["hasSrcRect"].getBool()
-        assertRectNear(iv.srcRect, jRect(ei["srcRect"]), nm & " srcRect")
+        doAssert imageView(cmd).imageId == ei["imageId"].getStr()
+        assertRectNear(imageView(cmd).imageRect, jRect(ei["rect"]), nm & " image rect")
+        doAssert imageView(cmd).hasSrcRect == ei["hasSrcRect"].getBool()
+        assertRectNear(imageView(cmd).srcRect, jRect(ei["srcRect"]), nm & " srcRect")
         if ei.hasKey("tintWhite") and ei["tintWhite"].getBool():
-          doAssert iv.tint == Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8)
+          doAssert imageView(cmd).tint == Color(r: 255'u8, g: 255'u8, b: 255'u8, a: 255'u8)
 
   for c in a["imageFitCases"]:
     let nm = c["name"].getStr()
@@ -205,11 +196,10 @@ proc runPhase7Adr015Vectors*(suite: JsonNode) =
   doAssert popCmds[1].kind == cmdRect
   assertRectNear(rectView(popCmds[1]).rect, jRect(sp["expectedPopupRect"]), "popup rect")
   doAssert popCmds[2].kind == cmdClipPush
-  let cv = clipView(popCmds[2])
-  doAssert cv.hasClipRadii
-  assertRectNear(cv.clipRect, jRect(sp["expectedPopupRect"]), "popup clip")
+  doAssert clipView(popCmds[2]).hasClipRadii
+  assertRectNear(clipView(popCmds[2]).clipRect, jRect(sp["expectedPopupRect"]), "popup clip")
   let rr = jF(sp["expectedClipRadius"])
-  doAssert near(cv.clipRadii.topLeft, rr) and near(cv.clipRadii.bottomRight, rr)
+  doAssert near(clipView(popCmds[2]).clipRadii.topLeft, rr) and near(clipView(popCmds[2]).clipRadii.bottomRight, rr)
   doAssert popCmds[^1].kind == cmdClipPop
   var texts: seq[string] = @[]
   for c in popCmds:
@@ -256,10 +246,9 @@ proc runPhase9Adr016Vectors*(suite: JsonNode) =
     var bands = 0
     for c in cmds:
       if c.kind == cmdRect:
-        let rv = rectView(c)
-        if rv.fillColor == bandFill:
+        if rectView(c).fillColor == bandFill:
           inc bands
-          assertRectNear(rv.rect, jRect(bandExp["rect"]), nm & " band")
+          assertRectNear(rectView(c).rect, jRect(bandExp["rect"]), nm & " band")
     doAssert bands == sc["expectedBands"].getInt(), nm & " bands=" & $bands
 
   var nodes: seq[InteractiveNode] = @[]
@@ -274,11 +263,10 @@ proc runPhase9Adr016Vectors*(suite: JsonNode) =
       var found = false
       for c in cmds:
         if c.kind == cmdText:
-          let tv = textView(c)
-          if tv.text == text:
+          if textView(c).text == text:
             found = true
-            doAssert tv.monospace == styleCase["monospace"].getBool(), "mono " & text
-            doAssert near(tv.letterSpacing, jF(styleCase["letterSpacing"])), "spacing " & text
+            doAssert textView(c).monospace == styleCase["monospace"].getBool(), "mono " & text
+            doAssert near(textView(c).letterSpacing, jF(styleCase["letterSpacing"])), "spacing " & text
       doAssert found, "missing cmdText " & text
 
   for c in a["readOnlyCases"]:

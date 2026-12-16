@@ -29,7 +29,9 @@ proc jVisualStyle*(n: JsonNode): VisualStyle =
     outlineColor: jColor(n, "outlineColor", Color()),
     outlineWidth: jF(n, "outlineWidth"),
     outlineOffset: jF(n, "outlineOffset"),
-    gradient: jGradient(n.getOrDefault("gradient"))
+    gradient: jGradient(n.getOrDefault("gradient")),
+    hasTransform: n.hasKey("transform"),
+    transform: (if n.hasKey("transform"): jTransform(n["transform"]) else: IdentityTransform)
   )
   if n.hasKey("radii"):
     st.hasRadii = true; st.radii = jRadii(n["radii"])
@@ -43,8 +45,6 @@ proc jVisualStyle*(n: JsonNode): VisualStyle =
       st.edgeColors = EdgeColors(
         top: jColor(ec, "top", Color()), right: jColor(ec, "right", Color()),
         bottom: jColor(ec, "bottom", Color()), left: jColor(ec, "left", Color()))
-  if n.hasKey("transform"):
-    st.hasTransform = true; st.transform = jTransform(n["transform"])
   result = st
 
 proc jForm*(n: JsonNode): FormControlSpec =

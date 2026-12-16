@@ -335,11 +335,10 @@ proc main() =
   let libPath = if paramCount() >= 1: paramStr(1) else: defaultLibPath()
   let lib = loadLib(libPath)
   doAssert lib != nil, "failed to load shared library: " & libPath
-  let api = bindApi(lib)
   let pinsPath = RepoRoot / "tools/wasm/hash_pins.txt"
-  testMain(api, pinsPath)
-  testCoverage(api, pinsPath)
-  testHardening(api)
+  testMain(bindApi(lib), pinsPath)
+  testCoverage(bindApi(lib), pinsPath)
+  testHardening(bindApi(lib))
   unloadLib(lib)
   echo "so_smoke.nim passed (native shared library ABI v2 via std/dynlib)."
 

@@ -256,6 +256,15 @@ proc parseVisualStyle(n: JsonNode): VisualStyle =
     transform: (if n.hasKey("transform"): parseTransform2D(n["transform"]) else: IdentityTransform)
   )
 
+proc zeroViewportSpec(): ViewportSpec =
+  ## Zero viewport spec for non-viewport nodes (single construction site).
+  ViewportSpec(
+    rowHeight: 0.0'f32, rowPaddingX: 0.0'f32,
+    rowHoverColor: Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 0'u8),
+    rowSelectedColor: Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 0'u8),
+    scrollbarThumbColor: Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 0'u8)
+  )
+
 proc parseViewportSpec(n: JsonNode): ViewportSpec =
   if n == nil or n.kind != JObject:
     raise newException(ValueError, "Expected ViewportSpec JSON object.")

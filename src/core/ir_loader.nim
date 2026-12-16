@@ -65,22 +65,14 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
     let styleFoc = if n.hasKey("styleFocus"): parseVisualStyle(n["styleFocus"]) else: styleNorm
     let textVal = n["text"].getStr()
     let phVal = n["placeholder"].getStr()
-    let vpSpec =
-      if kind == nkViewport: parseViewportSpec(n["viewport"])
-      else: ViewportSpec(
-        rowHeight: 0.0'f32, rowPaddingX: 0.0'f32,
-        rowHoverColor: Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 0'u8),
-        rowSelectedColor: Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 0'u8),
-        scrollbarThumbColor: Color(r: 0'u8, g: 0'u8, b: 0'u8, a: 0'u8)
-      )
     let caretEnd = int32(textVal.runeLen)
 
-    let laySpec =
-      if n.hasKey("layout"): parseContainerLayout(n["layout"])
+    proc laySpecFor(node: JsonNode): ContainerLayout =
+      if node.hasKey("layout"): parseContainerLayout(node["layout"])
       else: ContainerLayout(mode: lmNone, flexDirection: fdRow, flexWrap: fwNowrap,
                             justifyContent: jcFlexStart, alignItems: aiStretch)
-    let fiSpec =
-      if n.hasKey("flexItem"): parseFlexItemSpec(n["flexItem"])
+    proc fiSpecFor(node: JsonNode): FlexItemSpec =
+      if node.hasKey("flexItem"): parseFlexItemSpec(node["flexItem"])
       else: FlexItemSpec(grow: 0.0'f32, shrink: 1.0'f32, basis: -1.0'f32, colSpan: 1'i32, rowSpan: 1'i32)
     let bpList = if n.hasKey("breakpoints"): parseBreakpoints(n["breakpoints"]) else: @[]
     let isVis = n["visible"].getBool()
@@ -110,7 +102,7 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
       disabled: n["disabled"].getBool(),
       readOnly: (if n.hasKey("readOnly"): n["readOnly"].getBool() else: false),
       visible: isVis,
-      viewport: vpSpec,
+      viewport: (if kind == nkViewport: parseViewportSpec(n["viewport"]) else: zeroViewportSpec()),
       imageId: (if n.hasKey("imageId"): n["imageId"].getStr() else: ""),
       fit: (if n.hasKey("fit"): parseBoxFit(n["fit"].getStr()) else: bfFill),
       svgPaths: (if n.hasKey("svgPaths"): parseSvgPaths(n["svgPaths"]) else: @[]),
@@ -121,8 +113,8 @@ proc parseScreenIrJson*(root: JsonNode): ScreenIR =
       overlayInitialOpen: (if n.hasKey("overlayInitialOpen"): n["overlayInitialOpen"].getBool() else: true),
       textArea: (if n.hasKey("textArea"): parseTextAreaSpec(n["textArea"]) else: TextAreaSpec()),
       spans: (if n.hasKey("spans"): parseRichSpans(n["spans"]) else: @[]),
-      baseVisible: isVis, baseLayout: laySpec, layout: laySpec,
-      baseFlexItem: fiSpec, flexItem: fiSpec, breakpoints: bpList,
+      baseVisible: isVis, baseLayout: laySpecFor(n), layout: laySpecFor(n),
+      baseFlexItem: fiSpecFor(n), flexItem: fiSpecFor(n), breakpoints: bpList,
       a11yRole: (if n.hasKey("a11yRole"): n["a11yRole"].getStr() else: ""),
       a11yLabel: (if n.hasKey("a11yLabel"): n["a11yLabel"].getStr() else: ""),
       a11yHint: (if n.hasKey("a11yHint"): n["a11yHint"].getStr() else: ""),

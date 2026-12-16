@@ -90,8 +90,9 @@ proc testIrLoaderV2() =
   let col = parseColor(parseJson("""{"r":10,"g":20,"b":30,"a":40}"""))
   doAssert col.r == 10'u8 and col.a == 40'u8
   expectValueError: discard parseColor(parseJson("""{"r":256,"g":0,"b":0,"a":0}"""))
-  let tr = parseTransform2D(parseJson("""{"translateX":5,"translateY":-2,"scaleX":2,"scaleY":3}"""))
-  doAssert near(tr.translateX, 5.0'f32) and near(tr.scaleY, 3.0'f32) and tr.rotationRad == 0.0'f32
+  doAssert near(parseTransform2D(parseJson("""{"translateX":5,"translateY":-2,"scaleX":2,"scaleY":3}""")).translateX, 5.0'f32) and
+    near(parseTransform2D(parseJson("""{"translateX":5,"translateY":-2,"scaleX":2,"scaleY":3}""")).scaleY, 3.0'f32) and
+    parseTransform2D(parseJson("""{"translateX":5,"translateY":-2,"scaleX":2,"scaleY":3}""")).rotationRad == 0.0'f32
   let cb = parseCubicBezier(parseJson("""{"x1":0.2,"y1":0.1,"x2":0.8,"y2":0.9}"""))
   doAssert near(cb.x2, 0.8'f32)
   expectValueError: discard parseCubicBezier(parseJson("""{"x1":1.5,"y1":0,"x2":0.5,"y2":1}"""))
@@ -148,11 +149,9 @@ proc testIrLoaderV2() =
   expectValueError: discard parseContainerLayout(parseJson("""{"mode":"bogus",
     "flexDirection":"row","flexWrap":"nowrap","justifyContent":"flex-start",
     "alignItems":"stretch","rowGap":0,"columnGap":0}"""))
-  let fi = parseFlexItemSpec(parseJson("""{"grow":-2,"shrink":0.5,"basis":10,"minW":-1,
-    "maxH":30,"order":4,"colSpan":0,"rowSpan":2000}"""))
-  doAssert fi.grow == 0.0'f32 and near(fi.shrink, 0.5'f32) and near(fi.basis, 10.0'f32) and
-           fi.minW == 0.0'f32 and near(fi.maxH, 30.0'f32) and fi.order == 4 and
-           fi.colSpan == 1 and fi.rowSpan == 1024
+  doAssert parseFlexItemSpec(parseJson("""{"grow":-2,"shrink":0.5,"basis":10,"minW":-1,"maxH":30,"order":4,"colSpan":0,"rowSpan":2000}""")).grow == 0.0'f32 and near(parseFlexItemSpec(parseJson("""{"grow":-2,"shrink":0.5,"basis":10,"minW":-1,"maxH":30,"order":4,"colSpan":0,"rowSpan":2000}""")).shrink, 0.5'f32) and near(parseFlexItemSpec(parseJson("""{"grow":-2,"shrink":0.5,"basis":10,"minW":-1,"maxH":30,"order":4,"colSpan":0,"rowSpan":2000}""")).basis, 10.0'f32) and
+           parseFlexItemSpec(parseJson("""{"grow":-2,"shrink":0.5,"basis":10,"minW":-1,"maxH":30,"order":4,"colSpan":0,"rowSpan":2000}""")).minW == 0.0'f32 and near(parseFlexItemSpec(parseJson("""{"grow":-2,"shrink":0.5,"basis":10,"minW":-1,"maxH":30,"order":4,"colSpan":0,"rowSpan":2000}""")).maxH, 30.0'f32) and parseFlexItemSpec(parseJson("""{"grow":-2,"shrink":0.5,"basis":10,"minW":-1,"maxH":30,"order":4,"colSpan":0,"rowSpan":2000}""")).order == 4 and
+           parseFlexItemSpec(parseJson("""{"grow":-2,"shrink":0.5,"basis":10,"minW":-1,"maxH":30,"order":4,"colSpan":0,"rowSpan":2000}""")).colSpan == 1 and parseFlexItemSpec(parseJson("""{"grow":-2,"shrink":0.5,"basis":10,"minW":-1,"maxH":30,"order":4,"colSpan":0,"rowSpan":2000}""")).rowSpan == 1024
   let bps = parseBreakpoints(parseJson("""[{"minWidth":800,"visible":false,
     "flexDirection":"column","rowGap":-1,"columnGap":8,"basis":-4,"grow":2,
     "gridCols":[{"kind":"percent","value":50}]}]"""))

@@ -16,7 +16,7 @@ on:
 env:
   # Single source of truth for the Nim compiler version (also pinned in
   # shapeshifter.nimble `requires "nim >= 2.4.2"`).
-  NIM_VERSION: "2.4.2"
+  NIM_VERSION: "2.4.4"
 
 jobs:
   gate:
