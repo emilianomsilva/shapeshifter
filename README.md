@@ -159,8 +159,8 @@ shapeshifter build -nim --tiny
 shapeshifter is publish-ready as a Nimble package (MIT for the code; the bundled
 Inter font stays SIL OFL-1.1 and the vendored stb headers stay public domain —
 see [`LICENSE`](LICENSE)). A registry submission was opened as **Nimble PR
-#3653** (commit `f8fac2d`) and is **awaiting maintainer merge**; until it is
-merged, install from a local clone:
+#3653** (commit `f8fac2d`); if that PR is not merged yet, install from a local
+clone:
 
 ```bash
 git clone https://github.com/emilianomsilva/shapeshifter.git
