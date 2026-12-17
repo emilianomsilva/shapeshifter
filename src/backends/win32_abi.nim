@@ -138,6 +138,9 @@ func mapWinVkToKeyAction*(vk: uint32; ctrl, shift: bool): KeyAction =
   of 0x0D'u32: kaEnter
   of 0x09'u32: kaTab
   of 0x1B'u32: kaEscape
+  of 0x2D'u32: kaInsert   # VK_INSERT
+  of 0x21'u32: kaPageUp   # VK_PRIOR
+  of 0x22'u32: kaPageDown # VK_NEXT
   else: kaNone
 
 when defined(windows):

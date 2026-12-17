@@ -40,13 +40,13 @@ This roadmap takes `shapeshifter` from an empty repository to a **working, inter
 ### Phase 2 - Pure Headless Core Engine & Universal Conformance (`src/core/`)
 - Implement the pure core modules (`ir_loader.nim`, `anchor_solver.nim`, `i18n.nim`, `interaction.nim`, `text_utf8.nim`, `text_input.nim`, `virtual_list.nim`, `draw_builder.nim`, now 55 modules in total; see docs/10 and AGENTS.md).
 - Implement `tests/mocks/mock_backends.nim`: deterministic `TextMeasurer` (`float32(text.runeLen) * (fontSize * 0.5'f32)`, ignoring the optional `mono` flag) and in-memory `ClipboardOps`.
-- Implement `tests/test_conformance.nim` executing the frozen golden JSON suites in `spec/conformance/` (started with the 5 v1 suites below; currently all 18 suites in `spec/conformance/`):
+- Implement `tests/test_conformance.nim` executing the frozen golden JSON suites in `spec/conformance/` (started with the 5 v1 suites below; currently all 19 suites in `spec/conformance/`):
   1. `test_anchor_solver_v1.json`
   2. `test_interaction_v1.json`
   3. `test_utf8_text_editing_v1.json`
   4. `test_i18n_v1.json`
   5. `test_virtual_list_and_draw_v1.json`
-- Implement `tests/test_all.nim` aggregating all unit tests (currently 42 suites).
+- Implement `tests/test_all.nim` aggregating all unit tests (currently 43 suites).
 - **Gate**: `nimble gate` passes 100% headlessly (0 warnings, 0 errors, all 18 conformance suites passing, audit 100% clean).
 
 ### Phase 3 - GPU SDF Renderer, `stb_truetype` Atlas & SDL2 Backend (`src/backends/`)

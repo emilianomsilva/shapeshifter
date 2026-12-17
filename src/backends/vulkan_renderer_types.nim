@@ -13,6 +13,7 @@ type
     firstVert*, vertCount*: uint32
     scissor*: VkRect2D
     blend*: int32 ## 0 normal, 1 additive, 2 multiply
+    depth*: bool ## 3D stream: depth-tested pipeline
 
   VkClipState* = object
     rect*: Rect
@@ -37,6 +38,7 @@ type
     alphaStack*: seq[float32]
     srgbOut*: bool
     curBlend*: int32
+    in3d*: bool
     dpiX*, dpiY*: float32
     logicalW*, logicalH*: float32
     drawableW*, drawableH*: int32

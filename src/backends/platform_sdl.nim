@@ -107,6 +107,8 @@ proc mapKeyDown(ev: SdlKeyboardEv; keyEv: var TextInputEvent) =
   let mods = sdlGetModState()
   keyEv.shiftDown = (mods and KmodShift) != 0'u16
   keyEv.ctrlDown = (mods and KmodPrimaryCtrl) != 0'u16
+  keyEv.altDown = (mods and KmodAlt) != 0'u16
+  keyEv.superDown = (mods and KmodSuper) != 0'u16
   if keyEv.ctrlDown and ev.sym >= 0'i32 and ev.sym <= 0xFF'i32:
     let act = shortcutAction(char(ev.sym), keyEv.shiftDown)
     if act != kaNone:
@@ -124,6 +126,9 @@ proc mapKeyDown(ev: SdlKeyboardEv; keyEv: var TextInputEvent) =
   of SdlkReturn, SdlkKpEnter: keyEv.keyAction = kaEnter
   of SdlkTab: keyEv.keyAction = kaTab
   of SdlkEscape: keyEv.keyAction = kaEscape
+  of SdlkInsert: keyEv.keyAction = kaInsert
+  of SdlkPageUp: keyEv.keyAction = kaPageUp
+  of SdlkPageDown: keyEv.keyAction = kaPageDown
   else: discard
 
 proc sdlDropPaths*(raw: cstring): seq[string] =

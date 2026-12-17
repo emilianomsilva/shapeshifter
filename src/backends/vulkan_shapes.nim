@@ -11,6 +11,7 @@ type
   VkVertex* = object
     x*, y*, u*, v*: float32
     col*: array[4, float32]
+    z*: float32 ## NDC depth for the depth-tested 3D pipeline (0 for 2D)
 
   VkTri* = array[3, VkVertex]
   VkPt* = tuple[x, y: float32]
@@ -89,6 +90,7 @@ func lerpV(a, b: VkVertex; t: float32): VkVertex =
   result.y = a.y + (b.y - a.y) * t
   result.u = a.u + (b.u - a.u) * t
   result.v = a.v + (b.v - a.v) * t
+  result.z = a.z + (b.z - a.z) * t
   for ch in 0 .. 3:
     result.col[ch] = a.col[ch] + (b.col[ch] - a.col[ch]) * t
 

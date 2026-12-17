@@ -52,11 +52,14 @@ const
   SdlkZ* = int32('z')
   SdlkDelete* = 127'i32
   SdlkHome* = (1'i32 shl 30) or 74'i32
+  SdlkPageUp* = (1'i32 shl 30) or 75'i32
   SdlkEnd* = (1'i32 shl 30) or 77'i32
+  SdlkPageDown* = (1'i32 shl 30) or 78'i32
   SdlkRight* = (1'i32 shl 30) or 79'i32
   SdlkLeft* = (1'i32 shl 30) or 80'i32
   SdlkDown* = (1'i32 shl 30) or 81'i32
   SdlkUp* = (1'i32 shl 30) or 82'i32
+  SdlkInsert* = (1'i32 shl 30) or 73'i32
   SdlkKpEnter* = (1'i32 shl 30) or 88'i32
   SdlkKp2* = (1'i32 shl 30) or 90'i32
   SdlkKp4* = (1'i32 shl 30) or 92'i32
@@ -82,9 +85,13 @@ when defined(macosx):
     SdlGlContextFlags* = 20.cint
     SdlGlContextForwardCompatibleFlag* = 0x0002.cint
     KmodPrimaryCtrl* = 0x0C00'u16
+    KmodAlt* = 0x0300'u16   ## Option
+    KmodSuper* = 0x00C0'u16 ## Control (secondary on macOS)
 else:
   const
     KmodPrimaryCtrl* = 0x00C0'u16
+    KmodAlt* = 0x0300'u16
+    KmodSuper* = 0x0C00'u16 ## Gui/Windows key
 
 type
   SdlWindow* = ptr object

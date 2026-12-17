@@ -152,8 +152,12 @@ proc updateDocumentInput(nodes: var openArray[InteractiveNode]; i: int;
     of kaEnd:
       host.scrollY = maxDocScrollY(host.view, c.h)
     of kaNone, kaBackspace, kaDelete, kaLeft, kaRight, kaEnter, kaTab, kaEscape,
-       kaCopy, kaCut, kaPaste, kaSelectAll, kaUndo, kaRedo:
+       kaCopy, kaCut, kaPaste, kaSelectAll, kaUndo, kaRedo, kaInsert:
       discard
+    of kaPageUp:
+      host.scrollY = clampDocScrollY(host.view, host.scrollY - c.h, c.h)
+    of kaPageDown:
+      host.scrollY = clampDocScrollY(host.view, host.scrollY + c.h, c.h)
 
 proc updateDocumentWidget*(nodes: var openArray[InteractiveNode];
                            retained: var RetainedStateStore;

@@ -2,7 +2,7 @@
 ## Layer 3 (backends): imports contracts/geometry, ./vulkan_abi, ./vulkan_device ONLY.
 
 import contracts/geometry
-import ./[visual_math, vulkan_abi, vulkan_device]
+import ./[visual_math, vulkan_abi, vulkan_abi_pipe, vulkan_device]
 export visual_math.srgbByteToLinear, visual_math.colorToLinearF4
 
 const
@@ -15,6 +15,8 @@ type
     format*, renderPassFmt*: int32
     extent*: VkExtent2D
     images*, views*, framebuffers*: seq[VkHandle]
+    depthImage*, depthMem*, depthView*: VkHandle
+    pp*: VkPipeProcs
     cmdBufs*: array[MaxFramesInFlight, VkPtr]
     imgAvailSems*, renDoneSems*, inFlightFences*: array[MaxFramesInFlight, VkHandle]
     fencePending: array[MaxFramesInFlight, bool]
@@ -63,26 +65,35 @@ proc pickSurfaceFormat(ctx: VulkanDeviceContext; surface: VkHandle): tuple[fmt, 
   result = (fmts[0].format, fmts[0].colorSpace)
 
 proc createRenderPass(ctx: VulkanDeviceContext; fmt: int32): VkHandle =
-  var att = VkAttachmentDescription(
-    format: fmt, samples: 1'i32,
-    loadOp: VkAttachmentLoadOpClear, storeOp: VkAttachmentStoreOpStore,
-    stencilLoadOp: VkAttachmentLoadOpDontCare, stencilStoreOp: VkAttachmentStoreOpDontCare,
-    initialLayout: VkImageLayoutUndefined, finalLayout: VkImageLayoutPresentSrcKhr
-  )
+  var atts = [
+    VkAttachmentDescription(
+      format: fmt, samples: 1'i32,
+      loadOp: VkAttachmentLoadOpClear, storeOp: VkAttachmentStoreOpStore,
+      stencilLoadOp: VkAttachmentLoadOpDontCare, stencilStoreOp: VkAttachmentStoreOpDontCare,
+      initialLayout: VkImageLayoutUndefined, finalLayout: VkImageLayoutPresentSrcKhr),
+    VkAttachmentDescription(
+      format: VkFormatD32Sfloat, samples: 1'i32,
+      loadOp: VkAttachmentLoadOpClear, storeOp: VkAttachmentStoreOpDontCare,
+      stencilLoadOp: VkAttachmentLoadOpDontCare, stencilStoreOp: VkAttachmentStoreOpDontCare,
+      initialLayout: VkImageLayoutUndefined, finalLayout: VkImageLayoutDepthStencilAttachmentOpt)
+  ]
   var ref0 = VkAttachmentReference(attachment: 0'u32, layout: VkImageLayoutColorAttachmentOpt)
+  var dref = VkAttachmentReference(attachment: 1'u32, layout: VkImageLayoutDepthStencilAttachmentOpt)
   var sub = VkSubpassDescription(
     pipelineBindPoint: VkPipelineBindPointGraphics,
-    colorAttachmentCount: 1'u32, pColorAttachments: addr ref0
+    colorAttachmentCount: 1'u32, pColorAttachments: addr ref0,
+    pDepthStencilAttachment: addr dref
   )
   var dep = VkSubpassDependency(
     srcSubpass: VkSubpassExternal, dstSubpass: 0'u32,
-    srcStageMask: VkPipelineStageColorAttachmentOutBit,
-    dstStageMask: VkPipelineStageColorAttachmentOutBit,
-    srcAccessMask: 0'u32, dstAccessMask: VkAccessColorAttachmentWriteBit
+    srcStageMask: VkPipelineStageColorAttachmentOutBit or VkPipelineStageEarlyFragmentTestsBit,
+    dstStageMask: VkPipelineStageColorAttachmentOutBit or VkPipelineStageEarlyFragmentTestsBit,
+    srcAccessMask: 0'u32,
+    dstAccessMask: VkAccessColorAttachmentWriteBit or VkAccessDepthStencilAttachmentWriteBit
   )
   var rpInfo = VkRenderPassCreateInfo(
     sType: VkStructureTypeRenderPassCreate,
-    attachmentCount: 1'u32, pAttachments: addr att,
+    attachmentCount: 2'u32, pAttachments: addr atts[0],
     subpassCount: 1'u32, pSubpasses: addr sub,
     dependencyCount: 1'u32, pDependencies: addr dep
   )
@@ -97,9 +108,44 @@ proc destroySwapchainResources(sw: VulkanSwapchain) =
   for v in sw.views:
     if v != 0'u64: vl.destroyImgView(dev, v, nil)
   sw.views.setLen(0)
+  if sw.depthView != 0'u64:
+    vl.destroyImgView(dev, sw.depthView, nil); sw.depthView = 0'u64
+  if sw.depthImage != 0'u64 and sw.pp != nil:
+    sw.pp.destroyImg(dev, sw.depthImage, nil); sw.depthImage = 0'u64
+  if sw.depthMem != 0'u64:
+    vl.freeMem(dev, sw.depthMem, nil); sw.depthMem = 0'u64
   if sw.swapchain != 0'u64 and vl.destroySwapchain != nil:
     vl.destroySwapchain(dev, sw.swapchain, nil)
     sw.swapchain = 0'u64
+
+proc createDepthResources(sw: VulkanSwapchain; ext: VkExtent2D): bool =
+  ## Depth attachment backing the depth-tested 3D pipeline (2D stays off).
+  let ctx = sw.ctx
+  if ctx == nil or ctx.dev == nil or ext.width == 0'u32 or ext.height == 0'u32: return false
+  if sw.pp == nil: sw.pp = loadVkPipeProcs(ctx.vl, ctx.dev)
+  let pp = sw.pp
+  if pp == nil or pp.createImg == nil: return false
+  var imgInfo = VkImageCreateInfo(sType: VkStructureTypeImageCreate, imageType: 1'i32,
+    format: VkFormatD32Sfloat,
+    extent: VkExtent3D(width: ext.width, height: ext.height, depth: 1'u32),
+    mipLevels: 1'u32, arrayLayers: 1'u32, samples: 1'i32, tiling: 0'i32,
+    usage: VkImageUsageDepthStencilAttachmentBit,
+    sharingMode: VkSharingModeExclusive, initialLayout: VkImageLayoutUndefined)
+  if pp.createImg(ctx.dev, addr imgInfo, nil, addr sw.depthImage) != VkSuccess: return false
+  var req = VkMemoryRequirements()
+  pp.getImgMemReq(ctx.dev, sw.depthImage, addr req)
+  let mt = ctx.findMemoryType(req.memoryTypeBits, VkMemoryPropertyDeviceLocalBit)
+  if mt < 0'i32: return false
+  var aInfo = VkMemoryAllocateInfo(sType: VkStructureTypeMemoryAllocate,
+    allocationSize: req.size, memoryTypeIndex: uint32(mt))
+  if ctx.vl.allocMem(ctx.dev, addr aInfo, nil, addr sw.depthMem) != VkSuccess or
+     pp.bindImgMem(ctx.dev, sw.depthImage, sw.depthMem, 0'u64) != VkSuccess:
+    return false
+  var ivInfo = VkImageViewCreateInfo(sType: VkStructureTypeImageViewCreate,
+    image: sw.depthImage, viewType: 1'i32, format: VkFormatD32Sfloat,
+    subresourceRange: VkImageSubresourceRange(aspectMask: VkImageAspectDepthBit,
+                                             levelCount: 1'u32, layerCount: 1'u32))
+  ctx.vl.createImgView(ctx.dev, addr ivInfo, nil, addr sw.depthView) == VkSuccess
 
 proc buildSwapchain(sw: VulkanSwapchain; width, height: int32): bool =
   let ctx = sw.ctx; let vl = ctx.vl
@@ -139,6 +185,7 @@ proc buildSwapchain(sw: VulkanSwapchain; width, height: int32): bool =
     if sw.renderPass == 0'u64: return false
   sw.format = fmt
   sw.renderPassFmt = fmt
+  if not sw.createDepthResources(ext): return false
   sw.views.setLen(int(cnt))
   sw.framebuffers.setLen(int(cnt))
   for i in 0 ..< int(cnt):
@@ -148,9 +195,10 @@ proc buildSwapchain(sw: VulkanSwapchain; width, height: int32): bool =
       subresourceRange: VkImageSubresourceRange(aspectMask: VkImageAspectColorBit, levelCount: 1'u32, layerCount: 1'u32)
     )
     if vl.createImgView(ctx.dev, addr ivInfo, nil, addr sw.views[i]) != VkSuccess: return false
+    var fbAtts = [sw.views[i], sw.depthView]
     var fbInfo = VkFramebufferCreateInfo(
       sType: VkStructureTypeFramebufferCreate, renderPass: sw.renderPass,
-      attachmentCount: 1'u32, pAttachments: addr sw.views[i],
+      attachmentCount: 2'u32, pAttachments: addr fbAtts[0],
       width: ext.width, height: ext.height, layers: 1'u32
     )
     if vl.createFb(ctx.dev, addr fbInfo, nil, addr sw.framebuffers[i]) != VkSuccess: return false
@@ -242,12 +290,13 @@ proc beginFrame*(sw: VulkanSwapchain; clearColor: Color; imgIdx: var uint32; cmd
   if vl.beginCmdBuf(cmd, addr bInfo) != VkSuccess: return false
   sw.outOfDate = false
   let isSrgb = sw.format == VkFormatB8G8R8A8Srgb
-  var cv = VkClearValue(color: VkClearColorValue(float32: colorToLinearF4(clearColor, isSrgb)))
+  var cvs = [VkClearValue(color: VkClearColorValue(float32: colorToLinearF4(clearColor, isSrgb))),
+             VkClearValue(depthStencil: VkClearDepthStencilValue(depth: 1.0'f32, stencil: 0'u32))]
   var rpBegin = VkRenderPassBeginInfo(
     sType: VkStructureTypeRenderPassBegin, renderPass: sw.renderPass,
     framebuffer: sw.framebuffers[int(imgIdx)],
     renderArea: VkRect2D(offset: VkOffset2D(), extent: sw.extent),
-    clearValueCount: 1'u32, pClearValues: addr cv
+    clearValueCount: 2'u32, pClearValues: addr cvs[0]
   )
   vl.cmdBeginRp(cmd, addr rpBegin, VkSubpassContentsInline)
   result = true

@@ -270,8 +270,7 @@ proc feedTerminalBytes*(host: TerminalHost; chunk: string) =
 proc encodeTerminalKey*(ev: TextInputEvent): string =
   ## Encode one host key/text event as bytes to write to the PTY master.
   ## Ctrl+letter/non-printing actions map to control bytes; printable text
-  ## passes through as UTF-8. Alt/meta prefixing is out of scope in v1
-  ## (TextInputEvent carries no alt flag).
+  ## passes through as UTF-8; Alt (meta) prefixes the sequence with ESC.
   if ev.ctrlDown:
     case ev.keyAction
     of kaCopy: return "\x03"
@@ -281,20 +280,27 @@ proc encodeTerminalKey*(ev: TextInputEvent): string =
     of kaUndo: return "\x1A"
     of kaRedo: return "\x19"
     of kaNone, kaBackspace, kaDelete, kaLeft, kaRight, kaUp, kaDown, kaHome,
-       kaEnd, kaEnter, kaTab, kaEscape:
+       kaEnd, kaEnter, kaTab, kaEscape, kaInsert, kaPageUp, kaPageDown:
       discard
+  var body = ""
   if ev.textInput.len > 0 and ev.keyAction == kaNone:
-    return ev.textInput
-  case ev.keyAction
-  of kaEnter: "\r"
-  of kaTab: (if ev.shiftDown: "\x1B[Z" else: "\t")
-  of kaBackspace: "\x7F"
-  of kaDelete: "\x1B[3~"
-  of kaLeft: "\x1B[D"
-  of kaRight: "\x1B[C"
-  of kaUp: "\x1B[A"
-  of kaDown: "\x1B[B"
-  of kaHome: "\x1B[H"
-  of kaEnd: "\x1B[F"
-  of kaEscape: "\x1B"
-  of kaNone, kaCopy, kaCut, kaPaste, kaSelectAll, kaUndo, kaRedo: ""
+    body = ev.textInput
+  else:
+    body =
+      case ev.keyAction
+      of kaEnter: "\r"
+      of kaTab: (if ev.shiftDown: "\x1B[Z" else: "\t")
+      of kaBackspace: "\x7F"
+      of kaDelete: "\x1B[3~"
+      of kaLeft: "\x1B[D"
+      of kaRight: "\x1B[C"
+      of kaUp: "\x1B[A"
+      of kaDown: "\x1B[B"
+      of kaHome: "\x1B[H"
+      of kaEnd: "\x1B[F"
+      of kaEscape: "\x1B"
+      of kaInsert: "\x1B[2~"
+      of kaPageUp: "\x1B[5~"
+      of kaPageDown: "\x1B[6~"
+      of kaNone, kaCopy, kaCut, kaPaste, kaSelectAll, kaUndo, kaRedo: ""
+  result = if ev.altDown and body.len > 0: "\x1B" & body else: body

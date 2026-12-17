@@ -25,6 +25,8 @@ const
 
   ShiftMask* = 1'u32
   ControlMask* = 4'u32
+  Mod1Mask* = 8'u32   ## Alt/Meta on X11
+  Mod4Mask* = 64'u32  ## Super/Windows key on X11
   CwBackPixel* = 1'u64 shl 1
   CwBorderPixel* = 1'u64 shl 3
   CwOverrideRedirect* = 1'u64 shl 9
@@ -51,7 +53,10 @@ const
   XkUp* = 0xFF52'u64
   XkRight* = 0xFF53'u64
   XkDown* = 0xFF54'u64
+  XkPrior* = 0xFF55'u64
+  XkNext* = 0xFF56'u64
   XkEnd* = 0xFF57'u64
+  XkInsert* = 0xFF63'u64
   XkDelete* = 0xFFFF'u64
   XkIsoLeftTab* = 0xFE20'u64
   XkKpEnter* = 0xFF8D'u64
@@ -60,7 +65,10 @@ const
   XkKpUp* = 0xFF97'u64
   XkKpRight* = 0xFF98'u64
   XkKpDown* = 0xFF99'u64
+  XkKpPrior* = 0xFF9A'u64
+  XkKpNext* = 0xFF9B'u64
   XkKpEnd* = 0xFF9C'u64
+  XkKpInsert* = 0xFF9E'u64
   XkKpDelete* = 0xFF9F'u64
   XaString* = 31'u64
   XimStyleNothing* = 0x0408'u64

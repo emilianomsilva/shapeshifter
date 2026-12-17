@@ -91,7 +91,7 @@ and vice-versa):
 
 | Feature | Deferred by | Revisit trigger |
 |---|---|---|
-| WebP decode | ADR-007 D2 (vendoring/license review) | Specific asset need + license-reviewed decoder vendored |
-| Animated GIF playback | ADR-007 D2 | Specific need; acceptance = frame timing + loop policy spec'd in `docs/13` §10 first |
+| WebP decode | Implemented 2026-12-16 via dynamically loaded system libwebp (`backends/image_webp.nim`, degrades when absent) | — |
+| Animated GIF playback | ADR-007 D2 (a `core/gif` frame decoder exists as a data model) | Specific need; acceptance = frame timing + loop policy spec'd in `docs/13` §10 first |
 | glTF skeletal animation | documented non-goal | Major feature request with importer design (new ADR) |
 | Spatial audio | documented non-goal | Major feature request with new ADR |

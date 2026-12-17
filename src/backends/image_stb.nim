@@ -4,6 +4,8 @@
 
 import std/[base64, os]
 import contracts/nodes
+import ./image_webp
+export image_webp.isWebpBytes, image_webp.decodeWebpBytes
 
 const
   VendorDirImg = parentDir(parentDir(currentSourcePath())) / "vendor"
@@ -39,9 +41,13 @@ type
     rgba*: seq[uint8]
 
 proc decodeImageBytes*(rawBytes: string): DecodedImage =
-  ## Decodes PNG, JPEG, or GIF (first frame) bytes into tightly packed RGBA8 pixels.
+  ## Decodes PNG, JPEG, GIF (first frame) or WebP bytes into RGBA8 pixels.
   if rawBytes.len == 0:
     raise newException(ValueError, "Empty image buffer.")
+  if isWebpBytes(rawBytes):
+    let webp = decodeWebpBytes(rawBytes)
+    if webp.ok and int64(webp.width) * int64(webp.height) <= MaxImagePixels:
+      return DecodedImage(width: webp.width, height: webp.height, rgba: webp.rgba)
   var w, h, comp: cint
   let ptrBuf = cast[ptr uint8](unsafeAddr rawBytes[0])
   if stbiInfoFromMemory(ptrBuf, cint(rawBytes.len), addr w, addr h, addr comp) == 0 or

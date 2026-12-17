@@ -1,6 +1,7 @@
 ## Flagship Shapeshifter Studio Native Desktop App (-nim MVP).
 ## Layer 4 (app): wires contracts, core, backends (SDL2 reference path), and embedded assets.
 
+import std/[os, times]
 import contracts/events
 import core/[animator, draw_builder, flex_solver, overlay]
 import backends/[platform_sdl, render_gl]
@@ -10,12 +11,21 @@ const
   EmbeddedIr = staticRead("../../build/main.ssir.json")
   EmbeddedLocaleEn = staticRead("../../locales/en-US.json")
   EmbeddedLocalePt = staticRead("../../locales/pt-BR.json")
+  IrPath = "build/main.ssir.json"
+
+proc currentIr(): string =
+  ## Prefer the on-disk IR so `nimble extract` output can be hot-reloaded;
+  ## the compiled-in copy is the fallback for installed binaries.
+  if fileExists(IrPath): readFile(IrPath) else: EmbeddedIr
+
+proc irMtime(): Time =
+  if fileExists(IrPath): getLastModificationTime(IrPath) else: Time()
 
 proc runApp() =
   let boot = initAppBootstrap()
   let font = boot.font
   let measure = boot.measure
-  var app = initDemoApp(EmbeddedIr, EmbeddedLocaleEn, EmbeddedLocalePt)
+  var app = initDemoApp(currentIr(), EmbeddedLocaleEn, EmbeddedLocalePt)
   app.animator.reducedMotion = boot.appearance.reducedMotion
   registerAppIcons(app.screen)
 
@@ -40,8 +50,24 @@ proc runApp() =
   var prevW = 0'i32
   var prevH = 0'i32
   var needsRedraw = true
+  var lastIrMtime = irMtime()
 
   while true:
+    ## Hot reload: re-extract (nimble extract) rewrites build/main.ssir.json;
+    ## pick it up without restarting the app (hot-restart semantics).
+    let mt = irMtime()
+    if mt != lastIrMtime:
+      lastIrMtime = mt
+      try:
+        app = initDemoApp(readFile(IrPath), EmbeddedLocaleEn, EmbeddedLocalePt)
+        if prevW > 0'i32 and prevH > 0'i32:
+          resolveHybridLayout(app.screen, float32(prevW), float32(prevH))
+        renderer.registerImages(app.screen.images)
+        plat.setWindowTitle(app.currentWindowTitle())
+        needsRedraw = true
+        echo "[hot] reloaded ", IrPath
+      except CatchableError as e:
+        echo "[hot] reload failed: ", e.msg
     let sizes = plat.getSizes()
     if sizes.logicalW != prevW or sizes.logicalH != prevH:
       prevW = sizes.logicalW

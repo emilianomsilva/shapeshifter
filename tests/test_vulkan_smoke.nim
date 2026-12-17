@@ -210,6 +210,8 @@ proc main() =
       if b.scissor.extent.width < uint32(sz.drawableW): sawClipScissor = true
     doAssert sawBlend[0] and sawBlend[1] and sawBlend[2]
     doAssert sawClipScissor, "rounded clip scissor was not applied"
+    for b in vkRb.vk.batches:
+      doAssert not b.depth, "2D batches must keep painter order (no depth pipeline)"
 
     # BE-14: non-HarfBuzz color-emoji fallback uses colorPixels textures.
     if fileExists(EmojiFontPath):
@@ -246,6 +248,10 @@ proc main() =
                      clear, emptyCmds,
                      [(frame: sc, clipRect: Rect(x: 20'f32, y: 100'f32, w: 300'f32, h: 200'f32))])
     doAssert vkRb.vk.verts.len > 0, "render_backend must invoke preDrawCb for 3D scenes"
+    var sawDepth3d = false
+    for b in vkRb.vk.batches:
+      if b.depth: sawDepth3d = true
+    doAssert sawDepth3d, "3D stream must use the depth-tested pipeline"
     echo "Vulkan live 2D + 3D + Swapchain + lifecycle smoke passed! GPU=", vkRb.vkCtx.gpuName
   vkRb.destroy()
   echo "test_vulkan_smoke.nim passed."

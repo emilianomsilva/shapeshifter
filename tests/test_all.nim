@@ -14,7 +14,7 @@ import ./[test_contracts, test_ws_client, test_ir_and_anchor, test_ir_validator_
           test_audit_fixes, test_audit_scroll, test_text_phases, test_retained_state,
           test_ir_hydrate, test_direct_coverage, test_direct_coverage_core_b,
           test_direct_coverage_widgets, test_direct_coverage_widgets_b,
-          test_direct_coverage_backends]
+          test_direct_coverage_backends, test_media_loaders]
 
 proc main() =
   ensureRepoRoot()
@@ -104,6 +104,8 @@ proc main() =
     runDirectCoverageWidgetsBTests()
   withSuiteWatchdog("direct_coverage_backends"):
     runDirectCoverageBackendsTests()
+  withSuiteWatchdog("media_loaders"):
+    runMediaLoaderTests()
   watchdogShutdown()
   echo "test_all.nim passed (100% headless unit tests green)."
 

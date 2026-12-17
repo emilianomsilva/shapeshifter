@@ -67,7 +67,7 @@ proc onRegGlobal(data, reg: pointer; name: uint32; iface: cstring; ver: uint32) 
     wp.wmBase = wp.wlMarshal(reg, WlRegistryBind, wp.libs.xdg.ifaceXdgBase, v, 0'u32, addr args[0])
     if wp.wmBase != nil: discard wp.libs.wl.wlAddListener(wp.wmBase, addr wp.wmL, cast[pointer](wp))
   elif s == "wl_seat":
-    let v = min(ver, 5'u32); var args = [wlArgU(name), wlArgS(wp.libs.wl.ifaceSeat.name), wlArgU(v), wlArgP(nil)]
+    let v = min(ver, 8'u32); var args = [wlArgU(name), wlArgS(wp.libs.wl.ifaceSeat.name), wlArgU(v), wlArgP(nil)]
     wp.seat = wp.wlMarshal(reg, WlRegistryBind, wp.libs.wl.ifaceSeat, v, 0'u32, addr args[0])
     if wp.seat != nil: discard wp.libs.wl.wlAddListener(wp.seat, addr wp.seatL, cast[pointer](wp))
   elif s == "wl_data_device_manager":
@@ -122,7 +122,12 @@ proc initWaylandPlatform*(title: string; width, height, minW, minH: int32; hidde
     ptrL: WlPointerListener(enter: cast[pointer](onPtrEnter), leave: cast[pointer](onPtrLeave),
       motion: cast[pointer](onPtrMotion), button: cast[pointer](onPtrButton), axis: cast[pointer](onPtrAxis),
       frame: cast[pointer](onPtrFrame), axisSource: cast[pointer](onPtrAxisSrc),
-      axisStop: cast[pointer](onPtrAxisStop), axisDiscrete: cast[pointer](onPtrAxisDisc)),
+      axisStop: cast[pointer](onPtrAxisStop), axisDiscrete: cast[pointer](onPtrAxisDisc),
+      axisValue120: cast[pointer](onPtrAxisValue120), axisRelativeDirection: cast[pointer](onPtrAxisStop)),
+    touchL: WlTouchListener(down: cast[pointer](onTouchDown), up: cast[pointer](onTouchUp),
+      motion: cast[pointer](onTouchMotion), frame: cast[pointer](onTouchFrame),
+      cancel: cast[pointer](onTouchCancel), shape: cast[pointer](onTouchShape),
+      orientation: cast[pointer](onTouchOrientation)),
     kbdL: WlKeyboardListener(keymap: onKbdKeymap, enter: onKbdEnter, leave: onKbdLeave, key: onKbdKey,
       modifiers: onKbdMods, repeatInfo: onKbdRepeat),
     envScaleSet: envScaleSet, outputScaleF: 1.0'f32,
@@ -273,6 +278,25 @@ proc pollEvents*(wp: WaylandPlatform; timeoutMs: int32; input: var UiInputState;
     wp.redrawn = true
   input.mouseX = wp.lastX; input.mouseY = wp.lastY; input.mouseDown = wp.mouseDown
   input.mouseJustPressed = wp.pendPress; input.mouseJustReleased = wp.pendRelease
+  let touchState = touchPointerState(wp.touchActive)
+  if touchState.count > 0'i32:
+    ## Touchscreen: primary finger drives the pointer, the second finger feeds
+    ## pinch state (pointerKind 1 = touch, same contract as mouse events).
+    input.pointerKind = 1'i32
+    input.pointerCount = touchState.count
+    input.mouseX = wp.touchX[touchState.primary]
+    input.mouseY = wp.touchY[touchState.primary]
+    input.mouseDown = true
+    if touchState.second >= 0:
+      input.secondX = wp.touchX[touchState.second]
+      input.secondY = wp.touchY[touchState.second]
+  elif input.pointerKind == 1'i32:
+    input.pointerKind = 0'i32
+    input.pointerCount = 0'i32
+  if wp.touchPressPending: input.mouseJustPressed = true
+  if wp.touchReleasePending: input.mouseJustReleased = true
+  if wp.touchCancelPending: input.pointerCancelled = true
+  wp.touchPressPending = false; wp.touchReleasePending = false; wp.touchCancelPending = false
   input.wheelDeltaY = wp.pendWheelY
   input.wheelDeltaX = wp.pendWheelX
   input.rightMouseDown = wp.pendRightPress
@@ -308,7 +332,7 @@ proc destroy*(wp: WaylandPlatform) =
       discard L.egl.eglTerminate(wp.eglDpy)
       wp.eglDpy = nil
     if L.wl.wlProxyDestroy != nil:
-      for p in [wp.dndOffer, wp.textInputObj, wp.textInputMgr, wp.clipSource, wp.selectionOffer, wp.dataDevice, wp.dataManager, wp.cursorDevice, wp.cursorManager, wp.decorationObj, wp.viewportObj, wp.fracScaleObj, wp.fracManager, wp.viewporter, wp.decorationMgr, wp.outputObj, wp.xdgTop, wp.xdgSurf, wp.wlSurf, wp.pointerObj, wp.kbdObj, wp.seat, wp.wmBase, wp.compositor, wp.reg]:
+      for p in [wp.dndOffer, wp.textInputObj, wp.textInputMgr, wp.clipSource, wp.selectionOffer, wp.dataDevice, wp.dataManager, wp.cursorDevice, wp.cursorManager, wp.decorationObj, wp.viewportObj, wp.fracScaleObj, wp.fracManager, wp.viewporter, wp.decorationMgr, wp.outputObj, wp.xdgTop, wp.xdgSurf, wp.wlSurf, wp.pointerObj, wp.kbdObj, wp.touchObj, wp.seat, wp.wmBase, wp.compositor, wp.reg]:
         if p != nil: L.wl.wlProxyDestroy(p)
     if L.wl.wlDisconnect != nil:
       L.wl.wlDisconnect(wp.dpy)

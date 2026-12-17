@@ -210,18 +210,22 @@ proc onTiDone(data, obj: pointer; serial: uint32) {.cdecl.} =
                                             beforeBytes, wp.imeDeleteAfter)
     for _ in 0 ..< min(int(bR), 512):
       wp.keyQueue.add(TextInputEvent(keyAction: kaBackspace, shiftDown: wp.shiftHeld,
-                                     ctrlDown: wp.ctrlHeld))
+                                     ctrlDown: wp.ctrlHeld, altDown: wp.altHeld,
+                                     superDown: wp.superHeld))
       emitted = true
     for _ in 0 ..< min(int(aR), 512):
       wp.keyQueue.add(TextInputEvent(keyAction: kaDelete, shiftDown: wp.shiftHeld,
-                                     ctrlDown: wp.ctrlHeld))
+                                     ctrlDown: wp.ctrlHeld, altDown: wp.altHeld,
+                                     superDown: wp.superHeld))
       emitted = true
   if wp.imeHasCommit and wp.imePendingCommit.len > 0:
     wp.keyQueue.add(TextInputEvent(
       textInput: wp.imePendingCommit,
       isComposing: false,
       shiftDown: wp.shiftHeld,
-      ctrlDown: wp.ctrlHeld
+      ctrlDown: wp.ctrlHeld,
+      altDown: wp.altHeld,
+      superDown: wp.superHeld
     ))
     emitted = true
   if wp.imeHasPreedit:
@@ -231,7 +235,9 @@ proc onTiDone(data, obj: pointer; serial: uint32) {.cdecl.} =
       composingCursor: runeCur,
       isComposing: wp.imePendingPreedit.len > 0,
       shiftDown: wp.shiftHeld,
-      ctrlDown: wp.ctrlHeld
+      ctrlDown: wp.ctrlHeld,
+      altDown: wp.altHeld,
+      superDown: wp.superHeld
     ))
     emitted = true
   if emitted:

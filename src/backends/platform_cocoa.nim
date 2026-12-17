@@ -151,7 +151,10 @@ when defined(macosx):
         if vk == 0x6F'u16: p.f12Pressed = true
         else:
           let cmd = (mods and (1'u64 shl 20)) != 0'u64; let sh = (mods and (1'u64 shl 17)) != 0'u64
-          var k = TextInputEvent(shiftDown: sh, ctrlDown: cmd, keyAction: mapMacKeyCode(vk, cmd, sh))
+          let opt = (mods and (1'u64 shl 19)) != 0'u64
+          let ctl = (mods and (1'u64 shl 18)) != 0'u64
+          var k = TextInputEvent(shiftDown: sh, ctrlDown: cmd, altDown: opt, superDown: ctl,
+                                 keyAction: mapMacKeyCode(vk, cmd, sh))
           if k.keyAction == kaNone and not cmd:
             let chObj = objcMsg0(ev, selRegisterName("characters".cstring))
             if chObj != nil:

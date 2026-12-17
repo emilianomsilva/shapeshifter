@@ -108,14 +108,15 @@ proc updateFormWidgets*(nodes: var openArray[InteractiveNode]; state: UiInputSta
       elif keyEv.keyAction == kaEscape and nodes[i].form.open:
         nodes[i].form.open = false
         result = true
-      elif keyEv.keyAction in {kaUp, kaDown} and nodes[i].form.options.len > 0:
+      elif keyEv.keyAction in {kaUp, kaDown, kaPageUp, kaPageDown} and nodes[i].form.options.len > 0:
         if not nodes[i].form.open:
           for j in 0 .. nodes.high:
             if nodes[j].kind == nkSelect: nodes[j].form.open = false
           nodes[i].form.open = true
           result = true
         else:
-          let delta = if keyEv.keyAction == kaDown: 1'i32 else: -1'i32
+          let step = if keyEv.keyAction in {kaPageUp, kaPageDown}: 5'i32 else: 1'i32
+          let delta = if keyEv.keyAction in {kaDown, kaPageDown}: step else: -step
           let cur = if nodes[i].form.selectedIndex < 0'i32: 0'i32 else: nodes[i].form.selectedIndex
           let nextIdx = clamp(cur + delta, 0'i32, int32(nodes[i].form.options.len - 1))
           if nextIdx != nodes[i].form.selectedIndex:

@@ -8,6 +8,7 @@ type
     descLayout*, descPool*, pipeLayout*, sampler*: VkHandle
     vertMod*, solidFragMod*, texFragMod*: VkHandle
     solidPipes*, texPipes*: array[3, VkHandle] ## 0 normal, 1 additive, 2 multiply
+    solidDepthPipes*, texDepthPipes*: array[3, VkHandle] ## 3D: depth test + write
     renderPass*: VkHandle
     pp: VkPipeProcs
 
@@ -25,23 +26,24 @@ proc createShaderMod(ctx: VulkanDeviceContext; pp: VkPipeProcs; words: seq[uint3
   discard pp.createShaderMod(ctx.dev, addr info, nil, addr result)
 
 proc buildPipe(ctx: VulkanDeviceContext; pp: VkPipeProcs; rp, layout, vertMod, fragMod: VkHandle;
-               blendMode: int32): VkHandle =
+               blendMode: int32; depth = false): VkHandle =
   var stages = [
     VkPipelineShaderStageCreateInfo(sType: VkStructureTypePipelineShaderStageCreate,
       stage: VkShaderStageVertexBit, module: vertMod, pName: "main".cstring),
     VkPipelineShaderStageCreateInfo(sType: VkStructureTypePipelineShaderStageCreate,
       stage: VkShaderStageFragmentBit, module: fragMod, pName: "main".cstring)
   ]
-  var bindDesc = VkVertexInputBindingDescription(binding: 0'u32, stride: 32'u32, inputRate: 0'u32)
+  var bindDesc = VkVertexInputBindingDescription(binding: 0'u32, stride: 36'u32, inputRate: 0'u32)
   var attrs = [
     VkVertexInputAttributeDescription(location: 0'u32, binding: 0'u32, format: VkFormatR32G32Sfloat, offset: 0'u32),
     VkVertexInputAttributeDescription(location: 1'u32, binding: 0'u32, format: VkFormatR32G32Sfloat, offset: 8'u32),
-    VkVertexInputAttributeDescription(location: 2'u32, binding: 0'u32, format: VkFormatR32G32B32A32Sfloat, offset: 16'u32)
+    VkVertexInputAttributeDescription(location: 2'u32, binding: 0'u32, format: VkFormatR32G32B32A32Sfloat, offset: 16'u32),
+    VkVertexInputAttributeDescription(location: 3'u32, binding: 0'u32, format: VkFormatR32Sfloat, offset: 32'u32)
   ]
   var vInput = VkPipelineVertexInputStateCreateInfo(
     sType: VkStructureTypePipelineVertexInputCreate,
     vertexBindingDescriptionCount: 1'u32, pVertexBindingDescriptions: addr bindDesc,
-    vertexAttributeDescriptionCount: 3'u32, pVertexAttributeDescriptions: addr attrs[0]
+    vertexAttributeDescriptionCount: 4'u32, pVertexAttributeDescriptions: addr attrs[0]
   )
   var asmInfo = VkPipelineInputAssemblyStateCreateInfo(
     sType: VkStructureTypePipelineInputAsmCreate, topology: 3'i32 # TRIANGLE_LIST
@@ -84,13 +86,22 @@ proc buildPipe(ctx: VulkanDeviceContext; pp: VkPipeProcs; rp, layout, vertMod, f
     sType: VkStructureTypePipelineDynamicCreate,
     dynamicStateCount: 2'u32, pDynamicStates: addr dynStates[0]
   )
+  ## Depth is enabled only for the 3D stream: 2D keeps painter order intact
+  ## (no depth writes), and overlays drawn after 3D always stay on top.
+  var ds = VkPipelineDepthStencilStateCreateInfo(
+    sType: VkStructureTypePipelineDepthStencilCreate,
+    depthTestEnable: (if depth: 1'u32 else: 0'u32),
+    depthWriteEnable: (if depth: 1'u32 else: 0'u32),
+    depthCompareOp: 3'i32, # LESS_OR_EQUAL
+    minDepthBounds: 0.0'f32, maxDepthBounds: 1.0'f32
+  )
   var gpInfo = VkGraphicsPipelineCreateInfo(
     sType: VkStructureTypeGraphicsPipelineCreate,
     stageCount: 2'u32, pStages: addr stages[0],
     pVertexInputState: addr vInput, pInputAssemblyState: addr asmInfo,
     pViewportState: addr vpState, pRasterizationState: addr raster,
-    pMultisampleState: addr msaa, pColorBlendState: addr blend,
-    pDynamicState: addr dyn, layout: layout, renderPass: rp
+    pMultisampleState: addr msaa, pDepthStencilState: addr ds,
+    pColorBlendState: addr blend, pDynamicState: addr dyn, layout: layout, renderPass: rp
   )
   discard pp.createGraphicsPipes(ctx.dev, 0'u64, 1'u32, addr gpInfo, nil, addr result)
 
@@ -103,6 +114,12 @@ proc destroyPipelines(pipes: VulkanPipelines; ctx: VulkanDeviceContext) =
     if pipes.texPipes[mode] != 0'u64:
       pipes.pp.destroyPipe(dev, pipes.texPipes[mode], nil)
       pipes.texPipes[mode] = 0'u64
+    if pipes.solidDepthPipes[mode] != 0'u64:
+      pipes.pp.destroyPipe(dev, pipes.solidDepthPipes[mode], nil)
+      pipes.solidDepthPipes[mode] = 0'u64
+    if pipes.texDepthPipes[mode] != 0'u64:
+      pipes.pp.destroyPipe(dev, pipes.texDepthPipes[mode], nil)
+      pipes.texDepthPipes[mode] = 0'u64
 
 proc createAllPipes(pipes: VulkanPipelines; ctx: VulkanDeviceContext;
                     rp: VkHandle): bool =
@@ -111,15 +128,24 @@ proc createAllPipes(pipes: VulkanPipelines; ctx: VulkanDeviceContext;
                                        pipes.vertMod, pipes.solidFragMod, int32(mode))
     pipes.texPipes[mode] = buildPipe(ctx, pipes.pp, rp, pipes.pipeLayout,
                                      pipes.vertMod, pipes.texFragMod, int32(mode))
-    if pipes.solidPipes[mode] == 0'u64 or pipes.texPipes[mode] == 0'u64:
+    pipes.solidDepthPipes[mode] = buildPipe(ctx, pipes.pp, rp, pipes.pipeLayout,
+                                           pipes.vertMod, pipes.solidFragMod, int32(mode), depth = true)
+    pipes.texDepthPipes[mode] = buildPipe(ctx, pipes.pp, rp, pipes.pipeLayout,
+                                         pipes.vertMod, pipes.texFragMod, int32(mode), depth = true)
+    if pipes.solidPipes[mode] == 0'u64 or pipes.texPipes[mode] == 0'u64 or
+       pipes.solidDepthPipes[mode] == 0'u64 or pipes.texDepthPipes[mode] == 0'u64:
       destroyPipelines(pipes, ctx)
       return false
   result = true
 
-proc pipelineFor*(pipes: VulkanPipelines; textured: bool; blend: int32): VkHandle =
+proc pipelineFor*(pipes: VulkanPipelines; textured: bool; blend: int32;
+                  depth = false): VkHandle =
   if pipes == nil: return 0'u64
   let mode = clamp(int(blend), 0, 2)
-  if textured: pipes.texPipes[mode] else: pipes.solidPipes[mode]
+  if depth:
+    if textured: pipes.texDepthPipes[mode] else: pipes.solidDepthPipes[mode]
+  else:
+    if textured: pipes.texPipes[mode] else: pipes.solidPipes[mode]
 
 proc destroy*(pipes: VulkanPipelines; ctx: VulkanDeviceContext; pp: VkPipeProcs) =
   if pipes == nil or ctx == nil or ctx.dev == nil or pp == nil: return
@@ -144,7 +170,8 @@ proc retargetRenderPass*(pipes: VulkanPipelines; ctx: VulkanDeviceContext;
   var allOk = pipes.renderPass == renderPass
   if allOk:
     for mode in 0 .. 2:
-      if pipes.solidPipes[mode] == 0'u64 or pipes.texPipes[mode] == 0'u64:
+      if pipes.solidPipes[mode] == 0'u64 or pipes.texPipes[mode] == 0'u64 or
+         pipes.solidDepthPipes[mode] == 0'u64 or pipes.texDepthPipes[mode] == 0'u64:
         allOk = false
         break
   if allOk: return true

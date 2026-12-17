@@ -62,6 +62,9 @@ type
     kaSelectAll
     kaUndo
     kaRedo
+    kaInsert      ## Insert / KP_Insert (appended: prior ordinals stay stable)
+    kaPageUp      ## Page_Up / KP_Prior
+    kaPageDown    ## Page_Down / KP_Next
 
   TextInputEvent* = object
     textInput*: string    ## committed UTF-8 text typed this frame ("" if none)
@@ -71,6 +74,8 @@ type
     keyAction*: KeyAction
     shiftDown*: bool
     ctrlDown*: bool       ## Ctrl on Linux/Windows, Cmd on macOS
+    altDown*: bool        ## Alt on Linux/Windows, Option on macOS
+    superDown*: bool      ## Super/Windows key on Linux/Windows, Cmd on macOS
 
   UiInputState* = object
     # ---- Per-frame pointer input (written by the platform backend) ----

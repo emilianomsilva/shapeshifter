@@ -1,7 +1,7 @@
 ## Headless unit & CPU framebuffer verification for Flutter-Style Widget Layer (docs/13).
 
-import std/[tables]
-import contracts/[draw_cmd, events, geometry, nodes, style, typography_types]
+import std/[json, tables]
+import contracts/[draw_cmd, events, geometry, nodes, os_types, style, typography_types]
 import core/[draw_builder, i18n, interaction, ir_loader, scene3d, text_input,
              virtual_list, widgets_forms]
 import backends/[font_stb, render_software]
@@ -315,11 +315,45 @@ proc testWidgetI18nArgsAndRichScratch() =
   doAssert rects["r1"].h > rects["r2"].h,
     "rich text scratch must not leak wrapped content between widgets"
 
+proc testWidgetInspector() =
+  ## Inspector JSON snapshots stay deterministic and structural.
+  let t = column(id = "root", children = @[
+    button(id = "ok", text = "OK", variant = bvPrimary),
+    text(id = "lbl", text = "hi")])
+  let j = widgetToJson(t)
+  doAssert j["id"].getStr() == "root" and j["kind"].getStr() == "wkColumn"
+  doAssert j["children"].len == 2
+  doAssert j["children"][0]["id"].getStr() == "ok"
+  doAssert j["children"][0]["kind"].getStr() == "wkButton"
+  doAssert j["children"][1]["text"].getStr() == "hi"
+  doAssert widgetToJson(t, maxDepth = 0)["truncated"].getInt() == 2
+  var retained = initRetainedStore()
+  var outNodes: seq[InteractiveNode] = @[]
+  var inp = UiInputState()
+  var evs: seq[UiEvent] = @[]
+  reconcileAndLayout(column(id = "inspRoot", children = @[button(id = "ok", text = "OK")]),
+                     200.0'f32, 100.0'f32, retained, outNodes, inp, evs, makeMockTextMeasurer())
+  let nj = nodesToJson(outNodes)
+  var found = false
+  for o in nj:
+    if o["id"].getStr() == "ok":
+      found = true
+      doAssert o["rect"]["w"].getFloat() > 0.0
+      if o.hasKey("parent"): doAssert o["parent"].getStr() == "inspRoot"
+  doAssert found, "emitted button node missing from inspector output"
+  let at = A11yTree(rootTitle: "Root", focusedId: "ok", nodes: @[
+    A11yNode(id: "ok", role: arButton, name: "OK", focusable: true, focused: true)])
+  let aj = a11yToJson(at)
+  doAssert aj["rootTitle"].getStr() == "Root" and aj["focusedId"].getStr() == "ok"
+  doAssert aj["nodes"][0]["role"].getStr() == "arButton"
+  doAssert aj["nodes"][0]["focused"].getBool()
+
 proc runWidgetsTests*() =
   testConstraintsAndFlexLayout()
   testReconcilerStatePreservationAndBlurSweep()
   testI18nThemeTokensAndDualHybridBridges()
   testWidgetI18nArgsAndRichScratch()
+  testWidgetInspector()
   testHybridAppEndToEnd()
   runWidgetsTail()
   echo "test_widgets.nim passed (constraints, 3-pass flex, keyed reconciler, i18n, theme tokens, BakedView + ViewportMount, HybridApp, CPU render, Phase 16 widget forms retention, Phase 17 events/spacer)."

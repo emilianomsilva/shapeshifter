@@ -6,74 +6,9 @@ import std/dynlib
 import contracts/[events, os_types]
 import ./[wayland_egl_abi, wayland_keyrepeat]
 export wayland_egl_abi
+import ./wayland_protocol
+export wayland_protocol
 
-const
-  WlRegistryBind* = 0'u32
-  WlCompositorCreateSurface* = 0'u32
-  WlSeatGetPointer* = 0'u32
-  WlSeatGetKeyboard* = 1'u32
-  WlSurfaceFrame* = 3'u32
-  WlSurfaceCommit* = 6'u32
-  WlSurfaceSetBufferScale* = 8'u32
-  XdgWmBaseCreatePositioner* = 1'u32
-  XdgPosSetSize* = 1'u32
-  XdgPosSetAnchorRect* = 2'u32
-  XdgPosSetAnchor* = 3'u32
-  XdgPosSetGravity* = 4'u32
-  XdgPosSetConstraintAdj* = 5'u32
-  XdgPosSetOffset* = 6'u32
-  XdgPosDestroy* = 0'u32
-  XdgPopupDestroy* = 0'u32
-  XdgPopupGrab* = 1'u32
-  XdgSurfaceDestroy* = 0'u32
-  WlSurfaceDestroy* = 0'u32
-  XdgWmBaseGetXdgSurface* = 2'u32
-  XdgWmBasePong* = 3'u32
-  XdgSurfaceGetToplevel* = 1'u32
-  XdgSurfaceGetPopup* = 2'u32
-  XdgSurfaceAckConfigure* = 4'u32
-  XdgToplevelSetTitle* = 2'u32
-  XdgToplevelSetAppId* = 3'u32
-  XdgToplevelShowWindowMenu* = 4'u32
-  XdgToplevelMove* = 5'u32
-  XdgToplevelResize* = 6'u32
-  XdgToplevelSetMinSize* = 8'u32
-  XdgToplevelSetMaximized* = 9'u32
-  XdgToplevelUnsetMaximized* = 10'u32
-  XdgToplevelSetFullscreen* = 11'u32
-  XdgToplevelUnsetFullscreen* = 12'u32
-  XdgToplevelSetMinimized* = 13'u32
-  WlSeatCapPointer* = 1'u32
-  WlSeatCapKeyboard* = 2'u32
-  WlDataDeviceManagerCreateDataSource* = 0'u32
-  WlDataDeviceManagerGetDataDevice* = 1'u32
-  WlDataDeviceStartDrag* = 0'u32
-  WlDataDeviceSetSelection* = 1'u32
-  WlDataSourceOffer* = 0'u32
-  WlDataOfferAccept* = 0'u32
-  WlDataOfferReceive* = 1'u32
-  WlDataOfferFinish* = 3'u32
-  WlDataOfferSetActions* = 4'u32
-  WpCursorShapeManagerGetPointer* = 1'u32
-  WpCursorShapeDeviceSetShape* = 1'u32
-  WpCursorShapeDefault* = 1'u32
-  WpCursorShapeText* = 9'u32
-  WpCursorShapePointer* = 4'u32
-  WpCursorShapeWait* = 6'u32 ## wp_cursor_shape_v1 (system cursor-shape-v1-enum.h)
-  WpCursorShapeCrosshair* = 8'u32
-  WpCursorShapeMove* = 13'u32
-  WpCursorShapeNotAllowed* = 15'u32
-  WpCursorShapeGrab* = 16'u32
-  WpCursorShapeGrabbing* = 17'u32
-  WpCursorShapeEwResize* = 26'u32
-  WpCursorShapeNsResize* = 27'u32
-  WpFractionalScaleManagerGetScale* = 1'u32 ## wp_fractional_scale_manager_v1.get_fractional_scale
-  WpViewporterGetViewport* = 1'u32 ## wp_viewporter.get_viewport
-  WpViewportSetDestination* = 2'u32 ## wp_viewport.set_destination
-  ZxdgDecorationManagerGetDecoration* = 1'u32 ## zxdg_decoration_manager_v1.get_toplevel_decoration
-  ZxdgDecorationSetMode* = 1'u32 ## zxdg_toplevel_decoration_v1.set_mode (1=client, 2=server)
-  WpCursorShapeNeswResize* = 28'u32
-  WpCursorShapeNwseResize* = 29'u32
 type
   WlInterfacePtr* = ptr WlInterfaceObj
   WlMessageObj* {.bycopy.} = object
@@ -121,7 +56,13 @@ type
     name*: proc (data, seat: pointer; n: cstring) {.cdecl.}
 
   WlPointerListener* {.bycopy.} = object
+    ## wl_pointer v8 event order; v9 appends axis_relative_direction.
     enter*, leave*, motion*, button*, axis*, frame*, axisSource*, axisStop*, axisDiscrete*: pointer
+    axisValue120*, axisRelativeDirection*: pointer
+
+  WlTouchListener* {.bycopy.} = object
+    ## wl_touch v1 event order: down, up, motion, frame, cancel, shape, orientation.
+    down*, up*, motion*, frame*, cancel*, shape*, orientation*: pointer
 
   WlKeyboardListener* {.bycopy.} = object
     keymap*: proc (data, k: pointer; format: uint32; fd: cint; sz: uint32) {.cdecl.}
@@ -187,6 +128,7 @@ type
   WlCoreLibs* = ref object
     hWl*: LibHandle
     ifaceRegistry*, ifaceCompositor*, ifaceSurface*, ifaceSeat*, ifacePointer*, ifaceKeyboard*: WlInterfacePtr
+    ifaceTouch*: WlInterfacePtr
     ifaceOutput*, ifaceCallback*: WlInterfacePtr
     ifaceDataDeviceManager*, ifaceDataDevice*, ifaceDataOffer*, ifaceDataSource*: WlInterfacePtr
     wlConnect*: WlDisplayConnectProc
@@ -257,7 +199,7 @@ type
 
   WaylandPlatform* = ref object
     libs*: WaylandLibs
-    dpy*, reg*, compositor*, wmBase*, seat*, pointerObj*, kbdObj*: pointer
+    dpy*, reg*, compositor*, wmBase*, seat*, pointerObj*, kbdObj*, touchObj*: pointer
     wlSurf*, xdgSurf*, xdgTop*, eglWin*: pointer
     eglDpy*, eglSurf*, eglCtx*, eglCfg*: pointer
     xkbCtx*, xkbKeymap*, xkbState*: pointer
@@ -267,13 +209,19 @@ type
     topL*: XdgToplevelListener
     seatL*: WlSeatListener
     ptrL*: WlPointerListener
+    touchL*: WlTouchListener
     kbdL*: WlKeyboardListener
     winW*, winH*: int32
     dpiScale*: float32
     configured*, closed*, f12Pressed*: bool
     lastX*, lastY*, pendWheelY*, pendWheelX*: float32
-    mouseDown*, pendPress*, pendRelease*, redrawn*, ctrlHeld*, shiftHeld*: bool
+    axisRawY*, axisRawX*, axis120Y*, axis120X*: float32
+    has120Y*, has120X*: bool
+    mouseDown*, pendPress*, pendRelease*, redrawn*, ctrlHeld*, shiftHeld*, altHeld*, superHeld*: bool
     pendRightPress*, pendMiddlePress*: bool
+    touchActive*: array[10, bool]
+    touchX*, touchY*: array[10, float32]
+    touchPressPending*, touchReleasePending*, touchCancelPending*: bool
     keyQueue*: seq[TextInputEvent]
     keyHead*: int
     clipText*: string

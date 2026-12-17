@@ -140,9 +140,9 @@ proc testErrors() =
   doAssert ss_resize(NegInf, 10.0'f32) == SsErrBadArg and ss_pointer(NaN, 0.0'f32, 0'i32) == SsErrBadArg
   doAssert ss_pointer(0.0'f32, Inf, 0'i32) == SsErrBadArg and ss_wheel(NaN) == SsErrBadArg and ss_wheel(Inf) == SsErrBadArg and ss_wheel(NegInf) == SsErrBadArg
   doAssert ss_text(nil, 1'i32) == SsErrBadArg and ss_text(nil, 0'i32) == SsErrBadArg and ss_text(ptrOf(one), -1'i32) == SsErrBadArg
-  doAssert ss_key(-1'i32, 0'i32, 0'i32) == SsErrBadArg and ss_key(18'i32, 0'i32, 0'i32) == SsErrBadArg
+  doAssert ss_key(-1'i32, 0'i32, 0'i32) == SsErrBadArg and ss_key(21'i32, 0'i32, 0'i32) == SsErrBadArg
   doAssert ss_key(low(int32), 0'i32, 0'i32) == SsErrBadArg and ss_key(high(int32), 0'i32, 0'i32) == SsErrBadArg
-  doAssert ss_key(0'i32, 0'i32, 0'i32) == 0'i32 and ss_key(17'i32, 0'i32, 0'i32) == 0'i32
+  doAssert ss_key(0'i32, 0'i32, 0'i32) == 0'i32 and ss_key(20'i32, 0'i32, 0'i32) == 0'i32
   doAssert ss_set_rows(nil, 0'i32, nil, 0'i32) == SsErrNoScreen
   doAssert ss_load_locale(nil, 0'i32) == SsErrBadArg and ss_load_locale(ptrOf(one), -1'i32) == SsErrBadArg
   var badLoc = "{}"

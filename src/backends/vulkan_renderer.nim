@@ -50,18 +50,18 @@ proc popClip(vr: VulkanRenderer) =
   vr.curScissor = vr.rectToScissor(vr.curClip.rect)
 
 proc appendTri(vr: VulkanRenderer; tri: VkTri; textured: bool; descSet: VkHandle) =
-  let firstV = uint32(vr.verts.len div 8)
+  let firstV = uint32(vr.verts.len div 9)
   for v in tri:
     var a = v.col[3]
     if vr.layerAlpha < 0.999'f32: a *= vr.layerAlpha
-    vr.verts.add([v.x, v.y, v.u, v.v, v.col[0], v.col[1], v.col[2], a])
+    vr.verts.add([v.x, v.y, v.u, v.v, v.col[0], v.col[1], v.col[2], a, v.z])
   if vr.batches.len > 0 and vr.batches[^1].textured == textured and
      vr.batches[^1].descSet == descSet and vr.batches[^1].scissor == vr.curScissor and
-     vr.batches[^1].blend == vr.curBlend:
+     vr.batches[^1].blend == vr.curBlend and vr.batches[^1].depth == vr.in3d:
     vr.batches[^1].vertCount += 3'u32
   else:
     vr.batches.add(VkBatch(textured: textured, descSet: descSet, firstVert: firstV,
-      vertCount: 3'u32, scissor: vr.curScissor, blend: vr.curBlend))
+      vertCount: 3'u32, scissor: vr.curScissor, blend: vr.curBlend, depth: vr.in3d))
 
 proc addVkTri*(vr: VulkanRenderer; tri: VkTri; textured: bool; descSet: VkHandle) =
   if vr == nil: return
@@ -72,11 +72,12 @@ proc addVkTri*(vr: VulkanRenderer; tri: VkTri; textured: bool; descSet: VkHandle
     vr.appendTri(tri, textured, descSet)
 
 proc addTri*(vr: VulkanRenderer; x0, y0, u0, v0, x1, y1, u1, v1, x2, y2, u2, v2: float32;
-             col: array[4, float32]; textured: bool; descSet: VkHandle) =
+             col: array[4, float32]; textured: bool; descSet: VkHandle;
+             z = 0.0'f32) =
   let tri: VkTri = [
-    VkVertex(x: x0, y: y0, u: u0, v: v0, col: col),
-    VkVertex(x: x1, y: y1, u: u1, v: v1, col: col),
-    VkVertex(x: x2, y: y2, u: u2, v: v2, col: col)]
+    VkVertex(x: x0, y: y0, u: u0, v: v0, col: col, z: z),
+    VkVertex(x: x1, y: y1, u: u1, v: v1, col: col, z: z),
+    VkVertex(x: x2, y: y2, u: u2, v: v2, col: col, z: z)]
   vr.addVkTri(tri, textured, descSet)
 
 proc addQuad(vr: VulkanRenderer; x, y, w, h, u0, v0, u1, v1: float32;
@@ -191,6 +192,7 @@ proc renderFrame*(vr: VulkanRenderer; sw: VulkanSwapchain; logicalW, logicalH, d
   vr.layerAlpha = 1.0'f32; vr.alphaStack.setLen(0)
   vr.verts.setLen(0); vr.batches.setLen(0)
   vr.curBlend = 0
+  vr.in3d = false
   vr.resetClip()
   for cmd in cmds:
     vr.curBlend = 0
@@ -244,7 +246,9 @@ proc renderFrame*(vr: VulkanRenderer; sw: VulkanSwapchain; logicalW, logicalH, d
         vr.layerAlpha = vr.alphaStack.pop()
   vr.curBlend = 0
   vr.resetClip()
+  vr.in3d = true ## 3D stream: depth-tested pipeline (2D keeps painter order)
   if preDrawCb != nil: preDrawCb(vr)
+  vr.in3d = false
 
   let hasAtlasUpload = vr.atlasTex != nil and vr.atlasUpload.dirtyRects.len > 0
   if hasAtlasUpload:
@@ -300,7 +304,7 @@ proc renderFrame*(vr: VulkanRenderer; sw: VulkanSwapchain; logicalW, logicalH, d
       var bSc = b.scissor
       vr.pp.cmdSetScissor(cmd, 0'u32, 1'u32, addr bSc)
       let useTex = b.textured and b.descSet != 0'u64
-      let pipe = vr.pipes.pipelineFor(useTex, b.blend)
+      let pipe = vr.pipes.pipelineFor(useTex, b.blend, b.depth)
       if pipe == 0'u64: continue
       vr.pp.cmdBindPipe(cmd, VkPipelineBindPointGraphics, pipe)
       if useTex:

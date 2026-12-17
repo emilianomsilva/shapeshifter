@@ -104,9 +104,12 @@ when defined(windows):
       if vk == 0x7B'u32: wpRef.f12Pressed = true; wpRef.redrawn = true; return 0 # VK_F12
       let ctrl = (winGetKeyState(0x11) and 0x8000'i16) != 0'i16
       let shift = (winGetKeyState(0x10) and 0x8000'i16) != 0'i16
+      let alt = (winGetKeyState(0x12) and 0x8000'i16) != 0'i16
+      let sup = ((winGetKeyState(0x5B) or winGetKeyState(0x5C)) and 0x8000'i16) != 0'i16
       let act = mapWinVkToKeyAction(vk, ctrl, shift)
       if act != kaNone:
-        wpRef.keyQueue.add(TextInputEvent(keyAction: act, shiftDown: shift, ctrlDown: ctrl))
+        wpRef.keyQueue.add(TextInputEvent(keyAction: act, shiftDown: shift, ctrlDown: ctrl,
+                                          altDown: alt, superDown: sup))
         wpRef.redrawn = true
       return 0
     of WmChar:

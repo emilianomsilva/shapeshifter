@@ -14,7 +14,10 @@ export flex_leaf_sizing.resolveWidgetLabel, flex_leaf_sizing.resolveWidgetPlaceh
        flex_leaf_sizing.currentDocDirection, flex_leaf_sizing.docContentHeight
 
 type
-  LaidOutNode* = object
+  LaidOutNode* = ref object
+    ## Layout result tree. A ref (not a value object): copies of a laid-out
+    ## subtree used to duplicate every embedded Widget and child node, which
+    ## dominated reconcile time (gprof: =copy/=destroy/setLen of this type).
     autoId*: string
     widget*: Widget
     rect*: Rect

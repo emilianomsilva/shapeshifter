@@ -99,7 +99,7 @@ task wasm_spike, "Phase B (ADR-010): build the toolchain spike to wasm32-wasi an
   exec "node tools/wasm/spike/test_spike.js build/wasm/ss_spike.wasm"
 
 task wasm_build, "Phase C (ADR-010): build the embeddable engine module to build/wasm/shapeshifter.wasm":
-  exec "nim c -r tools/wasm/wasm_build.nim -- module=tools/wasm/shapeshifter_wasm.nim out=build/wasm/shapeshifter.wasm exports=malloc,free,ss_abi_version,ss_load_ir,ss_reset,ss_resize,ss_pointer,ss_wheel,ss_text,ss_key,ss_set_rows,ss_frame,ss_drawcmd_count,ss_drawcmd_at,ss_drawcmd_text,ss_drawcmd_path,ss_drawcmd_grad,ss_asset_count,ss_asset_id,ss_asset_mime,ss_asset_b64,ss_event_count,ss_event_at,ss_event_target,ss_event_payload,ss_clipboard_set,ss_clipboard_get,ss_load_locale,ss_set_locale,ss_a11y_count,ss_a11y_at,ss_a11y_id,ss_a11y_parent,ss_a11y_name,ss_a11y_value,ss_a11y_hint nimcache=build/wasm-nimcache"
+  exec "nim c -r tools/wasm/wasm_build.nim -- module=tools/wasm/shapeshifter_wasm.nim out=build/wasm/shapeshifter.wasm exports=malloc,free,ss_abi_version,ss_load_ir,ss_reset,ss_resize,ss_pointer,ss_wheel,ss_text,ss_key,ss_set_rows,ss_set_widget_mode,ss_frame,ss_drawcmd_count,ss_drawcmd_at,ss_drawcmd_text,ss_drawcmd_path,ss_drawcmd_grad,ss_asset_count,ss_asset_id,ss_asset_mime,ss_asset_b64,ss_event_count,ss_event_at,ss_event_target,ss_event_payload,ss_clipboard_set,ss_clipboard_get,ss_load_locale,ss_set_locale,ss_a11y_count,ss_a11y_at,ss_a11y_id,ss_a11y_parent,ss_a11y_name,ss_a11y_value,ss_a11y_hint nimcache=build/wasm-nimcache"
 
 task wasm_test, "Phase C (ADR-010): wasm build + Node determinism harness against tools/wasm/hash_pins.txt (native ABI test runs in gate)":
   exec "nimble wasm_build"

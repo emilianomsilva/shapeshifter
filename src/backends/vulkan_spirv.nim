@@ -90,21 +90,23 @@ proc finish(b: var SpvBuilder): seq[uint32] =
   result = b.words
 
 proc build2DVertSpirv*(): seq[uint32] =
-  ## Vertex shader: inputs (loc 0 vec2 pos, loc 1 vec2 uv, loc 2 vec4 col),
-  ## push constant vec2 viewportSize, outputs (gl_Position, loc 0 vUv, loc 1 vCol).
+  ## Vertex shader: inputs (loc 0 vec2 pos, loc 1 vec2 uv, loc 2 vec4 col,
+  ## loc 3 float depth), push constant vec2 viewportSize,
+  ## outputs (gl_Position, loc 0 vUv, loc 1 vCol).
   var b = initSpv()
   let fnMain = b.allocId()
-  let inPos = b.allocId(); let inUv = b.allocId(); let inCol = b.allocId()
+  let inPos = b.allocId(); let inUv = b.allocId(); let inCol = b.allocId(); let inZ = b.allocId()
   let outGlPos = b.allocId(); let outUv = b.allocId(); let outCol = b.allocId()
   let pcVar = b.allocId()
 
   b.emit(SpvOpCapability, [SpvCapShader])
   b.emit(SpvOpMemoryModel, [SpvAddrLogical, SpvMemGlsl450])
-  b.emitStr(SpvOpEntryPoint, [SpvExecVert, fnMain], "main", [inPos, inUv, inCol, outGlPos, outUv, outCol, pcVar])
+  b.emitStr(SpvOpEntryPoint, [SpvExecVert, fnMain], "main", [inPos, inUv, inCol, inZ, outGlPos, outUv, outCol, pcVar])
 
   b.emit(SpvOpDecorate, [inPos, SpvDecLocation, 0'u32])
   b.emit(SpvOpDecorate, [inUv, SpvDecLocation, 1'u32])
   b.emit(SpvOpDecorate, [inCol, SpvDecLocation, 2'u32])
+  b.emit(SpvOpDecorate, [inZ, SpvDecLocation, 3'u32])
   b.emit(SpvOpDecorate, [outUv, SpvDecLocation, 0'u32])
   b.emit(SpvOpDecorate, [outCol, SpvDecLocation, 1'u32])
   b.emit(SpvOpDecorate, [outGlPos, SpvDecBuiltIn, SpvBuiltInPosition])
@@ -112,7 +114,7 @@ proc build2DVertSpirv*(): seq[uint32] =
   let tVoid = b.allocId(); let tF32 = b.allocId(); let tVec2 = b.allocId(); let tVec4 = b.allocId()
   let tPcStruct = b.allocId()
   let tFn = b.allocId()
-  let pInVec2 = b.allocId(); let pInVec4 = b.allocId()
+  let pInVec2 = b.allocId(); let pInVec4 = b.allocId(); let pInF32 = b.allocId()
   let pOutVec2 = b.allocId(); let pOutVec4 = b.allocId()
   let pPcStruct = b.allocId(); let pPcVec2 = b.allocId()
 
@@ -127,6 +129,7 @@ proc build2DVertSpirv*(): seq[uint32] =
   b.emit(SpvOpTypeFunction, [tFn, tVoid])
   b.emit(SpvOpTypePointer, [pInVec2, SpvStoreInput, tVec2])
   b.emit(SpvOpTypePointer, [pInVec4, SpvStoreInput, tVec4])
+  b.emit(SpvOpTypePointer, [pInF32, SpvStoreInput, tF32])
   b.emit(SpvOpTypePointer, [pOutVec2, SpvStoreOutput, tVec2])
   b.emit(SpvOpTypePointer, [pOutVec4, SpvStoreOutput, tVec4])
   b.emit(SpvOpTypePointer, [pPcStruct, SpvStorePushConstant, tPcStruct])
@@ -146,13 +149,14 @@ proc build2DVertSpirv*(): seq[uint32] =
   b.emit(SpvOpVariable, [pInVec2, inPos, SpvStoreInput])
   b.emit(SpvOpVariable, [pInVec2, inUv, SpvStoreInput])
   b.emit(SpvOpVariable, [pInVec4, inCol, SpvStoreInput])
+  b.emit(SpvOpVariable, [pInF32, inZ, SpvStoreInput])
   b.emit(SpvOpVariable, [pOutVec4, outGlPos, SpvStoreOutput])
   b.emit(SpvOpVariable, [pOutVec2, outUv, SpvStoreOutput])
   b.emit(SpvOpVariable, [pOutVec4, outCol, SpvStoreOutput])
   b.emit(SpvOpVariable, [pPcStruct, pcVar, SpvStorePushConstant])
 
   let lbl = b.allocId()
-  let vPos = b.allocId(); let vUv = b.allocId(); let vCol = b.allocId()
+  let vPos = b.allocId(); let vUv = b.allocId(); let vCol = b.allocId(); let vZ = b.allocId()
   let pVp = b.allocId(); let vVp = b.allocId()
   let vNorm = b.allocId(); let vScaled = b.allocId(); let vNdc = b.allocId()
   let ndcX = b.allocId(); let ndcY = b.allocId(); let vFinal = b.allocId()
@@ -162,6 +166,7 @@ proc build2DVertSpirv*(): seq[uint32] =
   b.emit(SpvOpLoad, [tVec2, vPos, inPos])
   b.emit(SpvOpLoad, [tVec2, vUv, inUv])
   b.emit(SpvOpLoad, [tVec4, vCol, inCol])
+  b.emit(SpvOpLoad, [tF32, vZ, inZ])
   b.emit(SpvOpStore, [outUv, vUv])
   b.emit(SpvOpStore, [outCol, vCol])
   b.emit(SpvOpAccessChain, [pPcVec2, pVp, pcVar, cZeroI])
@@ -171,7 +176,7 @@ proc build2DVertSpirv*(): seq[uint32] =
   b.emit(SpvOpFSub, [tVec2, vNdc, vScaled, cOne2])
   b.emit(SpvOpCompositeExtract, [tF32, ndcX, vNdc, 0'u32])
   b.emit(SpvOpCompositeExtract, [tF32, ndcY, vNdc, 1'u32])
-  b.emit(SpvOpCompositeConstruct, [tVec4, vFinal, ndcX, ndcY, cZeroF, cOneF])
+  b.emit(SpvOpCompositeConstruct, [tVec4, vFinal, ndcX, ndcY, vZ, cOneF])
   b.emit(SpvOpStore, [outGlPos, vFinal])
   b.emit(SpvOpReturn, [])
   b.emit(SpvOpFunctionEnd, [])

@@ -69,19 +69,95 @@ proc onPtrButton*(data, pr: pointer; ser, tm, btn, st: uint32) {.cdecl.} =
   elif btn == 0x112'u32 and st == 1'u32: ## BTN_MIDDLE
     wp.pendMiddlePress = true; wp.redrawn = true
 
+proc wheelDelta*(raw: float32; value120: float32; has120: bool): float32 =
+  ## One wl_pointer axis group -> wheel notches (+1 per notch). The v8
+  ## high-resolution value120 wins over the continuous axis value when both
+  ## are delivered for the same axis in a frame.
+  if has120: value120 / 120.0'f32 else: raw / 256.0'f32 / 10.0'f32
+
 proc onPtrAxis*(data, pr: pointer; tm, axis: uint32; val: int32) {.cdecl.} =
   discard pr; discard tm
-  if axis == 0'u32:
-    let wp = cast[WaylandPlatform](data)
-    wp.pendWheelY -= (float32(val) / 256.0'f32) / 10.0'f32; wp.redrawn = true
-  elif axis == 1'u32: ## WL_POINTER_AXIS_HORIZONTAL_SCROLL
-    let wp = cast[WaylandPlatform](data)
-    wp.pendWheelX -= (float32(val) / 256.0'f32) / 10.0'f32; wp.redrawn = true
+  let wp = cast[WaylandPlatform](data)
+  if axis == 0'u32: wp.axisRawY += float32(val)
+  elif axis == 1'u32: wp.axisRawX += float32(val)
 
-proc onPtrFrame*(data, pr: pointer) {.cdecl.} = (discard data; discard pr)
+proc onPtrAxisValue120*(data, pr: pointer; axis: uint32; val: int32) {.cdecl.} =
+  ## wl_pointer v8 high-resolution scroll (touchpads, free-spinning wheels).
+  discard pr
+  let wp = cast[WaylandPlatform](data)
+  if axis == 0'u32: wp.axis120Y += float32(val); wp.has120Y = true
+  elif axis == 1'u32: wp.axis120X += float32(val); wp.has120X = true
+
+proc onPtrFrame*(data, pr: pointer) {.cdecl.} =
+  ## Commits one axis group: continuous and value120 deltas never double-apply.
+  discard pr
+  let wp = cast[WaylandPlatform](data)
+  if wp == nil: return
+  wp.pendWheelY -= wheelDelta(wp.axisRawY, wp.axis120Y, wp.has120Y)
+  wp.pendWheelX -= wheelDelta(wp.axisRawX, wp.axis120X, wp.has120X)
+  wp.axisRawY = 0.0'f32; wp.axisRawX = 0.0'f32
+  wp.axis120Y = 0.0'f32; wp.axis120X = 0.0'f32
+  wp.has120Y = false; wp.has120X = false
+  wp.redrawn = true
 proc onPtrAxisSrc*(data, pr: pointer; src: uint32) {.cdecl.} = (discard data; discard pr; discard src)
 proc onPtrAxisStop*(data, pr: pointer; tm, ax: uint32) {.cdecl.} = (discard data; discard pr; discard tm; discard ax)
 proc onPtrAxisDisc*(data, pr: pointer; ax: uint32; d: int32) {.cdecl.} = (discard data; discard pr; discard ax; discard d)
+
+const MaxTouchSlots* = 10
+
+proc touchPointerState*(active: openArray[bool]): tuple[primary, second: int; count: int32] =
+  ## Lowest active touch slot is the primary pointer; the next active slot
+  ## feeds pinch/multi-pointer state. Pure mapping helper (unit-tested).
+  result = (primary: -1, second: -1, count: 0'i32)
+  for i in 0 ..< min(active.len, MaxTouchSlots):
+    if not active[i]: continue
+    if result.primary < 0: result.primary = i
+    else: result.second = i; break
+  result.count = if result.primary < 0: 0'i32 elif result.second < 0: 1'i32 else: 2'i32
+
+proc onTouchDown*(data, t: pointer; serial, tm: uint32; surf: pointer; id: int32;
+                  fx, fy: int32) {.cdecl.} =
+  discard t; discard serial; discard tm; discard surf
+  let wp = cast[WaylandPlatform](data)
+  if wp == nil or id < 0'i32 or id >= int32(MaxTouchSlots): return
+  let wasEmpty = touchPointerState(wp.touchActive).count == 0'i32
+  wp.touchActive[int(id)] = true
+  wp.touchX[int(id)] = float32(fx) / 256.0'f32
+  wp.touchY[int(id)] = float32(fy) / 256.0'f32
+  if wasEmpty: wp.touchPressPending = true
+  wp.redrawn = true
+
+proc onTouchUp*(data, t: pointer; serial, tm: uint32; id: int32) {.cdecl.} =
+  discard t; discard serial; discard tm
+  let wp = cast[WaylandPlatform](data)
+  if wp == nil or id < 0'i32 or id >= int32(MaxTouchSlots): return
+  wp.touchActive[int(id)] = false
+  if touchPointerState(wp.touchActive).count == 0'i32: wp.touchReleasePending = true
+  wp.redrawn = true
+
+proc onTouchMotion*(data, t: pointer; tm: uint32; id: int32; fx, fy: int32) {.cdecl.} =
+  discard t; discard tm
+  let wp = cast[WaylandPlatform](data)
+  if wp == nil or id < 0'i32 or id >= int32(MaxTouchSlots) or not wp.touchActive[int(id)]: return
+  wp.touchX[int(id)] = float32(fx) / 256.0'f32
+  wp.touchY[int(id)] = float32(fy) / 256.0'f32
+  wp.redrawn = true
+
+proc onTouchFrame*(data, t: pointer) {.cdecl.} = (discard data; discard t)
+
+proc onTouchCancel*(data, t: pointer) {.cdecl.} =
+  discard t
+  let wp = cast[WaylandPlatform](data)
+  if wp == nil: return
+  for i in 0 ..< MaxTouchSlots: wp.touchActive[i] = false
+  wp.touchCancelPending = true
+  wp.redrawn = true
+
+proc onTouchShape*(data, t: pointer; id: int32; major, minor: int32) {.cdecl.} =
+  discard data; discard t; discard id; discard major; discard minor
+
+proc onTouchOrientation*(data, t: pointer; id, degrees: int32) {.cdecl.} =
+  discard data; discard t; discard id; discard degrees
 
 proc onKbdKeymap*(data, k: pointer; fmt: uint32; fd: cint; sz: uint32) {.cdecl.} =
   discard k
@@ -111,11 +187,14 @@ proc onKbdLeave*(data, k: pointer; s: uint32; surf: pointer) {.cdecl.} =
     stopAnyRepeat(wp.keyRepeat)
     wp.shiftHeld = false
     wp.ctrlHeld = false
+    wp.altHeld = false
+    wp.superHeld = false
 
 proc waylandSymAction*(sym: uint32; ctrlHeld, shiftHeld: bool): KeyAction =
   ## Pure xkb keysym -> KeyAction mapping shared by key press, repeat and
   ## tests. Keypad and ISO variants map exactly like the X11 backend
-  ## (KP_Enter, KP_Home/End/Left/Right/Up/Down/Delete, ISO_Left_Tab).
+  ## (KP_Enter, KP_Home/End/Left/Right/Up/Down/Prior/Next/Insert/Delete,
+  ## ISO_Left_Tab).
   if ctrlHeld and sym <= 0xFF'u32:
     result = shortcutAction(char(sym), shiftHeld)
     if result != kaNone: return
@@ -132,6 +211,9 @@ proc waylandSymAction*(sym: uint32; ctrlHeld, shiftHeld: bool): KeyAction =
     of 0xFF0D'u32, 0xFF8D'u32: kaEnter                # Return, KP_Enter
     of 0xFF09'u32, 0xFE20'u32: kaTab                  # Tab, ISO_Left_Tab
     of 0xFF1B'u32: kaEscape
+    of 0xFF63'u32, 0xFF9E'u32: kaInsert                # Insert, KP_Insert
+    of 0xFF55'u32, 0xFF9A'u32: kaPageUp                # Prior, KP_Prior
+    of 0xFF56'u32, 0xFF9B'u32: kaPageDown              # Next, KP_Next
     else: kaNone
 
 proc isModifierSym*(sym: uint32): bool =
@@ -143,7 +225,8 @@ proc isModifierSym*(sym: uint32): bool =
 proc buildWaylandKeyEvent*(wp: WaylandPlatform; key: uint32; ev: var TextInputEvent): bool =
   ## Maps an xkb keycode to a TextInputEvent; false when consumed (F12 toggle
   ## or a modifier-only key).
-  ev = TextInputEvent(shiftDown: wp.shiftHeld, ctrlDown: wp.ctrlHeld)
+  ev = TextInputEvent(shiftDown: wp.shiftHeld, ctrlDown: wp.ctrlHeld,
+                      altDown: wp.altHeld, superDown: wp.superHeld)
   if wp.xkbState == nil: return true
   let sym = wp.libs.xkb.xkbKeySym(wp.xkbState, key + 8'u32)
   if sym == 0xFFC9'u32: wp.f12Pressed = true; wp.redrawn = true; return false
@@ -161,7 +244,8 @@ proc buildWaylandKeyEvent*(wp: WaylandPlatform; key: uint32; ev: var TextInputEv
 
 proc repeatableKey(ev: TextInputEvent): bool =
   ev.textInput.len > 0 or
-    ev.keyAction in {kaBackspace, kaDelete, kaLeft, kaRight, kaUp, kaDown, kaHome, kaEnd}
+    ev.keyAction in {kaBackspace, kaDelete, kaLeft, kaRight, kaUp, kaDown,
+                     kaHome, kaEnd, kaPageUp, kaPageDown}
 
 proc onKbdKey*(data, k: pointer; ser, tm, key, st: uint32) {.cdecl.} =
   discard k; discard ser; discard tm
@@ -184,10 +268,14 @@ proc onKbdMods*(data, k: pointer; ser, dep, lat, loc, grp: uint32) {.cdecl.} =
   let wp = cast[WaylandPlatform](data)
   wp.shiftHeld = (dep and 1'u32) != 0'u32
   wp.ctrlHeld = (dep and 4'u32) != 0'u32
+  wp.altHeld = (dep and 8'u32) != 0'u32
+  wp.superHeld = (dep and 64'u32) != 0'u32
   if wp.xkbState != nil: discard wp.libs.xkb.xkbUpdateMask(wp.xkbState, dep, lat, loc, 0'u32, 0'u32, grp)
   if wp.keyRepeat.active:
     wp.repeatEvent.shiftDown = wp.shiftHeld
     wp.repeatEvent.ctrlDown = wp.ctrlHeld
+    wp.repeatEvent.altDown = wp.altHeld
+    wp.repeatEvent.superDown = wp.superHeld
 
 proc onKbdRepeat*(data, k: pointer; r, d: int32) {.cdecl.} =
   discard k
@@ -207,6 +295,10 @@ proc onSeatCaps*(data, seat: pointer; caps: uint32) {.cdecl.} =
     var args = [wlArgP(nil)]
     wp.kbdObj = wp.wlMarshal(seat, WlSeatGetKeyboard, wp.libs.wl.ifaceKeyboard, wp.libs.wl.wlProxyVersion(seat), 0'u32, addr args[0])
     if wp.kbdObj != nil: discard wp.libs.wl.wlAddListener(wp.kbdObj, addr wp.kbdL, cast[pointer](wp))
+  if (caps and WlSeatCapTouch) != 0'u32 and wp.touchObj == nil:
+    var args = [wlArgP(nil)]
+    wp.touchObj = wp.wlMarshal(seat, WlSeatGetTouch, wp.libs.wl.ifaceTouch, wp.libs.wl.wlProxyVersion(seat), 0'u32, addr args[0])
+    if wp.touchObj != nil: discard wp.libs.wl.wlAddListener(wp.touchObj, addr wp.touchL, cast[pointer](wp))
   ensureWlDataDevice(wp)
 
 proc onSeatName*(data, s: pointer; n: cstring) {.cdecl.} = (discard data; discard s; discard n)

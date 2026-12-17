@@ -113,7 +113,10 @@ typedef enum ss_key_action {
   SS_KEY_PASTE = 14,
   SS_KEY_SELECT_ALL = 15,
   SS_KEY_UNDO = 16,
-  SS_KEY_REDO = 17
+  SS_KEY_REDO = 17,
+  SS_KEY_INSERT = 18,
+  SS_KEY_PAGE_UP = 19,
+  SS_KEY_PAGE_DOWN = 20
 } ss_key_action;
 
 /* GradientKind: float slot 0 of ss_drawcmd_grad. */
@@ -366,6 +369,13 @@ int32_t ss_key(int32_t action, int32_t shift01, int32_t ctrl01);
  */
 int32_t ss_set_rows(const uint8_t *id_data, int32_t id_len,
                     const uint8_t *data, int32_t len);
+
+/*
+ * Selects the live widget reconciler (on != 0) over baked-IR drawing (0).
+ * In widget mode the loaded IR is hydrated into a Widget tree and reconciled
+ * into the same node/DrawCmd stream on every ss_frame. Always returns 0.
+ */
+int32_t ss_set_widget_mode(int32_t on);
 
 /*
  * Advance one deterministic frame by dt_ms milliseconds (non-finite values

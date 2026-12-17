@@ -376,6 +376,7 @@ proc testTerminalModel() =
   doAssert hf.scrollback.len == 2000
   doAssert hf.rowText(22'i32).startsWith("line4095 padded") and hf.rowText(23'i32) == ""
 
+
 proc runCoreUnitTests*() =
   testIrLoaderDefaultsAndErrors()
   testUtf8WordBoundariesAndMouseDrag()

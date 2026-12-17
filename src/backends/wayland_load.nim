@@ -41,6 +41,7 @@ proc loadWaylandLibs*(): WaylandLibs =
   ok = loadSym(hw, "wl_seat_interface", libs.wl.ifaceSeat) and ok
   ok = loadSym(hw, "wl_pointer_interface", libs.wl.ifacePointer) and ok
   ok = loadSym(hw, "wl_keyboard_interface", libs.wl.ifaceKeyboard) and ok
+  ok = loadSym(hw, "wl_touch_interface", libs.wl.ifaceTouch) and ok
   discard loadSym(hw, "wl_output_interface", libs.wl.ifaceOutput) ## optional: fractional path does not need it
   discard loadSym(hw, "wl_callback_interface", libs.wl.ifaceCallback) ## optional: wl_surface.frame pacing
   ok = loadSym(hw, "wl_data_device_manager_interface", libs.wl.ifaceDataDeviceManager) and ok

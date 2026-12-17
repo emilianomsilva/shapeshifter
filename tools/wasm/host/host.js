@@ -10,7 +10,7 @@
 
 const ABI = Object.freeze({ version: 2, cmdFloats: 36, eventFloats: 9, a11yFloats: 10 });
 const DRAW_CMD_KIND = Object.freeze({ cmdRect: 0, cmdText: 1, cmdClipPush: 2, cmdClipPop: 3, cmdShadow: 4, cmdGradient: 5, cmdImage: 6, cmdPath: 7, cmdLayerPush: 8, cmdLayerPop: 9 });
-const KEY_ACTION = Object.freeze({ kaNone: 0, kaBackspace: 1, kaDelete: 2, kaLeft: 3, kaRight: 4, kaUp: 5, kaDown: 6, kaHome: 7, kaEnd: 8, kaEnter: 9, kaTab: 10, kaEscape: 11, kaCopy: 12, kaCut: 13, kaPaste: 14, kaSelectAll: 15, kaUndo: 16, kaRedo: 17 });
+const KEY_ACTION = Object.freeze({ kaNone: 0, kaBackspace: 1, kaDelete: 2, kaLeft: 3, kaRight: 4, kaUp: 5, kaDown: 6, kaHome: 7, kaEnd: 8, kaEnter: 9, kaTab: 10, kaEscape: 11, kaCopy: 12, kaCut: 13, kaPaste: 14, kaSelectAll: 15, kaUndo: 16, kaRedo: 17, kaInsert: 18, kaPageUp: 19, kaPageDown: 20 });
 const GRADIENT_KIND = Object.freeze({ gkNone: 0, gkLinear: 1, gkRadial: 2 });
 
 const BLEND_MODES = ['source-over', 'lighter', 'multiply'];
@@ -452,6 +452,7 @@ if (typeof document !== 'undefined') {
       ArrowUp: KEY_ACTION.kaUp, ArrowDown: KEY_ACTION.kaDown,
       Home: KEY_ACTION.kaHome, End: KEY_ACTION.kaEnd,
       Enter: KEY_ACTION.kaEnter, Tab: KEY_ACTION.kaTab, Escape: KEY_ACTION.kaEscape,
+      Insert: KEY_ACTION.kaInsert, PageUp: KEY_ACTION.kaPageUp, PageDown: KEY_ACTION.kaPageDown,
     };
     const ctrlCodes = {
       c: KEY_ACTION.kaCopy, x: KEY_ACTION.kaCut, v: KEY_ACTION.kaPaste,

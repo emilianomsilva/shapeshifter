@@ -29,7 +29,7 @@ is authoritative for exact prototypes and layouts.
       Registers catalog and makes it active (applies if a screen is loaded;
       ss_load_ir keeps registered catalogs and active locale).
   ss_set_locale(ptr, len) -> 0 | -3 null/empty | -2 unknown locale
-  ss_key(action, shift01, ctrl01) -> 0 | -3 invalid action (ord KeyAction 0..17;
+  ss_key(action, shift01, ctrl01) -> 0 | -3 invalid action (ord KeyAction 0..20;
       shift01/ctrl01 nonzero for held modifiers)
   ss_set_rows(idPtr, idLen, dataPtr, dataLen) -> row count | -1 no screen |
       -3 bad argument (idPtr/dataPtr null, idLen<=0, or dataLen<0; no-screen
@@ -38,6 +38,10 @@ is authoritative for exact prototypes and layouts.
       payload uses Nim splitLines (trailing newline -> trailing empty row) and
       updates node itemCount when found. Persists across frames until
       replaced, ss_load_ir, or ss_reset.
+  ss_set_widget_mode(on) -> 0
+      on != 0 hydrates the loaded IR into a live Widget tree and reconciles it
+      into the node/DrawCmd stream on every ss_frame; 0 restores baked-IR
+      drawing. Takes effect immediately when a screen is loaded.
   ss_frame(dtMs) -> DrawCmd count | -1 no screen | -2 engine error
       Non-finite dtMs -> 0; finite dtMs clamped to [0, 1000] ms. One
       deterministic step: overlay-aware interaction/forms/text/textarea/
@@ -86,8 +90,10 @@ Runtime exports:
   are valid after it.
 
 Explicit ABI v2 subset (documented, not bugs):
-  - No src/widgets/ reconciler/flex/hydrator/catalog imports (audit layer
-    policy for tools/wasm/shapeshifter_wasm.nim excludes src/widgets/).
+  - Live widget mode (ADR-020) hydrates the loaded IR into a Widget tree and
+    reconciles it into the same node/DrawCmd stream on every ss_frame; the
+    audit layer allowlist for tools/wasm/ permits src/widgets/ hydration,
+    reconciler and theme modules.
   - No host callbacks: deterministic built-in measurer and in-engine
     clipboard only; no browser clipboard/measurer bridge calls into JS.
   - No scene2d/scene3d renderer ABI and no multi-touch pointerId/second

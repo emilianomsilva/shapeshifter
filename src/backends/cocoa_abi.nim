@@ -42,6 +42,9 @@ func mapMacKeyCode*(vk: uint16; cmd, shift: bool): KeyAction =
   of 0x24'u16, 0x4C'u16: kaEnter
   of 0x30'u16: kaTab
   of 0x35'u16: kaEscape
+  of 0x72'u16: kaInsert   # Help / Insert
+  of 0x74'u16: kaPageUp   # Page Up
+  of 0x79'u16: kaPageDown # Page Down
   else: kaNone
 
 when defined(macosx):

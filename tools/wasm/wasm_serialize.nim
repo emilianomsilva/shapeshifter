@@ -186,3 +186,59 @@ proc a11yText*(nodes: seq[A11yNode]; idx, which: int32;
     elif which == 3'i32: node.value
     else: node.hint
   writeBytes(buf, cap, field)
+
+proc writeFloats(vals: openArray[float32]; buf: ptr float32; cap: int32): int32 =
+  if buf != nil and cap > 0:
+    let arr = cast[ptr UncheckedArray[float32]](buf)
+    let n = min(cap.int, vals.len)
+    for i in 0 ..< n:
+      arr[i] = vals[i]
+  result = int32(vals.len)
+
+proc serializeCmdToBuffer*(cmd: DrawCmd; buf: ptr float32; cap: int32): int32 =
+  var vals: array[SsCmdFloats.int, float32]
+  serializeCmd(cmd, vals)
+  writeFloats(vals, buf, cap)
+
+proc serializeEventToBuffer*(ev: UiEvent; buf: ptr float32; cap: int32): int32 =
+  var vals: array[SsEventFloats.int, float32]
+  serializeEvent(ev, vals)
+  writeFloats(vals, buf, cap)
+
+proc serializeA11yNodeToBuffer*(node: A11yNode; buf: ptr float32; cap: int32): int32 =
+  var vals: array[SsA11yFloats.int, float32]
+  serializeA11y(node.role, node.focusable, node.focused, node.disabled,
+                node.expanded, node.hidden, node.rect.x, node.rect.y,
+                node.rect.w, node.rect.h, vals)
+  writeFloats(vals, buf, cap)
+
+proc serializePathToBuffer*(cmd: DrawCmd; buf: ptr float32; cap: int32): int32 =
+  ## Returns the path point float count, or -1 when the command is not a path.
+  case cmd.kind
+  of cmdPath:
+    let pts = cmd.points
+    if buf != nil and cap > 0:
+      let arr = cast[ptr UncheckedArray[float32]](buf)
+      let n = min(cap.int, pts.len)
+      for i in 0 ..< n:
+        arr[i] = pts[i]
+    result = int32(pts.len)
+  of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdLayerPush, cmdLayerPop:
+    result = -1
+
+proc serializeGradientToBuffer*(cmd: DrawCmd; buf: ptr float32; cap: int32): int32 =
+  ## Returns the gradient float count, or -1 when the command is not a gradient.
+  case cmd.kind
+  of cmdGradient:
+    let grad = cmd.gradient
+    var vals: seq[float32] = @[float32(int32(grad.kind)), grad.angleDeg, grad.cx, grad.cy,
+                              float32(grad.stops.len)]
+    for stop in grad.stops:
+      vals.add(stop.offset)
+      vals.add(norm(stop.color.r))
+      vals.add(norm(stop.color.g))
+      vals.add(norm(stop.color.b))
+      vals.add(norm(stop.color.a))
+    result = writeFloats(vals, buf, cap)
+  of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdImage, cmdPath, cmdLayerPush, cmdLayerPop:
+    result = -1

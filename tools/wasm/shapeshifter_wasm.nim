@@ -8,9 +8,10 @@
 ## visible when compiled natively (`--app:lib`) for ctypes/FFI callers.
 
 import std/[math, strutils, tables, unicode]
-import contracts/[draw_cmd, events, geometry, i18n_types, nodes, os_types, style]
+import contracts/[draw_cmd, events, geometry, i18n_types, nodes, os_types]
 import core/[a11y_tree, animator, draw_builder, frame_step, i18n, interaction,
              ir_loader, overlay]
+import widgets/[ir_hydrate, reconciler, theme, widget_types]
 import ./wasm_serialize
 export wasm_serialize
 
@@ -35,6 +36,17 @@ var
   gI18n: I18nStore = initI18nStore()
   gClipboardText = ""
   gA11y: A11yTree
+  gWidgetMode = false
+  gWidgetRoot: Widget
+  gRetained: RetainedStateStore
+  gWidgetRects: Table[string, Rect]
+
+proc rebuildWidgetTree() =
+  ## Hydrates the loaded baked IR into a live widget tree (widget mode).
+  if not gHasScreen: return
+  gWidgetRoot = hydrateWidgetTree(gScreen, theme = defaultDarkTheme())
+  gRetained = initRetainedStore()
+  gWidgetRects = initTable[string, Rect]()
 
 proc resetFrameState() =
   gInput = UiInputState()
@@ -67,6 +79,7 @@ proc ss_load_ir*(data: ptr uint8; len: int32): int32 {.exportc, dynlib.} =
     gOverlays = initOverlays(gScreen)
     gAnimator = initAnimator(gScreen, gOverlays.openIds)
     applyLocale(gScreen, gI18n)
+    if gWidgetMode: rebuildWidgetTree()
     refreshA11y()
     result = 0
   except CatchableError:
@@ -80,6 +93,23 @@ proc ss_reset*(): int32 {.exportc, dynlib.} =
   resetFrameState()
   gI18n = initI18nStore()
   gClipboardText = ""
+  gWidgetMode = false
+  gWidgetRoot = Widget(visible: false)
+  gRetained = initRetainedStore()
+  gWidgetRects = initTable[string, Rect]()
+  result = 0
+
+proc ss_set_widget_mode*(on: int32): int32 {.exportc, dynlib.} =
+  ## Selects the live widget reconciler (1) over baked-IR drawing (0).
+  ## In widget mode the loaded IR is hydrated into a Widget tree and
+  ## reconciled into the same node/draw-command stream every frame.
+  gWidgetMode = on != 0'i32
+  if gWidgetMode:
+    rebuildWidgetTree()
+  else:
+    gWidgetRoot = Widget(visible: false)
+    gRetained = initRetainedStore()
+    gWidgetRects = initTable[string, Rect]()
   result = 0
 
 proc finite32(v: float32): bool {.inline.} =
@@ -201,6 +231,18 @@ proc ss_frame*(dtMs: float32): int32 {.exportc, dynlib.} =
                                       clipboard, dt, measure, gWinH, gEvents)
     gClipboardText = clipText
     stepAnimations(gAnimator, gScreen, gInput, gOverlays.openIds, dt)
+    if gWidgetMode and gWidgetRoot.id.len > 0:
+      ## Live widget surface: reconcile the hydrated tree into the same node
+      ## stream the baked path produces, then keep overlays/animator in sync.
+      let before = gScreen.nodes.len
+      var wEvents: seq[UiEvent] = @[]
+      reconcileAndLayout(gWidgetRoot, gWinW, gWinH, gRetained, gScreen.nodes,
+                         gInput, wEvents, measure, theme = defaultDarkTheme(),
+                         layoutRects = addr gWidgetRects)
+      for e in wEvents: gEvents.add(e)
+      if gScreen.nodes.len != before:
+        gOverlays = initOverlays(gScreen)
+        gAnimator = initAnimator(gScreen, gOverlays.openIds)
     buildFrameDrawCmds(gScreen, gInput, gListRows, gAnimator, gOverlays,
                        measure, gCmds, gWinW, gWinH)
     refreshA11y()
@@ -224,14 +266,7 @@ proc ss_drawcmd_count*(): int32 {.exportc, dynlib.} =
 proc ss_drawcmd_at*(idx: int32; buf: ptr float32; cap: int32): int32 {.exportc, dynlib.} =
   if idx < 0'i32 or idx >= int32(gCmds.len):
     return SsErrBadArg
-  var vals: array[SsCmdFloats.int, float32]
-  serializeCmd(gCmds[idx.int], vals)
-  if buf != nil and cap > 0:
-    let arr = cast[ptr UncheckedArray[float32]](buf)
-    let n = min(cap.int, SsCmdFloats.int)
-    for i in 0 ..< n:
-      arr[i] = vals[i]
-  result = SsCmdFloats
+  serializeCmdToBuffer(gCmds[idx.int], buf, cap)
 
 proc ss_drawcmd_text*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc, dynlib.} =
   if idx < 0'i32 or idx >= int32(gCmds.len):
@@ -241,42 +276,14 @@ proc ss_drawcmd_text*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc, 
 proc ss_drawcmd_path*(idx: int32; buf: ptr float32; cap: int32): int32 {.exportc, dynlib.} =
   if idx < 0'i32 or idx >= int32(gCmds.len):
     return SsErrBadArg
-  let pathCmd = gCmds[idx.int]
-  case pathCmd.kind
-  of cmdPath:
-    let pts = pathCmd.points
-    if buf != nil and cap > 0:
-      let arr = cast[ptr UncheckedArray[float32]](buf)
-      let n = min(cap.int, pts.len)
-      for i in 0 ..< n:
-        arr[i] = pts[i]
-    result = int32(pts.len)
-  of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdGradient, cmdImage, cmdLayerPush, cmdLayerPop:
-    result = SsErrBadArg
+  let n = serializePathToBuffer(gCmds[idx.int], buf, cap)
+  if n < 0'i32: SsErrBadArg else: n
 
 proc ss_drawcmd_grad*(idx: int32; buf: ptr float32; cap: int32): int32 {.exportc, dynlib.} =
   if idx < 0'i32 or idx >= int32(gCmds.len):
     return SsErrBadArg
-  let gradCmd = gCmds[idx.int]
-  case gradCmd.kind
-  of cmdGradient:
-    let grad = gradCmd.gradient
-    var vals: seq[float32] = @[float32(int32(grad.kind)), grad.angleDeg, grad.cx, grad.cy,
-                              float32(grad.stops.len)]
-    for stop in grad.stops:
-      vals.add(stop.offset)
-      vals.add(norm(stop.color.r))
-      vals.add(norm(stop.color.g))
-      vals.add(norm(stop.color.b))
-      vals.add(norm(stop.color.a))
-    if buf != nil and cap > 0:
-      let arr = cast[ptr UncheckedArray[float32]](buf)
-      let n = min(cap.int, vals.len)
-      for i in 0 ..< n:
-        arr[i] = vals[i]
-    result = int32(vals.len)
-  of cmdRect, cmdText, cmdClipPush, cmdClipPop, cmdShadow, cmdImage, cmdPath, cmdLayerPush, cmdLayerPop:
-    result = SsErrBadArg
+  let n = serializeGradientToBuffer(gCmds[idx.int], buf, cap)
+  if n < 0'i32: SsErrBadArg else: n
 
 proc ss_asset_count*(): int32 {.exportc, dynlib.} =
   if gHasScreen: int32(gScreen.images.len) else: 0'i32
@@ -296,14 +303,7 @@ proc ss_event_count*(): int32 {.exportc, dynlib.} =
 proc ss_event_at*(idx: int32; buf: ptr float32; cap: int32): int32 {.exportc, dynlib.} =
   if idx < 0'i32 or idx >= int32(gEvents.len):
     return SsErrBadArg
-  var vals: array[SsEventFloats.int, float32]
-  serializeEvent(gEvents[idx.int], vals)
-  if buf != nil and cap > 0:
-    let arr = cast[ptr UncheckedArray[float32]](buf)
-    let n = min(cap.int, SsEventFloats.int)
-    for i in 0 ..< n:
-      arr[i] = vals[i]
-  result = SsEventFloats
+  serializeEventToBuffer(gEvents[idx.int], buf, cap)
 
 proc ss_event_target*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc, dynlib.} =
   if idx < 0'i32 or idx >= int32(gEvents.len):
@@ -321,17 +321,7 @@ proc ss_a11y_count*(): int32 {.exportc, dynlib.} =
 proc ss_a11y_at*(idx: int32; buf: ptr float32; cap: int32): int32 {.exportc, dynlib.} =
   if idx < 0'i32 or idx >= int32(gA11y.nodes.len):
     return SsErrBadArg
-  let node = gA11y.nodes[idx.int]
-  var vals: array[SsA11yFloats.int, float32]
-  serializeA11y(node.role, node.focusable, node.focused, node.disabled,
-                node.expanded, node.hidden, node.rect.x, node.rect.y,
-                node.rect.w, node.rect.h, vals)
-  if buf != nil and cap > 0:
-    let arr = cast[ptr UncheckedArray[float32]](buf)
-    let n = min(cap.int, SsA11yFloats.int)
-    for i in 0 ..< n:
-      arr[i] = vals[i]
-  result = SsA11yFloats
+  serializeA11yNodeToBuffer(gA11y.nodes[idx.int], buf, cap)
 
 proc ss_a11y_id*(idx: int32; buf: ptr uint8; cap: int32): int32 {.exportc, dynlib.} =
   a11yText(gA11y.nodes, idx, 0'i32, buf, cap)

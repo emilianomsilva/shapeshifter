@@ -10,6 +10,7 @@ import ./[vulkan_abi, vulkan_renderer, vulkan_shapes, visual_math]
 type
   Tri3D = object
     x0, y0, x1, y1, x2, y2, depth: float32
+    depthZ0, depthZ1, depthZ2: float32
     c0, c1, c2: array[4, float32]
     wire: bool
 
@@ -148,6 +149,7 @@ proc renderScene3D*(vr3: Vulkan3DRenderer; vr: VulkanRenderer; frame: Scene3DFra
         let col = shade3D(d.material, center, avgNorm, lDir, lightLin, ambLin,
                           frame.camPos, vr.srgbOut, lightIntensity)
         vr3.tris.add(Tri3D(x0: x0, y0: y0, x1: x1, y1: y1, x2: x2, y2: y2, depth: depth,
+                           depthZ0: z0, depthZ1: z1, depthZ2: z2,
                            c0: col, c1: col, c2: col, wire: true))
       else:
         let wa = xform4(model, va.px, va.py, va.pz, 1.0'f32)
@@ -163,6 +165,7 @@ proc renderScene3D*(vr3: Vulkan3DRenderer; vr: VulkanRenderer; frame: Scene3DFra
         let c1 = shade3D(d.material, wpb, wnB, lDir, lightLin, ambLin, frame.camPos, vr.srgbOut, lightIntensity)
         let c2 = shade3D(d.material, wpc, wnC, lDir, lightLin, ambLin, frame.camPos, vr.srgbOut, lightIntensity)
         vr3.tris.add(Tri3D(x0: x0, y0: y0, x1: x1, y1: y1, x2: x2, y2: y2, depth: depth,
+                           depthZ0: z0, depthZ1: z1, depthZ2: z2,
                            c0: c0, c1: c1, c2: c2, wire: false))
   vr3.tris.sort(proc (a, b: Tri3D): int = cmp(b.depth, a.depth))
   let savedScissor = vr.curScissor
@@ -185,13 +188,14 @@ proc renderScene3D*(vr3: Vulkan3DRenderer; vr: VulkanRenderer; frame: Scene3DFra
       while i + 5 < vr3.wireQuads.len:
         vr.addTri(vr3.wireQuads[i], vr3.wireQuads[i + 1], 0.0'f32, 0.0'f32,
                   vr3.wireQuads[i + 2], vr3.wireQuads[i + 3], 0.0'f32, 0.0'f32,
-                  vr3.wireQuads[i + 4], vr3.wireQuads[i + 5], 0.0'f32, 0.0'f32, col, false, 0'u64)
+                  vr3.wireQuads[i + 4], vr3.wireQuads[i + 5], 0.0'f32, 0.0'f32, col, false, 0'u64,
+                  z = t.depth)
         i += 6
     else:
       let tri: VkTri = [
-        VkVertex(x: t.x0, y: t.y0, col: t.c0),
-        VkVertex(x: t.x1, y: t.y1, col: t.c1),
-        VkVertex(x: t.x2, y: t.y2, col: t.c2)]
+        VkVertex(x: t.x0, y: t.y0, col: t.c0, z: t.depthZ0),
+        VkVertex(x: t.x1, y: t.y1, col: t.c1, z: t.depthZ1),
+        VkVertex(x: t.x2, y: t.y2, col: t.c2, z: t.depthZ2)]
       vr.addVkTri(tri, false, 0'u64)
   vr.curScissor = savedScissor
   vr.curBlend = savedBlend

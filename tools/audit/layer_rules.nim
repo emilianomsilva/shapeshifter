@@ -17,7 +17,7 @@ const
   CliAllowed* = ["src/contracts/", "src/core/ir_loader", "src/cli/", "tools/extractor/"]
   ExtractorAllowed* = ["src/contracts/", "tools/extractor/"]
   UmbrellaAllowed* = ["src/contracts/", "src/core/", "src/widgets/"]
-  WasmEngineAllowed* = ["src/contracts/", "src/core/", "tools/wasm/wasm_serialize"]
+  WasmEngineAllowed* = ["src/contracts/", "src/core/", "src/widgets/", "tools/wasm/wasm_serialize"]
   WasmSerializeAllowed* = ["src/contracts/"]
   AuditToolAllowed* = ["tools/audit/"]
   GoldenLibAllowed* = ["src/contracts/", "tools/golden_lib"]

@@ -10,7 +10,9 @@ proc handleKeyPress(p: X11Platform; kev: var XKeyEv) =
   let n = if p.xic != nil: xutf8LookupString(p.xic, addr kev, buf.cstring, 63, addr ks, addr status)
           else: xLookupString(addr kev, buf.cstring, 63, addr ks, nil)
   var outEv = TextInputEvent(shiftDown: (kev.state and ShiftMask) != 0'u32,
-                             ctrlDown: (kev.state and ControlMask) != 0'u32)
+                             ctrlDown: (kev.state and ControlMask) != 0'u32,
+                             altDown: (kev.state and Mod1Mask) != 0'u32,
+                             superDown: (kev.state and Mod4Mask) != 0'u32)
   if outEv.ctrlDown and ks <= 0xFF'u64:
     outEv.keyAction = shortcutAction(char(uint8(ks)), outEv.shiftDown)
     if outEv.keyAction != kaNone: p.keyQueue.add(outEv); return
@@ -26,6 +28,9 @@ proc handleKeyPress(p: X11Platform; kev: var XKeyEv) =
   of XkReturn, XkKpEnter: outEv.keyAction = kaEnter
   of XkTab, XkIsoLeftTab: outEv.keyAction = kaTab
   of XkEscape: outEv.keyAction = kaEscape
+  of XkInsert, XkKpInsert: outEv.keyAction = kaInsert
+  of XkPrior, XkKpPrior: outEv.keyAction = kaPageUp
+  of XkNext, XkKpNext: outEv.keyAction = kaPageDown
   of 0xFFC9'u64:
     p.f12Pressed = true
     return

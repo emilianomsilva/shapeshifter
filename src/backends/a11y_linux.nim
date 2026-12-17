@@ -7,6 +7,7 @@
 
 import std/dynlib
 import contracts/os_types
+import ./a11y_atspi
 
 const
   A11yBridgeKind* = "d-bus-announcement-signal"
@@ -71,12 +72,15 @@ proc initA11yBridge*(): A11yBridge =
 
 proc publishA11ySnapshot*(b: A11yBridge; tree: A11yTree; spokenText: string) =
   ## Publishes a D-Bus Event.Object.Announcement signal (announcement bridge;
-  ## no accessible tree is registered with at-spi2-registryd).
+  ## no accessible tree is registered with at-spi2-registryd). When no spoken
+  ## text is supplied, the focused accessible's AT-SPI2 role/name/value is
+  ## announced instead.
   if b == nil: return
   b.publishedNodeCount = tree.nodes.len
   b.lastFocusedId = tree.focusedId
-  if spokenText.len > 0:
-    b.lastAnnouncement = spokenText
+  let spoken = if spokenText.len > 0: spokenText else: focusedA11yDescription(tree)
+  if spoken.len > 0:
+    b.lastAnnouncement = spoken
   if b.dbusConn != nil and b.dbusLib != nil:
     let newSig = cast[DbusMsgNewSignalProc](b.dbusLib.symAddr("dbus_message_new_signal"))
     let appendArgs = cast[DbusMsgAppendProc](b.dbusLib.symAddr("dbus_message_append_args"))
@@ -88,7 +92,7 @@ proc publishA11ySnapshot*(b: A11yBridge; tree: A11yTree; spokenText: string) =
                        "org.a11y.atspi.Event.Object".cstring,
                        "Announcement".cstring)
       if sig != nil:
-        var cSpoken = spokenText.cstring
+        var cSpoken = spoken.cstring
         var cFoc = tree.focusedId.cstring
         discard appendArgs(sig, DbusTypeString, addr cSpoken, DbusTypeString, addr cFoc, DbusTypeInvalid)
         if sendMsg(b.dbusConn, sig, nil) != 0:

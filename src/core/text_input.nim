@@ -273,7 +273,7 @@ proc processTextInput*(nodes: var openArray[InteractiveNode];
       nodes[idx].selectionAnchor = clamp(snap.selectionAnchor, 0'i32, lim)
       textChanged = true
       didUndoRedo = true
-  of kaUp, kaDown, kaEscape, kaNone:
+  of kaUp, kaDown, kaEscape, kaInsert, kaPageUp, kaPageDown, kaNone:
     discard
 
   if editable and keyEv.isComposing:

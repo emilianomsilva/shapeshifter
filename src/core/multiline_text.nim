@@ -164,8 +164,9 @@ proc processTextAreaInput*(node: var InteractiveNode; state: var UiInputState;
       node.moveCaretTo(if keyEv.ctrlDown: nextWordBoundary(node.text, node.caretRuneIdx)
                        else: nextGraphemeBoundary(node.text, node.caretRuneIdx), keyEv.shiftDown)
     moved = true
-  of kaUp, kaDown:
-    let dst = if keyEv.keyAction == kaUp: max(0, vIdx - 1) else: min(node.taState.wrapCacheLines.high, vIdx + 1)
+  of kaUp, kaDown, kaPageUp, kaPageDown:
+    let delta = if keyEv.keyAction == kaUp: -1 elif keyEv.keyAction == kaDown: 1 elif keyEv.keyAction == kaPageUp: -10 else: 10
+    let dst = clamp(vIdx + delta, 0, node.taState.wrapCacheLines.high)
     if dst != vIdx:
       node.moveCaretTo(caretAtLineX(node.taState.wrapCacheLines[dst], node.taState.preferredX, st.fontSize, st.fontWeight, measure, st.monospace), keyEv.shiftDown)
       moved = true
@@ -220,7 +221,7 @@ proc processTextAreaInput*(node: var InteractiveNode; state: var UiInputState;
     if editable and undoTextArea(node): changed = true
   of kaRedo:
     if editable and redoTextArea(node): changed = true
-  of kaTab, kaEscape, kaNone: discard
+  of kaTab, kaEscape, kaInsert, kaNone: discard
 
   if editable and keyEv.textInput.len > 0:
     insertTextTa(node, keyEv.textInput); changed = true

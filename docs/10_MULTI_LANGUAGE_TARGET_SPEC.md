@@ -23,7 +23,7 @@ Every target implements against these frozen Draft 2020-12 JSON Schemas and univ
 | `spec/i18n_catalog_schema_v1.json` | BCP-47 catalog, `{var}` interpolation, CLDR plural rules, 5-step fallback chain. |
 | `spec/ir_schema_v1.json`, `spec/draw_cmd_schema_v1.json` | Frozen v1 backward-compatible baseline contracts. |
 
-### Universal Conformance Test Matrix (18/18 Suites)
+### Universal Conformance Test Matrix (19/19 Suites)
 
 Any clean-room implementation must execute and pass **100% of vectors** in `spec/conformance/` (`abs(actual - expected) <= 0.01`):
 
@@ -81,5 +81,5 @@ Runs strictly inside the pure headless boundary (`contracts/` + `core/` only; `d
 The Nim repository is the only maintained implementation (ADR-007). An external party choosing to implement the frozen contract should:
 
 1. Implement all 15 contract modules' value semantics, pure headless core behavior, and declarative widget behavior from the frozen schemas/conformance vectors with zero FFI bindings to Nim.
-2. Provide deterministic mock `TextMeasurer` (`runeLen(text) * (fontSize * 0.5)`, ignoring the optional `mono` flag) and in-memory `ClipboardOps` passing **all 18 suites** in `spec/conformance/*.json` (`<= 0.01` float tolerance).
+2. Provide deterministic mock `TextMeasurer` (`runeLen(text) * (fontSize * 0.5)`, ignoring the optional `mono` flag) and in-memory `ClipboardOps` passing **all 19 suites** in `spec/conformance/*.json` (`<= 0.01` float tolerance).
 3. Follow `docs/13` and `spec/css_supported_subset.md` for widget/catalog/authoring behavior; there is no in-repo `targets/<lang>/` directory or CLI target registration (non-Nim CLI targets intentionally exit 2).

@@ -164,11 +164,12 @@ plus the Nim runtime helpers `NimMain` and `NimDestroyGlobals`:
 - Error codes: `0`/count on success, `-1` no screen, `-2` engine/parse error,
   `-3` bad argument. String accessors return total bytes needed and write
   `min(cap, len)` bytes with no NUL terminator; call with `(None, 0)` to size.
-- Scope: contracts+core only (no `src/widgets/` reconciler/flex/hydrator), no
-  host callbacks, deterministic built-in text measurer (`runeLen * fontSize *
-  0.5`), in-engine clipboard and i18n, and the same ABI v2 omissions/parity
-  approximations listed in `tools/wasm/ABI_V2.md` (no scene2d/3d renderer ABI,
-  no multi-touch pointer input).
+- Scope: contracts + core + live widget hydration/reconciliation via ADR-020
+  (`ss_set_widget_mode`), no host callbacks, deterministic built-in text
+  measurer (`runeLen * fontSize * 0.5`), in-engine clipboard and i18n, and the
+  same ABI v2 omissions/parity approximations listed in
+  `tools/wasm/ABI_V2.md` (no scene2d/3d renderer ABI, no multi-touch pointer
+  input).
 - State is global per loaded library instance and the API is not thread-safe;
   serialize calls within an instance. Loading the same library path twice
   with `ctypes.CDLL` (or another `dlopen`) returns the same loaded OS library

@@ -141,7 +141,8 @@ proc testExhaustiveEnums() =
   for v in KeyAction:
     case v
     of kaNone, kaBackspace, kaDelete, kaLeft, kaRight, kaUp, kaDown, kaHome, kaEnd,
-       kaEnter, kaTab, kaEscape, kaCopy, kaCut, kaPaste, kaSelectAll, kaUndo, kaRedo:
+       kaEnter, kaTab, kaEscape, kaCopy, kaCut, kaPaste, kaSelectAll, kaUndo, kaRedo,
+       kaInsert, kaPageUp, kaPageDown:
       inc seen
   for v in TransitionProperty:
     case v
@@ -249,9 +250,10 @@ proc testExhaustiveEnums() =
     case v
     of axVertical, axHorizontal: inc seen
   ## CursorKind grew 3 -> 13 and DrawCmdKind 8 -> 10 (ADR-015, AUDIT Tier 1/3).
+  ## KeyAction grew 18 -> 21 (Insert/PageUp/PageDown, 2026-12-16 input pass).
   ## The icon/vector/stroke/fit enums joined the exhaustive set with the
   ## AUDIT deep pass (IMP-04): 53 + 3 + 4 + 3 + 3 + 2 + 3 + 7 + 3 + 2.
-  doAssert seen == 3 + 2 + 3 + 13 + 16 + 2 + 20 + 18 + 10 + 4 + 4 + 5 + 3 + 8 + 2 + 7 + 3 + 4 + 2 + 6 + 4 + 4 + 14 + 4 + 4 + 4 + 7 + 3 + 6 + 9 +
+  doAssert seen == 3 + 2 + 3 + 13 + 16 + 2 + 20 + 21 + 10 + 4 + 4 + 5 + 3 + 8 + 2 + 7 + 3 + 4 + 2 + 6 + 4 + 4 + 14 + 4 + 4 + 4 + 7 + 3 + 6 + 9 +
     53 + 3 + 4 + 3 + 3 + 2 + 3 + 7 + 3 + 2
 
 proc runContractTests*() =

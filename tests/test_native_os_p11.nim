@@ -4,14 +4,15 @@
 
 import std/[json, os, posix, strutils, times]
 import contracts/[animation_types, draw_cmd, events, geometry, layout_types, nodes, os_types, style]
-import core/[a11y_tree, draw_builder, flex_solver, interaction, overlay, virtual_list]
-import backends/[a11y_linux, cocoa_abi, font_stb, os_services, platform_cocoa,
+import core/[a11y_tree, draw_builder, flex_solver, interaction, overlay, terminal_parser, virtual_list]
+import backends/[a11y_atspi, a11y_linux, a11y_uia, cocoa_abi, font_stb, os_services, platform_cocoa,
                  platform_common, platform_native, platform_wayland, wayland_probe,
                  platform_win32, render_software, render_vulkan, wayland_abi,
                  wayland_clipboard, wayland_descriptors, wayland_input, win32_abi]
 import app/vault_state
 import ./mocks/mock_backends
 import ./native_os_p11_wayland_cases
+import ./native_os_p11_media_a11y_cases
 
 const
   VaultIr = staticRead("./fixtures/media_vault_p11.ssir.json")
@@ -336,6 +337,22 @@ proc testCursorFallbackAndKeyMapping() =
   doAssert waylandSymAction(0xFF9F'u32, false, false) == kaDelete   # KP_Delete
   doAssert waylandSymAction(0xFF57'u32, false, false) == kaEnd
   doAssert waylandSymAction(0xFF9C'u32, false, false) == kaEnd      # KP_End
+  doAssert waylandSymAction(0xFF63'u32, false, false) == kaInsert   # Insert
+  doAssert waylandSymAction(0xFF9E'u32, false, false) == kaInsert   # KP_Insert
+  doAssert waylandSymAction(0xFF55'u32, false, false) == kaPageUp   # Prior
+  doAssert waylandSymAction(0xFF9A'u32, false, false) == kaPageUp   # KP_Prior
+  doAssert waylandSymAction(0xFF56'u32, false, false) == kaPageDown # Next
+  doAssert waylandSymAction(0xFF9B'u32, false, false) == kaPageDown # KP_Next
+  doAssert mapWinVkToKeyAction(0x21'u32, false, false) == kaPageUp
+  doAssert mapWinVkToKeyAction(0x22'u32, false, false) == kaPageDown
+  doAssert mapWinVkToKeyAction(0x2D'u32, false, false) == kaInsert
+  doAssert mapMacKeyCode(0x74'u16, false, false) == kaPageUp
+  doAssert mapMacKeyCode(0x79'u16, false, false) == kaPageDown
+  doAssert mapMacKeyCode(0x72'u16, false, false) == kaInsert
+  doAssert encodeTerminalKey(TextInputEvent(keyAction: kaPageUp)) == "\x1B[5~"
+  doAssert encodeTerminalKey(TextInputEvent(keyAction: kaPageDown)) == "\x1B[6~"
+  doAssert encodeTerminalKey(TextInputEvent(keyAction: kaInsert)) == "\x1B[2~"
+  doAssert encodeTerminalKey(TextInputEvent(textInput: "x", altDown: true)) == "\x1Bx"
   doAssert waylandSymAction(uint32(ord('c')), true, false) == kaCopy
   doAssert waylandSymAction(uint32(ord('z')), true, true) == kaRedo
   doAssert waylandSymAction(uint32(ord('a')), false, false) == kaNone
@@ -343,6 +360,43 @@ proc testCursorFallbackAndKeyMapping() =
   doAssert isModifierSym(0xFFE3'u32)                                 # Control_L
   doAssert isModifierSym(0xFF7F'u32)                                 # Num_Lock
   doAssert not isModifierSym(0xFE20'u32)                             # ISO_Left_Tab
+  doAssert touchPointerState([false, false]).count == 0'i32
+  doAssert touchPointerState([true, false, true]).primary == 0
+  doAssert touchPointerState([true, false, true]).second == 2
+  doAssert touchPointerState([true, false, true]).count == 2'i32
+  doAssert touchPointerState([false, true]).count == 1'i32
+  doAssert wheelDelta(2560.0'f32, 0.0'f32, false) == 1.0'f32  # one classic notch
+  doAssert wheelDelta(0.0'f32, 120.0'f32, true) == 1.0'f32    # one high-res notch
+  doAssert wheelDelta(0.0'f32, 15.0'f32, true) == 0.125'f32   # touchpad sub-notch
+  ## AT-SPI2 projection: stable paths, role names, parent/child links.
+  doAssert a11yObjectPath("") == AtSpiRootPath
+  doAssert a11yObjectPath("Save Button") == AtSpiRootPath & "/save_button"
+  doAssert a11yObjectPath("save_button") == a11yObjectPath("Save Button")
+  doAssert atSpiRoleName(arButton) == "push button"
+  doAssert atSpiRoleName(arProgress) == "progress bar"
+  let proj = projectA11yTree(A11yTree(nodes: @[
+    A11yNode(id: "root", role: arGroup, children: @["ok"]),
+    A11yNode(id: "ok", parentId: "root", role: arButton, name: "OK", focusable: true)]))
+  doAssert proj.len == 2
+  doAssert proj[1].path == a11yObjectPath("ok")
+  doAssert proj[1].parentPath == a11yObjectPath("root")
+  doAssert proj[0].childPaths == @[a11yObjectPath("ok")]
+  doAssert proj[1].roleName == "push button" and proj[1].name == "OK" and proj[1].focusable
+  doAssert focusedA11yDescription(A11yTree(focusedId: "ok", nodes: @[
+    A11yNode(id: "ok", role: arButton, name: "OK", value: "pressed")])) == "push button: OK (pressed)"
+  doAssert focusedA11yDescription(A11yTree()) == ""
+  ## UIA projection: control types, patterns, element descriptors.
+  doAssert uiaControlType(arButton) == "Button" and uiaControlType(arTextBox) == "Edit"
+  doAssert uiaPatterns(arSlider) == @["RangeValue"]
+  let uia = projectA11yTreeUia(A11yTree(nodes: @[
+    A11yNode(id: "win", role: arWindow, children: @["ok"]),
+    A11yNode(id: "ok", parentId: "win", role: arButton, name: "OK", focusable: true)]))
+  doAssert uia.len == 2 and uia[1].elementId == "ok" and uia[1].parentId == "win"
+  doAssert uia[1].controlType == "Button" and uia[1].patterns == @["Invoke"]
+  doAssert uia[0].childIds == @["ok"]
+  doAssert not requiresRebuild([UiEvent(kind: evMouseEnter), UiEvent(kind: evMouseLeave)])
+  doAssert requiresRebuild([UiEvent(kind: evMouseEnter), UiEvent(kind: evClick)])
+  doAssert not requiresRebuild(newSeq[UiEvent]())
 
 proc runNativeOsP11Tests*() =
   testOsProbesAndDrops()
@@ -352,6 +406,8 @@ proc runNativeOsP11Tests*() =
   testWaylandAndPopupHelpers()
   testWaylandKeyRepeatAndClipboardPump()
   testCursorFallbackAndKeyMapping()
+  testAtspiExporterDispatch()
+  testWebpDecoding()
   testVulkanStage1()
   testPtyPosixRoundTrip()
   echo "test_native_os_p11.nim passed (zero-SDL2 probes, Win32/Cocoa/Wayland ABIs, Xdnd drops, A11y, audit)."

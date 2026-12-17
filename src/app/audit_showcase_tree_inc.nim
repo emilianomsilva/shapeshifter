@@ -127,7 +127,6 @@ proc buildTree(app: ShowcaseApp): Widget =
       timePicker(id = "tp1", hour = 9, minute = 41, theme = th,
                  onEvent = proc (ev: UiEvent) {.closure.} = app.statusText = "Time picked: " & $ev.rowIndex)])
   ]))
-
   # --- Motion & overlays ---
   var acW = animatedContainer(id = "acont",
       child = stext("acontTxt", "Animated container"), opacity = 1.0'f32, duration = 0.4'f32)
@@ -150,7 +149,8 @@ proc buildTree(app: ShowcaseApp): Widget =
       button(id = "btnNativePopup", text = "Native OS Popup", variant = bvPrimary, theme = th,
              onPress = proc () {.closure.} = app.wantNativePopup = true),
       button(id = "btnSnap", text = "Cycle snapshot", theme = th,
-             onPress = proc () {.closure.} = app.snapKind = (app.snapKind + 1'i32) mod 3'i32)]),
+             onPress = proc () {.closure.} = app.snapKind = (app.snapKind + 1'i32) mod 3'i32),
+      button(id = "btnInspect", text = "Dump inspector", theme = th)]),
     row(id = "animRow", gap = 16.0'f32, children = @[
       animatedOpacity(id = "aop1", opacity = (if app.animOn: 1.0'f32 else: 0.25'f32),
                       duration = 0.4'f32, child = stext("aopTxt", "Fading text")),
@@ -183,7 +183,6 @@ proc buildTree(app: ShowcaseApp): Widget =
     semantics(id = "sem1", label = "Save button", hint = "Saves the document",
               child = button(id = "semBtn", text = "Semantics button", theme = th))
   ]))
-
   page.add(buildCanonicalKindsSection(th, app.animOn)); page.add(buildParityCoverageSection(th, app.segIdx))
   page.add(buildLayoutSection(th)); page.add(buildTypographyShowcaseSection(th, app.tracker.arenaWinner))
 
@@ -205,7 +204,6 @@ proc buildTree(app: ShowcaseApp): Widget =
     scene3dView(id = "showcase3d", scene = buildShowcaseScene3D(app.orbitYaw, app.waveMesh, th, app.useLight),
                 fixedH = 260.0'f32, theme = th)
   ]))
-
   let pageCol = column(id = "pageCol", gap = 12.0'f32, padding = padAll(12.0'f32), children = page)
   let scaffoldW = scaffold(id = "scaf", theme = th,
     topBar = appBar(id = "appbar", title = "Shapeshifter AUDIT Showcase", actions = @[

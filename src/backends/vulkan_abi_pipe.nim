@@ -20,6 +20,7 @@ const
   VkStructureTypeDescSetAlloc* = 34'u32
   VkStructureTypeWriteDescSet* = 35'u32
   VkStructureTypeImageCreate* = 14'u32
+  VkStructureTypePipelineDepthStencilCreate* = 27'u32
   VkStructureTypeImageMemoryBarrier* = 45'u32
   VkShaderStageVertexBit* = 0x00000001'u32
   VkShaderStageFragmentBit* = 0x00000010'u32
@@ -117,6 +118,19 @@ type
     attachmentCount*: uint32
     pAttachments*: ptr VkPipelineColorBlendAttachmentState
     blendConstants*: array[4, float32]
+
+  VkStencilOpState* {.bycopy.} = object
+    failOp*, passOp*, depthFailOp*, compareOp*: int32
+    compareMask*, writeMask*, reference*: uint32
+
+  VkPipelineDepthStencilStateCreateInfo* {.bycopy.} = object
+    sType*: uint32
+    pNext*: pointer
+    flags*, depthTestEnable*, depthWriteEnable*: uint32
+    depthCompareOp*: int32
+    depthBoundsTestEnable*, stencilTestEnable*: uint32
+    front*, back*: VkStencilOpState
+    minDepthBounds*, maxDepthBounds*: float32
 
   VkPipelineDynamicStateCreateInfo* {.bycopy.} = object
     sType*: uint32

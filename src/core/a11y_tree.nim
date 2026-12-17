@@ -261,13 +261,14 @@ proc handleA11yKeyActivation*(screen: var ScreenIR; overlays: var OverlayState;
           toggleOverlay(overlays, screen.nodes, n.id, input, events)
       return true
   of arList:
-    if keyEv.keyAction in {kaUp, kaDown} and screen.nodes[fIdx].list.itemCount > 0'i32:
+    if keyEv.keyAction in {kaUp, kaDown, kaPageUp, kaPageDown} and screen.nodes[fIdx].list.itemCount > 0'i32:
       let cnt = screen.nodes[fIdx].list.itemCount
       var cur = screen.nodes[fIdx].list.selectedIndex
-      if keyEv.keyAction == kaDown:
-        cur = if cur < 0'i32: 0'i32 else: min(cnt - 1'i32, cur + 1'i32)
+      let step = if keyEv.keyAction in {kaPageUp, kaPageDown}: 10'i32 else: 1'i32
+      if keyEv.keyAction in {kaDown, kaPageDown}:
+        cur = if cur < 0'i32: 0'i32 else: min(cnt - 1'i32, cur + step)
       else:
-        cur = if cur <= 0'i32: 0'i32 else: cur - 1'i32
+        cur = if cur <= 0'i32: 0'i32 else: max(0'i32, cur - step)
       screen.nodes[fIdx].list.selectedIndex = cur
       let rowH = max(1.0'f32, screen.nodes[fIdx].viewport.rowHeight)
       let topY = float32(cur) * rowH

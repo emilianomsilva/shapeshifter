@@ -46,7 +46,7 @@ Before scanning `src/widgets/*.nim`, read `docs/WIDGET_QUICKREF.md` (1-page chea
 9. **Fixed-Width Contract Numerics**: Every numeric field in `src/contracts/` MUST use fixed-width primitives (`float32`, `int32`, `uint8`, `uint32`, `bool`, `string`) so numeric behavior matches Rust, Go, Odin, Zig, C, and Python identically across 32-bit and 64-bit platforms.
 10. **Context-Hygiene File Size Limit**: Target **120-300 lines** per `.nim` file in `src/`+`tools/`; soft cap **350 lines** (audit note); hard audit failure at **450 lines** (tests/ carry the hard cap only). Split along data boundaries before adding features.
 11. **Exhaustive Enums & Explicit Field Construction**: Never use `else:` on core enum `case` statements (`NodeKind`, `DrawCmdKind`, `UiEventKind`, `KeyAction`, `OverflowPolicy`, `TextAlign`, `TextVAlign`, `CursorKind`, `LayoutDirection`, `MessageKind`, `TargetLang`). Every variant must be handled explicitly so the compiler catches missing branches when a schema evolves. Construct contract structs with named fields (e.g., `Rect(x: 0.0'f32, y: 0.0'f32, w: 0.0'f32, h: 0.0'f32)`).
-12. **Respect Settled ADRs**: Read `adr/ADR-001` through `adr/ADR-019` before proposing architectural changes. Never overturn a settled ADR without explicit human approval and a superseding ADR file. (ADR-007 supersedes ADR-003: Nim-only. ADR-008: widget events = portable router + Nim closure sugar, implemented Phase 17. Historical ADR-009/015/016/017 citations to the retired 2026-12-13 `AUDIT.md` backlog are historical; the root `AUDIT.md` is the current post-v0.5.1 playbook.)
+12. **Respect Settled ADRs**: Read `adr/ADR-001` through `adr/ADR-020` before proposing architectural changes. Never overturn a settled ADR without explicit human approval and a superseding ADR file. (ADR-007 supersedes ADR-003: Nim-only. ADR-008: widget events = portable router + Nim closure sugar, implemented Phase 17. Historical ADR-009/015/016/017 citations to the retired 2026-12-13 `AUDIT.md` backlog are historical; the root `AUDIT.md` is the current post-v0.5.1 playbook.)
 
 ---
 
@@ -57,7 +57,7 @@ shapeshifter/
 ├── nim.cfg                        # Strict Nim 2.x compiler rules (verified on Nim 2.4.2)
 ├── shapeshifter.nimble            # Standardized tasks (gate, test_live, extract, release, ...)
 ├── AGENTS.md / CONTRIBUTING_LLM.md / PROGRESS.md (< 80 lines)
-├── adr/                           # Nineteen ADR files (ADR-001..019; ADR-007 supersedes ADR-003)
+├── adr/                           # Twenty ADR files (ADR-001..020; ADR-007 supersedes ADR-003)
 ├── docs/                          # Human & LLM specifications (00..15; docs/14 Python .so, docs/15 C ABI v2)
 ├── spec/                          # JSON Schemas (IR v1/v2, DrawCmd v1/v2, i18n) + conformance suites (19, count audit-guarded)
 ├── prompts/                       # Copy-paste LLM prompt recipes (01..07 + PLAYBOOK)
@@ -82,17 +82,17 @@ shapeshifter/
 │   ├── shapeshifter.nim           # Umbrella module (`import shapeshifter`, Phase A): contracts + core entry points + widgets barrel ONLY (audit-enforced, no backends/tools)
 │   ├── vendor/                    # Pinned single-header C files inside srcDir so Nimble installs carry them (stb_truetype.h, stb_image.h + LICENSE)
 │   ├── contracts/                 # Layer 1: pure value types (16 files, ZERO OS/C imports)
-│   ├── core/                      # Layer 2: pure deterministic headless engine (60 files, ZERO OS/GPU/C)
-│   ├── widgets/                   # Layer 2.5: declarative widgets (37 files: constraints, widget_types, theme/theme_ext,
+│   ├── core/                      # Layer 2: pure deterministic headless engine (63 files, ZERO OS/GPU/C)
+│   ├── widgets/                   # Layer 2.5: declarative widgets (38 files: constraints, widget_types, theme/theme_ext,
 │   │                              # flex_layout/flex_leaf/flex_layout_ext, reconciler*/event_router/scope, catalog*/catalog_{chrome,media,icons,surfaces},
-│   │                              # scroll_widgets/gesture_dispatch/animation/navigator/notifier/semantics_widgets/document_widget/ir_hydrate, widgets*)
-│   ├── backends/                  # Layer 3: swappable OS/GPU adapters (ONLY C FFI layer; 99 files:
+│   │                              # scroll_widgets/gesture_dispatch/animation/navigator/notifier/semantics_widgets/document_widget/ir_hydrate/widget_inspector, widgets*)
+│   ├── backends/                  # Layer 3: swappable OS/GPU adapters (ONLY C FFI layer; 108 files:
 │   │                              # platform_{sdl,native,x11,wayland,win32,cocoa,wayland_win,x11_*,*_popup}, render_{gl,gl_3d,software,vulkan,backend},
 │   │                              # font_{stb,ft_hinter,harfbuzz (wired via bootstrap unless SHAPESHIFTER_HARFBUZZ=0),system,config,metrics,faces}, wayland_{abi,load,descriptors,clipboard,probe,popup,text_input}, pty_{posix,win32}, ...)
 │   ├── cli/                       # Unified CLI: shapeshifter_cli.nim (extract|validate|build|check|widgets)
 │   └── app/                       # Layer 4: demo apps (main/showcase/pipeline/vault/studio/desk/hybrid + states/scenes)
 └── tests/
-    ├── test_all.nim               # Headless unit runner (42 suites)
+    ├── test_all.nim               # Headless unit runner (43 suites)
     ├── test_conformance.nim       # Conformance runner (19 suites, derived count)
     ├── conformance_v2*.nim, conformance_golden.nim
     ├── test_extractor_cdp.nim     # Live Chrome CDP tests (nimble test_live; not in gate)

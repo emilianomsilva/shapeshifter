@@ -111,11 +111,22 @@ proc testKeyMappingAndSerialization() =
   doAssert vals[6] == 1.25'f32
   doAssert int32(vals[7]) == 2'i32 and int32(vals[8]) == 1'i32
 
+proc testWidgetSurface() =
+  ## Widget mode hydrates the baked IR and reconciles it through the same ABI.
+  doAssert loadScreen(MainScreenJson) == 0'i32
+  doAssert ss_set_widget_mode(1'i32) == 0'i32
+  doAssert ss_frame(16.0'f32) > 0'i32
+  doAssert ss_drawcmd_count() > 0'i32
+  doAssert ss_set_widget_mode(0'i32) == 0'i32
+  doAssert ss_frame(16.0'f32) >= 0'i32
+  doAssert ss_reset() == 0'i32
+
 proc runWasmApiTests*() =
   ensureRepoRoot()
   verifyHostAbiConstants()
   testAbiErrors()
   testKeyMappingAndSerialization()
+  testWidgetSurface()
   runWasmApiTail()
   doAssert ss_reset() == 0'i32
   doAssert ss_frame(16.0'f32) == SsErrNoScreen

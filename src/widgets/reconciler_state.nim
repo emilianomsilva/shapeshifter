@@ -9,6 +9,13 @@ import ./[animation, flex_leaf, theme, widget_types]
 proc initRetainedStore*(): RetainedStateStore =
   initTable[string, RetainedWidgetState]()
 
+func hasActiveRetainedAnimations*(retained: RetainedStateStore): bool =
+  ## True when a retained implicit animation (animated container/opacity/
+  ## switcher) is still in flight: the tree must be reconciled to publish its
+  ## next value. Draw-time transitions do not need a rebuild.
+  for _, v in retained.pairs:
+    if v.animActive: return true
+
 func emptyIconSpec*(): IconSpec {.inline.} =
   ## Placeholder payload for non-icon nodes (nkPanel/nkIcon hit wrappers).
   IconSpec(kind: ikNone, source: iksVector, codepoint: 0'i32, fontRole: 0'i32,

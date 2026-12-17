@@ -22,7 +22,9 @@ proc onWlFrameDone(data, cb: pointer; cbData: uint32) {.cdecl.} =
     if wp.frameCallback == cb: wp.frameCallback = nil
     wp.framePending = false
     wp.lastFrameTimeMs = cbData
-    wp.redrawn = true
+    ## Pacing callback only: do NOT set wp.redrawn here. `redrawn` means user
+    ## input, and treating every completed frame as input forced a full widget
+    ## rebuild on every frame.
 
 proc requestWlFrame*(wp: WaylandPlatform) =
   ## Registers a wl_surface.frame callback for compositor-paced rendering.
