@@ -131,9 +131,9 @@ class UiStateVar(StrictModel):
     """Typed reactive state variable mapped to LVGL ``lv_subject_t``."""
 
     type: str
-    default: int | str | bool
-    min: int | None = None
-    max: int | None = None
+    default: int | float | str | bool | None = None
+    min: int | float | None = None
+    max: int | float | None = None
     buffer_size: int = 128
 
 
@@ -152,14 +152,70 @@ class UiTextBind(StrictModel):
     fmt: str | None = None
 
 
+class UiNeedleBind(StrictModel):
+    """Scale needle binding targeting a line or image widget."""
+
+    subject: str
+    node: str
+    length: int | None = None
+
+
+class UiScaleSectionBind(StrictModel):
+    """Scale section min/max binding targeting a declared section index."""
+
+    subject: str
+    section: int
+
+
+class UiSpanTextBind(StrictModel):
+    """Spangroup span text binding targeting a declared span index."""
+
+    subject: str
+    span: int
+    fmt: str | None = None
+
+
+class UiStylePropBind(StrictModel):
+    """Bind a single LVGL style property directly to a reactive subject."""
+
+    subject: str
+    prop: str
+    part: str = "main"
+    state: str = "default"
+
+
+class UiStyleClassBind(StrictModel):
+    """Conditionally attach a declared style class when a subject equals ``ref_value``."""
+
+    subject: str
+    style_class: str
+    ref_value: int | bool = 1
+    part: str = "main"
+    state: str = "default"
+
+
 class UiBindings(StrictModel):
     """Declarative reactive bindings on a widget node."""
 
     text: str | UiTextBind | None = None
     value: str | None = None
     checked: str | None = None
+    src: str | None = None
     hidden_if: str | UiBindCondition | None = None
     disabled_if: str | UiBindCondition | None = None
+    needle_value: UiNeedleBind | None = None
+    section_min: UiScaleSectionBind | None = None
+    section_max: UiScaleSectionBind | None = None
+    span_text: UiSpanTextBind | None = None
+    style_prop: tuple[UiStylePropBind, ...] = ()
+    style_class: tuple[UiStyleClassBind, ...] = ()
+
+    @field_validator("style_prop", "style_class", mode="before")
+    @classmethod
+    def _accept_bind_lists(cls, value: object) -> object:
+        if isinstance(value, list):
+            return tuple(value)
+        return value
 
 
 class UiAnimation(StrictModel):
@@ -232,14 +288,64 @@ class UiComponentDef(StrictModel):
         return value
 
 
+class UiTransform(StrictModel):
+    """2D affine transform matrix mapped to LVGL ``lv_obj_set_transform`` / CSS."""
+
+    translate_x: float = 0.0
+    translate_y: float = 0.0
+    scale_x: float = 1.0
+    scale_y: float = 1.0
+    rotate: float = 0.0
+    skew_x: float = 0.0
+    skew_y: float = 0.0
+
+
+class UiScrollTo(StrictModel):
+    """Initial scroll position mapped to ``lv_obj_scroll_to[_x|_y]``."""
+
+    x: int | None = None
+    y: int | None = None
+    animated: bool = False
+
+
+class UiFade(StrictModel):
+    """Fade animation mapped to ``lv_obj_fade_in`` / ``lv_obj_fade_out``."""
+
+    duration_ms: int
+    delay_ms: int = 0
+
+
+class UiExternalData(StrictModel):
+    """External C data pointer and optional free callback (``LV_USE_EXT_DATA``)."""
+
+    symbol: str
+    free_cb: str | None = None
+
+
 class UiNode(StrictModel):
     """A widget node in the canonical UI tree."""
 
     id: str
     kind: str
+    name: str | None = None
+    obj_id: str | None = None
+    slot: str | None = None
     position: UiPosition = Field(default_factory=UiPosition)
     size: UiSize = Field(default_factory=UiSize)
     layout: UiLayout = Field(default_factory=UiLayout)
+    ext_click_area: int | None = None
+    ext_draw_size: int | None = None
+    transform: UiTransform | None = None
+    remove_style_all: bool = False
+    remove_theme: bool = False
+    initial_scroll: UiScrollTo | None = None
+    scroll_to_view: bool = False
+    fade_in: UiFade | None = None
+    fade_out: UiFade | None = None
+    user_data: str | None = None
+    user_flags: tuple[int, ...] = ()
+    delete_cb: str | None = None
+    external_data: UiExternalData | None = None
     classes: tuple[str, ...] = ()
     icon: str | None = None
     icon_color: str | None = None
@@ -258,7 +364,9 @@ class UiNode(StrictModel):
     events: dict[str, str] = Field(default_factory=dict)
     children: tuple[UiNode, ...] = ()
 
-    @field_validator("classes", "flags", "states", "children", "animations", mode="before")
+    @field_validator(
+        "classes", "flags", "states", "user_flags", "children", "animations", mode="before"
+    )
     @classmethod
     def _accept_json_lists(cls, value: object) -> object:
         if isinstance(value, list):

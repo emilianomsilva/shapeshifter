@@ -45,7 +45,7 @@ from shapeshifter_py.style_extras import (
     parse_colorkey_spec,
     parse_style_anim_spec,
 )
-from shapeshifter_py.transitions import EASINGS, parse_transition_spec
+from shapeshifter_py.transitions import parse_easing, parse_transition_spec
 from shapeshifter_py.widgets_data import validate_widget_data
 
 ValidationProfile = Literal["desktop", "touch", "embedded"]
@@ -243,6 +243,118 @@ class _Validator:
     def _validate_node(self, record: _NodeRecord) -> None:
         node = record.node
         path = record.path
+        if node.slot is not None:
+            parent = record.parent
+            if parent is None or parent.kind not in {"tabview", "tileview"}:
+                self.error(
+                    "invalid-slot",
+                    f"{path}.slot",
+                    "slot is only supported on children of 'tabview' or 'tileview'",
+                )
+            else:
+                key = "tabs" if parent.kind == "tabview" else "tiles"
+                entries = parent.data.get(key, []) if isinstance(parent.data, dict) else []
+                valid_slots = {
+                    str(e["id"])
+                    for e in (entries if isinstance(entries, list) else [])
+                    if isinstance(e, dict) and isinstance(e.get("id"), str)
+                }
+                if node.slot not in valid_slots:
+                    self.error(
+                        "unknown-slot",
+                        f"{path}.slot",
+                        f"slot '{node.slot}' does not match any {key[:-1]} id on '{parent.id}'",
+                    )
+        for area_field in ("ext_click_area", "ext_draw_size"):
+            area_val = getattr(node, area_field)
+            if area_val is not None and (type(area_val) is not int or area_val < 0):
+                self.error(
+                    "invalid-value",
+                    f"{path}.{area_field}",
+                    f"{area_field} must be a non-negative integer",
+                )
+        if node.transform is not None:
+            for tfield in (
+                "translate_x",
+                "translate_y",
+                "scale_x",
+                "scale_y",
+                "rotate",
+                "skew_x",
+                "skew_y",
+            ):
+                tval = getattr(node.transform, tfield)
+                if (
+                    isinstance(tval, bool)
+                    or not isinstance(tval, (int, float))
+                    or not math.isfinite(float(tval))
+                ):
+                    self.error(
+                        "invalid-value",
+                        f"{path}.transform.{tfield}",
+                        f"transform.{tfield} must be a finite number",
+                    )
+        if node.user_data is not None and (
+            not node.user_data.startswith("&") or not _IDENTIFIER_RE.fullmatch(node.user_data[1:])
+        ):
+            self.error(
+                "invalid-value",
+                f"{path}.user_data",
+                "user_data must be a C symbol reference '&c_symbol'",
+            )
+        for uf_idx, bit in enumerate(node.user_flags):
+            if type(bit) is not int or not (0 <= bit <= 3):
+                self.error(
+                    "invalid-value",
+                    f"{path}.user_flags[{uf_idx}]",
+                    "user_flags bit index must be an integer in [0, 3]",
+                )
+        if node.delete_cb is not None and not _IDENTIFIER_RE.fullmatch(node.delete_cb):
+            self.error(
+                "invalid-handler",
+                f"{path}.delete_cb",
+                "delete_cb must be a valid C function identifier",
+            )
+        if node.external_data is not None:
+            ed = node.external_data
+            if not ed.symbol.startswith("&") or not _IDENTIFIER_RE.fullmatch(ed.symbol[1:]):
+                self.error(
+                    "invalid-value",
+                    f"{path}.external_data.symbol",
+                    "external_data.symbol must be a C symbol reference '&c_symbol'",
+                )
+            if ed.free_cb is not None and not _IDENTIFIER_RE.fullmatch(ed.free_cb):
+                self.error(
+                    "invalid-handler",
+                    f"{path}.external_data.free_cb",
+                    "external_data.free_cb must be a valid C function identifier",
+                )
+        for fade_attr in ("fade_in", "fade_out"):
+            fade = getattr(node, fade_attr)
+            if fade is None:
+                continue
+            if type(fade.duration_ms) is not int or fade.duration_ms < 0:
+                self.error(
+                    "invalid-value",
+                    f"{path}.{fade_attr}.duration_ms",
+                    f"{fade_attr}.duration_ms must be a non-negative integer",
+                )
+            if type(fade.delay_ms) is not int or fade.delay_ms < 0:
+                self.error(
+                    "invalid-value",
+                    f"{path}.{fade_attr}.delay_ms",
+                    f"{fade_attr}.delay_ms must be a non-negative integer",
+                )
+        if (
+            node.initial_scroll is not None
+            and node.initial_scroll.x is None
+            and node.initial_scroll.y is None
+        ):
+            self.error(
+                "invalid-value",
+                f"{path}.initial_scroll",
+                "initial_scroll requires at least 'x' or 'y'",
+            )
         self._validate_position(node, f"{path}.position")
         self._validate_size(node.size, f"{path}.size")
         self._validate_layout(node.layout, f"{path}.layout", node.position)
@@ -331,11 +443,12 @@ class _Validator:
                     f"invalid animation prop '{anim.prop}'; "
                     f"expected one of {', '.join(ANIM_PROPS)}",
                 )
-            if anim.easing not in EASINGS:
+            if parse_easing(anim.easing, allow_cubic_bezier=True) is None:
                 self.error(
                     "invalid-animation",
                     f"{apath}.easing",
-                    f"invalid easing '{anim.easing}'; expected one of {', '.join(sorted(EASINGS))}",
+                    f"invalid easing '{anim.easing}'; expected named easing or "
+                    "cubic-bezier(x1, y1, x2, y2)",
                 )
             for field_name in ("duration_ms", "delay_ms", "repeat_count", "reverse_duration_ms"):
                 fval = getattr(anim, field_name)
@@ -470,17 +583,69 @@ class _Validator:
                         f"{path}.buffer_size",
                         "buffer_size must be a positive integer",
                     )
+            elif var.type == "float":
+                if (
+                    isinstance(var.default, bool)
+                    or not isinstance(var.default, (int, float))
+                    or not math.isfinite(float(var.default))
+                ):
+                    self.error(
+                        "invalid-value", f"{path}.default", "float state default must be a number"
+                    )
+                if var.min is not None and (
+                    isinstance(var.min, bool)
+                    or not isinstance(var.min, (int, float))
+                    or not math.isfinite(float(var.min))
+                ):
+                    self.error("invalid-value", f"{path}.min", "min must be a finite number")
+                if var.max is not None and (
+                    isinstance(var.max, bool)
+                    or not isinstance(var.max, (int, float))
+                    or not math.isfinite(float(var.max))
+                ):
+                    self.error("invalid-value", f"{path}.max", "max must be a finite number")
+                if (
+                    isinstance(var.min, (int, float))
+                    and not isinstance(var.min, bool)
+                    and isinstance(var.max, (int, float))
+                    and not isinstance(var.max, bool)
+                    and float(var.min) > float(var.max)
+                ):
+                    self.error("invalid-value", f"{path}.max", "max must be >= min")
+            elif var.type == "color":
+                if not isinstance(var.default, str) or not _COLOR_RE.fullmatch(var.default):
+                    self.error(
+                        "invalid-value",
+                        f"{path}.default",
+                        "color state default must be a '#rrggbb' hex string",
+                    )
+                if var.min is not None or var.max is not None:
+                    self.error("invalid-value", path, "color state cannot define min or max")
+            elif var.type == "pointer":
+                if var.default is not None and (
+                    not isinstance(var.default, str)
+                    or not var.default.startswith("&")
+                    or not _IDENTIFIER_RE.fullmatch(var.default[1:])
+                ):
+                    self.error(
+                        "invalid-value",
+                        f"{path}.default",
+                        "pointer state default must be '&c_symbol' or null",
+                    )
+                if var.min is not None or var.max is not None:
+                    self.error("invalid-value", path, "pointer state cannot define min or max")
             else:
                 self.error(
                     "invalid-value",
                     f"{path}.type",
-                    f"invalid state type '{var.type}'; expected 'int', 'string', or 'bool'",
+                    f"invalid state type '{var.type}'; expected "
+                    "'int', 'float', 'string', 'bool', 'color', or 'pointer'",
                 )
 
     def _validate_bindings(self, node: UiNode, path: str) -> None:
         bind = node.bind
         assert bind is not None
-        value_kinds = {"slider", "arc", "bar", "dropdown", "roller"}
+        value_kinds = {"slider", "arc", "bar", "dropdown", "roller", "spinbox"}
         if bind.text is not None:
             if isinstance(bind.text, UiTextBind):
                 subj = bind.text.subject
@@ -553,6 +718,165 @@ class _Validator:
                     "invalid-binding",
                     f"{path}.{attr}",
                     f"{attr} requires a 'bool' or 'int' subject, got '{var.type}'",
+                )
+        if bind.src is not None:
+            if node.kind != "image":
+                self.error(
+                    "invalid-binding",
+                    f"{path}.src",
+                    f"src binding is supported only on 'image', not '{node.kind}'",
+                )
+            var = self.document.state.get(bind.src)
+            if var is None:
+                self.error(
+                    "unknown-state-subject",
+                    f"{path}.src",
+                    f"unknown state subject '{bind.src}'",
+                )
+            elif var.type != "pointer":
+                self.error(
+                    "invalid-binding",
+                    f"{path}.src",
+                    f"src binding requires a 'pointer' subject, got '{var.type}'",
+                )
+        if bind.needle_value is not None:
+            nv = bind.needle_value
+            if node.kind != "scale":
+                self.error(
+                    "invalid-binding",
+                    f"{path}.needle_value",
+                    f"needle_value binding is supported only on 'scale', not '{node.kind}'",
+                )
+            var = self.document.state.get(nv.subject)
+            if var is None:
+                self.error(
+                    "unknown-state-subject",
+                    f"{path}.needle_value.subject",
+                    f"unknown state subject '{nv.subject}'",
+                )
+            elif var.type != "int":
+                self.error(
+                    "invalid-binding",
+                    f"{path}.needle_value.subject",
+                    f"needle_value binding requires an 'int' subject, got '{var.type}'",
+                )
+            target_id = nv.node[1:] if nv.node.startswith("@") else nv.node
+            if target_id not in self.node_ids:
+                self.error(
+                    "undefined-node-reference",
+                    f"{path}.needle_value.node",
+                    f"needle node '{nv.node}' does not match any widget id",
+                )
+            if nv.length is not None and (type(nv.length) is not int or nv.length < 0):
+                self.error(
+                    "invalid-value",
+                    f"{path}.needle_value.length",
+                    "needle length must be a non-negative integer",
+                )
+        for sec_attr in ("section_min", "section_max"):
+            sb = getattr(bind, sec_attr)
+            if sb is None:
+                continue
+            if node.kind != "scale":
+                self.error(
+                    "invalid-binding",
+                    f"{path}.{sec_attr}",
+                    f"{sec_attr} binding is supported only on 'scale', not '{node.kind}'",
+                )
+            var = self.document.state.get(sb.subject)
+            if var is None:
+                self.error(
+                    "unknown-state-subject",
+                    f"{path}.{sec_attr}.subject",
+                    f"unknown state subject '{sb.subject}'",
+                )
+            elif var.type != "int":
+                self.error(
+                    "invalid-binding",
+                    f"{path}.{sec_attr}.subject",
+                    f"{sec_attr} requires an 'int' subject, got '{var.type}'",
+                )
+            secs = node.data.get("sections", []) if isinstance(node.data, dict) else []
+            if not isinstance(secs, list) or not (0 <= sb.section < len(secs)):
+                self.error(
+                    "invalid-binding",
+                    f"{path}.{sec_attr}.section",
+                    f"section index {sb.section} out of range for scale.data.sections",
+                )
+        if bind.span_text is not None:
+            stb = bind.span_text
+            if node.kind != "spangroup":
+                self.error(
+                    "invalid-binding",
+                    f"{path}.span_text",
+                    f"span_text binding is supported only on 'spangroup', not '{node.kind}'",
+                )
+            var = self.document.state.get(stb.subject)
+            if var is None:
+                self.error(
+                    "unknown-state-subject",
+                    f"{path}.span_text.subject",
+                    f"unknown state subject '{stb.subject}'",
+                )
+            spans = node.data.get("spans", []) if isinstance(node.data, dict) else []
+            if not isinstance(spans, list) or not (0 <= stb.span < len(spans)):
+                self.error(
+                    "invalid-binding",
+                    f"{path}.span_text.span",
+                    f"span index {stb.span} out of range for spangroup.data.spans",
+                )
+            if stb.fmt is not None and not stb.fmt:
+                self.error(
+                    "invalid-value", f"{path}.span_text.fmt", "format string must not be empty"
+                )
+        for sp_idx, spb in enumerate(bind.style_prop):
+            sp_path = f"{path}.style_prop[{sp_idx}]"
+            if spb.subject not in self.document.state:
+                self.error(
+                    "unknown-state-subject",
+                    f"{sp_path}.subject",
+                    f"unknown state subject '{spb.subject}'",
+                )
+            if spb.prop not in STYLE_PROPERTIES or spb.prop == "enabled":
+                self.error(
+                    "unknown-style-property",
+                    f"{sp_path}.prop",
+                    f"invalid style property '{spb.prop}' for style_prop binding",
+                )
+            if spb.part not in PARTS["values"]:
+                self.error("unknown-style-part", f"{sp_path}.part", f"unknown part '{spb.part}'")
+            tokens = _STATE_SPLIT_RE.split(spb.state)
+            if not spb.state or any(t not in ENUMS["lv_state_t"]["values"] for t in tokens):
+                self.error(
+                    "invalid-style-state", f"{sp_path}.state", f"invalid state '{spb.state}'"
+                )
+        for sc_idx, scb in enumerate(bind.style_class):
+            sc_path = f"{path}.style_class[{sc_idx}]"
+            var = self.document.state.get(scb.subject)
+            if var is None:
+                self.error(
+                    "unknown-state-subject",
+                    f"{sc_path}.subject",
+                    f"unknown state subject '{scb.subject}'",
+                )
+            elif var.type not in {"int", "bool"}:
+                self.error(
+                    "invalid-binding",
+                    f"{sc_path}.subject",
+                    f"style_class binding requires 'int' or 'bool' subject, got '{var.type}'",
+                )
+            if scb.style_class not in self.document.style_classes:
+                self.error(
+                    "unknown-style-class",
+                    f"{sc_path}.style_class",
+                    f"unknown style class '{scb.style_class}'",
+                )
+            if scb.part not in PARTS["values"]:
+                self.error("unknown-style-part", f"{sc_path}.part", f"unknown part '{scb.part}'")
+            tokens = _STATE_SPLIT_RE.split(scb.state)
+            if not scb.state or any(t not in ENUMS["lv_state_t"]["values"] for t in tokens):
+                self.error(
+                    "invalid-style-state", f"{sc_path}.state", f"invalid state '{scb.state}'"
                 )
 
     def _validate_accessibility(self, node: UiNode, path: str) -> None:

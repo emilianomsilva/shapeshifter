@@ -141,6 +141,29 @@ class _CapabilityChecker:
             if node.data is not None:
                 for d_path, d_msg in validate_widget_data(node.kind, node.data, f"{path}.data"):
                     self.error("invalid-widget-data", d_path, d_msg)
+                self._check_data_symbols(node, path, local_names, screen_function)
+            for sym_raw, sym_path in (
+                (node.user_data, f"{path}.user_data"),
+                (node.delete_cb, f"{path}.delete_cb"),
+                (
+                    node.external_data.symbol if node.external_data else None,
+                    f"{path}.external_data.symbol",
+                ),
+                (
+                    node.external_data.free_cb if node.external_data else None,
+                    f"{path}.external_data.free_cb",
+                ),
+            ):
+                if isinstance(sym_raw, str) and sym_raw:
+                    cname = sym_raw[1:] if sym_raw.startswith("&") else sym_raw
+                    if _IDENTIFIER_RE.fullmatch(cname) and (
+                        cname in local_names or cname == screen_function
+                    ):
+                        self.error(
+                            "emitter-symbol-collision",
+                            sym_path,
+                            f"symbol '{cname}' collides with generated names",
+                        )
             widget = get_widget(node.kind)
             if widget is None:
                 self.error(
@@ -468,6 +491,120 @@ class _CapabilityChecker:
                             set(),
                             local_names,
                             screen_function,
+                        )
+
+    def _check_data_symbols(
+        self,
+        node: UiNode,
+        path: str,
+        local_names: set[str],
+        screen_function: str,
+    ) -> None:
+        data = node.data
+        if not isinstance(data, dict):
+            return
+
+        def _check_sym(sym: object, sym_path: str, code: str) -> None:
+            if not isinstance(sym, str) or not sym:
+                return
+            name = sym[1:] if sym.startswith("&") else sym
+            if not _IDENTIFIER_RE.fullmatch(name):
+                return
+            if name in local_names or name == screen_function:
+                self.error(
+                    code,
+                    sym_path,
+                    f"symbol '{name}' collides with generated names",
+                )
+
+        if node.kind == "ime_pinyin":
+            _check_sym(data.get("dict"), f"{path}.data.dict", "emitter-symbol-collision")
+        elif node.kind == "lottie":
+            _check_sym(data.get("src_data"), f"{path}.data.src_data", "emitter-symbol-collision")
+        elif node.kind == "animimg":
+            for field in ("src", "src_reverse"):
+                frames = data.get(field)
+                if isinstance(frames, list):
+                    for idx, frame in enumerate(frames):
+                        _check_sym(frame, f"{path}.data.{field}[{idx}]", "emitter-symbol-collision")
+        elif node.kind == "list":
+            items = data.get("items")
+            if isinstance(items, list):
+                for idx, item in enumerate(items):
+                    if isinstance(item, dict):
+                        _check_sym(
+                            item.get("event"),
+                            f"{path}.data.items[{idx}].event",
+                            "emitter-symbol-collision",
+                        )
+        elif node.kind == "menu":
+            pages = data.get("pages")
+            if isinstance(pages, list):
+                for p_idx, page in enumerate(pages):
+                    if isinstance(page, dict):
+                        pitems = page.get("items")
+                        if isinstance(pitems, list):
+                            for i_idx, item in enumerate(pitems):
+                                if isinstance(item, dict):
+                                    _check_sym(
+                                        item.get("event"),
+                                        f"{path}.data.pages[{p_idx}].items[{i_idx}].event",
+                                        "emitter-symbol-collision",
+                                    )
+        elif node.kind == "tabview":
+            tabs = data.get("tabs")
+            if isinstance(tabs, list):
+                for idx, tab in enumerate(tabs):
+                    if isinstance(tab, dict):
+                        _check_sym(
+                            tab.get("event"),
+                            f"{path}.data.tabs[{idx}].event",
+                            "emitter-symbol-collision",
+                        )
+        elif node.kind == "msgbox":
+            for btn_list in ("header_buttons", "footer_buttons"):
+                btns = data.get(btn_list)
+                if isinstance(btns, list):
+                    for idx, btn in enumerate(btns):
+                        if isinstance(btn, dict):
+                            _check_sym(
+                                btn.get("icon"),
+                                f"{path}.data.{btn_list}[{idx}].icon",
+                                "emitter-symbol-collision",
+                            )
+                            _check_sym(
+                                btn.get("event"),
+                                f"{path}.data.{btn_list}[{idx}].event",
+                                "emitter-symbol-collision",
+                            )
+        elif node.kind == "win":
+            btns = data.get("buttons")
+            if isinstance(btns, list):
+                for idx, btn in enumerate(btns):
+                    if isinstance(btn, dict):
+                        _check_sym(
+                            btn.get("icon"),
+                            f"{path}.data.buttons[{idx}].icon",
+                            "emitter-symbol-collision",
+                        )
+                        _check_sym(
+                            btn.get("event"),
+                            f"{path}.data.buttons[{idx}].event",
+                            "emitter-symbol-collision",
+                        )
+        elif node.kind == "gltf":
+            _check_sym(
+                data.get("environment"), f"{path}.data.environment", "emitter-symbol-collision"
+            )
+        elif node.kind == "table":
+            cud = data.get("cell_user_data")
+            if isinstance(cud, list):
+                for idx, entry in enumerate(cud):
+                    if isinstance(entry, dict):
+                        _check_sym(
+                            entry.get("symbol"),
+                            f"{path}.data.cell_user_data[{idx}].symbol",
+                            "emitter-symbol-collision",
                         )
 
     def _check_flags_states(self, entry: _NodeEntry) -> None:

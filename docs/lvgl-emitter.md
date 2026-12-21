@@ -47,8 +47,12 @@ wrapper, and (when focusable widgets are present)
 
 When `state` is defined, LVGL emits `ui_init_subjects(void)` and
 `lv_subject_t *ui_get_subject_<name>(void)` using non-deprecated LVGL v9.6.1
-`lv_subject_create` / `lv_obj_bind_bool` / `lv_*_bind_*` APIs guarded by
-`LV_USE_OBSERVER`. When 2+ named `themes` are bound in `style_classes` or
+`lv_subject_create` (`int`, `float`, `string`, `bool`, `color`, `pointer`),
+all 13/13 widget `*_bind_*` APIs (`label`, `arc`, `bar`, `dropdown`, `roller`,
+`slider`, `spinbox`, `image`, `scale` needles & sections, `spangroup` spans),
+`lv_obj_bind_bool` / `lv_obj_bind_checked`, and `lv_obj_bind_style` /
+`lv_obj_bind_style_prop` guarded by `LV_USE_OBSERVER` (and `LV_USE_FLOAT` for
+float subjects). When 2+ named `themes` are bound in `style_classes` or
 screen backgrounds, LVGL emits `ui_theme_id_t`, `ui_get_theme(void)`, and
 `ui_set_theme(ui_theme_id_t)` updating static `lv_style_t` colors and calling
 `lv_obj_report_style_change(NULL)`. Multi-stop `bg_grad` descriptors emit
@@ -61,7 +65,9 @@ required.
 ### Viewport, layout, and button centering
 
 - Screen wrappers always render at `lv_pct(100) x lv_pct(100)` with zero
-  padding, border, radius, and scrollbars off.
+  padding, border, radius, and scrollbars off. `tools/preview.py` dynamically
+  detects the top usable display resolution (`SDL_GetDisplayUsableBounds` with
+  `SDL_GetDesktopDisplayMode` fallback) and starts maximized & resizable.
 - Structural `obj` containers auto-reset box defaults (`bg_opa: 0`,
   `border_width: 0`, `radius: 0`, `pad_all: 0`, scrollbar off unless
   `layout.scroll` is set); semantic interactive widgets keep LVGL theme
@@ -108,25 +114,49 @@ required.
   `screen_transition`, it calls non-deprecated
   `lv_screen_load_anim(next, LV_SCREEN_LOAD_ANIM_*, duration_ms, delay_ms, auto_delete)`;
   without it, it calls `lv_screen_load(next)`.
-- Structured Wave B widget `data` payloads emit static C arrays/styles and
-  LVGL v9.6.1 builders for `chart` (`series`), `line` (`points`),
-  `buttonmatrix` (`map`/`ctrl_map`), `keyboard` (`map`/`ctrl_map`), `scale`
+- Structured widget `data` payloads emit static C arrays/styles and
+  LVGL v9.6.1 builders for `animimg`, `buttonmatrix` (`map`/`ctrl_map`),
+  `calendar` (`day_names`/`highlighted_dates`), `canvas` (`fill`/`palette`/vector
+  `ops`), `chart` (`series` with optional `x_values`/`x_start_point`,
+  `cursors`), `dropdown` (`symbol`), `file_explorer`, `ime_pinyin` (`dict`),
+  `keyboard` (`map`/`ctrl_map`), `line` (`points`), `list` (`items`),
+  `lottie` (`src_data`/`src_file`), `menu`
+  (`pages`/`mode_header`/`mode_root_back_button`), `msgbox`
+  (`title`/`text`/`close_button`/`header_buttons`/`footer_buttons`), `scale`
   (`sections`/`text_src` using non-deprecated `lv_scale_set_section_style_*`),
-  `spangroup` (`spans`), `calendar` (`day_names`/`highlighted_dates`), `list`
-  (`items`), `menu` (`pages`/`mode_header`/`mode_root_back_button`), and
-  `dropdown` (`symbol`). Note: LVGL v9.6.1 itself marks `lv_list` and
-  `lv_menu` as deprecated in favor of flex columns and base-widget navigation;
-  all other Wave B builders compile cleanly under `-Werror`.
+  `spangroup` (`spans`), `tabview` (`tabs`/`active`, including
+  `translation_tag`), `tileview` (`tiles`/`active`), and `win`
+  (`title`/`buttons`). Note: LVGL v9.6.1 itself marks `lv_list`, `lv_menu`, and
+  `lv_win` as deprecated in favor of flex columns and base-widget navigation;
+  all non-deprecated builders compile cleanly under `-Werror`.
 - Per-widget properties use dependency-ordered catalog setter mappings, with
   simultaneous `(min_value, max_value)` merged into `set_range(...)` and
   `node_ref` setters deferred to pass 2.
 - Flags and states prefer LVGL v9.6.1 dedicated setters
   (`lv_obj_set_<flag>(obj, true)` / `lv_obj_set_<state>(obj, true)`) to avoid
   deprecated `lv_obj_add_flag` / `lv_obj_add_state` warnings.
-- Node `animations` emit strict C11 `ui_anim_exec_<prop>` helpers,
-  `lv_anim_timeline_t` playback for `on_load`, and event callbacks for
-  `on_hover`/`on_click`/`on_focus` (using non-deprecated
-  `lv_anim_set_reverse_duration`).
+- Node `animations` and style `anim` support all 8/8 LVGL v9.6.1
+  `lv_anim_path_*` curves (including `cubic-bezier(x1, y1, x2, y2)` via
+  `lv_anim_path_custom_bezier3` / `lv_anim_set_bezier3_param`), strict C11
+  `ui_anim_exec_<prop>` helpers, `lv_anim_timeline_t` playback for `on_load`,
+  and event callbacks for `on_hover`/`on_click`/`on_focus` (using
+  non-deprecated `lv_anim_set_reverse_duration`).
+- Child nodes with `slot` attach directly to declared `tabview.data.tabs[].id`
+  or `tileview.data.tiles[].id` sub-containers.
+- `ext_click_area` and `ext_draw_size` map to `lv_obj_set_ext_click_area` and
+  `lv_obj_set_ext_draw_size`.
+- `transform` emits `lv_matrix_t` (`identity`/`translate`/`rotate`/`skew`/
+  `scale`) and `lv_obj_set_transform`, guarded by `LV_USE_MATRIX` and
+  `LV_USE_FLOAT`.
+- Base `lv_obj_*` configuration fields (`name`, `obj_id`, `user_data`,
+  `user_flags`, `remove_style_all`, `remove_theme`, `initial_scroll`,
+  `scroll_to_view`, `fade_in`, `fade_out`, `delete_cb`, `external_data`) map
+  to their direct LVGL v9.6.1 APIs with `LV_USE_OBJ_NAME`, `LV_USE_OBJ_ID`, and
+  `LV_USE_EXT_DATA` compile-time guards.
+- Built-in icon sets (`outline`, `solid`, `rounded`) emit static 1-bpp
+  `lv_font_t` descriptors; framework icon font sets (`lucide`, `tabler`,
+  `material`, 70 glyphs each) embed subsetted TTFs via `lv_tiny_ttf_create_data`
+  guarded by `LV_USE_TINY_TTF`.
 - Top-level `overlays` emit `ui_open_overlay_<id>()` / `ui_close_overlay_<id>()`
   on `lv_layer_top()` with `LV_EVENT_DELETE` pointer safety.
 - Top-level `translations` emit `ui_init_translations()`, `ui_set_language()`,

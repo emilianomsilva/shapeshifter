@@ -25,7 +25,7 @@ shapeshifter schema [--path]                   # bundled Draft 2020-12 JSON Sche
 shapeshifter targets [--json]                  # registered emitters (lvgl, html)
 shapeshifter widgets [--kind chart] [--json]   # 46 LVGL v9.6.1 widgets & properties
 shapeshifter styles [--prop transition] [--json] # supported style props, parts, states
-shapeshifter icons [--set solid] [--json]      # 3 icon sets & 24 glyph names
+shapeshifter icons [--set lucide] [--json]     # 6 icon sets (3 built-in + lucide/tabler/material)
 ```
 
 ### Scaffold a starter project

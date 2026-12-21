@@ -1,24 +1,60 @@
-"""Built-in icon font registry (``outline``, ``solid``, ``rounded``).
+"""Icon font registry: 3 built-in geometric sets + 3 framework TTF icon sets.
 
-Generated data lives in :mod:`._data` and is produced by ``tools/icon_gen.py``.
-Consumers (parser, validator, schema generator, LVGL C emitter, HTML emitter)
-read this single source of truth.
+Built-in 1-bpp bitmap sets (original, MIT, zero extra LVGL flags):
+- ``outline``, ``solid``, ``rounded`` (24 glyphs, ``U+E000..U+E017``)
+
+Proper framework TrueType icon font sets (subsetted TTFs under ``icons/fonts/``,
+rendered via ``lv_tiny_ttf`` in LVGL C and ``@font-face`` in HTML5/CSS3):
+- ``lucide`` (Lucide Icons — ISC license, 70 glyphs)
+- ``tabler`` (Tabler Icons — MIT license, 70 glyphs)
+- ``material`` (Material Icons — Apache-2.0 license, 70 glyphs)
 """
 
 from __future__ import annotations
 
+import base64
+from pathlib import Path
 from typing import cast
 
 from shapeshifter_py.icons._data import ICON_DATA
+from shapeshifter_py.icons._framework_data import FRAMEWORK_ICON_DATA
+
+_FONTS_DIR = Path(__file__).resolve().parent / "fonts"
 
 ICON_GRID: int = cast(int, ICON_DATA["grid"])
-ICON_SETS: tuple[str, ...] = cast(tuple[str, ...], ICON_DATA["sets"])
+BUILTIN_ICON_SETS: tuple[str, ...] = cast(tuple[str, ...], ICON_DATA["sets"])
+FRAMEWORK_ICON_SETS: tuple[str, ...] = cast(tuple[str, ...], FRAMEWORK_ICON_DATA["sets"])
+ICON_SETS: tuple[str, ...] = (*BUILTIN_ICON_SETS, *FRAMEWORK_ICON_SETS)
+
 ICON_NAMES: tuple[str, ...] = cast(tuple[str, ...], ICON_DATA["names"])
+FRAMEWORK_ICON_NAMES: tuple[str, ...] = cast(tuple[str, ...], FRAMEWORK_ICON_DATA["names"])
+ALL_ICON_NAMES: tuple[str, ...] = tuple(dict.fromkeys((*ICON_NAMES, *FRAMEWORK_ICON_NAMES)))
+
 ICON_CODEPOINTS: dict[str, int] = cast(dict[str, int], ICON_DATA["codepoints"])
+FRAMEWORK_ICON_CODEPOINTS: dict[str, dict[str, int]] = cast(
+    dict[str, dict[str, int]], FRAMEWORK_ICON_DATA["codepoints"]
+)
+FRAMEWORK_ICON_LICENSES: dict[str, str] = cast(dict[str, str], FRAMEWORK_ICON_DATA["licenses"])
+FRAMEWORK_ICON_FAMILIES: dict[str, str] = cast(dict[str, str], FRAMEWORK_ICON_DATA["font_families"])
+
 ICON_BITMAPS: dict[str, dict[str, tuple[int, ...]]] = cast(
     dict[str, dict[str, tuple[int, ...]]], ICON_DATA["bitmaps"]
 )
 ICON_SVG_PATHS: dict[str, str] = cast(dict[str, str], ICON_DATA["svg_paths"])
+
+
+def is_framework_icon_set(icon_set: str) -> bool:
+    """Return ``True`` for TTF framework icon sets (``lucide``, ``tabler``, ``material``)."""
+    return icon_set in FRAMEWORK_ICON_SETS
+
+
+def icon_names_for_set(icon_set: str) -> tuple[str, ...]:
+    """Return valid icon names for ``icon_set``."""
+    if icon_set in FRAMEWORK_ICON_SETS:
+        return FRAMEWORK_ICON_NAMES
+    if icon_set in BUILTIN_ICON_SETS:
+        return ICON_NAMES
+    return ()
 
 
 def resolve_icon(spec: str, default_set: str = "outline") -> tuple[str, str] | None:
@@ -27,29 +63,51 @@ def resolve_icon(spec: str, default_set: str = "outline") -> tuple[str, str] | N
         icon_set, icon_name = spec.split(":", 1)
     else:
         icon_set, icon_name = default_set, spec
-    if icon_set not in ICON_SETS or icon_name not in ICON_CODEPOINTS:
+    if icon_set in FRAMEWORK_ICON_SETS:
+        if icon_name in FRAMEWORK_ICON_CODEPOINTS[icon_set]:
+            return icon_set, icon_name
         return None
-    return icon_set, icon_name
+    if icon_set in BUILTIN_ICON_SETS and icon_name in ICON_CODEPOINTS:
+        return icon_set, icon_name
+    return None
 
 
-def icon_codepoint(name: str) -> int:
-    """Return the Private Use Area Unicode codepoint for ``name``."""
+def icon_codepoint(name: str, icon_set: str = "outline") -> int:
+    """Return the Unicode codepoint for ``name`` in ``icon_set``."""
+    if icon_set in FRAMEWORK_ICON_SETS:
+        return FRAMEWORK_ICON_CODEPOINTS[icon_set][name]
     return ICON_CODEPOINTS[name]
 
 
-def icon_c_utf8_literal(name: str) -> str:
+def icon_c_utf8_literal(name: str, icon_set: str = "outline") -> str:
     """Return a C string literal encoding ``name`` as UTF-8 bytes."""
-    encoded = chr(ICON_CODEPOINTS[name]).encode("utf-8")
+    encoded = chr(icon_codepoint(name, icon_set)).encode("utf-8")
     return '"' + "".join(f"\\x{byte:02X}" for byte in encoded) + '"'
 
 
 def icon_font_symbol(icon_set: str) -> str:
-    """Return the generated LVGL ``lv_font_t`` C symbol for ``icon_set``."""
+    """Return the generated LVGL ``lv_font_t`` C symbol or getter name for ``icon_set``."""
+    if icon_set in FRAMEWORK_ICON_SETS:
+        return f"ui_get_icon_font_{icon_set}"
     return f"ui_icon_font_{icon_set}"
 
 
+def icon_font_expr(icon_set: str) -> str:
+    """Return the LVGL C ``const lv_font_t *`` expression for ``icon_set``."""
+    if icon_set in FRAMEWORK_ICON_SETS:
+        return f"ui_get_icon_font_{icon_set}()"
+    return f"&ui_icon_font_{icon_set}"
+
+
+def framework_icon_ttf_bytes(icon_set: str) -> bytes:
+    """Return raw subsetted TTF bytes for a framework icon font set."""
+    if icon_set not in FRAMEWORK_ICON_SETS:
+        raise ValueError(f"not a framework icon set: {icon_set!r}")
+    return (_FONTS_DIR / f"{icon_set}.ttf").read_bytes()
+
+
 def icon_svg(icon_set: str, name: str, size: int = 16) -> str:
-    """Render an inline SVG icon matching ``icon_set`` for the HTML emitter."""
+    """Render an inline SVG icon matching built-in ``icon_set`` for the HTML emitter."""
     body = ICON_SVG_PATHS[name]
     if icon_set == "solid":
         attrs = (
@@ -71,6 +129,36 @@ def icon_svg(icon_set: str, name: str, size: int = 16) -> str:
     )
 
 
+def icon_html(icon_set: str, name: str, size: int = 16) -> str:
+    """Render HTML markup for any built-in SVG or framework TTF icon."""
+    if icon_set in FRAMEWORK_ICON_SETS:
+        cp = FRAMEWORK_ICON_CODEPOINTS[icon_set][name]
+        family = FRAMEWORK_ICON_FAMILIES[icon_set]
+        return (
+            f'<span class="ss-icon ss-icon-{icon_set}" '
+            f"style=\"font-family:'{family}';font-size:{size}px;line-height:1;"
+            f'display:inline-flex;align-items:center;justify-content:center;" '
+            f'aria-hidden="true">&#x{cp:X};</span>'
+        )
+    return icon_svg(icon_set, name, size=size)
+
+
+def render_html_icon_font_css(used_sets: tuple[str, ...]) -> list[str]:
+    """Return ``@font-face`` CSS rules embedding used framework TTF icon fonts."""
+    rules: list[str] = []
+    for icon_set in sorted(used_sets):
+        if icon_set not in FRAMEWORK_ICON_SETS:
+            continue
+        b64 = base64.b64encode(framework_icon_ttf_bytes(icon_set)).decode("ascii")
+        family = FRAMEWORK_ICON_FAMILIES[icon_set]
+        rules.append(
+            f'@font-face {{ font-family: "{family}"; '
+            f'src: url("data:font/ttf;base64,{b64}") format("truetype"); '
+            "font-weight: normal; font-style: normal; font-display: block; }"
+        )
+    return rules
+
+
 def render_lvgl_icon_fonts_h(used_sets: tuple[str, ...]) -> str:
     """Render ``ui_icons.h`` declaring only the icon fonts used by a document."""
     lines = [
@@ -86,7 +174,11 @@ def render_lvgl_icon_fonts_h(used_sets: tuple[str, ...]) -> str:
         "",
     ]
     for icon_set in sorted(used_sets):
-        lines.append(f"extern const lv_font_t {icon_font_symbol(icon_set)};")
+        if icon_set in FRAMEWORK_ICON_SETS:
+            lines.append(f"/* {icon_set}: {FRAMEWORK_ICON_LICENSES[icon_set]} */")
+            lines.append(f"const lv_font_t *{icon_font_symbol(icon_set)}(void);")
+        else:
+            lines.append(f"extern const lv_font_t {icon_font_symbol(icon_set)};")
     lines.extend(
         [
             "",
@@ -102,24 +194,62 @@ def render_lvgl_icon_fonts_h(used_sets: tuple[str, ...]) -> str:
 
 
 def render_lvgl_icon_fonts_c(used_sets: tuple[str, ...]) -> str:
-    """Render ``ui_icons.c`` defining LVGL v9.6.1 1-bpp bitmap icon fonts."""
+    """Render ``ui_icons.c`` defining built-in 1-bpp and framework tiny_ttf icon fonts."""
     lines = [
         "/* Generated by shapeshifter icon generator. Do not edit. */",
         '#include "ui_icons.h"',
         "",
     ]
+    has_fw = any(s in FRAMEWORK_ICON_SETS for s in used_sets)
+    if has_fw:
+        lines.extend(
+            [
+                "#if !defined(LV_USE_TINY_TTF) || !(LV_USE_TINY_TTF)",
+                '#error "Framework icon fonts (lucide/tabler/material) require LV_USE_TINY_TTF"',
+                "#endif",
+                "",
+            ]
+        )
+
     first_cp = min(ICON_CODEPOINTS.values())
     count = len(ICON_NAMES)
     adv_w = ICON_GRID * 16  # 8.4 fixed-point format
 
     for icon_set in sorted(used_sets):
+        if icon_set in FRAMEWORK_ICON_SETS:
+            raw = framework_icon_ttf_bytes(icon_set)
+            data_sym = f"ui_icon_ttf_{icon_set}_data"
+            inst_sym = f"ui_icon_ttf_{icon_set}_font"
+            getter = icon_font_symbol(icon_set)
+            lines.append(
+                f"/* Framework icon font: {icon_set} ({FRAMEWORK_ICON_LICENSES[icon_set]}, "
+                f"{len(raw)} bytes) */"
+            )
+            lines.append(f"static const uint8_t {data_sym}[] = {{")
+            for start in range(0, len(raw), 16):
+                chunk = ", ".join(f"0x{b:02X}" for b in raw[start : start + 16])
+                lines.append(f"    {chunk},")
+            lines.append("};")
+            lines.append(f"static lv_font_t *{inst_sym} = NULL;")
+            lines.append(f"const lv_font_t *{getter}(void)")
+            lines.append("{")
+            lines.append(f"    if ({inst_sym} == NULL) {{")
+            lines.append(
+                f"        {inst_sym} = lv_tiny_ttf_create_data({data_sym}, sizeof({data_sym}), 16);"
+            )
+            lines.append("    }")
+            lines.append(f"    return {inst_sym};")
+            lines.append("}")
+            lines.append("")
+            continue
+
         sym = icon_font_symbol(icon_set)
         bitmaps = ICON_BITMAPS[icon_set]
         lines.append(f"/* Icon font set: {icon_set} ({ICON_GRID}x{ICON_GRID}, 1-bpp) */")
         lines.append(f"static const uint8_t {sym}_bitmap[] = {{")
         for idx, name in enumerate(ICON_NAMES):
-            raw = bitmaps[name]
-            hex_bytes = ", ".join(f"0x{b:02X}" for b in raw)
+            raw_glyph = bitmaps[name]
+            hex_bytes = ", ".join(f"0x{b:02X}" for b in raw_glyph)
             lines.append(f"    /* {name} (U+{ICON_CODEPOINTS[name]:04X}) */")
             lines.append(f"    {hex_bytes},")
             _ = idx
@@ -183,16 +313,28 @@ def render_lvgl_icon_fonts_c(used_sets: tuple[str, ...]) -> str:
 
 
 __all__ = [
+    "ALL_ICON_NAMES",
+    "BUILTIN_ICON_SETS",
+    "FRAMEWORK_ICON_CODEPOINTS",
+    "FRAMEWORK_ICON_FAMILIES",
+    "FRAMEWORK_ICON_LICENSES",
+    "FRAMEWORK_ICON_NAMES",
+    "FRAMEWORK_ICON_SETS",
     "ICON_BITMAPS",
     "ICON_CODEPOINTS",
     "ICON_GRID",
     "ICON_NAMES",
     "ICON_SETS",
     "ICON_SVG_PATHS",
+    "framework_icon_ttf_bytes",
     "icon_c_utf8_literal",
     "icon_codepoint",
+    "icon_font_expr",
     "icon_font_symbol",
+    "icon_html",
     "icon_svg",
+    "is_framework_icon_set",
+    "render_html_icon_font_css",
     "render_lvgl_icon_fonts_c",
     "render_lvgl_icon_fonts_h",
     "resolve_icon",

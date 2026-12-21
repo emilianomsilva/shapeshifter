@@ -24,7 +24,13 @@ from shapeshifter_py.diagnostics import Diagnostic
 from shapeshifter_py.emitters.registry import list_targets
 from shapeshifter_py.font_assets import pack_fonts_from_disk
 from shapeshifter_py.fonts import FONT_SCALE
-from shapeshifter_py.icons import ICON_CODEPOINTS, ICON_NAMES, ICON_SETS
+from shapeshifter_py.icons import (
+    FRAMEWORK_ICON_LICENSES,
+    ICON_SETS,
+    icon_codepoint,
+    icon_names_for_set,
+    is_framework_icon_set,
+)
 from shapeshifter_py.imports import load_json_with_imports
 from shapeshifter_py.pipeline import compile_data, validate_data
 from shapeshifter_py.resources import get_resource_path, read_resource_text, starter_document
@@ -472,7 +478,12 @@ def styles(
       shapeshifter styles
       shapeshifter styles --prop transition --json
     """
-    special = {"text_font", "transition", "bg_grad", *EXTRA_STYLE_PROPS}
+    special = {k for k, v in STYLE_PROPERTIES.items() if v.get("handled_via") is not None} | {
+        "text_font",
+        "transition",
+        "bg_grad",
+        *EXTRA_STYLE_PROPS,
+    }
     supported = sorted(
         k
         for k, v in STYLE_PROPERTIES.items()
@@ -527,18 +538,24 @@ def styles(
 def icons(
     icon_set: Annotated[
         str | None,
-        typer.Option("--set", help="Filter to one icon set ('outline', 'solid', 'rounded')."),
+        typer.Option(
+            "--set",
+            help=(
+                "Filter to one icon set ('outline', 'solid', 'rounded', "
+                "'lucide', 'tabler', 'material')."
+            ),
+        ),
     ] = None,
     as_json: Annotated[
         bool,
         typer.Option("--json", help="Emit icon registry metadata as JSON."),
     ] = False,
 ) -> None:
-    """List built-in icon sets and glyph names (codepoints U+E000..U+E017).
+    """List built-in and framework icon sets (Lucide, Tabler, Material) and glyph names.
 
     Examples:
       shapeshifter icons
-      shapeshifter icons --set solid --json
+      shapeshifter icons --set lucide --json
     """
     if icon_set is not None and icon_set not in ICON_SETS:
         diag = Diagnostic.error(
@@ -552,20 +569,24 @@ def icons(
             typer.echo(diag.format(), err=True)
         raise typer.Exit(code=1)
     sets = [icon_set] if icon_set is not None else list(ICON_SETS)
+    ref_set = icon_set if icon_set is not None else "outline"
+    names = icon_names_for_set(ref_set)
     if as_json:
-        _echo_json(
-            {
-                "sets": sets,
-                "icons": [
-                    {"name": name, "codepoint": f"U+{ICON_CODEPOINTS[name]:04X}"}
-                    for name in ICON_NAMES
-                ],
-            }
-        )
+        payload: dict[str, object] = {
+            "sets": sets,
+            "licenses": FRAMEWORK_ICON_LICENSES,
+            "icons": [
+                {"name": name, "codepoint": f"U+{icon_codepoint(name, ref_set):04X}"}
+                for name in names
+            ],
+        }
+        _echo_json(payload)
         return
     typer.echo(f"sets: {', '.join(sets)}")
-    for name in ICON_NAMES:
-        typer.echo(f"{name}\tU+{ICON_CODEPOINTS[name]:04X}")
+    if is_framework_icon_set(ref_set):
+        typer.echo(f"license: {FRAMEWORK_ICON_LICENSES[ref_set]}")
+    for name in names:
+        typer.echo(f"{name}\tU+{icon_codepoint(name, ref_set):04X}")
 
 
 @app.command()

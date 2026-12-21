@@ -2015,13 +2015,14 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                                '* obj, '
                                                                                'lv_3dtexture_id_t '
                                                                                'id);',
-                                                                  'classification': 'unsupported',
-                                                                  'reason': 'structured/opaque '
-                                                                            'type '
-                                                                            "'lv_3dtexture_id_t' "
-                                                                            'is not representable '
-                                                                            'as a typed JSON '
-                                                                            'value'}},
+                                                                  'classification': 'property',
+                                                                  'property': 'src',
+                                                                  'params': [{'name': 'id',
+                                                                              'type': 'lv_3dtexture_id_t',
+                                                                              'value_type': {'kind': 'int',
+                                                                                             'min': 0,
+                                                                                             'max': 4294967295}}],
+                                                                  'tail_args': []}},
                            'properties': {'flip': {'name': 'flip',
                                                    'classification': 'composite',
                                                    'setter': 'lv_3dtexture_set_flip',
@@ -2036,11 +2037,22 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                    'deprecated': False,
                                                    'signature': 'void '
                                                                 'lv_3dtexture_set_flip(lv_obj_t * '
-                                                                'obj, bool h_flip, bool v_flip);'}},
+                                                                'obj, bool h_flip, bool v_flip);'},
+                                          'src': {'name': 'src',
+                                                  'classification': 'property',
+                                                  'setter': 'lv_3dtexture_set_src',
+                                                  'params': [{'name': 'id',
+                                                              'type': 'lv_3dtexture_id_t',
+                                                              'value_type': {'kind': 'int',
+                                                                             'min': 0,
+                                                                             'max': 4294967295}}],
+                                                  'tail_args': [],
+                                                  'guards': ['LV_USE_3DTEXTURE'],
+                                                  'deprecated': False,
+                                                  'signature': 'void lv_3dtexture_set_src(lv_obj_t '
+                                                               '* obj, lv_3dtexture_id_t id);'}},
                            'aliases': {},
-                           'unsupported_properties': {'src': 'structured/opaque type '
-                                                             "'lv_3dtexture_id_t' is not "
-                                                             'representable as a typed JSON value'},
+                           'unsupported_properties': {},
                            'creation_params': []},
              'animimg': {'kind': 'animimg',
                          'header': 'vendor/lvgl/include/lvgl/widgets/lv_animimage.h',
@@ -2221,7 +2233,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                               'classification': 'unsupported',
                                                               'reason': 'array/buffer parameter '
                                                                         'requires external C '
-                                                                        'storage'},
+                                                                        'storage',
+                                                              'handled_via': 'widgets_data'},
                                        'lv_animimg_set_src_reverse': {'role': 'setter',
                                                                       'function': 'lv_animimg_set_src_reverse',
                                                                       'guards': ['LV_USE_ANIMIMG'],
@@ -2235,7 +2248,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                       'reason': 'array/buffer '
                                                                                 'parameter '
                                                                                 'requires external '
-                                                                                'C storage'},
+                                                                                'C storage',
+                                                                      'handled_via': 'widgets_data'},
                                        'lv_animimg_set_start_cb': {'role': 'setter',
                                                                    'function': 'lv_animimg_set_start_cb',
                                                                    'guards': ['LV_USE_ANIMIMG'],
@@ -4393,7 +4407,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                                        'parameter '
                                                                                        'requires '
                                                                                        'external C '
-                                                                                       'storage'},
+                                                                                       'storage',
+                                                                             'handled_via': 'widgets_data'},
                                             'lv_buttonmatrix_set_map': {'role': 'setter',
                                                                         'function': 'lv_buttonmatrix_set_map',
                                                                         'guards': ['LV_USE_BUTTONMATRIX'],
@@ -4408,7 +4423,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                                   'parameter '
                                                                                   'requires '
                                                                                   'external C '
-                                                                                  'storage'},
+                                                                                  'storage',
+                                                                        'handled_via': 'widgets_data'},
                                             'lv_buttonmatrix_set_one_checked': {'role': 'setter',
                                                                                 'function': 'lv_buttonmatrix_set_one_checked',
                                                                                 'guards': ['LV_USE_BUTTONMATRIX'],
@@ -4701,7 +4717,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                                 "type 'const char "
                                                                                 "* *' requires "
                                                                                 'external C '
-                                                                                'storage'},
+                                                                                'storage',
+                                                                      'handled_via': 'widgets_data'},
                                         'lv_calendar_set_highlighted_dates': {'role': 'setter',
                                                                               'function': 'lv_calendar_set_highlighted_dates',
                                                                               'guards': ['LV_USE_CALENDAR'],
@@ -4718,8 +4735,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                                         'parameter '
                                                                                         'requires '
                                                                                         'external '
-                                                                                        'C '
-                                                                                        'storage'},
+                                                                                        'C storage',
+                                                                              'handled_via': 'widgets_data'},
                                         'lv_calendar_set_month_shown': {'role': 'setter',
                                                                         'function': 'lv_calendar_set_month_shown',
                                                                         'guards': ['LV_USE_CALENDAR'],
@@ -5233,7 +5250,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                'classification': 'unsupported',
                                                                'reason': 'opaque void pointer '
                                                                          'parameter requires '
-                                                                         'external C storage'},
+                                                                         'external C storage',
+                                                               'handled_via': 'widgets_data'},
                                       'lv_canvas_set_draw_buf': {'role': 'setter',
                                                                  'function': 'lv_canvas_set_draw_buf',
                                                                  'guards': ['LV_USE_CANVAS'],
@@ -5247,7 +5265,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                  'reason': 'opaque pointer type '
                                                                            "'lv_draw_buf_t *' "
                                                                            'requires external C '
-                                                                           'storage'},
+                                                                           'storage',
+                                                                 'handled_via': 'widgets_data'},
                                       'lv_canvas_set_palette': {'role': 'setter',
                                                                 'function': 'lv_canvas_set_palette',
                                                                 'guards': ['LV_USE_CANVAS'],
@@ -5261,7 +5280,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                 'reason': 'structured/opaque type '
                                                                           "'lv_color32_t' is not "
                                                                           'representable as a '
-                                                                          'typed JSON value'},
+                                                                          'typed JSON value',
+                                                                'handled_via': 'widgets_data'},
                                       'lv_canvas_set_px': {'role': 'setter',
                                                            'function': 'lv_canvas_set_px',
                                                            'guards': ['LV_USE_CANVAS'],
@@ -5621,7 +5641,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                  'reason': 'opaque pointer type '
                                                                            "'lv_chart_series_t *' "
                                                                            'requires external C '
-                                                                           'storage'},
+                                                                           'storage',
+                                                                 'handled_via': 'widgets_data'},
                                      'lv_chart_set_axis_max_value': {'role': 'setter',
                                                                      'function': 'lv_chart_set_axis_max_value',
                                                                      'guards': ['LV_USE_CHART'],
@@ -5709,7 +5730,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                    'reason': 'opaque pointer type '
                                                                              "'lv_chart_cursor_t "
                                                                              "*' requires external "
-                                                                             'C storage'},
+                                                                             'C storage',
+                                                                   'handled_via': 'widgets_data'},
                                      'lv_chart_set_cursor_pos': {'role': 'setter',
                                                                  'function': 'lv_chart_set_cursor_pos',
                                                                  'guards': ['LV_USE_CHART'],
@@ -5724,7 +5746,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                  'reason': 'opaque pointer type '
                                                                            "'lv_chart_cursor_t *' "
                                                                            'requires external C '
-                                                                           'storage'},
+                                                                           'storage',
+                                                                 'handled_via': 'widgets_data'},
                                      'lv_chart_set_cursor_pos_x': {'role': 'setter',
                                                                    'function': 'lv_chart_set_cursor_pos_x',
                                                                    'guards': ['LV_USE_CHART'],
@@ -5739,7 +5762,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                    'reason': 'opaque pointer type '
                                                                              "'lv_chart_cursor_t "
                                                                              "*' requires external "
-                                                                             'C storage'},
+                                                                             'C storage',
+                                                                   'handled_via': 'widgets_data'},
                                      'lv_chart_set_cursor_pos_y': {'role': 'setter',
                                                                    'function': 'lv_chart_set_cursor_pos_y',
                                                                    'guards': ['LV_USE_CHART'],
@@ -5754,7 +5778,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                    'reason': 'opaque pointer type '
                                                                              "'lv_chart_cursor_t "
                                                                              "*' requires external "
-                                                                             'C storage'},
+                                                                             'C storage',
+                                                                   'handled_via': 'widgets_data'},
                                      'lv_chart_set_div_line_count': {'role': 'setter',
                                                                      'function': 'lv_chart_set_div_line_count',
                                                                      'guards': ['LV_USE_CHART'],
@@ -5808,7 +5833,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                  'reason': 'opaque pointer type '
                                                                            "'lv_chart_series_t *' "
                                                                            'requires external C '
-                                                                           'storage'},
+                                                                           'storage',
+                                                                 'handled_via': 'widgets_data'},
                                      'lv_chart_set_next_value2': {'role': 'setter',
                                                                   'function': 'lv_chart_set_next_value2',
                                                                   'guards': ['LV_USE_CHART'],
@@ -5824,7 +5850,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                   'reason': 'opaque pointer type '
                                                                             "'lv_chart_series_t *' "
                                                                             'requires external C '
-                                                                            'storage'},
+                                                                            'storage',
+                                                                  'handled_via': 'widgets_data'},
                                      'lv_chart_set_point_count': {'role': 'setter',
                                                                   'function': 'lv_chart_set_point_count',
                                                                   'guards': ['LV_USE_CHART'],
@@ -5856,7 +5883,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                    'reason': 'opaque pointer type '
                                                                              "'lv_chart_series_t "
                                                                              "*' requires external "
-                                                                             'C storage'},
+                                                                             'C storage',
+                                                                   'handled_via': 'widgets_data'},
                                      'lv_chart_set_series_ext_x_array': {'role': 'setter',
                                                                          'function': 'lv_chart_set_series_ext_x_array',
                                                                          'guards': ['LV_USE_CHART'],
@@ -5874,7 +5902,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                                    "'lv_chart_series_t "
                                                                                    "*' requires "
                                                                                    'external C '
-                                                                                   'storage'},
+                                                                                   'storage',
+                                                                         'handled_via': 'widgets_data'},
                                      'lv_chart_set_series_ext_y_array': {'role': 'setter',
                                                                          'function': 'lv_chart_set_series_ext_y_array',
                                                                          'guards': ['LV_USE_CHART'],
@@ -5892,7 +5921,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                                    "'lv_chart_series_t "
                                                                                    "*' requires "
                                                                                    'external C '
-                                                                                   'storage'},
+                                                                                   'storage',
+                                                                         'handled_via': 'widgets_data'},
                                      'lv_chart_set_series_value_by_id': {'role': 'setter',
                                                                          'function': 'lv_chart_set_series_value_by_id',
                                                                          'guards': ['LV_USE_CHART'],
@@ -5911,7 +5941,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                                    "'lv_chart_series_t "
                                                                                    "*' requires "
                                                                                    'external C '
-                                                                                   'storage'},
+                                                                                   'storage',
+                                                                         'handled_via': 'widgets_data'},
                                      'lv_chart_set_series_value_by_id2': {'role': 'setter',
                                                                           'function': 'lv_chart_set_series_value_by_id2',
                                                                           'guards': ['LV_USE_CHART'],
@@ -5933,7 +5964,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                                     "'lv_chart_series_t "
                                                                                     "*' requires "
                                                                                     'external C '
-                                                                                    'storage'},
+                                                                                    'storage',
+                                                                          'handled_via': 'widgets_data'},
                                      'lv_chart_set_series_values': {'role': 'setter',
                                                                     'function': 'lv_chart_set_series_values',
                                                                     'guards': ['LV_USE_CHART'],
@@ -5950,7 +5982,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                     'reason': 'opaque pointer type '
                                                                               "'lv_chart_series_t "
                                                                               "*' requires "
-                                                                              'external C storage'},
+                                                                              'external C storage',
+                                                                    'handled_via': 'widgets_data'},
                                      'lv_chart_set_series_values2': {'role': 'setter',
                                                                      'function': 'lv_chart_set_series_values2',
                                                                      'guards': ['LV_USE_CHART'],
@@ -5971,8 +6004,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                                'type '
                                                                                "'lv_chart_series_t "
                                                                                "*' requires "
-                                                                               'external C '
-                                                                               'storage'},
+                                                                               'external C storage',
+                                                                     'handled_via': 'widgets_data'},
                                      'lv_chart_set_type': {'role': 'setter',
                                                            'function': 'lv_chart_set_type',
                                                            'guards': ['LV_USE_CHART'],
@@ -6035,8 +6068,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                     'reason': 'opaque pointer type '
                                                                               "'lv_chart_series_t "
                                                                               "*' requires "
-                                                                              'external C '
-                                                                              'storage'}},
+                                                                              'external C storage',
+                                                                    'handled_via': 'widgets_data'}},
                        'properties': {'axis_max_value': {'name': 'axis_max_value',
                                                          'classification': 'composite',
                                                          'setter': 'lv_chart_set_axis_max_value',
@@ -6658,7 +6691,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                    'classification': 'unsupported',
                                                                    'reason': 'opaque void pointer '
                                                                              'parameter requires '
-                                                                             'external C storage'},
+                                                                             'external C storage',
+                                                                   'handled_via': 'widgets_data'},
                                         'lv_dropdown_set_text': {'role': 'setter',
                                                                  'function': 'lv_dropdown_set_text',
                                                                  'guards': ['LV_USE_DROPDOWN'],
@@ -7234,7 +7268,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                                         'reason': 'deprecated '
                                                                                                   'in '
                                                                                                   'LVGL '
-                                                                                                  'v9.6.1'},
+                                                                                                  'v9.6.1',
+                                                                                        'handled_via': 'widgets_data'},
                                              'lv_file_explorer_set_sort': {'role': 'setter',
                                                                            'function': 'lv_file_explorer_set_sort',
                                                                            'guards': ['LV_USE_FILE_EXPLORER'],
@@ -7248,7 +7283,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                            'classification': 'unsupported',
                                                                            'reason': 'deprecated '
                                                                                      'in LVGL '
-                                                                                     'v9.6.1'},
+                                                                                     'v9.6.1',
+                                                                           'handled_via': 'widgets_data'},
                                              'lv_file_explorer_show_back_button': {'function': 'lv_file_explorer_show_back_button',
                                                                                    'guards': ['LV_USE_FILE_EXPLORER'],
                                                                                    'deprecated': True,
@@ -7949,7 +7985,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                 'reason': 'opaque pointer type '
                                                                           "'lv_gltf_environment_t "
                                                                           "*' requires external C "
-                                                                          'storage'},
+                                                                          'storage',
+                                                                'handled_via': 'widgets_data'},
                                     'lv_gltf_set_environment_brightness': {'role': 'setter',
                                                                            'function': 'lv_gltf_set_environment_brightness',
                                                                            'guards': ['LV_USE_GLTF'],
@@ -8741,12 +8778,14 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                                   '* obj, const '
                                                                                   'lv_image_dsc_t '
                                                                                   '* src);',
-                                                                     'classification': 'unsupported',
-                                                                     'reason': 'opaque pointer '
-                                                                               "type 'const "
-                                                                               "lv_image_dsc_t *' "
-                                                                               'requires external '
-                                                                               'C storage'},
+                                                                     'classification': 'property',
+                                                                     'property': 'bitmap_map_src',
+                                                                     'params': [{'name': 'src',
+                                                                                 'type': 'const '
+                                                                                         'lv_image_dsc_t '
+                                                                                         '*',
+                                                                                 'value_type': {'kind': 'asset'}}],
+                                                                     'tail_args': []},
                                      'lv_image_set_blend_mode': {'role': 'setter',
                                                                  'function': 'lv_image_set_blend_mode',
                                                                  'guards': ['LV_USE_IMAGE'],
@@ -8946,6 +8985,20 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                     'signature': 'void '
                                                                  'lv_image_set_antialias(lv_obj_t '
                                                                  '* obj, bool antialias);'},
+                                      'bitmap_map_src': {'name': 'bitmap_map_src',
+                                                         'classification': 'property',
+                                                         'setter': 'lv_image_set_bitmap_map_src',
+                                                         'params': [{'name': 'src',
+                                                                     'type': 'const lv_image_dsc_t '
+                                                                             '*',
+                                                                     'value_type': {'kind': 'asset'}}],
+                                                         'tail_args': [],
+                                                         'guards': ['LV_USE_IMAGE'],
+                                                         'deprecated': False,
+                                                         'signature': 'void '
+                                                                      'lv_image_set_bitmap_map_src(lv_obj_t '
+                                                                      '* obj, const lv_image_dsc_t '
+                                                                      '* src);'},
                                       'blend_mode': {'name': 'blend_mode',
                                                      'classification': 'property',
                                                      'setter': 'lv_image_set_blend_mode',
@@ -9111,9 +9164,7 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                               'signature': 'void lv_image_set_src(lv_obj_t * obj, '
                                                            'const void * src);'}},
                        'aliases': {},
-                       'unsupported_properties': {'bitmap_map_src': "opaque pointer type 'const "
-                                                                    "lv_image_dsc_t *' requires "
-                                                                    'external C storage'},
+                       'unsupported_properties': {},
                        'creation_params': []},
              'imagebutton': {'kind': 'imagebutton',
                              'header': 'vendor/lvgl/include/lvgl/widgets/lv_imagebutton.h',
@@ -9476,8 +9527,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                                'type '
                                                                                "'lv_pinyin_dict_t "
                                                                                "*' requires "
-                                                                               'external C '
-                                                                               'storage'},
+                                                                               'external C storage',
+                                                                     'handled_via': 'widgets_data'},
                                           'lv_ime_pinyin_set_keyboard': {'role': 'setter',
                                                                          'function': 'lv_ime_pinyin_set_keyboard',
                                                                          'guards': ['LV_USE_IME_PINYIN'],
@@ -9663,7 +9714,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                 'classification': 'unsupported',
                                                                 'reason': 'array/buffer parameter '
                                                                           'requires external C '
-                                                                          'storage'},
+                                                                          'storage',
+                                                                'handled_via': 'widgets_data'},
                                         'lv_keyboard_set_mode': {'role': 'setter',
                                                                  'function': 'lv_keyboard_set_mode',
                                                                  'guards': ['LV_USE_KEYBOARD'],
@@ -10376,7 +10428,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                         'point_num);',
                                                            'classification': 'unsupported',
                                                            'reason': 'array/buffer parameter '
-                                                                     'requires external C storage'},
+                                                                     'requires external C storage',
+                                                           'handled_via': 'widgets_data'},
                                     'lv_line_set_points_mutable': {'role': 'setter',
                                                                    'function': 'lv_line_set_points_mutable',
                                                                    'guards': ['LV_USE_LINE'],
@@ -10391,7 +10444,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                    'classification': 'unsupported',
                                                                    'reason': 'array/buffer '
                                                                              'parameter requires '
-                                                                             'external C storage'},
+                                                                             'external C storage',
+                                                                   'handled_via': 'widgets_data'},
                                     'lv_line_set_y_invert': {'role': 'setter',
                                                              'function': 'lv_line_set_y_invert',
                                                              'guards': ['LV_USE_LINE'],
@@ -10534,7 +10588,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                              'txt);',
                                                                 'classification': 'unsupported',
                                                                 'reason': 'deprecated in LVGL '
-                                                                          'v9.6.1'},
+                                                                          'v9.6.1',
+                                                                'handled_via': 'widgets_data'},
                                     'lv_list_set_button_translation_tag': {'role': 'setter',
                                                                            'function': 'lv_list_set_button_translation_tag',
                                                                            'guards': ['LV_USE_LIST',
@@ -10600,7 +10655,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                'classification': 'unsupported',
                                                                'reason': 'opaque void pointer '
                                                                          'parameter requires '
-                                                                         'external C storage'},
+                                                                         'external C storage',
+                                                               'handled_via': 'widgets_data'},
                                       'lv_lottie_set_draw_buf': {'role': 'setter',
                                                                  'function': 'lv_lottie_set_draw_buf',
                                                                  'guards': ['LV_USE_LOTTIE'],
@@ -10614,7 +10670,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                  'reason': 'opaque pointer type '
                                                                            "'lv_draw_buf_t *' "
                                                                            'requires external C '
-                                                                           'storage'},
+                                                                           'storage',
+                                                                 'handled_via': 'widgets_data'},
                                       'lv_lottie_set_src_data': {'role': 'setter',
                                                                  'function': 'lv_lottie_set_src_data',
                                                                  'guards': ['LV_USE_LOTTIE'],
@@ -10627,7 +10684,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                  'classification': 'unsupported',
                                                                  'reason': 'opaque void pointer '
                                                                            'parameter requires '
-                                                                           'external C storage'},
+                                                                           'external C storage',
+                                                                 'handled_via': 'widgets_data'},
                                       'lv_lottie_set_src_file': {'role': 'setter',
                                                                  'function': 'lv_lottie_set_src_file',
                                                                  'guards': ['LV_USE_LOTTIE'],
@@ -10883,7 +10941,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                                  '* page);',
                                                                     'classification': 'unsupported',
                                                                     'reason': 'deprecated in LVGL '
-                                                                              'v9.6.1'},
+                                                                              'v9.6.1',
+                                                                    'handled_via': 'widgets_data'},
                                     'lv_menu_set_mode_header': {'role': 'setter',
                                                                 'function': 'lv_menu_set_mode_header',
                                                                 'guards': ['LV_USE_MENU'],
@@ -10896,7 +10955,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                              'mode);',
                                                                 'classification': 'unsupported',
                                                                 'reason': 'deprecated in LVGL '
-                                                                          'v9.6.1'},
+                                                                          'v9.6.1',
+                                                                'handled_via': 'widgets_data'},
                                     'lv_menu_set_mode_root_back_button': {'role': 'setter',
                                                                           'function': 'lv_menu_set_mode_root_back_button',
                                                                           'guards': ['LV_USE_MENU'],
@@ -10909,7 +10969,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                                        'mode);',
                                                                           'classification': 'unsupported',
                                                                           'reason': 'deprecated in '
-                                                                                    'LVGL v9.6.1'},
+                                                                                    'LVGL v9.6.1',
+                                                                          'handled_via': 'widgets_data'},
                                     'lv_menu_set_page': {'role': 'setter',
                                                          'function': 'lv_menu_set_page',
                                                          'guards': ['LV_USE_MENU'],
@@ -10919,7 +10980,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                       'lv_menu_set_page(lv_obj_t * '
                                                                       'obj, lv_obj_t * page);',
                                                          'classification': 'unsupported',
-                                                         'reason': 'deprecated in LVGL v9.6.1'},
+                                                         'reason': 'deprecated in LVGL v9.6.1',
+                                                         'handled_via': 'widgets_data'},
                                     'lv_menu_set_page_title': {'role': 'setter',
                                                                'function': 'lv_menu_set_page_title',
                                                                'guards': ['LV_USE_MENU'],
@@ -10931,7 +10993,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                             'const * const title);',
                                                                'classification': 'unsupported',
                                                                'reason': 'deprecated in LVGL '
-                                                                         'v9.6.1'},
+                                                                         'v9.6.1',
+                                                               'handled_via': 'widgets_data'},
                                     'lv_menu_set_page_title_static': {'role': 'setter',
                                                                       'function': 'lv_menu_set_page_title_static',
                                                                       'guards': ['LV_USE_MENU'],
@@ -12277,7 +12340,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                                   "'lv_scale_section_t "
                                                                                   "*' requires "
                                                                                   'external C '
-                                                                                  'storage'},
+                                                                                  'storage',
+                                                                        'handled_via': 'widgets_data'},
                                      'lv_scale_set_section_min_value': {'role': 'setter',
                                                                         'function': 'lv_scale_set_section_min_value',
                                                                         'guards': ['LV_USE_SCALE'],
@@ -12295,7 +12359,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                                   "'lv_scale_section_t "
                                                                                   "*' requires "
                                                                                   'external C '
-                                                                                  'storage'},
+                                                                                  'storage',
+                                                                        'handled_via': 'widgets_data'},
                                      'lv_scale_set_section_range': {'role': 'setter',
                                                                     'function': 'lv_scale_set_section_range',
                                                                     'guards': ['LV_USE_SCALE'],
@@ -12311,7 +12376,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                     'reason': 'opaque pointer type '
                                                                               "'lv_scale_section_t "
                                                                               "*' requires "
-                                                                              'external C storage'},
+                                                                              'external C storage',
+                                                                    'handled_via': 'widgets_data'},
                                      'lv_scale_set_section_style_indicator': {'role': 'setter',
                                                                               'function': 'lv_scale_set_section_style_indicator',
                                                                               'guards': ['LV_USE_SCALE'],
@@ -12335,8 +12401,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                                         "*' "
                                                                                         'requires '
                                                                                         'external '
-                                                                                        'C '
-                                                                                        'storage'},
+                                                                                        'C storage',
+                                                                              'handled_via': 'widgets_data'},
                                      'lv_scale_set_section_style_items': {'role': 'setter',
                                                                           'function': 'lv_scale_set_section_style_items',
                                                                           'guards': ['LV_USE_SCALE'],
@@ -12355,7 +12421,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                                     "'lv_scale_section_t "
                                                                                     "*' requires "
                                                                                     'external C '
-                                                                                    'storage'},
+                                                                                    'storage',
+                                                                          'handled_via': 'widgets_data'},
                                      'lv_scale_set_section_style_main': {'role': 'setter',
                                                                          'function': 'lv_scale_set_section_style_main',
                                                                          'guards': ['LV_USE_SCALE'],
@@ -12374,7 +12441,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                                    "'lv_scale_section_t "
                                                                                    "*' requires "
                                                                                    'external C '
-                                                                                   'storage'},
+                                                                                   'storage',
+                                                                         'handled_via': 'widgets_data'},
                                      'lv_scale_set_text_src': {'role': 'setter',
                                                                'function': 'lv_scale_set_text_src',
                                                                'guards': ['LV_USE_SCALE'],
@@ -12386,7 +12454,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                'classification': 'unsupported',
                                                                'reason': 'array/buffer parameter '
                                                                          'requires external C '
-                                                                         'storage'},
+                                                                         'storage',
+                                                               'handled_via': 'widgets_data'},
                                      'lv_scale_set_total_tick_count': {'role': 'setter',
                                                                        'function': 'lv_scale_set_total_tick_count',
                                                                        'guards': ['LV_USE_SCALE'],
@@ -13390,7 +13459,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                                    "'lv_span_t *' "
                                                                                    'requires '
                                                                                    'external C '
-                                                                                   'storage'},
+                                                                                   'storage',
+                                                                         'handled_via': 'widgets_data'},
                                          'lv_spangroup_set_span_text': {'role': 'setter',
                                                                         'function': 'lv_spangroup_set_span_text',
                                                                         'guards': ['LV_USE_SPAN'],
@@ -13407,7 +13477,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                                   "type 'lv_span_t "
                                                                                   "*' requires "
                                                                                   'external C '
-                                                                                  'storage'},
+                                                                                  'storage',
+                                                                        'handled_via': 'widgets_data'},
                                          'lv_spangroup_set_span_text_fmt': {'role': 'setter',
                                                                             'function': 'lv_spangroup_set_span_text_fmt',
                                                                             'guards': ['LV_USE_SPAN'],
@@ -13455,7 +13526,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                                          'requires '
                                                                                          'external '
                                                                                          'C '
-                                                                                         'storage'}},
+                                                                                         'storage',
+                                                                               'handled_via': 'widgets_data'}},
                            'properties': {'indent': {'name': 'indent',
                                                      'classification': 'property',
                                                      'setter': 'lv_spangroup_set_indent',
@@ -14413,7 +14485,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                      'reason': 'opaque void '
                                                                                'pointer parameter '
                                                                                'requires external '
-                                                                               'C storage'},
+                                                                               'C storage',
+                                                                     'handled_via': 'widgets_data'},
                                      'lv_table_set_cell_value': {'role': 'setter',
                                                                  'function': 'lv_table_set_cell_value',
                                                                  'guards': ['LV_USE_TABLE'],
@@ -15838,7 +15911,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                'deprecated': False,
                                'signature': 'void lv_obj_set_style_anim(lv_obj_t * obj, const '
                                             'lv_anim_t * value, lv_style_selector_t selector);',
-                               'params': []},
+                               'params': [],
+                               'handled_via': 'style_extras'},
                       'anim_duration': {'name': 'anim_duration',
                                         'classification': 'property',
                                         'setter': 'lv_obj_set_style_anim_duration',
@@ -15946,7 +16020,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                   'signature': 'void lv_obj_set_style_bg_grad(lv_obj_t * obj, '
                                                'const lv_grad_dsc_t * value, lv_style_selector_t '
                                                'selector);',
-                                  'params': []},
+                                  'params': [],
+                                  'handled_via': 'emitter'},
                       'bg_grad_color': {'name': 'bg_grad_color',
                                         'classification': 'property',
                                         'setter': 'lv_obj_set_style_bg_grad_color',
@@ -16117,7 +16192,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                        'lv_obj_set_style_bitmap_mask_src(lv_obj_t '
                                                        '* obj, const void * value, '
                                                        'lv_style_selector_t selector);',
-                                          'params': []},
+                                          'params': [],
+                                          'handled_via': 'style_extras'},
                       'blend_mode': {'name': 'blend_mode',
                                      'classification': 'property',
                                      'setter': 'lv_obj_set_style_blend_mode',
@@ -16258,7 +16334,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                         'lv_obj_set_style_color_filter_dsc(lv_obj_t '
                                                         '* obj, const lv_color_filter_dsc_t * '
                                                         'value, lv_style_selector_t selector);',
-                                           'params': []},
+                                           'params': [],
+                                           'handled_via': 'style_extras'},
                       'color_filter_opa': {'name': 'color_filter_opa',
                                            'classification': 'property',
                                            'setter': 'lv_obj_set_style_color_filter_opa',
@@ -16553,7 +16630,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                              'lv_obj_set_style_grid_column_dsc_array(lv_obj_t '
                                                              '* obj, const int32_t * value, '
                                                              'lv_style_selector_t selector);',
-                                                'params': []},
+                                                'params': [],
+                                                'handled_via': 'layout.grid'},
                       'grid_row_align': {'name': 'grid_row_align',
                                          'classification': 'property',
                                          'setter': 'lv_obj_set_style_grid_row_align',
@@ -16579,7 +16657,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                           'lv_obj_set_style_grid_row_dsc_array(lv_obj_t '
                                                           '* obj, const int32_t * value, '
                                                           'lv_style_selector_t selector);',
-                                             'params': []},
+                                             'params': [],
+                                             'handled_via': 'layout.grid'},
                       'height': {'name': 'height',
                                  'classification': 'property',
                                  'setter': 'lv_obj_set_style_height',
@@ -16604,7 +16683,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                       'lv_obj_set_style_image_colorkey(lv_obj_t * '
                                                       'obj, const lv_image_colorkey_t * value, '
                                                       'lv_style_selector_t selector);',
-                                         'params': []},
+                                         'params': [],
+                                         'handled_via': 'style_extras'},
                       'image_opa': {'name': 'image_opa',
                                     'classification': 'property',
                                     'setter': 'lv_obj_set_style_image_opa',
@@ -17344,7 +17424,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                     'signature': 'void lv_obj_set_style_text_font(lv_obj_t * obj, '
                                                  'const lv_font_t * value, lv_style_selector_t '
                                                  'selector);',
-                                    'params': []},
+                                    'params': [],
+                                    'handled_via': 'emitter'},
                       'text_leading_trim': {'name': 'text_leading_trim',
                                             'classification': 'property',
                                             'setter': 'lv_obj_set_style_text_leading_trim',
@@ -17605,7 +17686,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                      'signature': 'void lv_obj_set_style_transition(lv_obj_t * '
                                                   'obj, const lv_style_transition_dsc_t * value, '
                                                   'lv_style_selector_t selector);',
-                                     'params': []},
+                                     'params': [],
+                                     'handled_via': 'style_extras'},
                       'translate_radial': {'name': 'translate_radial',
                                            'classification': 'property',
                                            'setter': 'lv_obj_set_style_translate_radial',
@@ -17706,7 +17788,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                          'header': 'core/lv_obj_style_gen.h',
                                          'classification': 'unsupported',
                                          'reason': 'animation descriptors require runtime C '
-                                                   'structures'},
+                                                   'structures',
+                                         'handled_via': 'style_extras'},
                'lv_obj_set_style_anim_duration': {'function': 'lv_obj_set_style_anim_duration',
                                                   'guards': [],
                                                   'deprecated': False,
@@ -17793,7 +17876,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                             'header': 'core/lv_obj_style_gen.h',
                                             'classification': 'unsupported',
                                             'reason': 'gradient descriptor pointers are not '
-                                                      'representable as typed JSON values'},
+                                                      'representable as typed JSON values',
+                                            'handled_via': 'emitter'},
                'lv_obj_set_style_bg_grad_color': {'function': 'lv_obj_set_style_bg_grad_color',
                                                   'guards': [],
                                                   'deprecated': False,
@@ -17924,7 +18008,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                     'header': 'core/lv_obj_style_gen.h',
                                                     'classification': 'unsupported',
                                                     'reason': 'bitmap mask resources are opaque '
-                                                              'external pointers'},
+                                                              'external pointers',
+                                                    'handled_via': 'style_extras'},
                'lv_obj_set_style_blend_mode': {'function': 'lv_obj_set_style_blend_mode',
                                                'guards': [],
                                                'deprecated': False,
@@ -18036,7 +18121,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                      'header': 'core/lv_obj_style_gen.h',
                                                      'classification': 'unsupported',
                                                      'reason': 'color filter descriptors require C '
-                                                               'callback structures'},
+                                                               'callback structures',
+                                                     'handled_via': 'style_extras'},
                'lv_obj_set_style_color_filter_opa': {'function': 'lv_obj_set_style_color_filter_opa',
                                                      'guards': [],
                                                      'deprecated': False,
@@ -18256,7 +18342,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                           'classification': 'unsupported',
                                                           'reason': 'grid track descriptors must '
                                                                     'be emitted from layout.grid '
-                                                                    'to static storage'},
+                                                                    'to static storage',
+                                                          'handled_via': 'layout.grid'},
                'lv_obj_set_style_grid_row_align': {'function': 'lv_obj_set_style_grid_row_align',
                                                    'guards': ['LV_USE_GRID'],
                                                    'deprecated': False,
@@ -18279,7 +18366,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                        'classification': 'unsupported',
                                                        'reason': 'grid track descriptors must be '
                                                                  'emitted from layout.grid to '
-                                                                 'static storage'},
+                                                                 'static storage',
+                                                       'handled_via': 'layout.grid'},
                'lv_obj_set_style_height': {'function': 'lv_obj_set_style_height',
                                            'guards': [],
                                            'deprecated': False,
@@ -18300,7 +18388,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                    'header': 'core/lv_obj_style_gen.h',
                                                    'classification': 'unsupported',
                                                    'reason': 'image colorkey descriptors are '
-                                                             'opaque structured resources'},
+                                                             'opaque structured resources',
+                                                   'handled_via': 'style_extras'},
                'lv_obj_set_style_image_opa': {'function': 'lv_obj_set_style_image_opa',
                                               'guards': [],
                                               'deprecated': False,
@@ -18838,7 +18927,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                               'header': 'core/lv_obj_style_gen.h',
                                               'classification': 'unsupported',
                                               'reason': 'font resources are external C pointers, '
-                                                        'not typed JSON values'},
+                                                        'not typed JSON values',
+                                              'handled_via': 'emitter'},
                'lv_obj_set_style_text_leading_trim': {'function': 'lv_obj_set_style_text_leading_trim',
                                                       'guards': [],
                                                       'deprecated': False,
@@ -19025,7 +19115,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                'header': 'core/lv_obj_style_gen.h',
                                                'classification': 'unsupported',
                                                'reason': 'transition descriptors require runtime C '
-                                                         'structures'},
+                                                         'structures',
+                                               'handled_via': 'style_extras'},
                'lv_obj_set_style_translate_radial': {'function': 'lv_obj_set_style_translate_radial',
                                                      'guards': [],
                                                      'deprecated': False,
@@ -19146,8 +19237,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                    'guards': ['LV_USE_GRID'],
                                    'deprecated': False,
                                    'signature': 'int32_t lv_grid_fr(uint8_t x);',
-                                   'classification': 'unsupported',
-                                   'reason': 'pure grid track helper; use layout.grid fr tracks'},
+                                   'classification': 'emitter',
+                                   'handled_via': 'emitter:layout.grid'},
                     'lv_grid_init': {'function': 'lv_grid_init',
                                      'header': 'layouts/lv_grid.h',
                                      'guards': ['LV_USE_GRID'],
@@ -19184,9 +19275,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                              'signature': 'lv_delete_dsc_t * '
                                                           'lv_obj_add_delete_cb(lv_obj_t * obj, '
                                                           'lv_delete_cb_t cb, void * user_data);',
-                                             'classification': 'unsupported',
-                                             'reason': 'delete callbacks require external C '
-                                                       'function pointers'},
+                                             'classification': 'property',
+                                             'target': 'delete_cb'},
                     'lv_obj_add_event_cb': {'function': 'lv_obj_add_event_cb',
                                             'header': 'core/lv_obj_event.h',
                                             'guards': [],
@@ -19218,9 +19308,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                     'trigger, lv_anim_timeline_t * '
                                                                     'at, uint32_t delay, bool '
                                                                     'reverse);',
-                                                       'classification': 'unsupported',
-                                                       'reason': 'animation timelines require '
-                                                                 'runtime C objects'},
+                                                       'classification': 'emitter',
+                                                       'handled_via': 'emitter:on_load_timeline'},
                     'lv_obj_add_screen_create_event': {'function': 'lv_obj_add_screen_create_event',
                                                        'header': 'core/lv_obj.h',
                                                        'guards': [],
@@ -19249,9 +19338,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                   'lv_screen_load_anim_t '
                                                                   'anim_type, uint32_t duration, '
                                                                   'uint32_t delay);',
-                                                     'classification': 'unsupported',
-                                                     'reason': 'screen transition events require '
-                                                               'runtime screen handles'},
+                                                     'classification': 'emitter',
+                                                     'handled_via': 'emitter:navigate_to'},
                     'lv_obj_add_state': {'function': 'lv_obj_add_state',
                                          'header': 'core/lv_obj.h',
                                          'guards': [],
@@ -19267,9 +19355,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                          'signature': 'void lv_obj_add_style(lv_obj_t * obj, const '
                                                       'lv_style_t * style, lv_style_selector_t '
                                                       'selector);',
-                                         'classification': 'unsupported',
-                                         'reason': 'external lv_style_t stack APIs are '
-                                                   'unsupported; use typed styles'},
+                                         'classification': 'emitter',
+                                         'handled_via': 'emitter:style_classes'},
                     'lv_obj_align': {'function': 'lv_obj_align',
                                      'header': 'core/lv_obj_pos.h',
                                      'guards': [],
@@ -19303,9 +19390,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                        '* obj, const lv_style_t * style, '
                                                        'lv_style_selector_t selector, lv_subject_t '
                                                        '* subject, int32_t ref_value);',
-                                          'classification': 'unsupported',
-                                          'reason': 'observer data-binding requires runtime '
-                                                    'lv_subject_t handle'},
+                                          'classification': 'property',
+                                          'target': 'bind.style_class'},
                     'lv_obj_bind_style_prop': {'function': 'lv_obj_bind_style_prop',
                                                'header': 'core/lv_obj_style.h',
                                                'guards': ['LV_USE_OBSERVER'],
@@ -19315,9 +19401,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                             'obj, lv_style_prop_t prop, '
                                                             'lv_style_selector_t selector, '
                                                             'lv_subject_t * subject);',
-                                               'classification': 'unsupported',
-                                               'reason': 'observer data-binding requires runtime '
-                                                         'lv_subject_t handle'},
+                                               'classification': 'property',
+                                               'target': 'bind.style_prop'},
                     'lv_obj_calc_dynamic_height': {'function': 'lv_obj_calc_dynamic_height',
                                                    'header': 'core/lv_obj_pos.h',
                                                    'guards': [],
@@ -19400,9 +19485,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                       'guards': [],
                                       'deprecated': False,
                                       'signature': 'lv_obj_t * lv_obj_create(lv_obj_t * parent);',
-                                      'classification': 'unsupported',
-                                      'reason': 'runtime/base API helper is not representable as a '
-                                                'static typed widget field'},
+                                      'classification': 'emitter',
+                                      'handled_via': 'emitter:creator'},
                     'lv_obj_delete': {'function': 'lv_obj_delete',
                                       'header': 'core/lv_obj_tree.h',
                                       'guards': [],
@@ -19467,16 +19551,16 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                        'deprecated': False,
                                        'signature': 'void lv_obj_fade_in(lv_obj_t * obj, uint32_t '
                                                     'time, uint32_t delay);',
-                                       'classification': 'unsupported',
-                                       'reason': 'imperative animation action'},
+                                       'classification': 'property',
+                                       'target': 'fade_in'},
                     'lv_obj_fade_out': {'function': 'lv_obj_fade_out',
                                         'header': 'core/lv_obj_style.h',
                                         'guards': [],
                                         'deprecated': False,
                                         'signature': 'void lv_obj_fade_out(lv_obj_t * obj, '
                                                      'uint32_t time, uint32_t delay);',
-                                        'classification': 'unsupported',
-                                        'reason': 'imperative animation action'},
+                                        'classification': 'property',
+                                        'target': 'fade_out'},
                     'lv_obj_find_by_id': {'function': 'lv_obj_find_by_id',
                                           'header': 'core/lv_obj.h',
                                           'guards': ['LV_USE_OBJ_ID'],
@@ -19631,18 +19715,16 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                              'deprecated': False,
                                              'signature': 'void lv_obj_move_to_index(lv_obj_t * '
                                                           'obj, int32_t index);',
-                                             'classification': 'unsupported',
-                                             'reason': 'sibling reorder is emitted automatically '
-                                                       'from position.z'},
+                                             'classification': 'emitter',
+                                             'handled_via': 'emitter:position.z'},
                     'lv_obj_null_on_delete': {'function': 'lv_obj_null_on_delete',
                                               'header': 'core/lv_obj.h',
                                               'guards': [],
                                               'deprecated': False,
                                               'signature': 'void lv_obj_null_on_delete(lv_obj_t ** '
                                                            'obj_ptr);',
-                                              'classification': 'unsupported',
-                                              'reason': 'pointer-nulling helper requires an '
-                                                        'external pointer slot'},
+                                              'classification': 'emitter',
+                                              'handled_via': 'emitter:overlays'},
                     'lv_obj_readjust_scroll': {'function': 'lv_obj_readjust_scroll',
                                                'header': 'core/lv_obj_scroll.h',
                                                'guards': [],
@@ -19791,18 +19873,16 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                 'signature': 'void '
                                                              'lv_obj_remove_style_all(lv_obj_t * '
                                                              'obj);',
-                                                'classification': 'unsupported',
-                                                'reason': 'theme stack mutation helper is not '
-                                                          'represented in the IR'},
+                                                'classification': 'property',
+                                                'target': 'remove_style_all'},
                     'lv_obj_remove_theme': {'function': 'lv_obj_remove_theme',
                                             'header': 'core/lv_obj_style.h',
                                             'guards': [],
                                             'deprecated': False,
                                             'signature': 'void lv_obj_remove_theme(lv_obj_t * obj, '
                                                          'lv_style_selector_t selector);',
-                                            'classification': 'unsupported',
-                                            'reason': 'theme stack mutation helper is not '
-                                                      'represented in the IR'},
+                                            'classification': 'property',
+                                            'target': 'remove_theme'},
                     'lv_obj_replace_style': {'function': 'lv_obj_replace_style',
                                              'header': 'core/lv_obj_style.h',
                                              'guards': [],
@@ -19821,17 +19901,16 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                    'signature': 'void '
                                                                 'lv_obj_report_style_change(lv_style_t '
                                                                 '* style);',
-                                                   'classification': 'unsupported',
-                                                   'reason': 'external style notification helper'},
+                                                   'classification': 'emitter',
+                                                   'handled_via': 'emitter:ui_set_theme'},
                     'lv_obj_reset_transform': {'function': 'lv_obj_reset_transform',
                                                'header': 'core/lv_obj_pos.h',
                                                'guards': [],
                                                'deprecated': False,
                                                'signature': 'void lv_obj_reset_transform(lv_obj_t '
                                                             '* obj);',
-                                               'classification': 'unsupported',
-                                               'reason': 'matrix transform reset helper; '
-                                                         'transforms are unsupported'},
+                                               'classification': 'emitter',
+                                               'handled_via': 'emitter:transform'},
                     'lv_obj_scroll_by': {'function': 'lv_obj_scroll_by',
                                          'header': 'core/lv_obj_scroll.h',
                                          'guards': [],
@@ -19858,16 +19937,16 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                          'signature': 'void lv_obj_scroll_to(lv_obj_t * obj, '
                                                       'int32_t x, int32_t y, lv_anim_enable_t '
                                                       'anim_en);',
-                                         'classification': 'unsupported',
-                                         'reason': 'imperative scroll action'},
+                                         'classification': 'property',
+                                         'target': 'initial_scroll'},
                     'lv_obj_scroll_to_view': {'function': 'lv_obj_scroll_to_view',
                                               'header': 'core/lv_obj_scroll.h',
                                               'guards': [],
                                               'deprecated': False,
                                               'signature': 'void lv_obj_scroll_to_view(lv_obj_t * '
                                                            'obj, lv_anim_enable_t anim_en);',
-                                              'classification': 'unsupported',
-                                              'reason': 'imperative scroll action'},
+                                              'classification': 'property',
+                                              'target': 'scroll_to_view'},
                     'lv_obj_scroll_to_view_recursive': {'function': 'lv_obj_scroll_to_view_recursive',
                                                         'header': 'core/lv_obj_scroll.h',
                                                         'guards': [],
@@ -19884,16 +19963,16 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                            'deprecated': False,
                                            'signature': 'void lv_obj_scroll_to_x(lv_obj_t * obj, '
                                                         'int32_t x, lv_anim_enable_t anim_en);',
-                                           'classification': 'unsupported',
-                                           'reason': 'imperative scroll action'},
+                                           'classification': 'property',
+                                           'target': 'initial_scroll.x'},
                     'lv_obj_scroll_to_y': {'function': 'lv_obj_scroll_to_y',
                                            'header': 'core/lv_obj_scroll.h',
                                            'guards': [],
                                            'deprecated': False,
                                            'signature': 'void lv_obj_scroll_to_y(lv_obj_t * obj, '
                                                         'int32_t y, lv_anim_enable_t anim_en);',
-                                           'classification': 'unsupported',
-                                           'reason': 'imperative scroll action'},
+                                           'classification': 'property',
+                                           'target': 'initial_scroll.y'},
                     'lv_obj_scrollbar_invalidate': {'function': 'lv_obj_scrollbar_invalidate',
                                                     'header': 'core/lv_obj_scroll.h',
                                                     'guards': [],
@@ -20028,9 +20107,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                   'signature': 'void '
                                                                'lv_obj_set_ext_click_area(lv_obj_t '
                                                                '* obj, int32_t size);',
-                                                  'classification': 'unsupported',
-                                                  'reason': 'custom hit-test extension is not a '
-                                                            'declarative widget property'},
+                                                  'classification': 'property',
+                                                  'target': 'ext_click_area'},
                     'lv_obj_set_ext_draw_size': {'function': 'lv_obj_set_ext_draw_size',
                                                  'header': 'core/lv_obj_draw.h',
                                                  'guards': [],
@@ -20038,9 +20116,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                  'signature': 'void '
                                                               'lv_obj_set_ext_draw_size(lv_obj_t * '
                                                               'obj, int32_t size);',
-                                                 'classification': 'unsupported',
-                                                 'reason': 'custom draw-size extension is not '
-                                                           'representable declaratively'},
+                                                 'classification': 'property',
+                                                 'target': 'ext_draw_size'},
                     'lv_obj_set_external_data': {'function': 'lv_obj_set_external_data',
                                                  'header': 'core/lv_obj_class.h',
                                                  'guards': ['LV_USE_EXT_DATA'],
@@ -20049,9 +20126,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                               'lv_obj_set_external_data(lv_obj_t * '
                                                               'obj, void * data, void (* '
                                                               'free_cb)(void * data));',
-                                                 'classification': 'unsupported',
-                                                 'reason': 'external data and free callbacks '
-                                                           'require C pointers'},
+                                                 'classification': 'property',
+                                                 'target': 'external_data'},
                     'lv_obj_set_flag': {'function': 'lv_obj_set_flag',
                                         'header': 'core/lv_obj.h',
                                         'guards': [],
@@ -20190,9 +20266,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                       'guards': ['LV_USE_OBJ_ID'],
                                       'deprecated': False,
                                       'signature': 'void lv_obj_set_id(lv_obj_t * obj, void * id);',
-                                      'classification': 'unsupported',
-                                      'reason': 'object id pointers are opaque runtime values; use '
-                                                'node id'},
+                                      'classification': 'property',
+                                      'target': 'obj_id'},
                     'lv_obj_set_ignore_layout': {'function': 'lv_obj_set_ignore_layout',
                                                  'header': 'core/lv_obj.h',
                                                  'guards': [],
@@ -20219,9 +20294,8 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                                  '* obj, lv_style_prop_t prop, '
                                                                  'lv_style_value_t value, '
                                                                  'lv_style_selector_t selector);',
-                                                    'classification': 'unsupported',
-                                                    'reason': 'untyped lv_style_prop_t API; use '
-                                                              'typed styles map'},
+                                                    'classification': 'emitter',
+                                                    'handled_via': 'emitter:styles'},
                     'lv_obj_set_name': {'function': 'lv_obj_set_name',
                                         'header': 'core/lv_obj_tree.h',
                                         'guards': ['LV_USE_OBJ_NAME'],
@@ -20229,16 +20303,15 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                         'signature': 'void lv_obj_set_name(lv_obj_t * obj, const '
                                                      'char * name);',
                                         'classification': 'property',
-                                        'target': 'screen.title'},
+                                        'target': 'name / screen.title'},
                     'lv_obj_set_name_static': {'function': 'lv_obj_set_name_static',
                                                'header': 'core/lv_obj_tree.h',
                                                'guards': ['LV_USE_OBJ_NAME'],
                                                'deprecated': False,
                                                'signature': 'void lv_obj_set_name_static(lv_obj_t '
                                                             '* obj, const char * name);',
-                                               'classification': 'unsupported',
-                                               'reason': 'runtime object name pointer storage is '
-                                                         'not part of the IR'},
+                                               'classification': 'property',
+                                               'target': 'name'},
                     'lv_obj_set_overflow_visible': {'function': 'lv_obj_set_overflow_visible',
                                                     'header': 'core/lv_obj.h',
                                                     'guards': [],
@@ -20288,18 +20361,16 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                                            'lv_obj_set_properties(lv_obj_t * obj, '
                                                            'const lv_property_t * value, uint32_t '
                                                            'count);',
-                                              'classification': 'unsupported',
-                                              'reason': 'untyped lv_property_t descriptor API; use '
-                                                        'typed fields'},
+                                              'classification': 'emitter',
+                                              'handled_via': 'emitter:properties'},
                     'lv_obj_set_property': {'function': 'lv_obj_set_property',
                                             'header': 'core/lv_obj_property.h',
                                             'guards': ['LV_USE_OBJ_PROPERTY'],
                                             'deprecated': False,
                                             'signature': 'lv_result_t lv_obj_set_property(lv_obj_t '
                                                          '* obj, const lv_property_t * value);',
-                                            'classification': 'unsupported',
-                                            'reason': 'untyped lv_property_t descriptor API; use '
-                                                      'typed fields'},
+                                            'classification': 'emitter',
+                                            'handled_via': 'emitter:properties'},
                     'lv_obj_set_radio_button': {'function': 'lv_obj_set_radio_button',
                                                 'header': 'core/lv_obj.h',
                                                 'guards': [],
@@ -20515,27 +20586,24 @@ CATALOG_DATA: dict[str, Any] = {'lvgl_version': '9.6.1',
                                              'deprecated': False,
                                              'signature': 'void lv_obj_set_transform(lv_obj_t * '
                                                           'obj, const lv_matrix_t * matrix);',
-                                             'classification': 'unsupported',
-                                             'reason': 'matrix transforms require structured C '
-                                                       'matrix descriptors'},
+                                             'classification': 'property',
+                                             'target': 'transform'},
                     'lv_obj_set_user_data': {'function': 'lv_obj_set_user_data',
                                              'header': 'core/lv_obj.h',
                                              'guards': [],
                                              'deprecated': False,
                                              'signature': 'void lv_obj_set_user_data(lv_obj_t * '
                                                           'obj, void * user_data);',
-                                             'classification': 'unsupported',
-                                             'reason': 'user data pointers are opaque runtime C '
-                                                       'values'},
+                                             'classification': 'property',
+                                             'target': 'user_data'},
                     'lv_obj_set_user_flag': {'function': 'lv_obj_set_user_flag',
                                              'header': 'core/lv_obj.h',
                                              'guards': [],
                                              'deprecated': False,
                                              'signature': 'void lv_obj_set_user_flag(lv_obj_t * '
                                                           'obj, uint32_t bit, bool v);',
-                                             'classification': 'unsupported',
-                                             'reason': 'raw user flag bit indices are not typed '
-                                                       'named flags'},
+                                             'classification': 'property',
+                                             'target': 'user_flags'},
                     'lv_obj_set_width': {'function': 'lv_obj_set_width',
                                          'header': 'core/lv_obj_pos.h',
                                          'guards': [],

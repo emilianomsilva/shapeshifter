@@ -19,7 +19,14 @@ from shapeshifter_py.catalog import (
 )
 from shapeshifter_py.fonts import FONT_SCALE
 from shapeshifter_py.gradients import GRAD_DIRS, GRAD_EXTENDS
-from shapeshifter_py.icons import ICON_NAMES, ICON_SETS
+from shapeshifter_py.icons import (
+    ALL_ICON_NAMES,
+    BUILTIN_ICON_SETS,
+    FRAMEWORK_ICON_NAMES,
+    FRAMEWORK_ICON_SETS,
+    ICON_NAMES,
+    ICON_SETS,
+)
 from shapeshifter_py.ir.models import UiDocument
 from shapeshifter_py.motion import ANIM_PROPS, ANIM_TRIGGERS
 from shapeshifter_py.transitions import EASINGS, TRANSITIONABLE_STYLE_PROPS
@@ -245,7 +252,20 @@ def build_schema() -> dict[str, Any]:
                     "delay_ms": {"type": "integer", "minimum": 0},
                     "repeat_count": {"type": "integer", "minimum": 0},
                     "reverse_duration_ms": {"type": "integer", "minimum": 0},
-                    "easing": {"type": "string", "enum": sorted(EASINGS)},
+                    "easing": {
+                        "anyOf": [
+                            {"type": "string", "enum": sorted(EASINGS)},
+                            {
+                                "type": "string",
+                                "pattern": (
+                                    r"^cubic-bezier\(\s*[+-]?\d+(?:\.\d+)?\s*,"
+                                    r"\s*[+-]?\d+(?:\.\d+)?\s*,"
+                                    r"\s*[+-]?\d+(?:\.\d+)?\s*,"
+                                    r"\s*[+-]?\d+(?:\.\d+)?\s*\)$"
+                                ),
+                            },
+                        ]
+                    },
                 },
             }
             continue
@@ -311,16 +331,32 @@ def build_schema() -> dict[str, Any]:
     sv_schema = defs.get("UiStateVar")
     if isinstance(sv_schema, dict):
         sv_props = sv_schema.get("properties", {})
-        sv_props["type"] = {"type": "string", "enum": ["int", "string", "bool"]}
+        sv_props["type"] = {
+            "type": "string",
+            "enum": ["int", "float", "string", "bool", "color", "pointer"],
+        }
         sv_props["buffer_size"] = {"type": "integer", "minimum": 1}
 
-    # Enrich UiAnimation with trigger, prop, and easing enums.
+    # Enrich UiAnimation with trigger, prop, and easing enums/bezier.
     anim_schema = defs.get("UiAnimation")
     if isinstance(anim_schema, dict):
         ap = anim_schema.get("properties", {})
         ap["trigger"] = {"type": "string", "enum": list(ANIM_TRIGGERS)}
         ap["prop"] = {"type": "string", "enum": list(ANIM_PROPS)}
-        ap["easing"] = {"type": "string", "enum": sorted(EASINGS)}
+        ap["easing"] = {
+            "anyOf": [
+                {"type": "string", "enum": sorted(EASINGS)},
+                {
+                    "type": "string",
+                    "pattern": (
+                        r"^cubic-bezier\(\s*[+-]?\d+(?:\.\d+)?\s*,"
+                        r"\s*[+-]?\d+(?:\.\d+)?\s*,"
+                        r"\s*[+-]?\d+(?:\.\d+)?\s*,"
+                        r"\s*[+-]?\d+(?:\.\d+)?\s*\)$"
+                    ),
+                },
+            ]
+        }
         for k in ("duration_ms", "delay_ms", "repeat_count", "reverse_duration_ms"):
             ap[k] = {"type": "integer", "minimum": 0}
 
@@ -347,8 +383,9 @@ def build_schema() -> dict[str, Any]:
                 ],
                 "description": (
                     "Structured composite widget payload for animimg, buttonmatrix, calendar, "
-                    "canvas, chart, dropdown, file_explorer, keyboard, line, list, menu, scale, "
-                    "or spangroup."
+                    "canvas, chart, dropdown, file_explorer, gltf, ime_pinyin, keyboard, line, "
+                    "list, lottie, menu, msgbox, scale, spangroup, table, tabview, tileview, "
+                    "or win."
                 ),
             }
     if isinstance(node_schema, dict):
@@ -361,10 +398,19 @@ def build_schema() -> dict[str, Any]:
         node_props["kind"] = {"type": "string", "enum": sorted(WIDGETS)}
         node_props["icon"] = {
             "anyOf": [
-                {"type": "string", "enum": sorted(ICON_NAMES)},
+                {"type": "string", "enum": sorted(ALL_ICON_NAMES)},
                 {
                     "type": "string",
-                    "enum": sorted(f"{s}:{n}" for s in ICON_SETS for n in ICON_NAMES),
+                    "enum": sorted(
+                        {
+                            *(f"{s}:{n}" for s in BUILTIN_ICON_SETS for n in ICON_NAMES),
+                            *(
+                                f"{s}:{n}"
+                                for s in FRAMEWORK_ICON_SETS
+                                for n in FRAMEWORK_ICON_NAMES
+                            ),
+                        }
+                    ),
                 },
             ]
         }

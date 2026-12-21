@@ -78,16 +78,24 @@
               "type": "integer"
             },
             "easing": {
-              "enum": [
-                "bounce",
-                "ease_in",
-                "ease_in_out",
-                "ease_out",
-                "linear",
-                "overshoot",
-                "step"
-              ],
-              "type": "string"
+              "anyOf": [
+                {
+                  "enum": [
+                    "bounce",
+                    "ease_in",
+                    "ease_in_out",
+                    "ease_out",
+                    "linear",
+                    "overshoot",
+                    "step"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "pattern": "^cubic-bezier\\(\\s*[+-]?\\d+(?:\\.\\d+)?\\s*,\\s*[+-]?\\d+(?:\\.\\d+)?\\s*,\\s*[+-]?\\d+(?:\\.\\d+)?\\s*,\\s*[+-]?\\d+(?:\\.\\d+)?\\s*\\)$",
+                  "type": "string"
+                }
+              ]
             },
             "repeat_count": {
               "minimum": 0,
@@ -1898,16 +1906,24 @@
           "type": "integer"
         },
         "easing": {
-          "enum": [
-            "bounce",
-            "ease_in",
-            "ease_in_out",
-            "ease_out",
-            "linear",
-            "overshoot",
-            "step"
-          ],
-          "type": "string"
+          "anyOf": [
+            {
+              "enum": [
+                "bounce",
+                "ease_in",
+                "ease_in_out",
+                "ease_out",
+                "linear",
+                "overshoot",
+                "step"
+              ],
+              "type": "string"
+            },
+            {
+              "pattern": "^cubic-bezier\\(\\s*[+-]?\\d+(?:\\.\\d+)?\\s*,\\s*[+-]?\\d+(?:\\.\\d+)?\\s*,\\s*[+-]?\\d+(?:\\.\\d+)?\\s*,\\s*[+-]?\\d+(?:\\.\\d+)?\\s*\\)$",
+              "type": "string"
+            }
+          ]
         },
         "from": {
           "title": "From",
@@ -2087,6 +2103,78 @@
           "default": null,
           "title": "Hidden If"
         },
+        "needle_value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiNeedleBind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "section_max": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiScaleSectionBind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "section_min": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiScaleSectionBind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "span_text": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiSpanTextBind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "src": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Src"
+        },
+        "style_class": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/UiStyleClassBind"
+          },
+          "title": "Style Class",
+          "type": "array"
+        },
+        "style_prop": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/UiStylePropBind"
+          },
+          "title": "Style Prop",
+          "type": "array"
+        },
         "text": {
           "anyOf": [
             {
@@ -2142,6 +2230,53 @@
         "template"
       ],
       "title": "UiComponentDef",
+      "type": "object"
+    },
+    "UiExternalData": {
+      "additionalProperties": false,
+      "description": "External C data pointer and optional free callback (``LV_USE_EXT_DATA``).",
+      "properties": {
+        "free_cb": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Free Cb"
+        },
+        "symbol": {
+          "title": "Symbol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "symbol"
+      ],
+      "title": "UiExternalData",
+      "type": "object"
+    },
+    "UiFade": {
+      "additionalProperties": false,
+      "description": "Fade animation mapped to ``lv_obj_fade_in`` / ``lv_obj_fade_out``.",
+      "properties": {
+        "delay_ms": {
+          "default": 0,
+          "title": "Delay Ms",
+          "type": "integer"
+        },
+        "duration_ms": {
+          "title": "Duration Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "duration_ms"
+      ],
+      "title": "UiFade",
       "type": "object"
     },
     "UiFlexLayout": {
@@ -2609,6 +2744,38 @@
         }
       },
       "title": "UiLayout",
+      "type": "object"
+    },
+    "UiNeedleBind": {
+      "additionalProperties": false,
+      "description": "Scale needle binding targeting a line or image widget.",
+      "properties": {
+        "length": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Length"
+        },
+        "node": {
+          "title": "Node",
+          "type": "string"
+        },
+        "subject": {
+          "title": "Subject",
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject",
+        "node"
+      ],
+      "title": "UiNeedleBind",
       "type": "object"
     },
     "UiNode": {
@@ -3540,7 +3707,19 @@
               "type": "null"
             }
           ],
-          "description": "Structured composite widget payload for animimg, buttonmatrix, calendar, canvas, chart, dropdown, file_explorer, keyboard, line, list, menu, scale, or spangroup."
+          "description": "Structured composite widget payload for animimg, buttonmatrix, calendar, canvas, chart, dropdown, file_explorer, gltf, ime_pinyin, keyboard, line, list, lottie, menu, msgbox, scale, spangroup, table, tabview, tileview, or win."
+        },
+        "delete_cb": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Delete Cb"
         },
         "events": {
           "additionalProperties": {
@@ -3637,6 +3816,63 @@
           },
           "type": "object"
         },
+        "ext_click_area": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ext Click Area"
+        },
+        "ext_draw_size": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ext Draw Size"
+        },
+        "external_data": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiExternalData"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "fade_in": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiFade"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "fade_out": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiFade"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "flags": {
           "items": {
             "enum": [
@@ -3682,6 +3918,23 @@
           "anyOf": [
             {
               "enum": [
+                "arrow_down",
+                "arrow_left",
+                "arrow_right",
+                "arrow_up",
+                "audio",
+                "backspace",
+                "bars",
+                "battery_1",
+                "battery_2",
+                "battery_3",
+                "battery_empty",
+                "battery_full",
+                "bell",
+                "bluetooth",
+                "bullet",
+                "call",
+                "charge",
                 "check",
                 "chevron_down",
                 "chevron_left",
@@ -3692,25 +3945,194 @@
                 "copy",
                 "cut",
                 "download",
+                "drive",
                 "edit",
+                "eject",
+                "envelope",
+                "eye_close",
+                "eye_open",
                 "file",
                 "folder",
                 "folder_open",
+                "gps",
                 "home",
+                "image",
+                "keyboard",
+                "list",
+                "loop",
                 "minus",
+                "mute",
+                "new_line",
+                "next",
                 "paste",
+                "pause",
+                "play",
                 "plus",
+                "power",
+                "prev",
                 "refresh",
+                "save",
+                "sd_card",
                 "search",
                 "settings",
+                "shuffle",
                 "sliders",
+                "stop",
+                "tint",
                 "trash",
-                "undo"
+                "undo",
+                "upload",
+                "usb",
+                "video",
+                "volume_max",
+                "volume_mid",
+                "warning",
+                "wifi"
               ],
               "type": "string"
             },
             {
               "enum": [
+                "lucide:arrow_down",
+                "lucide:arrow_left",
+                "lucide:arrow_right",
+                "lucide:arrow_up",
+                "lucide:audio",
+                "lucide:backspace",
+                "lucide:bars",
+                "lucide:battery_1",
+                "lucide:battery_2",
+                "lucide:battery_3",
+                "lucide:battery_empty",
+                "lucide:battery_full",
+                "lucide:bell",
+                "lucide:bluetooth",
+                "lucide:bullet",
+                "lucide:call",
+                "lucide:charge",
+                "lucide:check",
+                "lucide:chevron_down",
+                "lucide:chevron_left",
+                "lucide:chevron_right",
+                "lucide:chevron_up",
+                "lucide:close",
+                "lucide:command",
+                "lucide:copy",
+                "lucide:cut",
+                "lucide:download",
+                "lucide:drive",
+                "lucide:edit",
+                "lucide:eject",
+                "lucide:envelope",
+                "lucide:eye_close",
+                "lucide:eye_open",
+                "lucide:file",
+                "lucide:folder",
+                "lucide:folder_open",
+                "lucide:gps",
+                "lucide:home",
+                "lucide:image",
+                "lucide:keyboard",
+                "lucide:list",
+                "lucide:loop",
+                "lucide:minus",
+                "lucide:mute",
+                "lucide:new_line",
+                "lucide:next",
+                "lucide:paste",
+                "lucide:pause",
+                "lucide:play",
+                "lucide:plus",
+                "lucide:power",
+                "lucide:prev",
+                "lucide:refresh",
+                "lucide:save",
+                "lucide:sd_card",
+                "lucide:search",
+                "lucide:settings",
+                "lucide:shuffle",
+                "lucide:sliders",
+                "lucide:stop",
+                "lucide:tint",
+                "lucide:trash",
+                "lucide:undo",
+                "lucide:upload",
+                "lucide:usb",
+                "lucide:video",
+                "lucide:volume_max",
+                "lucide:volume_mid",
+                "lucide:warning",
+                "lucide:wifi",
+                "material:arrow_down",
+                "material:arrow_left",
+                "material:arrow_right",
+                "material:arrow_up",
+                "material:audio",
+                "material:backspace",
+                "material:bars",
+                "material:battery_1",
+                "material:battery_2",
+                "material:battery_3",
+                "material:battery_empty",
+                "material:battery_full",
+                "material:bell",
+                "material:bluetooth",
+                "material:bullet",
+                "material:call",
+                "material:charge",
+                "material:check",
+                "material:chevron_down",
+                "material:chevron_left",
+                "material:chevron_right",
+                "material:chevron_up",
+                "material:close",
+                "material:command",
+                "material:copy",
+                "material:cut",
+                "material:download",
+                "material:drive",
+                "material:edit",
+                "material:eject",
+                "material:envelope",
+                "material:eye_close",
+                "material:eye_open",
+                "material:file",
+                "material:folder",
+                "material:folder_open",
+                "material:gps",
+                "material:home",
+                "material:image",
+                "material:keyboard",
+                "material:list",
+                "material:loop",
+                "material:minus",
+                "material:mute",
+                "material:new_line",
+                "material:next",
+                "material:paste",
+                "material:pause",
+                "material:play",
+                "material:plus",
+                "material:power",
+                "material:prev",
+                "material:refresh",
+                "material:save",
+                "material:sd_card",
+                "material:search",
+                "material:settings",
+                "material:shuffle",
+                "material:sliders",
+                "material:stop",
+                "material:tint",
+                "material:trash",
+                "material:undo",
+                "material:upload",
+                "material:usb",
+                "material:video",
+                "material:volume_max",
+                "material:volume_mid",
+                "material:warning",
+                "material:wifi",
                 "outline:check",
                 "outline:chevron_down",
                 "outline:chevron_left",
@@ -3782,7 +4204,77 @@
                 "solid:settings",
                 "solid:sliders",
                 "solid:trash",
-                "solid:undo"
+                "solid:undo",
+                "tabler:arrow_down",
+                "tabler:arrow_left",
+                "tabler:arrow_right",
+                "tabler:arrow_up",
+                "tabler:audio",
+                "tabler:backspace",
+                "tabler:bars",
+                "tabler:battery_1",
+                "tabler:battery_2",
+                "tabler:battery_3",
+                "tabler:battery_empty",
+                "tabler:battery_full",
+                "tabler:bell",
+                "tabler:bluetooth",
+                "tabler:bullet",
+                "tabler:call",
+                "tabler:charge",
+                "tabler:check",
+                "tabler:chevron_down",
+                "tabler:chevron_left",
+                "tabler:chevron_right",
+                "tabler:chevron_up",
+                "tabler:close",
+                "tabler:command",
+                "tabler:copy",
+                "tabler:cut",
+                "tabler:download",
+                "tabler:drive",
+                "tabler:edit",
+                "tabler:eject",
+                "tabler:envelope",
+                "tabler:eye_close",
+                "tabler:eye_open",
+                "tabler:file",
+                "tabler:folder",
+                "tabler:folder_open",
+                "tabler:gps",
+                "tabler:home",
+                "tabler:image",
+                "tabler:keyboard",
+                "tabler:list",
+                "tabler:loop",
+                "tabler:minus",
+                "tabler:mute",
+                "tabler:new_line",
+                "tabler:next",
+                "tabler:paste",
+                "tabler:pause",
+                "tabler:play",
+                "tabler:plus",
+                "tabler:power",
+                "tabler:prev",
+                "tabler:refresh",
+                "tabler:save",
+                "tabler:sd_card",
+                "tabler:search",
+                "tabler:settings",
+                "tabler:shuffle",
+                "tabler:sliders",
+                "tabler:stop",
+                "tabler:tint",
+                "tabler:trash",
+                "tabler:undo",
+                "tabler:upload",
+                "tabler:usb",
+                "tabler:video",
+                "tabler:volume_max",
+                "tabler:volume_mid",
+                "tabler:warning",
+                "tabler:wifi"
               ],
               "type": "string"
             }
@@ -3802,6 +4294,17 @@
         "id": {
           "minLength": 1,
           "type": "string"
+        },
+        "initial_scroll": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiScrollTo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "input": {
           "anyOf": [
@@ -3868,6 +4371,18 @@
         "layout": {
           "$ref": "#/$defs/UiLayout"
         },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
         "navigate_to": {
           "anyOf": [
             {
@@ -3879,6 +4394,18 @@
           ],
           "default": null,
           "title": "Navigate To"
+        },
+        "obj_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Obj Id"
         },
         "open_overlay": {
           "anyOf": [
@@ -3902,6 +4429,16 @@
           "title": "Properties",
           "type": "object"
         },
+        "remove_style_all": {
+          "default": false,
+          "title": "Remove Style All",
+          "type": "boolean"
+        },
+        "remove_theme": {
+          "default": false,
+          "title": "Remove Theme",
+          "type": "boolean"
+        },
         "screen_transition": {
           "anyOf": [
             {
@@ -3913,8 +4450,25 @@
           ],
           "default": null
         },
+        "scroll_to_view": {
+          "default": false,
+          "title": "Scroll To View",
+          "type": "boolean"
+        },
         "size": {
           "$ref": "#/$defs/UiSize"
+        },
+        "slot": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Slot"
         },
         "states": {
           "items": {
@@ -3956,6 +4510,37 @@
             ]
           },
           "type": "object"
+        },
+        "transform": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UiTransform"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "user_data": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "User Data"
+        },
+        "user_flags": {
+          "default": [],
+          "items": {
+            "type": "integer"
+          },
+          "title": "User Flags",
+          "type": "array"
         }
       },
       "required": [
@@ -4052,6 +4637,26 @@
         }
       },
       "title": "UiPosition",
+      "type": "object"
+    },
+    "UiScaleSectionBind": {
+      "additionalProperties": false,
+      "description": "Scale section min/max binding targeting a declared section index.",
+      "properties": {
+        "section": {
+          "title": "Section",
+          "type": "integer"
+        },
+        "subject": {
+          "title": "Subject",
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject",
+        "section"
+      ],
+      "title": "UiScaleSectionBind",
       "type": "object"
     },
     "UiScreen": {
@@ -4231,6 +4836,43 @@
       "title": "UiScrollLayout",
       "type": "object"
     },
+    "UiScrollTo": {
+      "additionalProperties": false,
+      "description": "Initial scroll position mapped to ``lv_obj_scroll_to[_x|_y]``.",
+      "properties": {
+        "animated": {
+          "default": false,
+          "title": "Animated",
+          "type": "boolean"
+        },
+        "x": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "X"
+        },
+        "y": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Y"
+        }
+      },
+      "title": "UiScrollTo",
+      "type": "object"
+    },
     "UiSize": {
       "additionalProperties": false,
       "description": "Size and min/max constraints.\n\nWidth and height accept an integer pixel value, ``\"content\"``, or a\npercentage string such as ``\"50%\"``. Constraint fields accept integers or\nLVGL expressions where the catalog allows them.",
@@ -4329,6 +4971,38 @@
       "title": "UiSize",
       "type": "object"
     },
+    "UiSpanTextBind": {
+      "additionalProperties": false,
+      "description": "Spangroup span text binding targeting a declared span index.",
+      "properties": {
+        "fmt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fmt"
+        },
+        "span": {
+          "title": "Span",
+          "type": "integer"
+        },
+        "subject": {
+          "title": "Subject",
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject",
+        "span"
+      ],
+      "title": "UiSpanTextBind",
+      "type": "object"
+    },
     "UiStateVar": {
       "additionalProperties": false,
       "description": "Typed reactive state variable mapped to LVGL ``lv_subject_t``.",
@@ -4343,18 +5017,28 @@
               "type": "integer"
             },
             {
+              "type": "number"
+            },
+            {
               "type": "string"
             },
             {
               "type": "boolean"
+            },
+            {
+              "type": "null"
             }
           ],
+          "default": null,
           "title": "Default"
         },
         "max": {
           "anyOf": [
             {
               "type": "integer"
+            },
+            {
+              "type": "number"
             },
             {
               "type": "null"
@@ -4369,6 +5053,9 @@
               "type": "integer"
             },
             {
+              "type": "number"
+            },
+            {
               "type": "null"
             }
           ],
@@ -4378,17 +5065,91 @@
         "type": {
           "enum": [
             "int",
+            "float",
             "string",
-            "bool"
+            "bool",
+            "color",
+            "pointer"
           ],
           "type": "string"
         }
       },
       "required": [
-        "type",
-        "default"
+        "type"
       ],
       "title": "UiStateVar",
+      "type": "object"
+    },
+    "UiStyleClassBind": {
+      "additionalProperties": false,
+      "description": "Conditionally attach a declared style class when a subject equals ``ref_value``.",
+      "properties": {
+        "part": {
+          "default": "main",
+          "title": "Part",
+          "type": "string"
+        },
+        "ref_value": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "default": 1,
+          "title": "Ref Value"
+        },
+        "state": {
+          "default": "default",
+          "title": "State",
+          "type": "string"
+        },
+        "style_class": {
+          "title": "Style Class",
+          "type": "string"
+        },
+        "subject": {
+          "title": "Subject",
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject",
+        "style_class"
+      ],
+      "title": "UiStyleClassBind",
+      "type": "object"
+    },
+    "UiStylePropBind": {
+      "additionalProperties": false,
+      "description": "Bind a single LVGL style property directly to a reactive subject.",
+      "properties": {
+        "part": {
+          "default": "main",
+          "title": "Part",
+          "type": "string"
+        },
+        "prop": {
+          "title": "Prop",
+          "type": "string"
+        },
+        "state": {
+          "default": "default",
+          "title": "State",
+          "type": "string"
+        },
+        "subject": {
+          "title": "Subject",
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject",
+        "prop"
+      ],
+      "title": "UiStylePropBind",
       "type": "object"
     },
     "UiTextBind": {
@@ -4418,6 +5179,49 @@
       "title": "UiTextBind",
       "type": "object"
     },
+    "UiTransform": {
+      "additionalProperties": false,
+      "description": "2D affine transform matrix mapped to LVGL ``lv_obj_set_transform`` / CSS.",
+      "properties": {
+        "rotate": {
+          "default": 0.0,
+          "title": "Rotate",
+          "type": "number"
+        },
+        "scale_x": {
+          "default": 1.0,
+          "title": "Scale X",
+          "type": "number"
+        },
+        "scale_y": {
+          "default": 1.0,
+          "title": "Scale Y",
+          "type": "number"
+        },
+        "skew_x": {
+          "default": 0.0,
+          "title": "Skew X",
+          "type": "number"
+        },
+        "skew_y": {
+          "default": 0.0,
+          "title": "Skew Y",
+          "type": "number"
+        },
+        "translate_x": {
+          "default": 0.0,
+          "title": "Translate X",
+          "type": "number"
+        },
+        "translate_y": {
+          "default": 0.0,
+          "title": "Translate Y",
+          "type": "number"
+        }
+      },
+      "title": "UiTransform",
+      "type": "object"
+    },
     "WidgetProperties": {
       "3dtexture": {
         "additionalProperties": false,
@@ -4437,6 +5241,11 @@
               "v_flip"
             ],
             "type": "object"
+          },
+          "src": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "type": "object"
@@ -5896,6 +6705,10 @@
         "properties": {
           "antialias": {
             "type": "boolean"
+          },
+          "bitmap_map_src": {
+            "minLength": 1,
+            "type": "string"
           },
           "blend_mode": {
             "anyOf": [
@@ -7448,9 +8261,12 @@
     },
     "icon_set": {
       "enum": [
+        "lucide",
+        "material",
         "outline",
         "rounded",
-        "solid"
+        "solid",
+        "tabler"
       ],
       "type": "string"
     },

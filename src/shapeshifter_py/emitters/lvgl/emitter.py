@@ -44,7 +44,8 @@ from shapeshifter_py.gradients import (
 )
 from shapeshifter_py.icons import (
     icon_c_utf8_literal,
-    icon_font_symbol,
+    icon_font_expr,
+    is_framework_icon_set,
     render_lvgl_icon_fonts_c,
     render_lvgl_icon_fonts_h,
     resolve_icon,
@@ -75,6 +76,7 @@ from shapeshifter_py.transitions import (
     EASINGS,
     TransitionSpec,
     lvgl_style_prop_consts,
+    parse_easing,
     parse_transition_spec,
 )
 
@@ -607,6 +609,7 @@ class _LvglEmitter:
         self.subject_c_lines: list[str] = []
         self.bind_helpers: dict[str, str] = {}
         self.extra_header_decls: list[str] = []
+        self.extra_externs: set[str] = set()
         self.i18n_c_lines: list[str] = []
         self.anim_exec_props: set[str] = set()
         self.anim_trigger_cbs: list[str] = []
@@ -742,7 +745,9 @@ class _LvglEmitter:
         if existing is not None:
             return existing
         var_name = f"ui_style_anim_{len(self.style_anims)}"
-        lvgl_cb, _css = EASINGS[spec.easing]
+        parsed_ease = parse_easing(spec.easing, allow_cubic_bezier=True)
+        assert parsed_ease is not None
+        lvgl_cb, bezier, _css = parsed_ease
         rep = "LV_ANIM_REPEAT_INFINITE" if spec.repeat_count == 0 else str(spec.repeat_count)
         self.extra_style_decls.append(f"static lv_anim_t {var_name};")
         self.extra_style_init_lines.extend(
@@ -754,6 +759,13 @@ class _LvglEmitter:
                 f"    lv_anim_set_path_cb(&{var_name}, {lvgl_cb});",
             ]
         )
+        if bezier is not None:
+            bx1, by1, bx2, by2 = bezier
+            self.extra_style_init_lines.append(
+                f"    lv_anim_set_bezier3_param(&{var_name}, "
+                f"LV_BEZIER_VAL_FLOAT({bx1:g}), LV_BEZIER_VAL_FLOAT({by1:g}), "
+                f"LV_BEZIER_VAL_FLOAT({bx2:g}), LV_BEZIER_VAL_FLOAT({by2:g}));"
+            )
         if spec.reverse_duration_ms > 0:
             self.extra_style_init_lines.append(
                 f"    lv_anim_set_reverse_duration(&{var_name}, {spec.reverse_duration_ms});"
@@ -805,18 +817,46 @@ class _LvglEmitter:
                 val = 1 if var.default else 0
                 init_lines.append(f"    {subj_var} = lv_subject_create(LV_SUBJECT_TYPE_INT);")
                 init_lines.append(f"    lv_subject_set_int({subj_var}, {val});")
-            else:
-                init_lines.append(f"    {subj_var} = lv_subject_create(LV_SUBJECT_TYPE_INT);")
+            elif var.type == "float":
+                self.guards.setdefault("LV_USE_FLOAT", "float state subjects require LV_USE_FLOAT")
+                init_lines.append(f"    {subj_var} = lv_subject_create(LV_SUBJECT_TYPE_FLOAT);")
                 if var.min is not None:
                     init_lines.append(
-                        f"    lv_subject_set_min_value_int({subj_var}, {_format_int(var.min)});"
+                        f"    lv_subject_set_min_value_float({subj_var}, {_format_float(var.min)});"
                     )
                 if var.max is not None:
                     init_lines.append(
-                        f"    lv_subject_set_max_value_int({subj_var}, {_format_int(var.max)});"
+                        f"    lv_subject_set_max_value_float({subj_var}, {_format_float(var.max)});"
                     )
+                assert isinstance(var.default, (int, float)) and not isinstance(var.default, bool)
                 init_lines.append(
-                    f"    lv_subject_set_int({subj_var}, {_format_int(int(var.default))});"
+                    f"    lv_subject_set_float({subj_var}, {_format_float(float(var.default))});"
+                )
+            elif var.type == "color":
+                init_lines.append(f"    {subj_var} = lv_subject_create(LV_SUBJECT_TYPE_COLOR);")
+                init_lines.append(
+                    f"    lv_subject_set_color({subj_var}, {_format_color(str(var.default))});"
+                )
+            elif var.type == "pointer":
+                init_lines.append(f"    {subj_var} = lv_subject_create(LV_SUBJECT_TYPE_POINTER);")
+                if isinstance(var.default, str) and var.default.startswith("&"):
+                    sym = var.default[1:]
+                    self.asset_symbols.add(sym)
+                    ptr_expr = f"(void *)&{sym}"
+                else:
+                    ptr_expr = "NULL"
+                init_lines.append(f"    lv_subject_set_pointer({subj_var}, {ptr_expr});")
+            else:
+                init_lines.append(f"    {subj_var} = lv_subject_create(LV_SUBJECT_TYPE_INT);")
+                if var.min is not None:
+                    min_i = _format_int(int(var.min))
+                    init_lines.append(f"    lv_subject_set_min_value_int({subj_var}, {min_i});")
+                if var.max is not None:
+                    max_i = _format_int(int(var.max))
+                    init_lines.append(f"    lv_subject_set_max_value_int({subj_var}, {max_i});")
+                assert isinstance(var.default, int) and not isinstance(var.default, bool)
+                init_lines.append(
+                    f"    lv_subject_set_int({subj_var}, {_format_int(var.default)});"
                 )
             getters.append(
                 f"lv_subject_t *{getter_name}(void)\n{{\n    ui_init_subjects();\n"
@@ -1435,6 +1475,21 @@ class _LvglEmitter:
             )
 
             for call in deferred_calls:
+                if call.prop_name == "__bind_needle__":
+                    nv = call.value
+                    target_id = nv.node[1:] if nv.node.startswith("@") else nv.node
+                    if nv.length is not None:
+                        body_lines.append(
+                            f"    lv_scale_bind_line_needle_value(ui_{call.widget_id}, "
+                            f"ui_{target_id}, {_format_int(nv.length)}, "
+                            f"ui_get_subject_{nv.subject}());"
+                        )
+                    else:
+                        body_lines.append(
+                            f"    lv_scale_bind_image_needle_value(ui_{call.widget_id}, "
+                            f"ui_{target_id}, ui_get_subject_{nv.subject}());"
+                        )
+                    continue
                 self._emit_property_call(body_lines, f"ui_{call.widget_id}", call.spec, call.value)
 
             if group_var is not None and focus_items:
@@ -1448,7 +1503,9 @@ class _LvglEmitter:
                 body_lines.append(f"    {tl_var} = lv_anim_timeline_create();")
                 for a_idx, (target_var, anim) in enumerate(self.current_load_anims):
                     avar = f"a_{a_idx}"
-                    lvgl_cb, _css = EASINGS[anim.easing]
+                    parsed_ease = parse_easing(anim.easing, allow_cubic_bezier=True)
+                    assert parsed_ease is not None
+                    lvgl_cb, bezier, _css = parsed_ease
                     rep = (
                         "LV_ANIM_REPEAT_INFINITE"
                         if anim.repeat_count == 0
@@ -1467,6 +1524,13 @@ class _LvglEmitter:
                             f"      lv_anim_set_repeat_count(&{avar}, {rep});",
                         ]
                     )
+                    if bezier is not None:
+                        bx1, by1, bx2, by2 = bezier
+                        body_lines.append(
+                            f"      lv_anim_set_bezier3_param(&{avar}, "
+                            f"LV_BEZIER_VAL_FLOAT({bx1:g}), LV_BEZIER_VAL_FLOAT({by1:g}), "
+                            f"LV_BEZIER_VAL_FLOAT({bx2:g}), LV_BEZIER_VAL_FLOAT({by2:g}));"
+                        )
                     if anim.reverse_duration_ms > 0:
                         body_lines.append(
                             f"      lv_anim_set_reverse_duration(&{avar}, "
@@ -1643,7 +1707,7 @@ class _LvglEmitter:
             self.handle_structs,
             self.theme_header_lines,
             self.subject_decls,
-            self.extra_header_decls,
+            [*sorted(self.extra_externs), *self.extra_header_decls],
             self.group_fns,
             sorted(self.handlers),
             extern_assets,
@@ -1708,6 +1772,35 @@ class _LvglEmitter:
         body_lines.append(f"    lv_obj_t *{var} = {creator_fn}({', '.join(creator_args)});")
         if self.current_overlay_id is None:
             body_lines.append(f"    if (handles) handles->{node.id} = {var};")
+        if node.remove_style_all:
+            body_lines.append(f"    lv_obj_remove_style_all({var});")
+        if node.remove_theme:
+            body_lines.append(f"    lv_obj_remove_theme({var}, LV_PART_MAIN | LV_STATE_DEFAULT);")
+        if node.name is not None:
+            self.guards.setdefault("LV_USE_OBJ_NAME", "node.name requires LV_USE_OBJ_NAME")
+            body_lines.append(f"    lv_obj_set_name_static({var}, {_escape_c_string(node.name)});")
+        if node.obj_id is not None:
+            self.guards.setdefault("LV_USE_OBJ_ID", "node.obj_id requires LV_USE_OBJ_ID")
+            body_lines.append(f"    lv_obj_set_id({var}, (void *){_escape_c_string(node.obj_id)});")
+        if node.user_data is not None:
+            ud_sym = node.user_data[1:]
+            self.extra_externs.add(f"extern void *{ud_sym};")
+            body_lines.append(f"    lv_obj_set_user_data({var}, {ud_sym});")
+        for bit in node.user_flags:
+            body_lines.append(f"    lv_obj_set_user_flag({var}, {bit}U, true);")
+        if node.delete_cb is not None:
+            self.extra_externs.add(f"extern void {node.delete_cb}(void *user_data);")
+            body_lines.append(f"    lv_obj_add_delete_cb({var}, {node.delete_cb}, NULL);")
+        if node.external_data is not None:
+            self.guards.setdefault("LV_USE_EXT_DATA", "node.external_data requires LV_USE_EXT_DATA")
+            ed_sym = node.external_data.symbol[1:]
+            self.extra_externs.add(f"extern void *{ed_sym};")
+            if node.external_data.free_cb is not None:
+                self.extra_externs.add(f"extern void {node.external_data.free_cb}(void *data);")
+                free_expr = node.external_data.free_cb
+            else:
+                free_expr = "NULL"
+            body_lines.append(f"    lv_obj_set_external_data({var}, {ed_sym}, {free_expr});")
 
         # Attach shared static style classes before inline resets/overrides.
         for cls_name in node.classes:
@@ -1949,6 +2042,7 @@ class _LvglEmitter:
             self._emit_property_call(body_lines, var, spec, value)
 
         # Structured Wave B widget data (chart series, line points, maps, etc.).
+        slot_vars: dict[str, str] = {}
         if node.data is not None:
             emit_lvgl_widget_data(
                 node,
@@ -1963,6 +2057,9 @@ class _LvglEmitter:
                 format_color=_format_color,
                 format_font=self._format_font_expr,
                 asset_symbols=self.asset_symbols,
+                extra_externs=self.extra_externs,
+                guards=self.guards,
+                slot_vars=slot_vars,
             )
 
         # Inline styles.
@@ -2033,14 +2130,19 @@ class _LvglEmitter:
             assert resolved_icon is not None
             icon_set, icon_name = resolved_icon
             self.used_icon_sets.add(icon_set)
+            if is_framework_icon_set(icon_set):
+                self.guards.setdefault(
+                    "LV_USE_TINY_TTF",
+                    f"framework icon set '{icon_set}' requires LV_USE_TINY_TTF",
+                )
             icon_var = f"{var}_icon"
             body_lines.append(f"    lv_obj_t *{icon_var} = lv_label_create({var});")
             body_lines.append(
                 f"    lv_obj_set_style_text_font({icon_var}, "
-                f"&{icon_font_symbol(icon_set)}, LV_PART_MAIN | LV_STATE_DEFAULT);"
+                f"{icon_font_expr(icon_set)}, LV_PART_MAIN | LV_STATE_DEFAULT);"
             )
             body_lines.append(
-                f"    lv_label_set_text({icon_var}, {icon_c_utf8_literal(icon_name)});"
+                f"    lv_label_set_text({icon_var}, {icon_c_utf8_literal(icon_name, icon_set)});"
             )
             if node.icon_color is not None:
                 body_lines.append(
@@ -2078,6 +2180,58 @@ class _LvglEmitter:
             body_lines.append(_emit_flag_call(var, flag))
         for state in node.states:
             body_lines.append(_emit_state_call(var, state))
+        if node.ext_click_area is not None:
+            body_lines.append(f"    lv_obj_set_ext_click_area({var}, {node.ext_click_area});")
+        if node.ext_draw_size is not None:
+            body_lines.append(f"    lv_obj_set_ext_draw_size({var}, {node.ext_draw_size});")
+        if node.transform is not None:
+            tr = node.transform
+            self.guards.setdefault("LV_USE_MATRIX", "node.transform requires LV_USE_MATRIX")
+            self.guards.setdefault("LV_USE_FLOAT", "node.transform requires LV_USE_FLOAT")
+            mat_var = f"{var}_matrix"
+            body_lines.append(f"    lv_matrix_t {mat_var};")
+            body_lines.append(f"    lv_matrix_identity(&{mat_var});")
+            if tr.translate_x != 0.0 or tr.translate_y != 0.0:
+                body_lines.append(
+                    f"    lv_matrix_translate(&{mat_var}, "
+                    f"{_format_float(tr.translate_x)}, {_format_float(tr.translate_y)});"
+                )
+            if tr.rotate != 0.0:
+                body_lines.append(f"    lv_matrix_rotate(&{mat_var}, {_format_float(tr.rotate)});")
+            if tr.skew_x != 0.0 or tr.skew_y != 0.0:
+                body_lines.append(
+                    f"    lv_matrix_skew(&{mat_var}, "
+                    f"{_format_float(tr.skew_x)}, {_format_float(tr.skew_y)});"
+                )
+            if tr.scale_x != 1.0 or tr.scale_y != 1.0:
+                body_lines.append(
+                    f"    lv_matrix_scale(&{mat_var}, "
+                    f"{_format_float(tr.scale_x)}, {_format_float(tr.scale_y)});"
+                )
+            body_lines.append(f"    lv_obj_set_transform({var}, &{mat_var});")
+        if node.initial_scroll is not None:
+            sc = node.initial_scroll
+            anim_en = "LV_ANIM_ON" if sc.animated else "LV_ANIM_OFF"
+            if sc.x is not None and sc.y is not None:
+                body_lines.append(
+                    f"    lv_obj_scroll_to({var}, {_format_int(sc.x)}, {_format_int(sc.y)}, "
+                    f"{anim_en});"
+                )
+            elif sc.x is not None:
+                body_lines.append(f"    lv_obj_scroll_to_x({var}, {_format_int(sc.x)}, {anim_en});")
+            elif sc.y is not None:
+                body_lines.append(f"    lv_obj_scroll_to_y({var}, {_format_int(sc.y)}, {anim_en});")
+        if node.scroll_to_view:
+            body_lines.append(f"    lv_obj_scroll_to_view({var}, LV_ANIM_OFF);")
+        if node.fade_in is not None:
+            body_lines.append(
+                f"    lv_obj_fade_in({var}, {node.fade_in.duration_ms}U, {node.fade_in.delay_ms}U);"
+            )
+        if node.fade_out is not None:
+            body_lines.append(
+                f"    lv_obj_fade_out({var}, {node.fade_out.duration_ms}U, "
+                f"{node.fade_out.delay_ms}U);"
+            )
 
         # Reactive observer bindings (LVGL v9.6.1 lv_observer).
         if node.bind is not None:
@@ -2135,6 +2289,52 @@ class _LvglEmitter:
                         f"    lv_subject_add_observer_obj(ui_get_subject_{subj}(), "
                         f"{cb_name}, {var}, NULL);"
                     )
+            if bind.src is not None:
+                body_lines.append(f"    lv_image_bind_src({var}, ui_get_subject_{bind.src}());")
+            if bind.needle_value is not None:
+                deferred_calls.append(
+                    _DeferredCall(
+                        path=f"{path}.bind.needle_value",
+                        widget_id=node.id,
+                        prop_name="__bind_needle__",
+                        spec={},
+                        value=bind.needle_value,
+                    )
+                )
+            if bind.section_min is not None:
+                sb = bind.section_min
+                body_lines.append(
+                    f"    lv_scale_bind_section_min_value({var}, {var}_sec_{sb.section}, "
+                    f"ui_get_subject_{sb.subject}());"
+                )
+            if bind.section_max is not None:
+                sb = bind.section_max
+                body_lines.append(
+                    f"    lv_scale_bind_section_max_value({var}, {var}_sec_{sb.section}, "
+                    f"ui_get_subject_{sb.subject}());"
+                )
+            if bind.span_text is not None:
+                stb = bind.span_text
+                fmt_expr = _escape_c_string(stb.fmt) if stb.fmt else "NULL"
+                body_lines.append(
+                    f"    lv_spangroup_bind_span_text({var}, {var}_span_{stb.span}, "
+                    f"ui_get_subject_{stb.subject}(), {fmt_expr});"
+                )
+            for spb in bind.style_prop:
+                sel = _format_selector(spb.part, spb.state)
+                for pconst in lvgl_style_prop_consts((spb.prop,)):
+                    body_lines.append(
+                        f"    lv_obj_bind_style_prop({var}, {pconst}, {sel}, "
+                        f"ui_get_subject_{spb.subject}());"
+                    )
+            for scb in bind.style_class:
+                sel = _format_selector(scb.part, scb.state)
+                ref_i = int(scb.ref_value) if isinstance(scb.ref_value, bool) else scb.ref_value
+                for style_var, _cls_sel in self.class_style_index.get(scb.style_class, []):
+                    body_lines.append(
+                        f"    lv_obj_bind_style({var}, &{style_var}, {sel}, "
+                        f"ui_get_subject_{scb.subject}(), {_format_int(ref_i)});"
+                    )
 
         # Events & screen navigation.
         for event_name in sorted(node.events):
@@ -2181,7 +2381,9 @@ class _LvglEmitter:
                 continue
             lv_ev = ANIM_TRIGGER_LVGL_EVENT[anim.trigger]
             cb_name = f"ui_trig_anim_{self.current_screen_prefix}{node.id}_{a_idx}"
-            lvgl_cb, _css = EASINGS[anim.easing]
+            parsed_ease = parse_easing(anim.easing, allow_cubic_bezier=True)
+            assert parsed_ease is not None
+            lvgl_cb, bezier, _css = parsed_ease
             rep = "LV_ANIM_REPEAT_INFINITE" if anim.repeat_count == 0 else str(anim.repeat_count)
             cb_lines = [
                 f"static void {cb_name}(lv_event_t *e)",
@@ -2197,6 +2399,13 @@ class _LvglEmitter:
                 f"    lv_anim_set_path_cb(&a, {lvgl_cb});",
                 f"    lv_anim_set_repeat_count(&a, {rep});",
             ]
+            if bezier is not None:
+                bx1, by1, bx2, by2 = bezier
+                cb_lines.append(
+                    f"    lv_anim_set_bezier3_param(&a, "
+                    f"LV_BEZIER_VAL_FLOAT({bx1:g}), LV_BEZIER_VAL_FLOAT({by1:g}), "
+                    f"LV_BEZIER_VAL_FLOAT({bx2:g}), LV_BEZIER_VAL_FLOAT({by2:g}));"
+                )
             if anim.reverse_duration_ms > 0:
                 cb_lines.append(
                     f"    lv_anim_set_reverse_duration(&a, {anim.reverse_duration_ms});"
@@ -2205,23 +2414,28 @@ class _LvglEmitter:
             self.anim_trigger_cbs.append("\n".join(cb_lines))
             body_lines.append(f"    lv_obj_add_event_cb({var}, {cb_name}, {lv_ev}, NULL);")
 
-        # Children in input order, then deterministic z reordering if needed.
+        # Children in input order (routed to slot sub-containers when set),
+        # then deterministic z reordering per parent container.
+        children_by_parent: dict[str, list[UiNode]] = {}
         for index, child in enumerate(node.children):
+            child_parent = slot_vars.get(child.slot, var) if child.slot else var
+            children_by_parent.setdefault(child_parent, []).append(child)
             self._emit_node(
                 child,
-                var,
+                child_parent,
                 f"{path}.children[{index}]",
                 body_lines,
                 grid_refs,
                 deferred_calls,
                 focus_items,
             )
-        if len(node.children) > 1:
-            indexed = list(enumerate(node.children))
-            ordered = sorted(indexed, key=lambda pair: (pair[1].position.z, pair[0]))
-            if [child.id for _, child in ordered] != [child.id for child in node.children]:
-                for new_index, (_, child) in enumerate(ordered):
-                    body_lines.append(f"    lv_obj_move_to_index(ui_{child.id}, {new_index});")
+        for _parent_var, siblings in children_by_parent.items():
+            if len(siblings) > 1:
+                indexed = list(enumerate(siblings))
+                ordered = sorted(indexed, key=lambda pair: (pair[1].position.z, pair[0]))
+                if [child.id for _, child in ordered] != [child.id for child in siblings]:
+                    for new_index, (_, child) in enumerate(ordered):
+                        body_lines.append(f"    lv_obj_move_to_index(ui_{child.id}, {new_index});")
 
     def _emit_property_call(
         self, body_lines: list[str], var: str, spec: dict[str, Any], value: Any

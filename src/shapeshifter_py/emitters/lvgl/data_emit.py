@@ -43,6 +43,9 @@ def emit_lvgl_widget_data(
     format_color: Callable[[str], str],
     format_font: Callable[[Any], str],
     asset_symbols: set[str] | None = None,
+    extra_externs: set[str] | None = None,
+    guards: dict[str, str] | None = None,
+    slot_vars: dict[str, str] | None = None,
 ) -> None:
     """Emit static data arrays and builder calls for ``node.data``."""
     data = node.data
@@ -71,6 +74,14 @@ def emit_lvgl_widget_data(
                 f"lv_chart_add_series({var}, {color_expr}, {axis_const});"
             )
             body_lines.append(f"    lv_chart_set_series_ext_y_array({var}, {ser_var}, {arr_name});")
+            x_vals = ser.get("x_values")
+            if isinstance(x_vals, list) and x_vals:
+                x_arr_name = f"{sym_prefix}_ser_{idx}_x"
+                x_vals_str = ", ".join(str(int(v)) for v in x_vals if type(v) is int)
+                data_decls.append(f"static int32_t {x_arr_name}[] = {{{x_vals_str}}};")
+                body_lines.append(
+                    f"    lv_chart_set_series_ext_x_array({var}, {ser_var}, {x_arr_name});"
+                )
             xsp = ser.get("x_start_point")
             if type(xsp) is int:
                 body_lines.append(f"    lv_chart_set_x_start_point({var}, {ser_var}, {xsp});")
@@ -330,6 +341,20 @@ def emit_lvgl_widget_data(
             fc = format_color(str(fill["color"]))
             fopa = int(fill.get("opa", 255))  # type: ignore[arg-type]
             body_lines.append(f"    lv_canvas_fill_bg({var}, {fc}, {fopa});")
+        palette = data.get("palette")
+        if isinstance(palette, list):
+            for entry in palette:
+                assert isinstance(entry, dict)
+                pidx = int(entry["index"])  # type: ignore[arg-type]
+                pcol = str(entry["color"])
+                pr = int(pcol[1:3], 16)
+                pg = int(pcol[3:5], 16)
+                pb = int(pcol[5:7], 16)
+                pa = int(entry.get("opa", 255))  # type: ignore[arg-type]
+                body_lines.append(
+                    f"    lv_canvas_set_palette({var}, {pidx}U, "
+                    f"lv_color32_make({pr}, {pg}, {pb}, {pa}));"
+                )
         ops = data.get("ops", [])
         if isinstance(ops, list) and ops:
             layer_var = f"{var}_layer"
@@ -470,6 +495,211 @@ def emit_lvgl_widget_data(
                     f"{var}, {dconst}, {escape_str(str(qa[dir_key]))});"
                 )
             body_lines.append("#endif")
+        return
+
+    if kind == "ime_pinyin":
+        dict_ref = data.get("dict")
+        if isinstance(dict_ref, str) and dict_ref.startswith("&"):
+            sym = dict_ref[1:]
+            if extra_externs is not None:
+                extra_externs.add(f"extern lv_pinyin_dict_t {sym};")
+            body_lines.append(f"    lv_ime_pinyin_set_dict({var}, &{sym});")
+        return
+
+    if kind == "lottie":
+        lw = int(data["width"])  # type: ignore[arg-type]
+        lh = int(data["height"])  # type: ignore[arg-type]
+        buf_name = f"{sym_prefix}_draw_buf"
+        data_decls.append(
+            f"LV_DRAW_BUF_DEFINE_STATIC({buf_name}, {lw}, {lh}, LV_COLOR_FORMAT_ARGB8888);"
+        )
+        body_lines.append(f"    LV_DRAW_BUF_INIT_STATIC({buf_name});")
+        body_lines.append(f"    lv_lottie_set_draw_buf({var}, &{buf_name});")
+        src_data = data.get("src_data")
+        src_file = data.get("src_file")
+        if isinstance(src_data, str) and src_data.startswith("&"):
+            sym = src_data[1:]
+            if extra_externs is not None:
+                extra_externs.add(f"extern const uint8_t {sym}[];")
+                extra_externs.add(f"extern const size_t {sym}_size;")
+            body_lines.append(f"    lv_lottie_set_src_data({var}, {sym}, {sym}_size);")
+        elif isinstance(src_file, str):
+            body_lines.append(f"    lv_lottie_set_src_file({var}, {escape_str(src_file)});")
+        return
+
+    if kind == "tabview":
+        tabs = data["tabs"]
+        assert isinstance(tabs, list)
+        for idx, tab in enumerate(tabs):
+            assert isinstance(tab, dict)
+            tag = tab.get("translation_tag")
+            if isinstance(tag, str):
+                if guards is not None:
+                    guards.setdefault(
+                        "LV_USE_TRANSLATION",
+                        "tabview translation_tag requires LV_USE_TRANSLATION",
+                    )
+                tvar = f"{var}_tab_{idx}"
+                body_lines.append(
+                    f"    lv_obj_t *{tvar} = "
+                    f"lv_tabview_set_tab_translation_tag({var}, {escape_str(tag)});"
+                )
+            else:
+                tname = str(tab["name"])
+                tvar = f"{var}_tab_{idx}"
+                body_lines.append(
+                    f"    lv_obj_t *{tvar} = lv_tabview_add_tab({var}, {escape_str(tname)});"
+                )
+            ev = tab.get("event")
+            if isinstance(ev, str):
+                handlers.add(ev)
+                body_lines.append(f"    lv_obj_add_event_cb({tvar}, {ev}, LV_EVENT_CLICKED, NULL);")
+            else:
+                body_lines.append(f"    (void){tvar};")
+            tid = tab.get("id")
+            if slot_vars is not None and isinstance(tid, str):
+                slot_vars[tid] = tvar
+        active = data.get("active")
+        if type(active) is int:
+            body_lines.append(f"    lv_tabview_set_active({var}, {active}U, LV_ANIM_OFF);")
+        return
+
+    if kind == "tileview":
+        tiles = data["tiles"]
+        assert isinstance(tiles, list)
+        dir_map = ENUMS["lv_dir_t"]["values"]
+        for idx, tile in enumerate(tiles):
+            assert isinstance(tile, dict)
+            t_col = int(tile["col"])  # type: ignore[arg-type]
+            t_row = int(tile["row"])  # type: ignore[arg-type]
+            tdir = tile.get("dir", "all")
+            if isinstance(tdir, list):
+                dir_expr = " | ".join(str(dir_map[str(item)]) for item in tdir)
+            else:
+                dir_expr = str(dir_map[str(tdir)])
+            tvar = f"{var}_tile_{idx}"
+            body_lines.append(
+                f"    lv_obj_t *{tvar} = "
+                f"lv_tileview_add_tile({var}, {t_col}U, {t_row}U, {dir_expr});"
+            )
+            body_lines.append(f"    (void){tvar};")
+            tid = tile.get("id")
+            if slot_vars is not None and isinstance(tid, str):
+                slot_vars[tid] = tvar
+        active = data.get("active")
+        if isinstance(active, dict):
+            acol = int(active["col"])  # type: ignore[arg-type]
+            arow = int(active["row"])  # type: ignore[arg-type]
+            body_lines.append(
+                f"    lv_tileview_set_tile_by_index({var}, {acol}U, {arow}U, LV_ANIM_OFF);"
+            )
+        return
+
+    if kind == "msgbox":
+        title = data.get("title")
+        if isinstance(title, str):
+            body_lines.append(f"    lv_msgbox_add_title({var}, {escape_str(title)});")
+        text = data.get("text")
+        if isinstance(text, str):
+            body_lines.append(f"    lv_msgbox_add_text({var}, {escape_str(text)});")
+        if data.get("close_button"):
+            body_lines.append(f"    lv_msgbox_add_close_button({var});")
+        header_btns = data.get("header_buttons")
+        if isinstance(header_btns, list):
+            for idx, btn in enumerate(header_btns):
+                assert isinstance(btn, dict)
+                icon = btn.get("icon")
+                if isinstance(icon, str) and icon.startswith("&"):
+                    sym = icon[1:]
+                    if asset_symbols is not None:
+                        asset_symbols.add(sym)
+                    icon_expr = f"&{sym}"
+                else:
+                    icon_expr = "NULL"
+                ev = btn.get("event")
+                if isinstance(ev, str):
+                    handlers.add(ev)
+                    hvar = f"{var}_hdr_btn_{idx}"
+                    body_lines.append(
+                        f"    lv_obj_t *{hvar} = lv_msgbox_add_header_button({var}, {icon_expr});"
+                    )
+                    body_lines.append(
+                        f"    lv_obj_add_event_cb({hvar}, {ev}, LV_EVENT_CLICKED, NULL);"
+                    )
+                else:
+                    body_lines.append(f"    lv_msgbox_add_header_button({var}, {icon_expr});")
+        footer_btns = data.get("footer_buttons")
+        if isinstance(footer_btns, list):
+            for idx, btn in enumerate(footer_btns):
+                assert isinstance(btn, dict)
+                btext = escape_str(str(btn["text"]))
+                ev = btn.get("event")
+                if isinstance(ev, str):
+                    handlers.add(ev)
+                    fvar = f"{var}_ftr_btn_{idx}"
+                    body_lines.append(
+                        f"    lv_obj_t *{fvar} = lv_msgbox_add_footer_button({var}, {btext});"
+                    )
+                    body_lines.append(
+                        f"    lv_obj_add_event_cb({fvar}, {ev}, LV_EVENT_CLICKED, NULL);"
+                    )
+                else:
+                    body_lines.append(f"    lv_msgbox_add_footer_button({var}, {btext});")
+        return
+
+    if kind == "win":
+        title = data.get("title")
+        if isinstance(title, str):
+            body_lines.append(f"    lv_win_add_title({var}, {escape_str(title)});")
+        buttons = data.get("buttons")
+        if isinstance(buttons, list):
+            for idx, btn in enumerate(buttons):
+                assert isinstance(btn, dict)
+                icon = btn.get("icon")
+                if isinstance(icon, str) and icon.startswith("&"):
+                    sym = icon[1:]
+                    if asset_symbols is not None:
+                        asset_symbols.add(sym)
+                    icon_expr = f"&{sym}"
+                else:
+                    icon_expr = "NULL"
+                bw = int(btn.get("width", 40))  # type: ignore[arg-type]
+                ev = btn.get("event")
+                if isinstance(ev, str):
+                    handlers.add(ev)
+                    wvar = f"{var}_win_btn_{idx}"
+                    body_lines.append(
+                        f"    lv_obj_t *{wvar} = lv_win_add_button({var}, {icon_expr}, {bw});"
+                    )
+                    body_lines.append(
+                        f"    lv_obj_add_event_cb({wvar}, {ev}, LV_EVENT_CLICKED, NULL);"
+                    )
+                else:
+                    body_lines.append(f"    lv_win_add_button({var}, {icon_expr}, {bw});")
+        return
+
+    if kind == "gltf":
+        env = data.get("environment")
+        if isinstance(env, str) and env.startswith("&"):
+            sym = env[1:]
+            if extra_externs is not None:
+                extra_externs.add(f"extern lv_gltf_environment_t {sym};")
+            body_lines.append(f"    lv_gltf_set_environment({var}, &{sym});")
+        return
+
+    if kind == "table":
+        cud = data.get("cell_user_data")
+        if isinstance(cud, list):
+            for entry in cud:
+                assert isinstance(entry, dict)
+                row_i = int(entry["row"])  # type: ignore[arg-type]
+                col_i = int(entry["col"])  # type: ignore[arg-type]
+                sym = str(entry["symbol"])[1:]
+                if extra_externs is not None:
+                    extra_externs.add(f"extern void *{sym};")
+                body_lines.append(
+                    f"    lv_table_set_cell_user_data({var}, {row_i}U, {col_i}U, {sym});"
+                )
         return
 
 

@@ -37,7 +37,16 @@ def _write_lv_conf(out_dir: Path, *, enable_fonts: list[str]) -> None:
     (out_dir / "lv_conf.h").write_text(conf, encoding="utf-8")
 
 
-def _write_main_c(out_dir: Path, screen_id: str, width: int, height: int, title: str) -> None:
+def _write_main_c(
+    out_dir: Path,
+    screen_id: str,
+    width: int,
+    height: int,
+    title: str,
+    *,
+    maximize: bool = True,
+    auto_size: bool = True,
+) -> None:
     header = (out_dir / "ui_lvgl.h").read_text(encoding="utf-8")
     handlers = re.findall(r"^extern void ([A-Za-z_][A-Za-z0-9_]*)\(lv_event_t \*e\);", header, re.M)
     assets = re.findall(r"^extern const lv_image_dsc_t ([A-Za-z_][A-Za-z0-9_]*);", header, re.M)
@@ -50,6 +59,7 @@ def _write_main_c(out_dir: Path, screen_id: str, width: int, height: int, title:
         "#define _DEFAULT_SOURCE",
         "#include <stdio.h>",
         "#include <unistd.h>",
+        "#include <SDL2/SDL.h>",
         '#include "lvgl.h"',
         '#include "ui_lvgl.h"',
         "",
@@ -82,15 +92,50 @@ def _write_main_c(out_dir: Path, screen_id: str, width: int, height: int, title:
         "",
         "int main(void) {",
         "    lv_init();",
-        f"    lv_display_t *disp = lv_sdl_window_create({width}, {height});",
+        f"    int win_w = {width};",
+        f"    int win_h = {height};",
+    ]
+    if auto_size:
+        lines += [
+            "    if (SDL_InitSubSystem(SDL_INIT_VIDEO) == 0) {",
+            "        SDL_Rect usable;",
+            "        SDL_DisplayMode dm;",
+            "        if (SDL_GetDisplayUsableBounds(0, &usable) == 0 "
+            "&& usable.w > 0 && usable.h > 0) {",
+            "            win_w = usable.w;",
+            "            win_h = usable.h;",
+            "        } else if (SDL_GetDesktopDisplayMode(0, &dm) == 0 && dm.w > 0 && dm.h > 0) {",
+            "            win_w = dm.w;",
+            "            win_h = dm.h;",
+            "        }",
+            "    }",
+        ]
+    lines += [
+        "    lv_display_t *disp = lv_sdl_window_create(win_w, win_h);",
         '    if (!disp) { fprintf(stderr, "failed to create SDL window\\n"); return 1; }',
         f'    lv_sdl_window_set_title(disp, "{safe_title}");',
         "    lv_sdl_window_set_resizeable(disp, true);",
+    ]
+    if maximize:
+        lines += [
+            "    struct SDL_Window *sdl_win = lv_sdl_window_get_window(disp);",
+            "    if (sdl_win) {",
+            "        SDL_MaximizeWindow(sdl_win);",
+            "        int actual_w = win_w;",
+            "        int actual_h = win_h;",
+            "        SDL_GetWindowSize(sdl_win, &actual_w, &actual_h);",
+            "        if (actual_w > 0 && actual_h > 0) {",
+            "            lv_sdl_window_set_size(disp, actual_w, actual_h);",
+            "        }",
+            "    }",
+        ]
+    lines += [
         "    lv_sdl_mouse_create();",
         "    lv_sdl_mousewheel_create();",
         "    lv_indev_t *kb = lv_sdl_keyboard_create();",
         "",
         "    lv_obj_t *scr = lv_screen_active();",
+        "    lv_obj_set_size(scr, lv_pct(100), lv_pct(100));",
         "    lv_obj_set_style_pad_all(scr, 0, LV_PART_MAIN);",
         "    lv_obj_set_style_border_width(scr, 0, LV_PART_MAIN);",
         f"    ui_create_screen_{screen_id}(scr);",
@@ -128,7 +173,14 @@ def _write_main_c(out_dir: Path, screen_id: str, width: int, height: int, title:
     (out_dir / "main.c").write_text("\n".join(lines), encoding="utf-8")
 
 
-def build_preview(input_file: Path, out_dir: Path, *, theme: str | None = None) -> Path:
+def build_preview(
+    input_file: Path,
+    out_dir: Path,
+    *,
+    theme: str | None = None,
+    size: tuple[int, int] | None = None,
+    maximize: bool = True,
+) -> Path:
     loaded = load_json_with_imports(input_file)
     if not loaded.ok or loaded.data is None:
         for d in loaded.diagnostics:
@@ -154,8 +206,8 @@ def build_preview(input_file: Path, out_dir: Path, *, theme: str | None = None) 
     raw = loaded.data
     screen = raw["screen"]
     screen_id = str(screen["id"])
-    width = int(screen.get("width") or 800)
-    height = int(screen.get("height") or 600)
+    width = size[0] if size is not None else int(screen.get("width") or 800)
+    height = size[1] if size is not None else int(screen.get("height") or 600)
     title = f"{screen.get('title') or screen_id} - Shapeshifter LVGL Preview"
 
     c_src = (out_dir / "ui_lvgl.c").read_text(encoding="utf-8")
@@ -164,7 +216,15 @@ def build_preview(input_file: Path, out_dir: Path, *, theme: str | None = None) 
     if (out_dir / "ui_fonts.c").is_file():
         enable_macros.add("LV_USE_TINY_TTF")
     _write_lv_conf(out_dir, enable_fonts=sorted(enable_macros))
-    _write_main_c(out_dir, screen_id, width, height, title)
+    _write_main_c(
+        out_dir,
+        screen_id,
+        width,
+        height,
+        title,
+        maximize=maximize,
+        auto_size=(size is None),
+    )
 
     sdl_cflags = subprocess.check_output(["pkg-config", "--cflags", "sdl2"], text=True).split()
     sdl_libs = subprocess.check_output(["pkg-config", "--libs", "sdl2"], text=True).split()
@@ -232,10 +292,34 @@ def main() -> None:
     parser.add_argument("input", type=Path, help="UI JSON document")
     parser.add_argument("-o", "--output", type=Path, default=Path("build/preview"))
     parser.add_argument("--theme", type=str, default=None, help="Named theme override")
+    parser.add_argument(
+        "--size",
+        type=str,
+        default=None,
+        help="Optional explicit WxH override (defaults to detected usable display resolution).",
+    )
+    parser.add_argument(
+        "--no-maximize",
+        action="store_true",
+        help="Do not maximize the preview window on launch.",
+    )
     parser.add_argument("--build-only", action="store_true", help="Compile without launching")
     args = parser.parse_args()
 
-    binary = build_preview(args.input.resolve(), args.output.resolve(), theme=args.theme)
+    explicit_size: tuple[int, int] | None = None
+    if args.size is not None:
+        m = re.fullmatch(r"(\d+)x(\d+)", args.size.strip())
+        if not m:
+            parser.error("--size must be formatted as WxH, e.g. 1280x720")
+        explicit_size = (int(m.group(1)), int(m.group(2)))
+
+    binary = build_preview(
+        args.input.resolve(),
+        args.output.resolve(),
+        theme=args.theme,
+        size=explicit_size,
+        maximize=not args.no_maximize,
+    )
     if args.build_only:
         print(f"built {binary}")
         return

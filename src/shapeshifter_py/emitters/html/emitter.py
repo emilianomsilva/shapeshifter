@@ -10,10 +10,16 @@ from typing import Any
 from shapeshifter_py.emitters.base import EmitResult, EmittedFile
 from shapeshifter_py.fonts import FontSpec, resolve_font
 from shapeshifter_py.gradients import css_gradient_value, parse_grad_spec
-from shapeshifter_py.icons import icon_svg, resolve_icon
+from shapeshifter_py.icons import (
+    icon_html,
+    is_framework_icon_set,
+    render_html_icon_font_css,
+    resolve_icon,
+)
 from shapeshifter_py.ir.models import UiBindCondition, UiDocument, UiNode, UiScreen, UiTextBind
 from shapeshifter_py.motion import css_anim_transform, is_translation_ref
-from shapeshifter_py.transitions import EASINGS, css_transition_value, parse_transition_spec
+from shapeshifter_py.style_extras import parse_style_anim_spec
+from shapeshifter_py.transitions import css_transition_value, parse_easing, parse_transition_spec
 
 _STATE_SPLIT_RE = re.compile(r"[|+]")
 _SIZE_PERCENT_RE = re.compile(r"^(0|[1-9][0-9]?|100)%$")
@@ -119,9 +125,9 @@ def _style_props_to_css(
             decls.append(f"border-color: {_cv(key, val)};")
         elif key == "border_width" and type(val) is int:
             decls.append(f"border-style: solid; border-width: {val}px;")
-        elif key == "border_side" and isinstance(val, str):
+        elif key == "border_side" and isinstance(val, (str, list)):
             sides = val if isinstance(val, list) else [val]
-            if "top" in sides or "bottom" in sides or "left" in sides or "right" in sides:
+            if any(s in {"top", "bottom", "left", "right"} for s in sides):
                 decls.append("border-width: 0;")
                 for side in sides:
                     if side in {"top", "bottom", "left", "right"}:
@@ -149,10 +155,62 @@ def _style_props_to_css(
             decls.append(f"gap: {_css_dim(val)};")
         elif key == "margin_all":
             decls.append(f"margin: {_css_dim(val)};")
+        elif key == "margin_hor":
+            decls.append(f"margin-left: {_css_dim(val)}; margin-right: {_css_dim(val)};")
+        elif key == "margin_ver":
+            decls.append(f"margin-top: {_css_dim(val)}; margin-bottom: {_css_dim(val)};")
+        elif key == "margin_top":
+            decls.append(f"margin-top: {_css_dim(val)};")
+        elif key == "margin_bottom":
+            decls.append(f"margin-bottom: {_css_dim(val)};")
+        elif key == "margin_left":
+            decls.append(f"margin-left: {_css_dim(val)};")
+        elif key == "margin_right":
+            decls.append(f"margin-right: {_css_dim(val)};")
         elif key == "width":
             decls.append(f"width: {_css_dim(val)};")
         elif key == "height":
             decls.append(f"height: {_css_dim(val)};")
+        elif key == "min_width":
+            decls.append(f"min-width: {_css_dim(val)};")
+        elif key == "max_width":
+            decls.append(f"max-width: {_css_dim(val)};")
+        elif key == "min_height":
+            decls.append(f"min-height: {_css_dim(val)};")
+        elif key == "max_height":
+            decls.append(f"max-height: {_css_dim(val)};")
+        elif key == "opa":
+            decls.append(f"opacity: {_css_opa(val)};")
+        elif key == "text_letter_space" and type(val) is int:
+            decls.append(f"letter-spacing: {val}px;")
+        elif key == "text_line_space" and type(val) is int:
+            decls.append(f"line-height: calc(1em + {val}px);")
+        elif key == "text_decor" and isinstance(val, (str, list)):
+            decors = val if isinstance(val, list) else [val]
+            mapped_dec = [
+                "line-through" if d == "strikethrough" else d
+                for d in decors
+                if d in {"underline", "strikethrough"}
+            ]
+            if mapped_dec:
+                decls.append(f"text-decoration: {' '.join(mapped_dec)};")
+        elif key == "outline_color" and isinstance(val, str):
+            decls.append(f"outline-color: {_cv(key, val)};")
+        elif key == "outline_width" and type(val) is int:
+            decls.append(f"outline-style: solid; outline-width: {val}px;")
+        elif key == "outline_pad" and type(val) is int:
+            decls.append(f"outline-offset: {val}px;")
+        elif key == "clip_corner" and isinstance(val, bool) and val:
+            decls.append("overflow: hidden;")
+        elif key == "shadow_width" and type(val) is int and val > 0:
+            sx = props.get("shadow_offset_x", 0)
+            sy = props.get("shadow_offset_y", 0)
+            sp = props.get("shadow_spread", 0)
+            sc = props.get("shadow_color", "#000000")
+            s_col = _cv("shadow_color", str(sc)) if isinstance(sc, str) else "#000000"
+            decls.append(f"box-shadow: {sx}px {sy}px {val}px {sp}px {s_col};")
+        elif key == "flex_grow" and type(val) is int:
+            decls.append(f"flex-grow: {val};")
         elif key == "transition":
             trans_spec, _err = parse_transition_spec(val)
             if trans_spec is not None:
@@ -161,6 +219,36 @@ def _style_props_to_css(
             grad_spec, _gerr = parse_grad_spec(val)
             if grad_spec is not None:
                 decls.append(f"background-image: {css_gradient_value(grad_spec)};")
+        elif key == "anim":
+            sa_spec, _serr = parse_style_anim_spec(val)
+            if sa_spec is not None:
+                parsed_ease = parse_easing(sa_spec.easing, allow_cubic_bezier=True)
+                css_e = parsed_ease[2] if parsed_ease is not None else "ease-out"
+                decls.append(f"--ss-anim-dur: {sa_spec.duration_ms}ms;")
+                decls.append(f"--ss-anim-delay: {sa_spec.delay_ms}ms;")
+                decls.append(f"--ss-anim-ease: {css_e};")
+    # Compose inline style-level transform_* properties into a single CSS transform.
+    t_parts: list[str] = []
+    if "translate_x" in props or "translate_y" in props:
+        tx = props.get("translate_x", 0)
+        ty = props.get("translate_y", 0)
+        t_parts.append(f"translate({_css_dim(tx)}, {_css_dim(ty)})")
+    if "transform_rotation" in props and type(props["transform_rotation"]) in (int, float):
+        deg = float(props["transform_rotation"]) / 10.0
+        t_parts.append(f"rotate({deg:g}deg)")
+    if "transform_skew_x" in props or "transform_skew_y" in props:
+        skx = float(props.get("transform_skew_x", 0)) / 10.0
+        sky = float(props.get("transform_skew_y", 0)) / 10.0
+        t_parts.append(f"skew({skx:g}deg, {sky:g}deg)")
+    if "transform_scale" in props and type(props["transform_scale"]) in (int, float):
+        sc = float(props["transform_scale"]) / 256.0
+        t_parts.append(f"scale({sc:g})")
+    elif "transform_scale_x" in props or "transform_scale_y" in props:
+        sx = float(props.get("transform_scale_x", 256)) / 256.0
+        sy = float(props.get("transform_scale_y", 256)) / 256.0
+        t_parts.append(f"scale({sx:g}, {sy:g})")
+    if t_parts:
+        decls.append(f"transform: {' '.join(t_parts)};")
     # Avoid setting element opacity: 0 when bg_opa: 0 is used for transparent containers.
     cleaned: list[str] = []
     for d in decls:
@@ -269,6 +357,21 @@ def _render_node_html(
         sym: fdef.size for sym, fdef in document.fonts.items() if fdef.data_base64 is not None
     }
     base_css = _node_inline_layout_css(node)
+    if node.remove_style_all:
+        base_css.append("all: unset;")
+    if node.transform is not None:
+        tr = node.transform
+        parts_t: list[str] = []
+        if tr.translate_x != 0.0 or tr.translate_y != 0.0:
+            parts_t.append(f"translate({tr.translate_x:g}px, {tr.translate_y:g}px)")
+        if tr.rotate != 0.0:
+            parts_t.append(f"rotate({tr.rotate:g}deg)")
+        if tr.skew_x != 0.0 or tr.skew_y != 0.0:
+            parts_t.append(f"skew({tr.skew_x:g}deg, {tr.skew_y:g}deg)")
+        if tr.scale_x != 1.0 or tr.scale_y != 1.0:
+            parts_t.append(f"scale({tr.scale_x:g}, {tr.scale_y:g})")
+        if parts_t:
+            base_css.append(f"transform: {' '.join(parts_t)};")
     default_props = node.styles.get("main", {}).get("default", {})
     base_css.extend(_style_props_to_css(default_props, packed_fonts=packed_fonts))
     if base_css:
@@ -284,6 +387,19 @@ def _render_node_html(
                 css_rules.append(f".ss-id-{node.id}{pseudo} {{ {' '.join(decls)} }}")
 
     attrs = [f'id="{html.escape(node.id)}"', f'class="{html.escape(all_classes)}"']
+    if node.name is not None:
+        attrs.append(f'data-name="{html.escape(node.name)}"')
+    if node.obj_id is not None:
+        attrs.append(f'data-obj-id="{html.escape(node.obj_id)}"')
+    if node.initial_scroll is not None:
+        if node.initial_scroll.x is not None:
+            attrs.append(f'data-scroll-x="{node.initial_scroll.x}"')
+        if node.initial_scroll.y is not None:
+            attrs.append(f'data-scroll-y="{node.initial_scroll.y}"')
+    if node.fade_in is not None:
+        attrs.append(f'data-fade-in="{node.fade_in.duration_ms},{node.fade_in.delay_ms}"')
+    if node.fade_out is not None:
+        attrs.append(f'data-fade-out="{node.fade_out.duration_ms},{node.fade_out.delay_ms}"')
     if node.input is not None:
         if node.input.accessible_label:
             attrs.append(f'aria-label="{html.escape(node.input.accessible_label)}"')
@@ -312,7 +428,8 @@ def _render_node_html(
         fp, fv = css_anim_transform(anim.prop, anim.from_value)
         tp, tv = css_anim_transform(anim.prop, anim.to_value)
         css_rules.append(f"@keyframes {kf_name} {{ from {{ {fp}: {fv}; }} to {{ {tp}: {tv}; }} }}")
-        _lv_cb, css_ease = EASINGS[anim.easing]
+        parsed_ease = parse_easing(anim.easing, allow_cubic_bezier=True)
+        css_ease = parsed_ease[2] if parsed_ease is not None else "ease-out"
         iters = "infinite" if anim.repeat_count == 0 else str(anim.repeat_count)
         direction = "alternate" if anim.reverse_duration_ms > 0 else "normal"
         anim_val = (
@@ -353,6 +470,32 @@ def _render_node_html(
                 attrs.append(f'{data_key}="{html.escape(cond.subject)}{op}{ref_val}"')
             else:
                 attrs.append(f'{data_key}="{html.escape(cond)}==1"')
+    if node.bind is not None:
+        if node.bind.src is not None:
+            attrs.append(f'data-bind-src="{html.escape(node.bind.src)}"')
+        if node.bind.span_text is not None:
+            attrs.append(f'data-bind-span-text="{html.escape(node.bind.span_text.subject)}"')
+            if node.bind.span_text.fmt:
+                attrs.append(f'data-bind-span-fmt="{html.escape(node.bind.span_text.fmt)}"')
+        if node.bind.style_prop:
+            sp_json = json.dumps(
+                [{"subject": s.subject, "prop": s.prop} for s in node.bind.style_prop],
+                sort_keys=True,
+            )
+            attrs.append(f'data-bind-style-prop="{html.escape(sp_json)}"')
+        if node.bind.style_class:
+            sc_json = json.dumps(
+                [
+                    {
+                        "subject": s.subject,
+                        "cls": f"ss-cls-{s.style_class}",
+                        "ref": int(s.ref_value) if isinstance(s.ref_value, bool) else s.ref_value,
+                    }
+                    for s in node.bind.style_class
+                ],
+                sort_keys=True,
+            )
+            attrs.append(f'data-bind-style-class="{html.escape(sc_json)}"')
     for ev_name, handler in sorted(node.events.items()):
         attrs.append(f'data-event-{html.escape(ev_name)}="{html.escape(handler)}"')
 
@@ -361,12 +504,12 @@ def _render_node_html(
         resolved = resolve_icon(node.icon, document.icon_set)
         if resolved is not None:
             icon_set, icon_name = resolved
-            svg = icon_svg(icon_set, icon_name, size=16)
+            markup = icon_html(icon_set, icon_name, size=16)
             if node.icon_color:
                 color = html.escape(node.icon_color)
-                icon_markup = f'<span style="color: {color}; display:inline-flex;">{svg}</span>'
+                icon_markup = f'<span style="color: {color}; display:inline-flex;">{markup}</span>'
             else:
-                icon_markup = svg
+                icon_markup = markup
 
     tag = "div"
     inner_parts: list[str] = []
@@ -660,6 +803,114 @@ def _render_node_html(
                     if isinstance(item, dict):
                         p_html.append(f"<div>{html.escape(str(item.get('text', '')))}</div>")
         return f"{indent}<div {' '.join(attrs)}>{''.join(p_html)}</div>"
+    elif node.kind == "tabview" and node.data:
+        tabs = node.data.get("tabs", [])
+        active_idx = int(node.data.get("active", 0))  # type: ignore[arg-type]
+        tab_bar: list[str] = []
+        tab_panels: list[str] = []
+        children_by_slot: dict[str, list[UiNode]] = {}
+        unslotted: list[UiNode] = []
+        for child in node.children:
+            if child.slot is not None:
+                children_by_slot.setdefault(child.slot, []).append(child)
+            else:
+                unslotted.append(child)
+        if isinstance(tabs, list):
+            for idx, tab in enumerate(tabs):
+                if isinstance(tab, dict):
+                    label = html.escape(str(tab.get("name") or tab.get("translation_tag") or ""))
+                    active_cls = " is-active" if idx == active_idx else ""
+                    tid = tab.get("id")
+                    tab_slot = (
+                        f' data-tab-slot="{html.escape(tid)}"' if isinstance(tid, str) else ""
+                    )
+                    tab_bar.append(
+                        f'<button type="button" class="ss-tab{active_cls}"'
+                        f' data-tab-index="{idx}"{tab_slot}>{label}</button>'
+                    )
+                    if isinstance(tid, str) and tid in children_by_slot:
+                        panel_children = "\n".join(
+                            _render_node_html(c, document, css_rules, depth + 2)
+                            for c in children_by_slot[tid]
+                        )
+                        hidden_attr = "" if idx == active_idx else " hidden"
+                        tab_panels.append(
+                            f'<div class="ss-tab-panel" data-slot="{html.escape(tid)}"'
+                            f"{hidden_attr}>\n{panel_children}\n{indent}</div>"
+                        )
+        extra_children = "".join(
+            _render_node_html(c, document, css_rules, depth + 1) for c in unslotted
+        )
+        return (
+            f"{indent}<div {' '.join(attrs)}>"
+            f'<div class="ss-tab-bar">{"".join(tab_bar)}</div>'
+            f"{''.join(tab_panels)}{extra_children}</div>"
+        )
+    elif node.kind == "tileview" and node.data:
+        tiles = node.data.get("tiles", [])
+        count = len(tiles) if isinstance(tiles, list) else 0
+        children_by_slot = {}
+        unslotted = []
+        for child in node.children:
+            if child.slot is not None:
+                children_by_slot.setdefault(child.slot, []).append(child)
+            else:
+                unslotted.append(child)
+        tile_html: list[str] = []
+        if isinstance(tiles, list):
+            for tile in tiles:
+                if isinstance(tile, dict):
+                    tid = tile.get("id")
+                    if isinstance(tid, str) and tid in children_by_slot:
+                        t_children = "\n".join(
+                            _render_node_html(c, document, css_rules, depth + 2)
+                            for c in children_by_slot[tid]
+                        )
+                        tile_html.append(
+                            f'<div class="ss-tile" data-slot="{html.escape(tid)}">'
+                            f"{t_children}</div>"
+                        )
+        extra_children = "".join(
+            _render_node_html(c, document, css_rules, depth + 1) for c in unslotted
+        )
+        return (
+            f'{indent}<div {" ".join(attrs)} data-tiles="{count}">'
+            f"{''.join(tile_html)}{extra_children}</div>"
+        )
+    elif node.kind == "msgbox" and node.data:
+        parts_mb: list[str] = []
+        if isinstance(node.data.get("title"), str):
+            parts_mb.append(f"<strong>{html.escape(str(node.data['title']))}</strong>")
+        if isinstance(node.data.get("text"), str):
+            parts_mb.append(f"<p>{html.escape(str(node.data['text']))}</p>")
+        fbtns = node.data.get("footer_buttons", [])
+        if isinstance(fbtns, list) and fbtns:
+            b_html = "".join(
+                f"<button>{html.escape(str(b.get('text', '')))}</button>"
+                for b in fbtns
+                if isinstance(b, dict)
+            )
+            parts_mb.append(f'<div class="ss-msgbox-footer">{b_html}</div>')
+        return f"{indent}<div {' '.join(attrs)}>{''.join(parts_mb)}</div>"
+    elif node.kind == "win" and node.data:
+        win_title = html.escape(str(node.data.get("title", "")))
+        return f"{indent}<div {' '.join(attrs)}><strong>{win_title}</strong></div>"
+    elif node.kind == "lottie" and node.data:
+        src = html.escape(str(node.data.get("src_file") or node.data.get("src_data") or ""))
+        return f'{indent}<div {" ".join(attrs)} data-lottie-src="{src}">lottie</div>'
+    elif node.kind == "ime_pinyin" and node.data:
+        dref = html.escape(str(node.data.get("dict", "")))
+        return f'{indent}<div {" ".join(attrs)} data-pinyin-dict="{dref}">ime_pinyin</div>'
+    elif node.kind == "file_explorer" and node.data:
+        sort_v = html.escape(str(node.data.get("sort", "none")))
+        return f'{indent}<div {" ".join(attrs)} data-sort="{sort_v}">file_explorer ({sort_v})</div>'
+    elif node.kind == "gltf" and node.data:
+        env = html.escape(str(node.data.get("environment", "")))
+        return f'{indent}<div {" ".join(attrs)} data-environment="{env}">gltf</div>'
+    elif node.kind == "table" and node.data:
+        cud = node.data.get("cell_user_data", [])
+        n_cud = len(cud) if isinstance(cud, list) else 0
+        return f'{indent}<div {" ".join(attrs)} data-cell-user-data="{n_cud}">table</div>'
 
     for child in node.children:
         inner_parts.append(_render_node_html(child, document, css_rules, depth + 1))
@@ -701,9 +952,28 @@ def _emit_screen_html(
     )
 
 
+def _collect_used_framework_icon_sets(document: UiDocument) -> tuple[str, ...]:
+    used: set[str] = set()
+
+    def _walk(node: UiNode) -> None:
+        if node.icon is not None:
+            resolved = resolve_icon(node.icon, document.icon_set)
+            if resolved is not None and is_framework_icon_set(resolved[0]):
+                used.add(resolved[0])
+        for child in node.children:
+            _walk(child)
+
+    for screen in document.all_screens():
+        _walk(screen.root)
+    for overlay in document.overlays:
+        _walk(overlay.root)
+    return tuple(sorted(used))
+
+
 def emit_html(document: UiDocument) -> EmitResult:
     """Emit deterministic 100%-viewport HTML5/CSS3 preview files."""
     css_rules: list[str] = []
+    css_rules.extend(render_html_icon_font_css(_collect_used_framework_icon_sets(document)))
     packed_fonts: dict[str, int] = {}
     for sym in sorted(document.fonts):
         fdef = document.fonts[sym]
@@ -737,12 +1007,18 @@ def emit_html(document: UiDocument) -> EmitResult:
         [
             "*, *::before, *::after { box-sizing: border-box; }",
             (
-                "html, body { margin: 0; padding: 0; width: 100%; height: 100%; "
+                "html, body { display: flex; flex-direction: column; margin: 0; padding: 0; "
+                "width: 100%; height: 100%; max-width: 100%; max-height: 100%; "
                 "overflow: hidden; font-family: system-ui, -apple-system, sans-serif; "
                 "font-size: 14px; }"
             ),
-            ".ss-screen { display: flex; width: 100vw; height: 100vh; overflow: hidden; }",
+            (
+                ".ss-screen { display: flex; flex-direction: column; flex: 1 1 auto; "
+                "width: 100vw; height: 100vh; width: 100dvw; height: 100dvh; "
+                "max-width: 100%; max-height: 100%; overflow: hidden; }"
+            ),
             ".ss-screen[hidden] { display: none; }",
+            ".ss-screen > .ss-node { flex: 1 1 auto; min-width: 0; min-height: 0; }",
             ".ss-node { min-width: 0; min-height: 0; }",
             ".ss-kind-obj { display: flex; flex-direction: column; }",
             (
@@ -756,6 +1032,21 @@ def emit_html(document: UiDocument) -> EmitResult:
             ".ss-kind-bar { background: #313244; border-radius: 4px; overflow: hidden; }",
             ".ss-bar-fill { height: 100%; background: #89b4fa; }",
             ".ss-icon { flex-shrink: 0; }",
+            ".ss-kind-tabview { display: flex; flex-direction: column; min-height: 0; }",
+            ".ss-tab-bar { display: flex; gap: 4px; flex-shrink: 0; }",
+            (
+                ".ss-tab { cursor: pointer; padding: 6px 12px; "
+                "border: none; background: transparent; }"
+            ),
+            ".ss-tab.is-active { font-weight: 600; border-bottom: 2px solid currentColor; }",
+            (
+                ".ss-tab-panel { display: flex; flex-direction: column; "
+                "flex: 1 1 auto; min-height: 0; }"
+            ),
+            ".ss-tab-panel[hidden] { display: none; }",
+            ".ss-kind-tileview { display: flex; overflow: auto; min-height: 0; }",
+            ".ss-tile { display: flex; flex-direction: column; flex: 1 0 100%; min-width: 0; }",
+            ".ss-msgbox-footer { display: flex; justify-content: flex-end; gap: 8px; }",
         ]
     )
     multi_theme = len(document.themes) >= 2
@@ -914,6 +1205,19 @@ def emit_html(document: UiDocument) -> EmitResult:
     runtime_scripts.append(
         "\n  <script>\n"
         "  document.addEventListener('click', (e) => {\n"
+        "    const tab = e.target.closest('.ss-tab');\n"
+        "    if (tab) {\n"
+        "      const tv = tab.closest('.ss-kind-tabview');\n"
+        "      if (tv) {\n"
+        "        const slot = tab.dataset.tabSlot;\n"
+        "        tv.querySelectorAll('.ss-tab').forEach((t) => {\n"
+        "          t.classList.toggle('is-active', t === tab);\n"
+        "        });\n"
+        "        tv.querySelectorAll(':scope > .ss-tab-panel').forEach((p) => {\n"
+        "          p.hidden = slot ? p.dataset.slot !== slot : true;\n"
+        "        });\n"
+        "      }\n"
+        "    }\n"
         "    const el = e.target.closest('[data-click-anim]');\n"
         "    if (!el) return;\n"
         "    el.classList.remove('is-animating');\n"
@@ -978,6 +1282,38 @@ def emit_html(document: UiDocument) -> EmitResult:
             "    });\n"
             "    document.querySelectorAll('[data-bind-disabled-if]').forEach((el) => {\n"
             "      el.disabled = _ssEvalCond(el.dataset.bindDisabledIf);\n"
+            "    });\n"
+            "    document.querySelectorAll('[data-bind-src]').forEach((el) => {\n"
+            "      const val = window.uiState[el.dataset.bindSrc];\n"
+            "      if (val && el.tagName === 'IMG') el.src = String(val);\n"
+            "    });\n"
+            "    document.querySelectorAll('[data-bind-span-text]').forEach((el) => {\n"
+            "      const val = window.uiState[el.dataset.bindSpanText];\n"
+            "      const fmt = el.dataset.bindSpanFmt;\n"
+            "      if (val !== undefined) {\n"
+            "        const span = el.querySelector('span') || el;\n"
+            "        span.textContent = fmt ? fmt.replace(/%[sd]/, String(val)) : String(val);\n"
+            "      }\n"
+            "    });\n"
+            "    document.querySelectorAll('[data-bind-style-prop]').forEach((el) => {\n"
+            "      const items = JSON.parse(el.dataset.bindStyleProp || '[]');\n"
+            "      items.forEach((it) => {\n"
+            "        const val = window.uiState[it.subject];\n"
+            "        if (val !== undefined && val !== null) {\n"
+            "          const cssP = it.prop === 'bg_color' ? 'backgroundColor' :\n"
+            "            it.prop === 'text_color' ? 'color' :\n"
+            "            it.prop.replace(/_([a-z])/g, (_, c) => c.toUpperCase());\n"
+            "          el.style[cssP] = String(val);\n"
+            "        }\n"
+            "      });\n"
+            "    });\n"
+            "    document.querySelectorAll('[data-bind-style-class]').forEach((el) => {\n"
+            "      const items = JSON.parse(el.dataset.bindStyleClass || '[]');\n"
+            "      items.forEach((it) => {\n"
+            "        const raw = window.uiState[it.subject];\n"
+            "        const num = typeof raw === 'boolean' ? (raw ? 1 : 0) : Number(raw);\n"
+            "        el.classList.toggle(it.cls, num === Number(it.ref));\n"
+            "      });\n"
             "    });\n"
             "  }\n"
             "  window.uiSetState = (key, val) => { window.uiState[key] = val; _ssApplyState(); };\n"

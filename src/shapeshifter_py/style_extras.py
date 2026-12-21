@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from shapeshifter_py.transitions import EASINGS
+from shapeshifter_py.transitions import parse_easing
 
 _COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -103,7 +103,7 @@ def parse_style_anim_spec(value: Any) -> tuple[StyleAnimSpec | None, str | None]
     if type(reverse_duration_ms) is not int or reverse_duration_ms < 0:
         return None, "style anim.reverse_duration_ms must be a non-negative integer"
     easing = value.get("easing", "ease_out")
-    if not isinstance(easing, str) or easing not in EASINGS:
+    if not isinstance(easing, str) or parse_easing(easing, allow_cubic_bezier=True) is None:
         return None, f"invalid style anim.easing '{easing}'"
     return (
         StyleAnimSpec(

@@ -117,7 +117,74 @@ STYLE_UNSUPPORTED_REASONS = {
     "enabled": "toggles an external lv_style_t object and is not a typed style property",
 }
 
-STYLE_SUPPORTED_ASSET_PROPS = {"bg_image_src", "arc_image_src"}
+STYLE_SUPPORTED_ASSET_PROPS = {"bg_image_src", "arc_image_src", "bitmap_map_src"}
+
+STYLE_HANDLED_VIA: dict[str, str] = {
+    "anim": "style_extras",
+    "bg_grad": "emitter",
+    "bitmap_mask_src": "style_extras",
+    "color_filter_dsc": "style_extras",
+    "grid_column_dsc_array": "layout.grid",
+    "grid_row_dsc_array": "layout.grid",
+    "image_colorkey": "style_extras",
+    "text_font": "emitter",
+    "transition": "style_extras",
+}
+
+WIDGET_DATA_HANDLED_SETTERS: dict[str, str] = {
+    "animimg.src": "widgets_data",
+    "animimg.src_reverse": "widgets_data",
+    "buttonmatrix.ctrl_map": "widgets_data",
+    "buttonmatrix.map": "widgets_data",
+    "calendar.day_names": "widgets_data",
+    "calendar.highlighted_dates": "widgets_data",
+    "canvas.buffer": "widgets_data",
+    "canvas.draw_buf": "widgets_data",
+    "canvas.palette": "widgets_data",
+    "chart.all_values": "widgets_data",
+    "chart.cursor_point": "widgets_data",
+    "chart.cursor_pos": "widgets_data",
+    "chart.cursor_pos_x": "widgets_data",
+    "chart.cursor_pos_y": "widgets_data",
+    "chart.next_value": "widgets_data",
+    "chart.next_value2": "widgets_data",
+    "chart.series_color": "widgets_data",
+    "chart.series_ext_x_array": "widgets_data",
+    "chart.series_ext_y_array": "widgets_data",
+    "chart.series_value_by_id": "widgets_data",
+    "chart.series_value_by_id2": "widgets_data",
+    "chart.series_values": "widgets_data",
+    "chart.series_values2": "widgets_data",
+    "chart.x_start_point": "widgets_data",
+    "dropdown.symbol": "widgets_data",
+    "file_explorer.quick_access_path": "widgets_data",
+    "file_explorer.sort": "widgets_data",
+    "gltf.environment": "widgets_data",
+    "ime_pinyin.dict": "widgets_data",
+    "keyboard.map": "widgets_data",
+    "line.points": "widgets_data",
+    "line.points_mutable": "widgets_data",
+    "list.button_text": "widgets_data",
+    "lottie.buffer": "widgets_data",
+    "lottie.draw_buf": "widgets_data",
+    "lottie.src_data": "widgets_data",
+    "menu.load_page_event": "widgets_data",
+    "menu.mode_header": "widgets_data",
+    "menu.mode_root_back_button": "widgets_data",
+    "menu.page": "widgets_data",
+    "menu.page_title": "widgets_data",
+    "scale.section_max_value": "widgets_data",
+    "scale.section_min_value": "widgets_data",
+    "scale.section_range": "widgets_data",
+    "scale.section_style_indicator": "widgets_data",
+    "scale.section_style_items": "widgets_data",
+    "scale.section_style_main": "widgets_data",
+    "scale.text_src": "widgets_data",
+    "spangroup.span_style": "widgets_data",
+    "spangroup.span_text": "widgets_data",
+    "spangroup.span_text_static": "widgets_data",
+    "table.cell_user_data": "widgets_data",
+}
 
 WIDGET_EXPLICIT_CREATORS: dict[str, str] = {
     "calendar_header_arrow": "lv_calendar_add_header_arrow",
@@ -170,14 +237,12 @@ BASE_UNSUPPORTED_REASONS = {
     "lv_objid_builtin_destroy": "internal id cleanup helper",
     "lv_obj_set_id": "object id pointers are opaque runtime values; use node id",
     "lv_obj_set_external_data": "external data and free callbacks require C pointers",
-    "lv_obj_set_transform": "matrix transforms require structured C matrix descriptors",
     "lv_obj_reset_transform": "matrix transform reset helper; transforms are unsupported",
     "lv_obj_move_children_by": "imperative geometry mutation helper",
     "lv_obj_transform_point": "point transform helper operates on C point structs",
     "lv_obj_transform_point_array": "point array transform helper requires external C storage",
     "lv_obj_invalidate_area": "draw invalidation helper acts on C area structs",
     "lv_obj_invalidate": "imperative draw invalidation helper",
-    "lv_obj_set_ext_click_area": "custom hit-test extension is not a declarative widget property",
     "lv_obj_hit_test": "hit-test helper requires a C point structure",
     "lv_clamp_width": "pure geometry helper function, not a widget setter",
     "lv_clamp_height": "pure geometry helper function, not a widget setter",
@@ -225,7 +290,6 @@ BASE_UNSUPPORTED_REASONS = {
     "lv_obj_init_draw_line_dsc": "custom draw descriptor helper",
     "lv_obj_init_draw_arc_dsc": "custom draw descriptor helper",
     "lv_obj_init_draw_blur_dsc": "custom draw descriptor helper",
-    "lv_obj_set_ext_draw_size": "custom draw-size extension is not representable declaratively",
     "lv_obj_calculate_ext_draw_size": "draw-size query helper",
     "lv_obj_refresh_ext_draw_size": "imperative draw-size refresh helper",
     "lv_obj_class_create_obj": "custom class construction helper",
@@ -245,8 +309,6 @@ BASE_UNSUPPORTED_REASONS = {
     "lv_obj_fade_out": "imperative animation action",
     "lv_obj_calculate_style_text_align": "computed style query helper",
     "lv_obj_style_apply_recolor": "computed style query helper",
-    "lv_obj_bind_style": "observer data-binding requires runtime lv_subject_t handle",
-    "lv_obj_bind_style_prop": "observer data-binding requires runtime lv_subject_t handle",
     "lv_obj_set_property": "untyped lv_property_t descriptor API; use typed fields",
     "lv_obj_set_properties": "untyped lv_property_t descriptor API; use typed fields",
     "lv_flex_init": "layout initialization helper; LVGL initialization handles it",
@@ -281,7 +343,41 @@ BASE_SUPPORTED_PROPERTIES = {
     "lv_obj_set_grid_dsc_array": "layout.grid",
     "lv_obj_set_grid_align": "layout.grid",
     "lv_obj_set_grid_cell": "layout.item.grid_cell",
-    "lv_obj_set_name": "screen.title",
+    "lv_obj_set_ext_click_area": "ext_click_area",
+    "lv_obj_set_ext_draw_size": "ext_draw_size",
+    "lv_obj_bind_style": "bind.style_class",
+    "lv_obj_bind_style_prop": "bind.style_prop",
+    "lv_obj_set_transform": "transform",
+    "lv_obj_set_name": "name / screen.title",
+    "lv_obj_set_name_static": "name",
+    "lv_obj_set_id": "obj_id",
+    "lv_obj_set_user_data": "user_data",
+    "lv_obj_set_user_flag": "user_flags",
+    "lv_obj_remove_style_all": "remove_style_all",
+    "lv_obj_remove_theme": "remove_theme",
+    "lv_obj_scroll_to": "initial_scroll",
+    "lv_obj_scroll_to_x": "initial_scroll.x",
+    "lv_obj_scroll_to_y": "initial_scroll.y",
+    "lv_obj_scroll_to_view": "scroll_to_view",
+    "lv_obj_add_delete_cb": "delete_cb",
+    "lv_obj_set_external_data": "external_data",
+    "lv_obj_fade_in": "fade_in",
+    "lv_obj_fade_out": "fade_out",
+}
+
+BASE_EMITTER_HANDLED: dict[str, str] = {
+    "lv_obj_create": "emitter:creator",
+    "lv_obj_move_to_index": "emitter:position.z",
+    "lv_obj_add_style": "emitter:style_classes",
+    "lv_obj_report_style_change": "emitter:ui_set_theme",
+    "lv_grid_fr": "emitter:layout.grid",
+    "lv_obj_add_screen_load_event": "emitter:navigate_to",
+    "lv_obj_add_play_timeline_event": "emitter:on_load_timeline",
+    "lv_obj_null_on_delete": "emitter:overlays",
+    "lv_obj_set_local_style_prop": "emitter:styles",
+    "lv_obj_set_property": "emitter:properties",
+    "lv_obj_set_properties": "emitter:properties",
+    "lv_obj_reset_transform": "emitter:transform",
 }
 
 BASE_ALIAS_FUNCTIONS = {
@@ -380,7 +476,7 @@ def _asset_function(function_name: str, param_name: str) -> bool:
         return False
     if suffix in STYLE_SUPPORTED_ASSET_PROPS:
         return True
-    return suffix in {"src", "src_left", "src_mid", "src_right"}
+    return suffix in {"src", "src_left", "src_mid", "src_right", "bitmap_map_src"}
 
 
 def classify_param(
@@ -401,6 +497,10 @@ def classify_param(
             return {"kind": "string"}, None
         if re.fullmatch(r"lv_obj_t \*", stripped):
             return {"kind": "node_ref"}, None
+        if re.fullmatch(r"lv_image_dsc_t \*", stripped) and _asset_function(
+            function_name, param_name
+        ):
+            return {"kind": "asset"}, None
         if re.fullmatch(r"void \*", stripped):
             if _asset_function(function_name, param_name):
                 return {"kind": "asset"}, None
@@ -411,6 +511,8 @@ def classify_param(
     if stripped in INT_TYPES:
         lo, hi = INT_TYPES[stripped]
         return {"kind": "int", "min": lo, "max": hi}, None
+    if stripped == "lv_3dtexture_id_t":
+        return {"kind": "int", "min": 0, "max": 4294967295}, None
     if stripped == "lv_opa_t":
         return {"kind": "int", "min": 0, "max": 255}, None
     if stripped == "lv_value_precise_t":
@@ -760,6 +862,10 @@ def build_widgets(root: Path, enums: dict[str, dict[str, Any]]) -> dict[str, dic
                 expected_prefix = f"lv_{kind}_set_"
                 if func.name.startswith(expected_prefix):
                     attempted = func.name[len(expected_prefix) :]
+                    handled_via = WIDGET_DATA_HANDLED_SETTERS.get(f"{kind}.{attempted}")
+                    if handled_via is not None:
+                        entry["handled_via"] = handled_via
+                        widget["functions"][func.name] = entry
                     widget["unsupported_properties"][attempted] = entry.get(
                         "reason", "unsupported property"
                     )
@@ -863,12 +969,13 @@ def build_style_catalog(
                 }
                 continue
             if suffix in STYLE_UNSUPPORTED_REASONS:
-                style_api[func.name] = {
+                handled_via = STYLE_HANDLED_VIA.get(suffix)
+                api_entry: dict[str, Any] = {
                     **base,
                     "classification": "unsupported",
                     "reason": STYLE_UNSUPPORTED_REASONS[suffix],
                 }
-                style_properties[suffix] = {
+                prop_entry: dict[str, Any] = {
                     "name": suffix,
                     "classification": "unsupported",
                     "setter": func.name,
@@ -878,6 +985,11 @@ def build_style_catalog(
                     "signature": func.raw,
                     "params": [],
                 }
+                if handled_via is not None:
+                    api_entry["handled_via"] = handled_via
+                    prop_entry["handled_via"] = handled_via
+                style_api[func.name] = api_entry
+                style_properties[suffix] = prop_entry
                 continue
             params = list(func.params)
             # Expected: (obj, value..., selector). lv_obj_set_style_enabled has
@@ -968,6 +1080,12 @@ def build_base_functions(root: Path) -> dict[str, dict[str, Any]]:
                     **entry,
                     "classification": "property",
                     "target": BASE_SUPPORTED_PROPERTIES[func.name],
+                }
+            elif func.name in BASE_EMITTER_HANDLED:
+                result[func.name] = {
+                    **entry,
+                    "classification": "emitter",
+                    "handled_via": BASE_EMITTER_HANDLED[func.name],
                 }
             elif func.name in BASE_ALIAS_FUNCTIONS:
                 result[func.name] = {

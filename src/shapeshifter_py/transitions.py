@@ -6,6 +6,8 @@ and both LVGL v9.6.1 C and HTML5/CSS3 emitters. Pure and I/O-free.
 
 from __future__ import annotations
 
+import math
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -20,6 +22,39 @@ EASINGS: dict[str, tuple[str, str]] = {
     "bounce": ("lv_anim_path_bounce", "cubic-bezier(0.68, -0.55, 0.27, 1.55)"),
     "step": ("lv_anim_path_step", "steps(1, end)"),
 }
+
+_BEZIER_RE = re.compile(
+    r"^cubic-bezier\(\s*([+-]?\d+(?:\.\d+)?)\s*,\s*([+-]?\d+(?:\.\d+)?)\s*,"
+    r"\s*([+-]?\d+(?:\.\d+)?)\s*,\s*([+-]?\d+(?:\.\d+)?)\s*\)$"
+)
+
+
+def parse_easing(
+    easing: str,
+    *,
+    allow_cubic_bezier: bool = True,
+) -> tuple[str, tuple[float, float, float, float] | None, str] | None:
+    """Resolve an easing name or ``cubic-bezier(x1, y1, x2, y2)`` expression.
+
+    Returns ``(lvgl_path_cb, bezier_params_or_none, css_easing)`` or ``None``.
+    """
+    named = EASINGS.get(easing)
+    if named is not None:
+        return named[0], None, named[1]
+    if not allow_cubic_bezier:
+        return None
+    match = _BEZIER_RE.fullmatch(easing.strip())
+    if not match:
+        return None
+    coords = tuple(float(match.group(i)) for i in range(1, 5))
+    if not all(math.isfinite(c) for c in coords):
+        return None
+    x1, y1, x2, y2 = coords
+    if not (0.0 <= x1 <= 1.0 and 0.0 <= x2 <= 1.0):
+        return None
+    css_val = f"cubic-bezier({x1:g}, {y1:g}, {x2:g}, {y2:g})"
+    return "lv_anim_path_custom_bezier3", (x1, y1, x2, y2), css_val
+
 
 _NON_TRANSITIONABLE_PROPS = frozenset({"transition", "enabled"})
 
@@ -200,5 +235,6 @@ __all__ = [
     "TransitionSpec",
     "css_transition_value",
     "lvgl_style_prop_consts",
+    "parse_easing",
     "parse_transition_spec",
 ]

@@ -145,7 +145,7 @@ def test_tokens_style_classes_components_icons_fonts_multiscreen_and_focus() -> 
     assert "ss-icon-rounded" in hfiles["index.html"]
     assert 'data-navigate-to="settings"' in hfiles["index.html"]
     assert 'aria-label="Settings"' in hfiles["index.html"]
-    assert len(ICON_SETS) == 3
+    assert len(ICON_SETS) == 6
     assert len(ICON_NAMES) == 24
 
 
