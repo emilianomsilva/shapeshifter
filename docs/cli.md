@@ -3,47 +3,41 @@
 The only CLI command/entry point is **`shapeshifter`** (the Python distribution
 is `shapeshifter-py`; imports use `shapeshifter_py`).
 
-After `uv sync`, run commands with `uv run shapeshifter ...` or activate the
-virtual environment and run `shapeshifter ...`.
+After `uv sync`, run commands with `uv run shapeshifter ...` or link
+`.venv/bin/shapeshifter` onto `PATH` (for example `~/.local/bin/shapeshifter`).
 
 ## Commands
 
-### Version
+### Version & help
 
 ```sh
 shapeshifter --version
+shapeshifter --help
 ```
 
-Prints `shapeshifter <version>`.
+Every subcommand includes concrete usage examples in `--help`.
 
-### List targets
+### Self-discovery (agent-friendly from any directory)
 
 ```sh
-shapeshifter targets
-shapeshifter targets --json
+shapeshifter guide [--path]                    # bundled llms.txt authoring guide
+shapeshifter schema [--path]                   # bundled Draft 2020-12 JSON Schema
+shapeshifter targets [--json]                  # registered emitters (lvgl, html)
+shapeshifter widgets [--kind chart] [--json]   # 46 LVGL v9.6.1 widgets & properties
+shapeshifter styles [--prop transition] [--json] # supported style props, parts, states
+shapeshifter icons [--set solid] [--json]      # 3 icon sets & 24 glyph names
 ```
 
-Text output is tab-separated (`id`, `language`, `status`, `description`).
-`--json` emits:
+### Scaffold a starter project
 
-```json
-{
-  "targets": [
-    {
-      "id": "lvgl",
-      "language": "C",
-      "description": "LVGL v9.6.1 C emitter",
-      "status": "implemented"
-    },
-    {
-      "id": "html",
-      "language": "HTML/CSS",
-      "description": "HTML5/CSS3 flexbox preview emitter",
-      "status": "implemented"
-    }
-  ]
-}
+```sh
+shapeshifter init app.json
+shapeshifter init ui/dashboard.json --screen-id dashboard --title "Dashboard" --force
 ```
+
+Writes a minimal, immediately-valid v1.0.0 UI document (with `themes`, `state`,
+`style_classes`, `transition`, `slider`, `button`, icon, and shortcut). Refuses
+to overwrite an existing file unless `--force` is passed.
 
 ### Validate
 
@@ -55,9 +49,10 @@ shapeshifter validate input.json --format json --profile touch
 
 Resolves relative pure-JSON `imports` at the CLI edge (rejecting cycles, path
 traversal, and sibling conflicts), strictly parses the merged document (applying
-the active named theme, expanding components, and resolving `$token` references),
-normalizes it into the canonical `UiDocument` IR, and runs catalog-driven
-semantic and accessibility validation.
+the active named theme, expanding `components` across `screen`, `screens`, and
+`overlays`, and resolving `$token` references), normalizes it into the
+canonical `UiDocument` IR, and runs catalog-driven semantic and accessibility
+validation.
 
 - `--format text` (default): prints diagnostics to stderr.
 - `--format json`: prints `{"ok": bool, "diagnostics": [...]}` to stdout.
@@ -76,11 +71,13 @@ shapeshifter convert examples/filebadger/app.json --to html --theme latte -o out
 shapeshifter convert input.json --to lvgl -o out/ --format json --profile touch
 ```
 
-Runs import resolution -> parse -> validate -> target lookup -> capability check
--> emission and writes deterministic output files under the requested output
-directory:
+Runs import resolution -> asset/font packing -> parse -> validate -> target
+lookup -> capability check -> emission and writes deterministic output files
+under the requested output directory:
 
-- `lvgl`: `ui_lvgl.h`, `ui_lvgl.c` (plus `ui_icons.{h,c}` when icons are used, `ui_assets.{h,c}` when packed `assets` are referenced, and `ui_fonts.{h,c}` when packed TTF `fonts` are referenced)
+- `lvgl`: `ui_lvgl.h`, `ui_lvgl.c` (plus `ui_icons.{h,c}` when icons are used,
+  `ui_assets.{h,c}` when packed `assets` are referenced, and `ui_fonts.{h,c}`
+  when packed TTF `fonts` are referenced)
 - `html`: `index.html`, `styles.css`
 
 Refuses to write outside `-o/--output`. With `--format json`, stdout emits
@@ -93,15 +90,15 @@ uv run python tools/preview.py examples/filebadger/app.json
 uv run python tools/preview.py examples/filebadger/app.json --theme latte --build-only -o build/preview
 ```
 
-Compiles the document (resolving any relative `imports` and optional `--theme`)
-to LVGL v9.6.1 C, links against `vendor/lvgl` + SDL2, binds generated focus
-groups to the keyboard input device (swapping automatically when navigating
-between screens), and opens a live desktop window.
+Compiles the document (resolving any relative `imports`, packing `assets`/`fonts`,
+and auto-enabling guarded `LV_USE_*` / `LV_FONT_MONTSERRAT_*` macros) to LVGL
+v9.6.1 C, links against `vendor/lvgl` + SDL2, binds generated focus groups to the
+keyboard input device, and opens a live desktop window.
 
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | `0` | Success (warnings allowed) |
-| `1` | Validation, parsing, target lookup, capability, or emission error |
+| `1` | Validation, parsing, target lookup, capability, resource, or emission error |
 | `2` | CLI usage error |

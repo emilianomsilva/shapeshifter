@@ -11,16 +11,47 @@ import typer
 
 from shapeshifter_py import __version__
 from shapeshifter_py.assets import pack_assets_from_disk
+from shapeshifter_py.catalog import (
+    EVENTS,
+    FLAGS,
+    LVGL_VERSION,
+    PARTS,
+    STATES,
+    STYLE_PROPERTIES,
+    WIDGETS,
+)
 from shapeshifter_py.diagnostics import Diagnostic
 from shapeshifter_py.emitters.registry import list_targets
 from shapeshifter_py.font_assets import pack_fonts_from_disk
+from shapeshifter_py.fonts import FONT_SCALE
+from shapeshifter_py.icons import ICON_CODEPOINTS, ICON_NAMES, ICON_SETS
 from shapeshifter_py.imports import load_json_with_imports
 from shapeshifter_py.pipeline import compile_data, validate_data
+from shapeshifter_py.resources import get_resource_path, read_resource_text, starter_document
+from shapeshifter_py.style_extras import EXTRA_STYLE_PROPS
 from shapeshifter_py.validation import ValidationProfile
+from shapeshifter_py.widgets_data import WIDGETS_WITH_DATA
+
+_CLI_EPILOG = (
+    "Examples:\n\n"
+    "  shapeshifter init my_ui/app.json\n"
+    "  shapeshifter validate my_ui/app.json --profile touch --format json\n"
+    "  shapeshifter convert my_ui/app.json --to lvgl -o build/lvgl\n"
+    "  shapeshifter convert my_ui/app.json --to html --theme light -o build/html\n"
+    "  shapeshifter widgets --kind chart --json\n"
+    "  shapeshifter icons --set rounded\n"
+    "  shapeshifter guide\n"
+    "  shapeshifter schema > ui_json_v1.schema.json\n\n"
+    "Exit codes: 0 success (warnings allowed), 1 compile/validation error, 2 usage error."
+)
 
 app = typer.Typer(
     name="shapeshifter",
-    help="Catalog-driven UI compiler: JSON to LVGL C (and future targets).",
+    help=(
+        "Catalog-driven UI compiler: strict JSON IR to LVGL v9.6.1 C "
+        "and HTML5/CSS3 flexbox previews."
+    ),
+    epilog=_CLI_EPILOG,
     add_completion=False,
     no_args_is_help=True,
 )
@@ -52,7 +83,7 @@ def _emit_diagnostics(diagnostics: tuple[Diagnostic, ...]) -> None:
         typer.echo(diagnostic.format(), err=True)
 
 
-def _echo_json(payload: dict[str, object]) -> None:
+def _echo_json(payload: object) -> None:
     typer.echo(json.dumps(payload, indent=2))
 
 
@@ -68,7 +99,7 @@ def root(
         ),
     ] = False,
 ) -> None:
-    """Catalog-driven UI compiler."""
+    """Catalog-driven UI compiler for LVGL v9.6.1 C and HTML5/CSS3 previews."""
 
 
 @app.command()
@@ -78,7 +109,12 @@ def targets(
         typer.Option("--json", help="Emit target metadata as JSON."),
     ] = False,
 ) -> None:
-    """List registered output targets."""
+    """List registered output targets.
+
+    Examples:
+      shapeshifter targets
+      shapeshifter targets --json
+    """
     infos = list_targets()
     if as_json:
         payload = {
@@ -92,7 +128,7 @@ def targets(
                 for info in infos
             ]
         }
-        typer.echo(json.dumps(payload, indent=2))
+        _echo_json(payload)
         return
     for info in infos:
         typer.echo(f"{info.id}\t{info.language}\t{info.status}\t{info.description}")
@@ -122,7 +158,15 @@ def validate(
         typer.Option("--theme", help="Named theme override from the document's themes."),
     ] = None,
 ) -> None:
-    """Validate a UI JSON document against the canonical schema and catalog."""
+    """Validate a UI JSON document against the canonical schema and LVGL catalog.
+
+    Resolves relative `imports`, expands `components`, resolves `$tokens` and
+    named `themes`, and emits structured diagnostics (warnings exit 0, errors exit 1).
+
+    Examples:
+      shapeshifter validate app.json
+      shapeshifter validate app.json --theme latte --profile touch --format json
+    """
     loaded = load_json_with_imports(input_file)
     if not loaded.ok or loaded.data is None:
         if output_format is OutputFormat.JSON:
@@ -166,7 +210,7 @@ def convert(
     ],
     target: Annotated[
         str,
-        typer.Option("--to", help="Output target id."),
+        typer.Option("--to", help="Output target id ('lvgl' or 'html')."),
     ] = "lvgl",
     output_dir: Annotated[
         Path,
@@ -185,7 +229,16 @@ def convert(
         typer.Option("--theme", help="Named theme override from the document's themes."),
     ] = None,
 ) -> None:
-    """Compile a UI JSON document for a registered output target."""
+    """Compile a UI JSON document for a registered output target.
+
+    Packs declared PNG/BMP `assets` and TrueType `.ttf` `fonts` (with optional
+    metadata stripping and BMP glyph subsetting) at the CLI edge before emission.
+
+    Examples:
+      shapeshifter convert app.json --to lvgl -o build/lvgl
+      shapeshifter convert app.json --to html --theme light -o build/html
+      shapeshifter convert app.json --to lvgl -o build/ui --format json
+    """
     loaded = load_json_with_imports(input_file)
     if not loaded.ok or loaded.data is None:
         if output_format is OutputFormat.JSON:
@@ -268,6 +321,290 @@ def convert(
         )
     elif result.diagnostics:
         _emit_diagnostics(result.diagnostics)
+
+
+@app.command()
+def guide(
+    path_only: Annotated[
+        bool,
+        typer.Option("--path", help="Print the filesystem path of the bundled llms.txt."),
+    ] = False,
+) -> None:
+    """Print the bundled LLM/agent authoring guide (llms.txt).
+
+    Examples:
+      shapeshifter guide
+      shapeshifter guide --path
+    """
+    if path_only:
+        path = get_resource_path("llms.txt")
+        if path is None:
+            typer.echo("error[missing-resource] $: bundled llms.txt not found", err=True)
+            raise typer.Exit(code=1)
+        typer.echo(str(path))
+        return
+    typer.echo(read_resource_text("llms.txt"), nl=False)
+
+
+@app.command()
+def schema(
+    path_only: Annotated[
+        bool,
+        typer.Option("--path", help="Print the filesystem path of the bundled JSON Schema."),
+    ] = False,
+) -> None:
+    """Print the bundled Draft 2020-12 JSON Schema (ui_json_v1.schema.json).
+
+    Examples:
+      shapeshifter schema > ui_json_v1.schema.json
+      shapeshifter schema --path
+    """
+    if path_only:
+        path = get_resource_path("ui_json_v1.schema.json")
+        if path is None:
+            typer.echo("error[missing-resource] $: bundled schema not found", err=True)
+            raise typer.Exit(code=1)
+        typer.echo(str(path))
+        return
+    typer.echo(read_resource_text("ui_json_v1.schema.json"), nl=False)
+
+
+@app.command()
+def widgets(
+    kind: Annotated[
+        str | None,
+        typer.Option("--kind", "-k", help="Inspect one widget kind in detail."),
+    ] = None,
+    as_json: Annotated[
+        bool,
+        typer.Option("--json", help="Emit widget catalog metadata as JSON."),
+    ] = False,
+) -> None:
+    """List LVGL v9.6.1 widget kinds, properties, guards, and structured data support.
+
+    Examples:
+      shapeshifter widgets
+      shapeshifter widgets --kind chart --json
+      shapeshifter widgets -k slider
+    """
+    if kind is not None:
+        widget = WIDGETS.get(kind)
+        if widget is None:
+            diag = Diagnostic.error("unknown-kind", "$.kind", f"unknown widget kind '{kind}'")
+            if as_json:
+                _echo_json({"ok": False, "diagnostics": [diag.to_dict()]})
+            else:
+                typer.echo(diag.format(), err=True)
+            raise typer.Exit(code=1)
+        props = {
+            pname: pspec.get("classification", "property")
+            for pname, pspec in sorted(widget["properties"].items())
+        }
+        detail = {
+            "kind": kind,
+            "lvgl_version": LVGL_VERSION,
+            "creator": widget.get("creator", {}).get("function"),
+            "guards": list(widget.get("guards", [])),
+            "creation_params": [p["name"] for p in widget.get("creation_params", [])],
+            "supports_data": kind in WIDGETS_WITH_DATA,
+            "properties": props,
+            "aliases": dict(sorted(widget.get("aliases", {}).items())),
+            "unsupported_properties": dict(
+                sorted(widget.get("unsupported_properties", {}).items())
+            ),
+        }
+        if as_json:
+            _echo_json(detail)
+            return
+        typer.echo(f"{kind}  (creator: {detail['creator']})")
+        if detail["guards"]:
+            typer.echo(f"  guards: {', '.join(detail['guards'])}")
+        if detail["creation_params"]:
+            typer.echo(f"  creation_params: {', '.join(detail['creation_params'])}")
+        typer.echo(f"  supports_data: {detail['supports_data']}")
+        typer.echo(f"  properties ({len(props)}): {', '.join(props) or '(none)'}")
+        if detail["aliases"]:
+            pairs = ", ".join(f"{a}->{c}" for a, c in detail["aliases"].items())
+            typer.echo(f"  aliases: {pairs}")
+        return
+
+    if as_json:
+        _echo_json(
+            {
+                "lvgl_version": LVGL_VERSION,
+                "count": len(WIDGETS),
+                "parts": sorted(PARTS["values"]),
+                "states": sorted(STATES["values"]),
+                "flags": sorted(FLAGS["values"]),
+                "events": sorted(EVENTS["values"]),
+                "widgets": [
+                    {
+                        "kind": wk,
+                        "guards": list(WIDGETS[wk].get("guards", [])),
+                        "property_count": len(WIDGETS[wk]["properties"]),
+                        "supports_data": wk in WIDGETS_WITH_DATA,
+                    }
+                    for wk in sorted(WIDGETS)
+                ],
+            }
+        )
+        return
+    for wk in sorted(WIDGETS):
+        guards = ",".join(WIDGETS[wk].get("guards", [])) or "-"
+        data_tag = "data" if wk in WIDGETS_WITH_DATA else "-"
+        typer.echo(f"{wk}\t{len(WIDGETS[wk]['properties'])} props\t{data_tag}\t{guards}")
+
+
+@app.command()
+def styles(
+    prop: Annotated[
+        str | None,
+        typer.Option("--prop", "-p", help="Inspect one style property in detail."),
+    ] = None,
+    as_json: Annotated[
+        bool,
+        typer.Option("--json", help="Emit style property metadata as JSON."),
+    ] = False,
+) -> None:
+    """List supported style properties, parts, states, and typography scale.
+
+    Examples:
+      shapeshifter styles
+      shapeshifter styles --prop transition --json
+    """
+    special = {"text_font", "transition", "bg_grad", *EXTRA_STYLE_PROPS}
+    supported = sorted(
+        k
+        for k, v in STYLE_PROPERTIES.items()
+        if v.get("classification") != "unsupported" or k in special
+    )
+    if prop is not None:
+        spec = STYLE_PROPERTIES.get(prop)
+        if spec is None and prop not in special:
+            diag = Diagnostic.error(
+                "unknown-style-property", "$.styles", f"unknown style property '{prop}'"
+            )
+            if as_json:
+                _echo_json({"ok": False, "diagnostics": [diag.to_dict()]})
+            else:
+                typer.echo(diag.format(), err=True)
+            raise typer.Exit(code=1)
+        payload = {
+            "property": prop,
+            "supported": prop in supported,
+            "pipeline": "dedicated" if prop in special else "catalog",
+            "setter": spec.get("setter") if spec else None,
+            "classification": spec.get("classification") if spec else "dedicated",
+        }
+        if as_json:
+            _echo_json(payload)
+            return
+        typer.echo(
+            f"{prop}\t{payload['pipeline']}\t{payload['setter'] or '-'}\t"
+            f"supported={payload['supported']}"
+        )
+        return
+    if as_json:
+        _echo_json(
+            {
+                "count": len(supported),
+                "parts": sorted(PARTS["values"]),
+                "states": sorted(STATES["values"]),
+                "font_scale": sorted(FONT_SCALE),
+                "properties": supported,
+            }
+        )
+        return
+    typer.echo(f"parts: {', '.join(sorted(PARTS['values']))}")
+    typer.echo(f"states: {', '.join(sorted(STATES['values']))}")
+    typer.echo(f"font_scale: {', '.join(sorted(FONT_SCALE))}")
+    for name in supported:
+        tag = "dedicated" if name in special else "catalog"
+        typer.echo(f"{name}\t{tag}")
+
+
+@app.command()
+def icons(
+    icon_set: Annotated[
+        str | None,
+        typer.Option("--set", help="Filter to one icon set ('outline', 'solid', 'rounded')."),
+    ] = None,
+    as_json: Annotated[
+        bool,
+        typer.Option("--json", help="Emit icon registry metadata as JSON."),
+    ] = False,
+) -> None:
+    """List built-in icon sets and glyph names (codepoints U+E000..U+E017).
+
+    Examples:
+      shapeshifter icons
+      shapeshifter icons --set solid --json
+    """
+    if icon_set is not None and icon_set not in ICON_SETS:
+        diag = Diagnostic.error(
+            "unknown-icon-set",
+            "$.icon_set",
+            f"unknown icon set '{icon_set}'; expected {', '.join(ICON_SETS)}",
+        )
+        if as_json:
+            _echo_json({"ok": False, "diagnostics": [diag.to_dict()]})
+        else:
+            typer.echo(diag.format(), err=True)
+        raise typer.Exit(code=1)
+    sets = [icon_set] if icon_set is not None else list(ICON_SETS)
+    if as_json:
+        _echo_json(
+            {
+                "sets": sets,
+                "icons": [
+                    {"name": name, "codepoint": f"U+{ICON_CODEPOINTS[name]:04X}"}
+                    for name in ICON_NAMES
+                ],
+            }
+        )
+        return
+    typer.echo(f"sets: {', '.join(sets)}")
+    for name in ICON_NAMES:
+        typer.echo(f"{name}\tU+{ICON_CODEPOINTS[name]:04X}")
+
+
+@app.command()
+def init(
+    output: Annotated[
+        Path,
+        typer.Argument(help="Target JSON file path to create."),
+    ] = Path("app.json"),
+    screen_id: Annotated[
+        str,
+        typer.Option("--screen-id", help="Root screen identifier (C identifier)."),
+    ] = "main",
+    title: Annotated[
+        str,
+        typer.Option("--title", help="Screen title."),
+    ] = "Shapeshifter App",
+    force: Annotated[
+        bool,
+        typer.Option("--force", help="Overwrite the output file if it already exists."),
+    ] = False,
+) -> None:
+    """Scaffold a minimal, immediately-valid starter UI JSON document.
+
+    Examples:
+      shapeshifter init app.json
+      shapeshifter init ui/dashboard.json --screen-id dashboard --title "Dashboard" --force
+    """
+    if output.exists() and not force:
+        diag = Diagnostic.error(
+            "file-exists",
+            str(output),
+            f"'{output}' already exists (pass --force to overwrite)",
+        )
+        typer.echo(diag.format(), err=True)
+        raise typer.Exit(code=1)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    doc = starter_document(screen_id=screen_id, title=title)
+    output.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8", newline="\n")
+    typer.echo(f"created {output}")
 
 
 def main() -> None:

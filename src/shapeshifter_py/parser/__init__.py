@@ -534,6 +534,16 @@ def parse_data(data: Any, *, theme: str | None = None) -> ParseResult:
                         f"$.screens[{idx}].root",
                         diagnostics,
                     )
+        overlays = data.get("overlays")
+        if isinstance(overlays, list):
+            for idx, overlay in enumerate(overlays):
+                if isinstance(overlay, dict) and isinstance(overlay.get("root"), dict):
+                    overlay["root"] = _expand_node_components(
+                        overlay["root"],
+                        components,
+                        f"$.overlays[{idx}].root",
+                        diagnostics,
+                    )
 
     raw_themes = data.get("themes")
     raw_theme = data.get("theme")
@@ -660,6 +670,11 @@ def parse_data(data: Any, *, theme: str | None = None) -> ParseResult:
             for extra_screen in screens:
                 if isinstance(extra_screen, dict) and isinstance(extra_screen.get("root"), dict):
                     _canonicalize_mappings(extra_screen["root"])
+        overlays = data.get("overlays")
+        if isinstance(overlays, list):
+            for overlay in overlays:
+                if isinstance(overlay, dict) and isinstance(overlay.get("root"), dict):
+                    _canonicalize_mappings(overlay["root"])
 
     if diagnostics:
         return ParseResult(document=None, diagnostics=tuple(diagnostics))

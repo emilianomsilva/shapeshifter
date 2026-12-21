@@ -182,3 +182,69 @@ def test_validate_and_convert_json_format(tmp_path: Path) -> None:
 
     bad_format = runner.invoke(app, ["validate", str(valid_path), "--format", "xml"])
     assert bad_format.exit_code == 2
+
+
+def test_discovery_commands_and_init_roundtrip(tmp_path: Path) -> None:
+    help_res = runner.invoke(app, ["--help"])
+    assert help_res.exit_code == 0
+    for command in ("guide", "schema", "widgets", "styles", "icons", "init"):
+        assert command in help_res.stdout
+    assert "Examples:" in help_res.stdout
+
+    guide_res = runner.invoke(app, ["guide"])
+    assert guide_res.exit_code == 0
+    assert "# Shapeshifter" in guide_res.stdout
+    assert "shapeshifter widgets" in guide_res.stdout
+
+    guide_path = runner.invoke(app, ["guide", "--path"])
+    assert guide_path.exit_code == 0
+    assert Path(guide_path.stdout.strip()).is_file()
+
+    schema_res = runner.invoke(app, ["schema"])
+    assert schema_res.exit_code == 0
+    schema_obj = json.loads(schema_res.stdout)
+    assert schema_obj["$schema"] == "https://json-schema.org/draft/2020-12/schema"
+
+    schema_path = runner.invoke(app, ["schema", "--path"])
+    assert schema_path.exit_code == 0
+    assert Path(schema_path.stdout.strip()).is_file()
+
+    widgets_json = runner.invoke(app, ["widgets", "--json"])
+    assert widgets_json.exit_code == 0
+    assert json.loads(widgets_json.stdout)["count"] == 46
+
+    chart_res = runner.invoke(app, ["widgets", "--kind", "chart", "--json"])
+    assert chart_res.exit_code == 0
+    assert json.loads(chart_res.stdout)["supports_data"] is True
+
+    bad_widget = runner.invoke(app, ["widgets", "--kind", "does_not_exist"])
+    assert bad_widget.exit_code == 1
+    assert "unknown-kind" in bad_widget.stderr
+
+    styles_res = runner.invoke(app, ["styles", "--prop", "transition", "--json"])
+    assert styles_res.exit_code == 0
+    assert json.loads(styles_res.stdout)["supported"] is True
+
+    icons_res = runner.invoke(app, ["icons", "--set", "solid", "--json"])
+    assert icons_res.exit_code == 0
+    icons_payload = json.loads(icons_res.stdout)
+    assert icons_payload["sets"] == ["solid"]
+    assert len(icons_payload["icons"]) == 24
+
+    starter = tmp_path / "starter" / "app.json"
+    init_res = runner.invoke(app, ["init", str(starter), "--screen-id", "home", "--title", "Home"])
+    assert init_res.exit_code == 0
+    assert starter.is_file()
+
+    refuse_overwrite = runner.invoke(app, ["init", str(starter)])
+    assert refuse_overwrite.exit_code == 1
+    assert "file-exists" in refuse_overwrite.stderr
+
+    val_res = runner.invoke(app, ["validate", str(starter)])
+    assert val_res.exit_code == 0, val_res.stderr
+
+    conv_res = runner.invoke(
+        app, ["convert", str(starter), "--to", "lvgl", "-o", str(tmp_path / "out")]
+    )
+    assert conv_res.exit_code == 0, conv_res.stderr
+    assert (tmp_path / "out" / "ui_lvgl.c").is_file()

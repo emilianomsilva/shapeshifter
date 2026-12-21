@@ -267,3 +267,36 @@ def test_wave_c_generated_c_compiles_with_werror(tmp_path: Path) -> None:
         check=False,
     )
     assert proc.returncode == 0, f"gcc failed:\n{proc.stderr}"
+
+
+def test_overlay_expands_components() -> None:
+    doc = {
+        "version": "1.0.0",
+        "components": {
+            "DlgTitle": {
+                "params": ["text"],
+                "template": {
+                    "kind": "label",
+                    "properties": {"text": "$text"},
+                },
+            }
+        },
+        "overlays": [
+            {
+                "id": "info_modal",
+                "root": {
+                    "id": "card",
+                    "kind": "obj",
+                    "children": [{"component": "DlgTitle", "props": {"text": "Expanded OK"}}],
+                },
+            }
+        ],
+        "screen": {
+            "id": "main",
+            "root": {"id": "btn", "kind": "button", "open_overlay": "info_modal"},
+        },
+    }
+    res = compile_json_text(json.dumps(doc), target="lvgl")
+    assert res.ok, res.diagnostics
+    c_src = next(f.content for f in res.files if f.path == "ui_lvgl.c")
+    assert 'lv_label_set_text(ui_node_0, "Expanded OK");' in c_src
