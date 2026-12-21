@@ -1,0 +1,94 @@
+# Shapeshifter
+
+> Catalog-driven UI compiler that parses strict, pure JSON documents into a canonical framework-neutral IR (`UiDocument`) and emits deterministic LVGL v9.6.1 C and HTML5/CSS3 flexbox preview code.
+
+Shapeshifter is designed for embedded and desktop UI authoring with zero silent drops: unknown fields, invalid values, unsupported properties, missing icon/font/token references, and symbol collisions fail with structured diagnostics (`severity[code] path: message`).
+
+## Quick Commands
+
+- `shapeshifter --version` — print package version
+- `shapeshifter targets [--json]` — list registered targets (`lvgl`, `html`)
+- `shapeshifter validate <file.json> [--format text|json] [--profile desktop|touch|embedded] [--theme <name>]` — resolve imports, apply theme, expand components, resolve tokens, validate against the LVGL catalog and accessibility rules
+- `shapeshifter convert <file.json> --to lvgl|html -o <dir> [--format text|json] [--profile desktop|touch|embedded] [--theme <name>]` — emit deterministic output files into `<dir>`
+- `python tools/preview.py <file.json> [--theme <name>] [--build-only] [-o build/preview]` — build and launch a live LVGL v9.6.1 + SDL2 desktop preview
+
+Exit codes: `0` success (warnings allowed), `1` import/parse/validation/target/capability/emission error, `2` CLI usage error.
+
+## Authoring Rules (UI JSON v1.0.0)
+
+- Top-level fields: `version` (`"1.0.0"`), optional `imports` (relative pure-JSON modules resolved at the CLI/tool edge), optional `icon_set` (`"outline" | "solid" | "rounded"`, default `"outline"`), optional `theme` (active named theme key), optional `themes` (named pure-JSON token palettes), optional `tokens`, optional `style_classes`, optional `components`, required `screen` (inline or imported), optional `screens` (additional screens).
+- Multi-file `imports`: relative paths only (no path traversal outside the entry directory), cycles and sibling key conflicts fail with provenance diagnostics (`import-cycle`, `import-conflict`, `missing-import`, `invalid-import-path`); parent definitions override imported keys.
+- Named `themes`: define palettes like `{"themes": {"mocha": {...}, "latte": {...}}}` and select with `"theme": "mocha"` or CLI `--theme latte`. Top-level `tokens` override active theme tokens. LVGL emits `/* Theme: <name> */` and resolves values statically; HTML emits `[data-theme="<name>"]` blocks and `<html data-theme="<active>">`.
+- Button centering: all `button` widgets with children or icons default to horizontal flex with vertical and horizontal centering (`LV_FLEX_ALIGN_CENTER`, plus `pad_column: 6` when both icon and children are present unless styled otherwise). Explicit button `layout.flex` defaults omitted `cross_place` / `track_cross_place` to `"center"`.
+- Style transitions: `styles.<part>.<state>.transition` (or in `style_classes`) accepts `{"props": [...], "duration_ms": int, "delay_ms": int, "easing": "linear|ease_in|ease_out|ease_in_out|overshoot|bounce|step"}`. LVGL emits static `lv_style_prop_t[]` + `lv_style_transition_dsc_t` initialized in `ui_init_styles()`; HTML emits CSS `transition:`.
+- Screen-load transitions: alongside `navigate_to`, optional `screen_transition: {"type": "<lv_screen_load_anim_t>", "duration_ms": 200, "delay_ms": 0, "auto_delete": true}`. LVGL emits `lv_screen_load_anim(..., LV_SCREEN_LOAD_ANIM_*, ...)`; HTML emits CSS `@keyframes` + `data-nav-anim` wiring.
+- Reactive state & bindings: top-level `state: {"name": {"type": "int|string|bool", "default": ..., "min": ..., "max": ..., "buffer_size": 128}}` and node `bind: {"text": ..., "value": ..., "checked": ..., "hidden_if": ..., "disabled_if": ...}`. LVGL emits non-deprecated `lv_subject_create` / `lv_obj_bind_bool` / `lv_*_bind_*` with `ui_init_subjects()` and `ui_get_subject_<name>()`; HTML emits `window.uiState` + `window.uiSetState(k, v)`.
+- Multi-stop gradients: `styles.<part>.<state>.bg_grad: {"dir": "ver|hor|linear|radial|conical", "stops": [{"color": "#RRGGBB", "frac": 0..255, "opa": 0..255}]}`. LVGL emits static `lv_grad_dsc_t` + `lv_grad_init_stops` (with `LV_GRADIENT_MAX_STOPS` and `LV_USE_DRAW_SW_COMPLEX_GRADIENTS` guards); HTML emits CSS `linear-gradient` / `radial-gradient` / `conic-gradient`.
+- Runtime themes & widget handles: with 2+ themes, LVGL emits `ui_theme_id_t`, `ui_set_theme(id)`, and `ui_get_theme()` (updating theme-bound styles + `lv_obj_report_style_change(NULL)`); HTML emits `var(--tok-<k>, <fallback>)` + `window.uiSetTheme(name)`. Every screen also emits a typed `ui_<screen_id>_t` handle struct and `ui_create_screen_<screen_id>_ex(parent, &handles)`.
+- Wave C motion, overlays, i18n, and shortcuts: node `animations` (`on_load` -> `lv_anim_timeline_t`, `on_hover`/`on_click`/`on_focus` -> event tweens using non-deprecated `lv_anim_set_reverse_duration`), top-level `overlays` (`lv_layer_top()` modals with `ui_open_overlay_<id>`/`ui_close_overlay_<id>`, node `open_overlay`/`close_overlay`), top-level `translations` + `t:<key>` label refs (`LV_USE_TRANSLATION`, `ui_set_language`), and `ui_handle_shortcut(key, mods)` wired from `input.shortcut`.
+- Wave D asset packer: top-level `assets: {"logo": {"path": "assets/logo.png", "format": "argb8888|rgb565"}}` packs 8-bit PNG or uncompressed 24/32-bit BMP files (pure stdlib, zero extra dependencies) into `ui_assets.{h,c}` (`LV_IMAGE_HEADER_MAGIC`) and HTML `data:` URIs. Unlisted `&extern_sym` refs continue emitting `extern const lv_image_dsc_t`.
+- Extended Wave D font embedding: top-level `fonts: {"my_font": {"path": "fonts/MyFont.ttf", "size": 16, "strip_metadata": true}}` validates TrueType (`.ttf`) headers, strips non-rendering metadata tables with recalculated SFNT checksums (pure stdlib, zero extra dependencies), and emits `ui_fonts.{h,c}` using LVGL v9.6.1 `lv_tiny_ttf_create_data` (`LV_USE_TINY_TTF`) plus CSS `@font-face` data URIs. Referenced via `text_font: "&my_font"` (or `spangroup` span `font`).
+- Every node supports: `id` (optional; deterministic `node_N` auto-IDs), `kind` (one of 46 LVGL v9.6.1 widget kinds), `position` (`{x, y, z}` where higher `z` draws on top and ties preserve input order), `size`, `layout` (`flex`, `grid`, `align`, `offset`, `item`, `scroll`), `classes` (references `style_classes`), `icon` (`"name"` or `"set:name"`), `icon_color` (`"#RRGGBB"`), `input` (`focusable`, `tab_index`, `shortcut`, `accessible_label`, `role`), `navigate_to` (screen ID), `properties`, `styles` (`{part: {state: {prop: value}}}`), `flags`, `states`, `events` (external C handler identifiers only — never embedded C), `children` (inline objects only).
+- Design tokens use `"$token_name"` references; cycles and unknown tokens are hard errors.
+- Reusable pure-JSON components define `params` and `template` with `"$param"` substitution and are instantiated with `{"component": "Name", "props": {...}}`.
+- Fonts (`text_font`): built-in scale `"xs" | "sm" | "md" | "lg" | "xl" | "2xl" | "3xl"` (maps to `lv_font_montserrat_12..28` with `#error` guards) or extern C font reference `"&symbol"`.
+- Icon sets (24 icons each, codepoints `U+E000..U+E017`): `outline`, `solid`, `rounded`. Names: `home`, `folder`, `folder_open`, `file`, `search`, `settings`, `plus`, `minus`, `close`, `check`, `chevron_left`, `chevron_right`, `chevron_up`, `chevron_down`, `trash`, `edit`, `copy`, `cut`, `paste`, `undo`, `download`, `refresh`, `sliders`, `command`.
+- Viewport & layout conventions: the LVGL screen wrapper always renders at `lv_pct(100) x lv_pct(100)` with zero padding/border/radius and scrollbars off (`screen.width`/`height` are design-viewport dimensions for previews). Structural `obj` containers auto-reset box defaults (`bg_opa: 0`, `border_width: 0`, `radius: 0`, `pad_all: 0`, scrollbar off unless `layout.scroll` is set); semantic interactive widgets keep LVGL theme defaults.
+- Warnings (exit `0`): `missing-accessible-label` (icon-only buttons), `low-contrast` (WCAG < 4.5:1 on matching `text_color`/`bg_color`), `small-touch-target` (< 40px interactive widgets under `--profile touch`).
+
+## Documentation & Schemas
+
+- [README.md](README.md): overview, quickstart, C integration guide, repository layout
+- [AGENTS.md](AGENTS.md): contributor invariants and required verification commands
+- [docs/architecture.md](docs/architecture.md): layer boundaries and design invariants
+- [docs/cli.md](docs/cli.md): CLI commands, flags, JSON output shapes, exit codes
+- [docs/json-schema.md](docs/json-schema.md): authoring format and validation contract
+- [docs/lvgl-emitter.md](docs/lvgl-emitter.md): LVGL v9.6.1 C mapping rules and determinism
+- [docs/development.md](docs/development.md): setup, `uv` conventions, quality checks
+- [schemas/ui_json_v1.schema.json](schemas/ui_json_v1.schema.json): generated Draft 2020-12 JSON Schema
+
+## Examples
+
+- [examples/thermostat.json](examples/thermostat.json): flex layout, `arc` dial, `z` layering, buttons, switch
+- [examples/settings.json](examples/settings.json): scrollable flex panel, positive/negative sliders, dropdown, checkbox, `textarea` + `keyboard` `node_ref`
+- [examples/dashboard.json](examples/dashboard.json): CSS-style grid layout, range `bar`, `led`, `spinner`, `table`, `roller`, `&brand_logo` asset ref
+- [examples/filebadger/app.json](examples/filebadger/app.json): modular multi-file, multi-page (`explorer` + `settings`) desktop file-manager shell importing Catppuccin `mocha`/`latte` `themes`, shared `style_classes` with hover/press `transition`s, reusable `components`, `outline` + `solid` icons, typography scale, focus/shortcuts, `screen_transition` navigation, and 100% viewport flexbox
+- [examples/showcase/app.json](examples/showcase/app.json): live showcase exercising `canvas` draw ops, `animimg` packed PNG frames, `chart` cursors, `overlays`, `translations` (`en`/`es`), `themes`, `state`/`bind`, `bg_grad`, `transition`, `image_colorkey`, and `anim`
+
+## Key Source Modules
+
+- `src/shapeshifter_py/imports.py`: pure `resolve_imports` + CLI-edge `load_json_with_imports`
+- `src/shapeshifter_py/ir/models.py`: strict/frozen canonical Pydantic IR models
+- `src/shapeshifter_py/parser/__init__.py`: strict JSON decoder, theme selector, component expander, token resolver, ID normalizer
+- `src/shapeshifter_py/gradients.py`: shared `bg_grad` descriptor validation and CSS gradient formatting
+- `src/shapeshifter_py/assets.py`: pure-stdlib PNG/BMP image decoder and LVGL v9.6.1 `ui_assets.{h,c}` packer (`argb8888` / `rgb565`)
+- `src/shapeshifter_py/font_assets.py`: pure-stdlib TrueType (`.ttf`) validator, metadata table stripper, BMP glyph subsetter (`subset_chars`), and LVGL v9.6.1 `ui_fonts.{h,c}` packer (`lv_tiny_ttf_create_data`)
+- `src/shapeshifter_py/style_extras.py`: validators for `image_colorkey`, `color_filter_dsc`, `bitmap_mask_src`, and `anim` style properties
+- `src/shapeshifter_py/motion.py`: Wave C animation property tables, shortcut parser, and `t:<key>` translation helper
+- `src/shapeshifter_py/transitions.py`: shared easing curves, `LV_STYLE_*` expansion, CSS transition formatting, and validation
+- `src/shapeshifter_py/widgets_data.py`: strict validator for Wave B composite widget `data` payloads (`chart`, `line`, `buttonmatrix`, `keyboard`, `scale`, `spangroup`, `calendar`, `list`, `menu`, `dropdown`)
+- `src/shapeshifter_py/validation.py`: catalog-driven semantic and accessibility validator
+- `src/shapeshifter_py/catalog/__init__.py`: LVGL v9.6.1 metadata catalog (46 widgets, 139 style properties)
+- `src/shapeshifter_py/fonts.py`: semantic font scale registry
+- `src/shapeshifter_py/icons/__init__.py`: `outline`, `solid`, `rounded` icon font + SVG registry
+- `src/shapeshifter_py/emitters/lvgl/`: LVGL v9.6.1 capability checker and deterministic C/H emitter
+- `src/shapeshifter_py/emitters/html/`: deterministic HTML5/CSS3 flexbox preview emitter
+- `src/shapeshifter_py/emitters/registry.py`: static target registry
+- `src/shapeshifter_py/pipeline.py`: pure in-memory compilation orchestration
+- `src/shapeshifter_py/cli.py`: `shapeshifter` Typer CLI (only layer touching the filesystem)
+
+## Tools (Regenerate Generated Artifacts Together)
+
+- `tools/lvgl_catalog_gen.py` + `tools/lvgl_scan.py`: regenerate `src/shapeshifter_py/catalog/_generated.py` from `vendor/lvgl/`
+- `tools/icon_gen.py`: regenerate `src/shapeshifter_py/icons/_data.py`
+- `tools/schema_gen.py`: regenerate `schemas/ui_json_v1.schema.json`
+- `tools/preview.py`: build and run live LVGL v9.6.1 + SDL2 preview window
+
+## Verification Gate
+
+```sh
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy
+uv run pytest
+```

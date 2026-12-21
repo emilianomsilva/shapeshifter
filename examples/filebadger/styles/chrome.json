@@ -1,0 +1,123 @@
+{
+  "style_classes": {
+    "bar_surface": {
+      "main": {
+        "default": {
+          "bg_color": "$bg_surface",
+          "border_color": "$border_subtle",
+          "border_side": "bottom",
+          "border_width": 1
+        }
+      }
+    },
+    "ghost_btn": {
+      "main": {
+        "default": {
+          "bg_opa": 0,
+          "border_width": 0,
+          "pad_hor": 8,
+          "radius": "$r_sm",
+          "text_color": "$fg_muted",
+          "transition": {
+            "props": ["bg_color", "bg_opa", "text_color"],
+            "duration_ms": 140,
+            "easing": "ease_out"
+          }
+        },
+        "hovered": {
+          "bg_color": "$bg_hover",
+          "bg_opa": 255,
+          "text_color": "$fg_primary"
+        },
+        "pressed": {
+          "bg_color": "$bg_selected",
+          "bg_opa": 255,
+          "text_color": "$fg_primary"
+        },
+        "focus_key": {
+          "border_color": "$accent",
+          "border_width": 2
+        }
+      }
+    },
+    "active_tab": {
+      "main": {
+        "default": {
+          "bg_color": "$bg_selected",
+          "border_width": 0,
+          "pad_hor": 10,
+          "radius": "$r_sm",
+          "text_color": "$fg_primary"
+        }
+      }
+    },
+    "tool_btn": {
+      "main": {
+        "default": {
+          "bg_color": "$bg_hover",
+          "border_width": 0,
+          "pad_hor": 10,
+          "radius": "$r_sm",
+          "text_color": "$fg_secondary",
+          "transition": {
+            "props": ["bg_color", "text_color"],
+            "duration_ms": 120,
+            "easing": "ease_out"
+          }
+        },
+        "hovered": {
+          "bg_color": "$bg_elevated",
+          "text_color": "$fg_primary"
+        },
+        "pressed": {
+          "bg_color": "$bg_selected"
+        }
+      }
+    },
+    "primary_btn": {
+      "main": {
+        "default": {
+          "bg_color": "$accent",
+          "border_width": 0,
+          "pad_hor": 12,
+          "radius": "$r_md",
+          "text_color": "$accent_fg"
+        }
+      }
+    },
+    "file_row": {
+      "main": {
+        "default": {
+          "bg_opa": 0,
+          "border_width": 0,
+          "pad_hor": 10,
+          "pad_column": 8,
+          "radius": "$r_sm"
+        },
+        "pressed": {
+          "bg_color": "$bg_hover",
+          "bg_opa": 255
+        }
+      }
+    },
+    "file_row_selected": {
+      "main": {
+        "default": {
+          "bg_color": "$bg_selected",
+          "border_width": 0,
+          "pad_hor": 10,
+          "pad_column": 8,
+          "radius": "$r_sm"
+        }
+      }
+    },
+    "section_heading": {
+      "main": {
+        "default": {
+          "text_color": "$fg_muted",
+          "text_font": "xs"
+        }
+      }
+    }
+  }
+}

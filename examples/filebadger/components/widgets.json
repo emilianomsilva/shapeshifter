@@ -1,0 +1,75 @@
+{
+  "components": {
+    "ActionBtn": {
+      "params": ["label", "icon", "handler"],
+      "template": {
+        "kind": "button",
+        "size": { "width": "content", "height": 32 },
+        "classes": ["tool_btn"],
+        "icon": "$icon",
+        "events": { "clicked": "$handler" },
+        "input": { "focusable": true, "accessible_label": "$label" },
+        "children": [
+          { "kind": "label", "properties": { "text": "$label" } }
+        ]
+      }
+    },
+    "NavItem": {
+      "params": ["label", "icon", "handler"],
+      "template": {
+        "kind": "button",
+        "size": { "width": "100%", "height": 30 },
+        "classes": ["ghost_btn"],
+        "icon": "$icon",
+        "events": { "clicked": "$handler" },
+        "input": { "focusable": true, "accessible_label": "$label" },
+        "layout": {
+          "type": "flex",
+          "flex": { "flow": "row", "main_place": "start" }
+        },
+        "styles": { "main": { "default": { "pad_column": 8 } } },
+        "children": [
+          { "kind": "label", "properties": { "text": "$label" } }
+        ]
+      }
+    },
+    "FileRow": {
+      "params": ["name", "icon", "icon_color", "size", "kind_label", "kind_color", "handler"],
+      "template": {
+        "kind": "obj",
+        "size": { "width": "100%", "height": 32 },
+        "classes": ["file_row"],
+        "icon": "$icon",
+        "icon_color": "$icon_color",
+        "flags": ["clickable"],
+        "events": { "clicked": "$handler" },
+        "input": { "focusable": true, "accessible_label": "$name" },
+        "layout": {
+          "type": "flex",
+          "flex": { "flow": "row", "main_place": "start", "cross_place": "center" }
+        },
+        "children": [
+          {
+            "kind": "label",
+            "size": { "width": 1, "height": "content" },
+            "layout": { "item": { "flex_grow": 3 } },
+            "properties": { "text": "$name" },
+            "styles": { "main": { "default": { "text_color": "$fg_primary" } } }
+          },
+          {
+            "kind": "label",
+            "size": { "width": 90, "height": "content" },
+            "properties": { "text": "$size" },
+            "styles": { "main": { "default": { "text_color": "$fg_muted" } } }
+          },
+          {
+            "kind": "label",
+            "size": { "width": 120, "height": "content" },
+            "properties": { "text": "$kind_label" },
+            "styles": { "main": { "default": { "text_color": "$kind_color" } } }
+          }
+        ]
+      }
+    }
+  }
+}

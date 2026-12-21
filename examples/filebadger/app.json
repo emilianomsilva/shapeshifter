@@ -1,0 +1,12 @@
+{
+  "version": "1.0.0",
+  "icon_set": "outline",
+  "theme": "mocha",
+  "imports": [
+    "themes/catppuccin.json",
+    "styles/chrome.json",
+    "components/widgets.json",
+    "screens/explorer.json",
+    "screens/settings.json"
+  ]
+}

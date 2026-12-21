@@ -1,0 +1,167 @@
+{
+  "state": {
+    "show_hidden": { "type": "bool", "default": false },
+    "default_view": { "type": "int", "default": 0, "min": 0, "max": 4 }
+  },
+  "screens": [
+    {
+      "id": "settings",
+      "title": "FileBadger Settings",
+      "width": 1280,
+      "height": 800,
+      "direction": "ltr",
+      "background_color": "$bg_base",
+      "root": {
+        "id": "settings_shell",
+        "kind": "obj",
+        "size": { "width": "100%", "height": "100%" },
+        "layout": {
+          "type": "flex",
+          "flex": { "flow": "column", "main_place": "start", "cross_place": "start" }
+        },
+        "children": [
+          {
+            "id": "settings_bar",
+            "kind": "obj",
+            "size": { "width": "100%", "height": 44 },
+            "classes": ["bar_surface"],
+            "layout": {
+              "type": "flex",
+              "flex": { "flow": "row", "main_place": "start", "cross_place": "center" }
+            },
+            "styles": { "main": { "default": { "pad_hor": 12, "pad_column": 10 } } },
+            "children": [
+              {
+                "id": "btn_settings_back",
+                "kind": "button",
+                "size": { "width": "content", "height": 30 },
+                "classes": ["tool_btn"],
+                "icon": "chevron_left",
+                "navigate_to": "filebadger",
+                "screen_transition": {
+                  "type": "move_right",
+                  "duration_ms": 220,
+                  "auto_delete": true
+                },
+                "input": { "focusable": true, "shortcut": "Escape", "accessible_label": "Back to explorer" },
+                "children": [
+                  { "id": "btn_settings_back_lbl", "kind": "label", "properties": { "text": "Back" } }
+                ]
+              },
+              {
+                "id": "settings_title",
+                "kind": "label",
+                "properties": { "text": "Settings" },
+                "styles": { "main": { "default": { "text_color": "$fg_primary", "text_font": "lg" } } }
+              }
+            ]
+          },
+          {
+            "id": "settings_body",
+            "kind": "obj",
+            "size": { "width": "100%", "height": 1 },
+            "layout": {
+              "type": "flex",
+              "flex": { "flow": "column", "main_place": "start", "cross_place": "start" },
+              "item": { "flex_grow": 1 },
+              "scroll": { "direction": "ver", "scrollbar_mode": "auto" }
+            },
+            "styles": { "main": { "default": { "pad_all": 24, "pad_row": 16 } } },
+            "children": [
+              {
+                "id": "settings_card",
+                "kind": "obj",
+                "size": { "width": "100%", "height": "content", "max_width": 640 },
+                "layout": {
+                  "type": "flex",
+                  "flex": { "flow": "column", "main_place": "start", "cross_place": "start" }
+                },
+                "styles": {
+                  "main": {
+                    "default": {
+                      "bg_color": "$bg_surface",
+                      "border_color": "$border_subtle",
+                      "border_width": 1,
+                      "pad_all": 16,
+                      "pad_row": 14,
+                      "radius": "$r_md"
+                    }
+                  }
+                },
+                "children": [
+                  {
+                    "id": "settings_sec_appearance",
+                    "kind": "label",
+                    "classes": ["section_heading"],
+                    "properties": { "text": "APPEARANCE" }
+                  },
+                  {
+                    "id": "row_show_hidden",
+                    "kind": "obj",
+                    "size": { "width": "100%", "height": 34 },
+                    "layout": {
+                      "type": "flex",
+                      "flex": { "flow": "row", "main_place": "space_between", "cross_place": "center" }
+                    },
+                    "children": [
+                      {
+                        "id": "lbl_show_hidden",
+                        "kind": "label",
+                        "properties": { "text": "Show hidden files" },
+                        "styles": { "main": { "default": { "text_color": "$fg_primary" } } }
+                      },
+                      {
+                        "id": "sw_show_hidden",
+                        "kind": "switch",
+                        "bind": { "checked": "show_hidden" },
+                        "input": { "focusable": true, "accessible_label": "Show hidden files" },
+                        "events": { "value_changed": "on_toggle_hidden_files" }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "row_default_view",
+                    "kind": "obj",
+                    "size": { "width": "100%", "height": 34 },
+                    "layout": {
+                      "type": "flex",
+                      "flex": { "flow": "row", "main_place": "space_between", "cross_place": "center" }
+                    },
+                    "children": [
+                      {
+                        "id": "lbl_default_view",
+                        "kind": "label",
+                        "properties": { "text": "Default view mode" },
+                        "styles": { "main": { "default": { "text_color": "$fg_primary" } } }
+                      },
+                      {
+                        "id": "dd_default_view",
+                        "kind": "dropdown",
+                        "size": { "width": 140, "height": 30 },
+                        "bind": { "value": "default_view" },
+                        "properties": { "options": "Details\nList\nGrid\nColumns\nTree", "selected": 0 },
+                        "input": { "focusable": true, "accessible_label": "Default view mode" },
+                        "styles": {
+                          "main": {
+                            "default": {
+                              "bg_color": "$bg_elevated",
+                              "border_color": "$border_strong",
+                              "border_width": 1,
+                              "text_color": "$fg_primary",
+                              "radius": "$r_sm"
+                            }
+                          }
+                        },
+                        "events": { "value_changed": "on_default_view_changed" }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

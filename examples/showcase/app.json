@@ -1,0 +1,328 @@
+{
+  "version": "1.0.0",
+  "icon_set": "outline",
+  "theme": "mocha",
+  "themes": {
+    "mocha": {
+      "bg_base": "#1E1E2E",
+      "bg_surface": "#313244",
+      "fg_primary": "#CDD6F4",
+      "accent": "#89B4FA",
+      "accent_alt": "#A6E3A1",
+      "danger": "#F38BA8"
+    },
+    "latte": {
+      "bg_base": "#EFF1F5",
+      "bg_surface": "#CCD0DA",
+      "fg_primary": "#4C4F69",
+      "accent": "#1E66F5",
+      "accent_alt": "#40A02B",
+      "danger": "#D20F39"
+    }
+  },
+  "state": {
+    "level": { "type": "int", "default": 42, "min": 0, "max": 100 },
+    "alerts_enabled": { "type": "bool", "default": true }
+  },
+  "translations": {
+    "en": {
+      "title": "Shapeshifter Showcase",
+      "open_modal": "About",
+      "modal_title": "Live LVGL v9.6.1 Showcase",
+      "modal_body": "Canvas, animimg, chart cursor, overlays, i18n, and reactive state.",
+      "close": "Close",
+      "alerts": "Alerts"
+    },
+    "es": {
+      "title": "Vitrina Shapeshifter",
+      "open_modal": "Acerca",
+      "modal_title": "Vitrina LVGL v9.6.1",
+      "modal_body": "Lienzo, animimg, cursor de grafico, capas, i18n y estado reactivo.",
+      "close": "Cerrar",
+      "alerts": "Alertas"
+    }
+  },
+  "default_language": "en",
+  "assets": {
+    "pulse_0": { "path": "assets/frame_0.png", "format": "argb8888" },
+    "pulse_1": { "path": "assets/frame_1.png", "format": "argb8888" }
+  },
+  "style_classes": {
+    "card": {
+      "main": {
+        "default": {
+          "bg_color": "$bg_surface",
+          "radius": 10,
+          "pad_all": 12
+        }
+      }
+    },
+    "accent_btn": {
+      "main": {
+        "default": {
+          "bg_color": "$accent",
+          "bg_grad": {
+            "dir": "ver",
+            "stops": [
+              { "color": "#89B4FA", "frac": 0 },
+              { "color": "#74C7EC", "frac": 255 }
+            ]
+          },
+          "text_color": "#11111B",
+          "radius": 8,
+          "pad_hor": 14,
+          "pad_ver": 8,
+          "transition": {
+            "props": ["bg_color", "opa"],
+            "duration_ms": 150,
+            "easing": "ease_out"
+          },
+          "anim": {
+            "duration_ms": 220,
+            "easing": "ease_in_out"
+          }
+        },
+        "pressed": {
+          "bg_color": "$accent_alt"
+        }
+      }
+    },
+    "keyed_img": {
+      "main": {
+        "default": {
+          "image_colorkey": { "low": "#00FF00", "high": "#05FF05" }
+        }
+      }
+    }
+  },
+  "overlays": [
+    {
+      "id": "about_modal",
+      "title": "About",
+      "modal": true,
+      "scrim_color": "#000000",
+      "scrim_opa": 140,
+      "root": {
+        "id": "modal_card",
+        "kind": "obj",
+        "classes": ["card"],
+        "size": { "width": 380, "height": "content" },
+        "layout": {
+          "align": "center",
+          "type": "flex",
+          "flex": { "flow": "column", "cross_place": "start" }
+        },
+        "styles": { "main": { "default": { "pad_row": 10 } } },
+        "children": [
+          {
+            "id": "modal_hdr",
+            "kind": "label",
+            "properties": { "text": "t:modal_title" },
+            "styles": {
+              "main": { "default": { "text_font": "lg", "text_color": "#CDD6F4" } }
+            }
+          },
+          {
+            "id": "modal_txt",
+            "kind": "label",
+            "size": { "width": "100%" },
+            "properties": { "text": "t:modal_body" },
+            "styles": {
+              "main": { "default": { "text_color": "#BAC2DE" } }
+            }
+          },
+          {
+            "id": "btn_close_modal",
+            "kind": "button",
+            "classes": ["accent_btn"],
+            "close_overlay": true,
+            "input": { "focusable": true, "shortcut": "Escape" },
+            "children": [
+              { "id": "lbl_close", "kind": "label", "properties": { "text": "t:close" } }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "screen": {
+    "id": "showcase",
+    "title": "Shapeshifter Showcase",
+    "width": 800,
+    "height": 480,
+    "background_color": "$bg_base",
+    "root": {
+      "id": "shell",
+      "kind": "obj",
+      "size": { "width": "100%", "height": "100%" },
+      "layout": {
+        "type": "flex",
+        "flex": { "flow": "column" }
+      },
+      "styles": { "main": { "default": { "pad_all": 16, "pad_row": 12 } } },
+      "children": [
+        {
+          "id": "topbar",
+          "kind": "obj",
+          "classes": ["card"],
+          "size": { "width": "100%", "height": "content" },
+          "layout": {
+            "type": "flex",
+            "flex": { "flow": "row", "main_place": "space_between", "cross_place": "center" }
+          },
+          "children": [
+            {
+              "id": "brand_row",
+              "kind": "obj",
+              "layout": {
+                "type": "flex",
+                "flex": { "flow": "row", "cross_place": "center" }
+              },
+              "styles": { "main": { "default": { "pad_column": 10 } } },
+              "children": [
+                {
+                  "id": "pulse_anim",
+                  "kind": "animimg",
+                  "classes": ["keyed_img"],
+                  "size": { "width": 24, "height": 24 },
+                  "data": {
+                    "src": ["&pulse_0", "&pulse_1"],
+                    "duration": 900,
+                    "repeat_count": 0,
+                    "auto_start": true
+                  }
+                },
+                {
+                  "id": "app_title",
+                  "kind": "label",
+                  "properties": { "text": "t:title" },
+                  "styles": {
+                    "main": { "default": { "text_font": "lg", "text_color": "#CDD6F4" } }
+                  }
+                }
+              ]
+            },
+            {
+              "id": "btn_about",
+              "kind": "button",
+              "classes": ["accent_btn"],
+              "icon": "settings",
+              "open_overlay": "about_modal",
+              "input": { "focusable": true, "shortcut": "ctrl+i" },
+              "children": [
+                { "id": "lbl_about", "kind": "label", "properties": { "text": "t:open_modal" } }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "content_row",
+          "kind": "obj",
+          "size": { "width": "100%" },
+          "layout": {
+            "type": "flex",
+            "flex": { "flow": "row" },
+            "item": { "flex_grow": 1 }
+          },
+          "styles": { "main": { "default": { "pad_column": 12 } } },
+          "children": [
+            {
+              "id": "canvas_card",
+              "kind": "obj",
+              "classes": ["card"],
+              "size": { "width": 260, "height": "100%" },
+              "layout": { "type": "flex", "flex": { "flow": "column" } },
+              "styles": { "main": { "default": { "pad_row": 8 } } },
+              "children": [
+                {
+                  "id": "demo_canvas",
+                  "kind": "canvas",
+                  "size": { "width": 236, "height": 140 },
+                  "data": {
+                    "width": 236,
+                    "height": 140,
+                    "format": "argb8888",
+                    "fill": { "color": "#11111B", "opa": 255 },
+                    "ops": [
+                      { "type": "rect", "x": 12, "y": 14, "w": 110, "h": 54, "bg_color": "#89B4FA", "radius": 8, "opa": 220 },
+                      { "type": "line", "x1": 12, "y1": 98, "x2": 220, "y2": 98, "color": "#F38BA8", "width": 3 },
+                      { "type": "arc", "cx": 182, "cy": 48, "r": 28, "start_angle": 0, "end_angle": 270, "color": "#A6E3A1", "width": 6, "rounded": true },
+                      { "type": "text", "x": 22, "y": 32, "w": 90, "h": 22, "text": "LVGL 9.6", "color": "#11111B" }
+                    ]
+                  }
+                },
+                {
+                  "id": "level_label",
+                  "kind": "label",
+                  "properties": { "text": "Level" },
+                  "bind": { "text": { "subject": "level", "fmt": "Level: %d%%" } },
+                  "styles": { "main": { "default": { "text_color": "#CDD6F4" } } }
+                },
+                {
+                  "id": "level_slider",
+                  "kind": "slider",
+                  "size": { "width": "100%", "height": 12 },
+                  "properties": { "min": 0, "max": 100, "value": 42 },
+                  "bind": { "value": "level" }
+                },
+                {
+                  "id": "alerts_toggle",
+                  "kind": "checkbox",
+                  "properties": { "text": "t:alerts" },
+                  "bind": { "checked": "alerts_enabled" },
+                  "styles": { "main": { "default": { "text_color": "#CDD6F4" } } }
+                }
+              ]
+            },
+            {
+              "id": "chart_card",
+              "kind": "obj",
+              "classes": ["card"],
+              "size": { "height": "100%" },
+              "layout": {
+                "type": "flex",
+                "flex": { "flow": "column" },
+                "item": { "flex_grow": 1 }
+              },
+              "animations": [
+                {
+                  "trigger": "on_load",
+                  "prop": "opa",
+                  "from_value": 120,
+                  "to_value": 255,
+                  "duration_ms": 300,
+                  "easing": "ease_out"
+                }
+              ],
+              "children": [
+                {
+                  "id": "metrics_chart",
+                  "kind": "chart",
+                  "size": { "width": "100%", "height": "100%" },
+                  "data": {
+                    "series": [
+                      {
+                        "color": "#89B4FA",
+                        "axis": "primary_y",
+                        "values": [12, 28, 45, 38, 62, 74, 68, 85],
+                        "x_start_point": 0
+                      },
+                      {
+                        "color": "#A6E3A1",
+                        "axis": "secondary_y",
+                        "values": [20, 24, 30, 42, 40, 55, 60, 58]
+                      }
+                    ],
+                    "cursors": [
+                      { "color": "#F38BA8", "dir": "all", "series": 0, "point": 5 }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,204 @@
+{
+  "version": "1.0.0",
+  "screen": {
+    "id": "dashboard",
+    "title": "System Dashboard",
+    "width": 800,
+    "height": 480,
+    "direction": "ltr",
+    "background_color": "#0B1120",
+    "root": {
+      "id": "root",
+      "kind": "obj",
+      "size": { "width": "100%", "height": "100%" },
+      "layout": {
+        "type": "grid",
+        "grid": {
+          "columns": ["1fr", "1fr"],
+          "rows": [56, "1fr", "content"],
+          "column_align": "start",
+          "row_align": "start"
+        }
+      },
+      "styles": {
+        "main": {
+          "default": {
+            "bg_color": "#0B1120",
+            "border_width": 0,
+            "pad_all": 16,
+            "pad_column": 12,
+            "pad_row": 12
+          }
+        }
+      },
+      "children": [
+        {
+          "id": "topbar",
+          "kind": "obj",
+          "layout": {
+            "type": "flex",
+            "flex": {
+              "flow": "row",
+              "main_place": "space_between",
+              "cross_place": "center",
+              "track_cross_place": "center"
+            },
+            "item": {
+              "grid_cell": {
+                "column_align": "stretch",
+                "column_pos": 0,
+                "column_span": 2,
+                "row_align": "stretch",
+                "row_pos": 0,
+                "row_span": 1
+              }
+            }
+          },
+          "styles": {
+            "main": {
+              "default": {
+                "bg_color": "#1E293B",
+                "radius": 10,
+                "pad_hor": 16,
+                "pad_ver": 8,
+                "border_width": 0
+              }
+            }
+          },
+          "children": [
+            {
+              "id": "brand_icon",
+              "kind": "image",
+              "properties": { "src": "&brand_logo" }
+            },
+            {
+              "id": "title_label",
+              "kind": "label",
+              "properties": { "text": "Fleet Monitor" },
+              "styles": { "main": { "default": { "text_color": "#F8FAFC" } } }
+            },
+            {
+              "id": "online_led",
+              "kind": "led",
+              "size": { "width": 16, "height": 16 },
+              "properties": { "color": "#22C55E", "brightness": 220 }
+            }
+          ]
+        },
+        {
+          "id": "load_card",
+          "kind": "obj",
+          "layout": {
+            "type": "flex",
+            "flex": {
+              "flow": "column",
+              "main_place": "start",
+              "cross_place": "start",
+              "track_cross_place": "start"
+            },
+            "item": {
+              "grid_cell": {
+                "column_align": "stretch",
+                "column_pos": 0,
+                "column_span": 1,
+                "row_align": "stretch",
+                "row_pos": 1,
+                "row_span": 1
+              }
+            }
+          },
+          "styles": {
+            "main": {
+              "default": {
+                "bg_color": "#1E293B",
+                "radius": 12,
+                "pad_all": 16,
+                "pad_row": 10,
+                "border_width": 0
+              }
+            }
+          },
+          "children": [
+            {
+              "id": "load_label",
+              "kind": "label",
+              "properties": { "text": "Operating Band" },
+              "styles": { "main": { "default": { "text_color": "#CBD5E1" } } }
+            },
+            {
+              "id": "load_bar",
+              "kind": "bar",
+              "size": { "width": "100%", "height": 18 },
+              "properties": {
+                "mode": "range",
+                "min": 0,
+                "max": 100,
+                "start_value": 25,
+                "value": 72
+              },
+              "styles": {
+                "main": { "default": { "bg_color": "#334155", "radius": 9 } },
+                "indicator": { "default": { "bg_color": "#38BDF8", "radius": 9 } }
+              }
+            },
+            {
+              "id": "sync_spinner",
+              "kind": "spinner",
+              "size": { "width": 36, "height": 36 },
+              "properties": {
+                "anim_params": { "t": 1000, "angle": 90 }
+              }
+            }
+          ]
+        },
+        {
+          "id": "nodes_table",
+          "kind": "table",
+          "layout": {
+            "item": {
+              "grid_cell": {
+                "column_align": "stretch",
+                "column_pos": 1,
+                "column_span": 1,
+                "row_align": "stretch",
+                "row_pos": 1,
+                "row_span": 1
+              }
+            }
+          },
+          "properties": {
+            "row_count": 2,
+            "column_count": 2,
+            "column_width": { "col_id": 0, "w": 160 },
+            "cell_value": { "row": 0, "col": 0, "txt": "Node A" }
+          }
+        },
+        {
+          "id": "refresh_roller",
+          "kind": "roller",
+          "layout": {
+            "item": {
+              "grid_cell": {
+                "column_align": "stretch",
+                "column_pos": 0,
+                "column_span": 2,
+                "row_align": "start",
+                "row_pos": 2,
+                "row_span": 1
+              }
+            }
+          },
+          "properties": {
+            "options": {
+              "options": "1s\n5s\n15s\n60s",
+              "mode": "normal"
+            },
+            "selected": 1,
+            "visible_row_count": 3
+          },
+          "events": { "value_changed": "on_refresh_interval_changed" }
+        }
+      ]
+    }
+  }
+}

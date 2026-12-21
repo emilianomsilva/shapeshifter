@@ -1,0 +1,219 @@
+{
+  "version": "1.0.0",
+  "screen": {
+    "id": "thermostat",
+    "title": "Smart Thermostat",
+    "width": 480,
+    "height": 480,
+    "direction": "ltr",
+    "background_color": "#0F172A",
+    "root": {
+      "id": "root",
+      "kind": "obj",
+      "size": { "width": "100%", "height": "100%" },
+      "layout": {
+        "type": "flex",
+        "flex": {
+          "flow": "column",
+          "main_place": "center",
+          "cross_place": "center",
+          "track_cross_place": "center"
+        }
+      },
+      "styles": {
+        "main": {
+          "default": {
+            "bg_color": "#0F172A",
+            "border_width": 0,
+            "pad_all": 24,
+            "pad_row": 16
+          }
+        }
+      },
+      "children": [
+        {
+          "id": "room_title",
+          "kind": "label",
+          "properties": {
+            "text": "Living Room",
+            "long_mode": "clip"
+          },
+          "styles": {
+            "main": {
+              "default": {
+                "text_color": "#94A3B8"
+              }
+            }
+          }
+        },
+        {
+          "id": "dial_frame",
+          "kind": "obj",
+          "size": { "width": 260, "height": 260 },
+          "styles": {
+            "main": {
+              "default": {
+                "bg_opa": 0,
+                "border_width": 0,
+                "pad_all": 0
+              }
+            }
+          },
+          "children": [
+            {
+              "id": "temp_arc",
+              "kind": "arc",
+              "position": { "x": 0, "y": 0, "z": 1 },
+              "size": { "width": 250, "height": 250 },
+              "layout": { "align": "center" },
+              "properties": {
+                "min": 10,
+                "max": 32,
+                "value": 22,
+                "bg_angles": { "start": 135, "end": 45 },
+                "rotation": 0
+              },
+              "styles": {
+                "main": {
+                  "default": {
+                    "arc_color": "#1E293B",
+                    "arc_width": 16,
+                    "arc_rounded": true
+                  }
+                },
+                "indicator": {
+                  "default": {
+                    "arc_color": "#38BDF8",
+                    "arc_width": 16,
+                    "arc_rounded": true
+                  }
+                },
+                "knob": {
+                  "default": {
+                    "bg_color": "#F8FAFC",
+                    "pad_all": 4
+                  }
+                }
+              },
+              "events": {
+                "value_changed": "on_target_temp_changed"
+              }
+            },
+            {
+              "id": "temp_readout",
+              "kind": "label",
+              "position": { "x": 0, "y": -8, "z": 2 },
+              "layout": { "align": "center" },
+              "properties": {
+                "text": "22 C"
+              },
+              "styles": {
+                "main": {
+                  "default": {
+                    "text_color": "#F8FAFC",
+                    "text_align": "center"
+                  }
+                }
+              }
+            },
+            {
+              "id": "status_badge",
+              "kind": "label",
+              "position": { "x": 0, "y": 28, "z": 3 },
+              "layout": { "align": "center" },
+              "properties": {
+                "text": "Heating"
+              },
+              "styles": {
+                "main": {
+                  "default": {
+                    "text_color": "#38BDF8",
+                    "text_align": "center"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "controls_row",
+          "kind": "obj",
+          "size": { "width": 240, "height": "content" },
+          "layout": {
+            "type": "flex",
+            "flex": {
+              "flow": "row",
+              "main_place": "space_between",
+              "cross_place": "center",
+              "track_cross_place": "center"
+            }
+          },
+          "styles": {
+            "main": {
+              "default": {
+                "bg_opa": 0,
+                "border_width": 0,
+                "pad_all": 0
+              }
+            }
+          },
+          "children": [
+            {
+              "id": "btn_dec",
+              "kind": "button",
+              "size": { "width": 64, "height": 48 },
+              "styles": {
+                "main": {
+                  "default": { "bg_color": "#1E293B", "radius": 12 },
+                  "pressed": { "bg_color": "#334155" }
+                }
+              },
+              "events": { "clicked": "on_temp_dec" },
+              "children": [
+                {
+                  "id": "btn_dec_label",
+                  "kind": "label",
+                  "layout": { "align": "center" },
+                  "properties": { "text": "-" },
+                  "styles": { "main": { "default": { "text_color": "#F8FAFC" } } }
+                }
+              ]
+            },
+            {
+              "id": "eco_switch",
+              "kind": "switch",
+              "states": ["checked"],
+              "styles": {
+                "indicator": {
+                  "checked": { "bg_color": "#22C55E" }
+                }
+              },
+              "events": { "value_changed": "on_eco_toggled" }
+            },
+            {
+              "id": "btn_inc",
+              "kind": "button",
+              "size": { "width": 64, "height": 48 },
+              "styles": {
+                "main": {
+                  "default": { "bg_color": "#2563EB", "radius": 12 },
+                  "pressed": { "bg_color": "#1D4ED8" }
+                }
+              },
+              "events": { "clicked": "on_temp_inc" },
+              "children": [
+                {
+                  "id": "btn_inc_label",
+                  "kind": "label",
+                  "layout": { "align": "center" },
+                  "properties": { "text": "+" },
+                  "styles": { "main": { "default": { "text_color": "#F8FAFC" } } }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

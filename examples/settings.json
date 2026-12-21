@@ -1,0 +1,114 @@
+{
+  "version": "1.0.0",
+  "screen": {
+    "id": "settings",
+    "title": "Device Settings",
+    "width": 800,
+    "height": 480,
+    "direction": "ltr",
+    "background_color": "#111827",
+    "root": {
+      "id": "root",
+      "kind": "obj",
+      "size": { "width": "100%", "height": "100%" },
+      "layout": {
+        "type": "flex",
+        "flex": {
+          "flow": "column",
+          "main_place": "start",
+          "cross_place": "start",
+          "track_cross_place": "start"
+        },
+        "scroll": {
+          "direction": "ver",
+          "scrollbar_mode": "auto"
+        }
+      },
+      "styles": {
+        "main": {
+          "default": {
+            "bg_color": "#111827",
+            "border_width": 0,
+            "pad_all": 20,
+            "pad_row": 14
+          }
+        }
+      },
+      "children": [
+        {
+          "id": "header",
+          "kind": "label",
+          "properties": { "text": "Settings" },
+          "styles": { "main": { "default": { "text_color": "#F9FAFB" } } }
+        },
+        {
+          "id": "brightness_label",
+          "kind": "label",
+          "properties": { "text": "Brightness" },
+          "styles": { "main": { "default": { "text_color": "#D1D5DB" } } }
+        },
+        {
+          "id": "brightness_slider",
+          "kind": "slider",
+          "size": { "width": "100%", "height": 14 },
+          "properties": { "min": 10, "max": 100, "value": 75 },
+          "styles": {
+            "main": { "default": { "bg_color": "#374151", "radius": 7 } },
+            "indicator": { "default": { "bg_color": "#3B82F6", "radius": 7 } }
+          },
+          "events": { "value_changed": "on_brightness_changed" }
+        },
+        {
+          "id": "balance_label",
+          "kind": "label",
+          "properties": { "text": "Audio Balance" },
+          "styles": { "main": { "default": { "text_color": "#D1D5DB" } } }
+        },
+        {
+          "id": "balance_slider",
+          "kind": "slider",
+          "size": { "width": "100%", "height": 14 },
+          "properties": { "min": -50, "max": 50, "value": 0 },
+          "events": { "value_changed": "on_balance_changed" }
+        },
+        {
+          "id": "language_dropdown",
+          "kind": "dropdown",
+          "size": { "width": 240, "height": "content" },
+          "properties": {
+            "options": "English\nDeutsch\nFrancais\nEspanol",
+            "selected": 0
+          },
+          "events": { "value_changed": "on_language_changed" }
+        },
+        {
+          "id": "wifi_checkbox",
+          "kind": "checkbox",
+          "properties": { "text": "Auto-connect Wi-Fi" },
+          "states": ["checked"],
+          "events": { "value_changed": "on_wifi_toggled" }
+        },
+        {
+          "id": "device_name_input",
+          "kind": "textarea",
+          "size": { "width": "100%", "height": 48 },
+          "properties": {
+            "one_line": true,
+            "max_length": 32,
+            "placeholder_text": "Device name"
+          },
+          "events": { "ready": "on_device_name_submitted" }
+        },
+        {
+          "id": "osk",
+          "kind": "keyboard",
+          "size": { "width": "100%", "height": 180 },
+          "properties": {
+            "textarea": "@device_name_input",
+            "popovers": true
+          }
+        }
+      ]
+    }
+  }
+}
