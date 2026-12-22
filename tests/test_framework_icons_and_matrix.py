@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import struct
 import subprocess
 from pathlib import Path
 
@@ -71,6 +72,42 @@ def test_framework_icon_sets_are_valid_subsetted_ttfs_with_licenses() -> None:
     payload = json.loads(cli_res.stdout)
     assert payload["sets"] == ["lucide"]
     assert len(payload["icons"]) == len(FRAMEWORK_ICON_CODEPOINTS["lucide"])
+
+
+def test_lucide_ttf_glyphs_have_outlines_and_em_advance() -> None:
+    """All Lucide codepoints map to non-empty vector outlines with 1024-unit advances."""
+    raw = framework_icon_ttf_bytes("lucide")
+    validate_ttf_bytes(raw)
+    _sfnt, num_tables = struct.unpack_from(">4sH", raw, 0)
+    tables: dict[bytes, bytes] = {}
+    for idx in range(num_tables):
+        tag, _csum, offset, length = struct.unpack_from(">4sIII", raw, 12 + idx * 16)
+        tables[tag] = raw[offset : offset + length]
+    from shapeshifter_py.font_assets import _parse_cmap_format4
+
+    cmap = _parse_cmap_format4(tables[b"cmap"])
+    head = tables[b"head"]
+    maxp = tables[b"maxp"]
+    hhea = tables[b"hhea"]
+    hmtx = tables[b"hmtx"]
+    loca = tables[b"loca"]
+    glyf = tables[b"glyf"]
+    num_glyphs = struct.unpack_from(">H", maxp, 4)[0]
+    num_hmetrics = struct.unpack_from(">H", hhea, 34)[0]
+    loca_fmt = struct.unpack_from(">h", head, 50)[0]
+    offsets: list[int] = []
+    if loca_fmt == 0:
+        offsets = [struct.unpack_from(">H", loca, i * 2)[0] * 2 for i in range(num_glyphs + 1)]
+    else:
+        offsets = [struct.unpack_from(">I", loca, i * 4)[0] for i in range(num_glyphs + 1)]
+    codepoints = FRAMEWORK_ICON_CODEPOINTS["lucide"]
+    assert len(codepoints) == 112
+    for name, cp in codepoints.items():
+        gid = cmap.get(cp)
+        assert gid is not None, f"Lucide {name} U+{cp:04X} missing from cmap"
+        assert offsets[gid + 1] > offsets[gid], f"Lucide {name} has empty outline"
+        adv = struct.unpack_from(">H", hmtx, min(gid, num_hmetrics - 1) * 4)[0]
+        assert adv == 1024, f"Lucide {name} advance {adv} != 1024"
 
 
 def test_100_percent_non_deprecated_widget_setter_coverage() -> None:

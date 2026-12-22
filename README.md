@@ -50,8 +50,9 @@ The **v0.1.1** compiler pipeline is implemented for both **LVGL v9.6.1 C** and
 - **6 icon font sets** (`src/shapeshifter_py/icons/`): 3 built-in zero-config
   1-bpp sets (`outline`, `solid`, `rounded` — 24 glyphs) plus **3 proper
   framework TrueType icon font sets** (`lucide` ISC, `tabler` MIT, `material`
-  Apache-2.0 — Lucide 112 glyphs, Tabler/Material 70 glyphs each, subsetted
-  TTFs under `icons/fonts/`, rendered
+  Apache-2.0 — Lucide 112 glyphs built from the exact SVG stroke geometry
+  with smooth curve flattening and em-normalized 1024-unit metrics;
+  Tabler/Material 70 glyphs each; subsetted TTFs under `icons/fonts/`, rendered
   via `lv_tiny_ttf` in LVGL C and `@font-face` in HTML5/CSS3).
 - Structured `node.data` builders for **21** composite widgets: `animimg`,
   `buttonmatrix`, `calendar`, `canvas` (declarative vector ops + `palette`),
