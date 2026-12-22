@@ -134,6 +134,11 @@ def test_tokens_style_classes_components_icons_fonts_multiscreen_and_focus() -> 
     assert "ui_icon_font_outline" in files["ui_icons.c"]
     assert "ui_icon_font_solid" in files["ui_icons.c"]
     assert "ui_icon_font_rounded" in files["ui_icons.c"]
+    # accessible_label is exposed on the LVGL object name for runtime
+    # accessibility metadata and hover tooltips.
+    assert 'lv_obj_set_name_static(ui_go_settings, "Settings");' in files["ui_lvgl.c"]
+    assert 'lv_obj_set_name_static(ui_back_home, "Back");' in files["ui_lvgl.c"]
+    assert "#if !defined(LV_USE_OBJ_NAME) || !(LV_USE_OBJ_NAME)" in files["ui_lvgl.c"]
 
     html_res = compile_json_text(text, target="html")
     assert html_res.ok, html_res.diagnostics

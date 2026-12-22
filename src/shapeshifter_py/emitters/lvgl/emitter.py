@@ -2718,6 +2718,15 @@ class _LvglEmitter:
                     f"    /* Accessible label: "
                     f"{_sanitize_c_comment(node.input.accessible_label)} */"
                 )
+                if node.name is None:
+                    self.guards.setdefault(
+                        "LV_USE_OBJ_NAME",
+                        "accessible_label metadata requires LV_USE_OBJ_NAME",
+                    )
+                    body_lines.append(
+                        f"    lv_obj_set_name_static({var}, "
+                        f"{_escape_c_string(node.input.accessible_label)});"
+                    )
             if (
                 node.input.focusable
                 or node.input.tab_index is not None

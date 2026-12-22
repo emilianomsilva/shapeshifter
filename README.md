@@ -133,6 +133,14 @@ Each `convert --to lvgl` run writes deterministic C/H files:
   packed PNG/BMP `assets` are referenced), and `ui_fonts.{h,c}` (when packed
   `.ttf` `fonts` are referenced).
 
+Accessibility metadata: `input.accessible_label` emits an `aria-label` in
+HTML, writes an accessibility comment in C, and for LVGL also stores the label
+on the object with `lv_obj_set_name_static` when the node has no explicit
+`name`. Generated LVGL code then requires `LV_USE_OBJ_NAME=1`; runtime code can
+read the label back with `lv_obj_get_name` (for example for hover tooltips). If
+an explicit `name` is set, that name is preserved and the accessible label
+remains a comment/HTML `aria-label`.
+
 Use `--to html` to emit deterministic `index.html` and `styles.css` previews.
 
 Development checks:
