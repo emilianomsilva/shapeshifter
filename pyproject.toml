@@ -13,6 +13,7 @@ authors = [{ name = "Emiliano M. Silva" }]
 dependencies = [
     "pydantic>=2.11,<3",
     "typer>=0.15,<1",
+    "watchfiles>=1.0,<2",
 ]
 
 [project.scripts]
@@ -35,6 +36,7 @@ packages = ["src/shapeshifter_py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 addopts = "-ra"
 
 [tool.coverage.run]

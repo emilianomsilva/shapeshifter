@@ -2,11 +2,14 @@
 
 from shapeshifter_py.ir.models import (
     StrictModel,
+    UiAdjustStateAction,
     UiAnimation,
     UiAssetDef,
     UiBindCondition,
     UiBindings,
     UiComponentDef,
+    UiComponentParam,
+    UiComponentSlotDef,
     UiDocument,
     UiFlexLayout,
     UiFontDef,
@@ -22,18 +25,23 @@ from shapeshifter_py.ir.models import (
     UiScreen,
     UiScreenTransition,
     UiScrollLayout,
+    UiSetStateAction,
     UiSize,
     UiStateVar,
     UiTextBind,
+    UiToggleStateAction,
 )
 
 __all__ = [
     "StrictModel",
+    "UiAdjustStateAction",
     "UiAnimation",
     "UiAssetDef",
     "UiBindCondition",
     "UiBindings",
     "UiComponentDef",
+    "UiComponentParam",
+    "UiComponentSlotDef",
     "UiDocument",
     "UiFlexLayout",
     "UiFontDef",
@@ -49,7 +57,9 @@ __all__ = [
     "UiScreen",
     "UiScreenTransition",
     "UiScrollLayout",
+    "UiSetStateAction",
     "UiSize",
     "UiStateVar",
     "UiTextBind",
+    "UiToggleStateAction",
 ]

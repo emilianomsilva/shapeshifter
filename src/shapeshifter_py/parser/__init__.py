@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -24,6 +25,9 @@ MAX_TREE_DEPTH = 64
 
 _IDENTIFIER_REPLACEMENT = re.compile(r"[^A-Za-z0-9_]")
 _TOKEN_REF_RE = re.compile(r"^\$([A-Za-z_][A-Za-z0-9_.-]*)$")
+_COMPONENT_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
+_COMPONENT_PARAM_TYPES = frozenset({"json", "string", "int", "float", "bool", "color", "enum"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -194,6 +198,348 @@ def _deep_merge_styles(base: dict[str, Any], override: dict[str, Any]) -> dict[s
     return merged
 
 
+def _deferred_component_value(value: Any) -> bool:
+    """Return True when a component prop will be resolved later by the pipeline."""
+    return isinstance(value, str) and ("${" in value or _TOKEN_REF_RE.fullmatch(value) is not None)
+
+
+def _component_value_matches(spec: dict[str, Any], value: Any) -> bool:
+    """Check a literal component prop against its declared parameter type."""
+    if _deferred_component_value(value):
+        return True
+    value_type = spec.get("type", "json")
+    if value_type == "json":
+        return True
+    if value_type == "string":
+        return isinstance(value, str)
+    if value_type == "int":
+        return type(value) is int
+    if value_type == "float":
+        return (
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and math.isfinite(float(value))
+        )
+    if value_type == "bool":
+        return type(value) is bool
+    if value_type == "color":
+        return isinstance(value, str) and _COLOR_RE.fullmatch(value) is not None
+    if value_type == "enum":
+        values = spec.get("values", [])
+        return isinstance(values, list) and value in values
+    return False
+
+
+def _component_param_specs(
+    comp_name: str,
+    comp_def: dict[str, Any],
+) -> dict[str, dict[str, Any]]:
+    raw_params = comp_def.get("params", [])
+    specs: dict[str, dict[str, Any]] = {}
+    if isinstance(raw_params, list):
+        for name in raw_params:
+            if isinstance(name, str):
+                specs[name] = {"type": "json", "has_default": False}
+        return specs
+    if isinstance(raw_params, dict):
+        for name, raw_spec in raw_params.items():
+            if not isinstance(name, str) or not isinstance(raw_spec, dict):
+                continue
+            spec = dict(raw_spec)
+            spec.setdefault("type", "json")
+            spec["has_default"] = "default" in raw_spec
+            specs[name] = spec
+    return specs
+
+
+def _validate_component_slot_placeholders(
+    node: Any,
+    path: str,
+    declared_slots: dict[str, Any],
+    seen: set[str],
+    diagnostics: list[Diagnostic],
+    *,
+    is_root: bool = False,
+) -> None:
+    if isinstance(node, list):
+        for idx, child in enumerate(node):
+            _validate_component_slot_placeholders(
+                child, f"{path}[{idx}]", declared_slots, seen, diagnostics
+            )
+        return
+    if not isinstance(node, dict):
+        return
+    if "component_slot" in node:
+        slot_name = node["component_slot"]
+        if not isinstance(slot_name, str) or not _COMPONENT_NAME_RE.fullmatch(slot_name):
+            diagnostics.append(
+                Diagnostic.error(
+                    "invalid-value",
+                    f"{path}.component_slot",
+                    "component_slot must be a valid slot identifier",
+                )
+            )
+        elif slot_name not in declared_slots:
+            diagnostics.append(
+                Diagnostic.error(
+                    "unknown-component-slot",
+                    f"{path}.component_slot",
+                    f"component does not declare slot '{slot_name}'",
+                )
+            )
+        elif is_root:
+            diagnostics.append(
+                Diagnostic.error(
+                    "invalid-component-slot",
+                    path,
+                    "a slot placeholder cannot be the component root",
+                )
+            )
+        elif slot_name in seen:
+            diagnostics.append(
+                Diagnostic.error(
+                    "duplicate-component-slot",
+                    f"{path}.component_slot",
+                    f"slot '{slot_name}' is placed more than once",
+                )
+            )
+        else:
+            seen.add(str(slot_name))
+        extra = sorted(set(node) - {"component_slot", "children"})
+        if extra:
+            diagnostics.append(
+                Diagnostic.error(
+                    "invalid-component-slot",
+                    path,
+                    f"slot placeholder only accepts 'component_slot' and default 'children', "
+                    f"got: {', '.join(extra)}",
+                )
+            )
+        children = node.get("children", [])
+        if not isinstance(children, list):
+            diagnostics.append(
+                Diagnostic.error(
+                    "invalid-type",
+                    f"{path}.children",
+                    "slot placeholder default children must be a list",
+                )
+            )
+        else:
+            for idx, child in enumerate(children):
+                _validate_component_slot_placeholders(
+                    child, f"{path}.children[{idx}]", declared_slots, seen, diagnostics
+                )
+        return
+    children = node.get("children")
+    if isinstance(children, list):
+        for idx, child in enumerate(children):
+            _validate_component_slot_placeholders(
+                child, f"{path}.children[{idx}]", declared_slots, seen, diagnostics
+            )
+
+
+def _validate_component_definitions(
+    components: dict[str, Any],
+    diagnostics: list[Diagnostic],
+) -> None:
+    """Validate component API declarations and slot placeholders."""
+    for comp_name in sorted(components):
+        comp_def = components[comp_name]
+        base = f"$.components.{comp_name}"
+        if not isinstance(comp_def, dict) or not isinstance(comp_def.get("template"), dict):
+            diagnostics.append(
+                Diagnostic.error(
+                    "invalid-value",
+                    base,
+                    f"component '{comp_name}' must define a template object",
+                )
+            )
+            continue
+        raw_params = comp_def.get("params", [])
+        if isinstance(raw_params, list):
+            seen_params: set[str] = set()
+            for idx, name in enumerate(raw_params):
+                if not isinstance(name, str):
+                    diagnostics.append(
+                        Diagnostic.error(
+                            "invalid-type",
+                            f"{base}.params[{idx}]",
+                            "component param name must be a string",
+                        )
+                    )
+                elif name in seen_params:
+                    diagnostics.append(
+                        Diagnostic.error(
+                            "invalid-value",
+                            f"{base}.params[{idx}]",
+                            f"duplicate component param '{name}'",
+                        )
+                    )
+                else:
+                    seen_params.add(name)
+        elif isinstance(raw_params, dict):
+            for param_name in sorted(raw_params):
+                param_path = f"{base}.params.{param_name}"
+                spec = raw_params[param_name]
+                if not _COMPONENT_NAME_RE.fullmatch(param_name):
+                    diagnostics.append(
+                        Diagnostic.error(
+                            "invalid-value",
+                            param_path,
+                            "component param name must be an identifier",
+                        )
+                    )
+                if not isinstance(spec, dict):
+                    diagnostics.append(
+                        Diagnostic.error(
+                            "invalid-type",
+                            param_path,
+                            "typed component param must be an object",
+                        )
+                    )
+                    continue
+                extra_fields = sorted(set(spec) - {"type", "default", "values"})
+                if extra_fields:
+                    diagnostics.append(
+                        Diagnostic.error(
+                            "unknown-field",
+                            param_path,
+                            f"unknown component param field(s): {', '.join(extra_fields)}",
+                        )
+                    )
+                param_type = spec.get("type", "json")
+                if param_type not in _COMPONENT_PARAM_TYPES:
+                    diagnostics.append(
+                        Diagnostic.error(
+                            "invalid-value",
+                            f"{param_path}.type",
+                            f"unsupported component param type '{param_type}'; expected one of "
+                            f"{', '.join(sorted(_COMPONENT_PARAM_TYPES))}",
+                        )
+                    )
+                    continue
+                values = spec.get("values")
+                if param_type == "enum":
+                    if (
+                        not isinstance(values, list)
+                        or not values
+                        or any(not isinstance(v, str) or not v for v in values)
+                        or len(set(values)) != len(values)
+                    ):
+                        diagnostics.append(
+                            Diagnostic.error(
+                                "invalid-value",
+                                f"{param_path}.values",
+                                "enum params require a non-empty list of unique non-empty strings",
+                            )
+                        )
+                        continue
+                elif values is not None:
+                    diagnostics.append(
+                        Diagnostic.error(
+                            "invalid-value",
+                            f"{param_path}.values",
+                            "values is only valid for enum params",
+                        )
+                    )
+                if "default" in spec:
+                    normalized_spec = {**spec, "type": param_type}
+                    if not _component_value_matches(normalized_spec, spec["default"]):
+                        diagnostics.append(
+                            Diagnostic.error(
+                                "invalid-component-prop-default",
+                                f"{param_path}.default",
+                                f"default value does not match component param type '{param_type}'",
+                            )
+                        )
+        elif "params" in comp_def:
+            diagnostics.append(
+                Diagnostic.error(
+                    "invalid-type",
+                    f"{base}.params",
+                    "component params must be a list of names or a map of typed params",
+                )
+            )
+
+        raw_slots = comp_def.get("slots", {})
+        declared_slots: dict[str, Any] = {}
+        if not isinstance(raw_slots, dict):
+            diagnostics.append(
+                Diagnostic.error(
+                    "invalid-type",
+                    f"{base}.slots",
+                    "component slots must be an object",
+                )
+            )
+        else:
+            for slot_name in sorted(raw_slots):
+                slot_path = f"{base}.slots.{slot_name}"
+                slot_spec = raw_slots[slot_name]
+                if not _COMPONENT_NAME_RE.fullmatch(slot_name):
+                    diagnostics.append(
+                        Diagnostic.error(
+                            "invalid-value", slot_path, "slot name must be a valid identifier"
+                        )
+                    )
+                if not isinstance(slot_spec, dict):
+                    diagnostics.append(
+                        Diagnostic.error(
+                            "invalid-type",
+                            slot_path,
+                            'slot definition must be an object (for example {"required": true})',
+                        )
+                    )
+                    continue
+                extra = sorted(set(slot_spec) - {"required"})
+                if extra:
+                    diagnostics.append(
+                        Diagnostic.error(
+                            "unknown-field",
+                            slot_path,
+                            f"unknown slot field(s): {', '.join(extra)}",
+                        )
+                    )
+                if "required" in slot_spec and type(slot_spec["required"]) is not bool:
+                    diagnostics.append(
+                        Diagnostic.error(
+                            "invalid-type",
+                            f"{slot_path}.required",
+                            "slot required flag must be a boolean",
+                        )
+                    )
+                declared_slots[slot_name] = slot_spec
+        _validate_component_slot_placeholders(
+            comp_def.get("template"),
+            f"{base}.template",
+            declared_slots,
+            set(),
+            diagnostics,
+            is_root=True,
+        )
+
+
+def _replace_component_slots(node: Any, provided: dict[str, Any]) -> Any:
+    """Replace component_slot placeholder nodes with caller-provided children."""
+    if not isinstance(node, dict):
+        return node
+    children = node.get("children")
+    if not isinstance(children, list):
+        return node
+    replaced: list[Any] = []
+    for child in children:
+        if isinstance(child, dict) and "component_slot" in child:
+            slot_name = child.get("component_slot")
+            replacement = provided.get(slot_name) if isinstance(slot_name, str) else None
+            if replacement is None:
+                replacement = child.get("children", [])
+            if isinstance(replacement, list):
+                replaced.extend(copy.deepcopy(replacement))
+            continue
+        replaced.append(_replace_component_slots(child, provided))
+    node["children"] = replaced
+    return node
+
+
 def _expand_node_components(
     node: Any,
     components: dict[str, Any],
@@ -244,9 +590,7 @@ def _expand_node_components(
                 )
             )
             return node
-        declared_params = comp_def.get("params", [])
-        if not isinstance(declared_params, list):
-            declared_params = []
+        param_specs = _component_param_specs(comp_name, comp_def)
         raw_props = node.get("props", {})
         if not isinstance(raw_props, dict):
             diagnostics.append(
@@ -257,9 +601,10 @@ def _expand_node_components(
                 )
             )
             return node
-        declared_set = set(declared_params)
+        before_errors = len([d for d in diagnostics if d.severity.value == "error"])
+        resolved_props: dict[str, Any] = {}
         for key in sorted(raw_props):
-            if key not in declared_set:
+            if key not in param_specs:
                 diagnostics.append(
                     Diagnostic.error(
                         "unknown-component-prop",
@@ -267,8 +612,25 @@ def _expand_node_components(
                         f"component '{comp_name}' has no param '{key}'",
                     )
                 )
-        for key in declared_params:
-            if key not in raw_props:
+                continue
+            if not _component_value_matches(param_specs[key], raw_props[key]):
+                diagnostics.append(
+                    Diagnostic.error(
+                        "invalid-component-prop-value",
+                        f"{path}.props.{key}",
+                        f"prop '{key}' does not match component param type "
+                        f"'{param_specs[key].get('type', 'json')}'",
+                    )
+                )
+                continue
+            resolved_props[key] = copy.deepcopy(raw_props[key])
+        for key in sorted(param_specs):
+            if key in raw_props:
+                continue
+            spec = param_specs[key]
+            if spec.get("has_default"):
+                resolved_props[key] = copy.deepcopy(spec.get("default"))
+            else:
                 diagnostics.append(
                     Diagnostic.error(
                         "missing-component-prop",
@@ -276,14 +638,62 @@ def _expand_node_components(
                         f"component '{comp_name}' requires param '{key}'",
                     )
                 )
-        if any(d.code.endswith("component-prop") for d in diagnostics):
+
+        declared_slots = comp_def.get("slots", {})
+        if not isinstance(declared_slots, dict):
+            declared_slots = {}
+        raw_slots = node.get("slots", {})
+        if not isinstance(raw_slots, dict):
+            diagnostics.append(
+                Diagnostic.error(
+                    "invalid-type",
+                    f"{path}.slots",
+                    "component slots must be an object mapping slot names to node lists",
+                )
+            )
+            raw_slots = {}
+        for slot_name in sorted(raw_slots):
+            slot_val = raw_slots[slot_name]
+            if slot_name not in declared_slots:
+                diagnostics.append(
+                    Diagnostic.error(
+                        "unknown-component-slot",
+                        f"{path}.slots.{slot_name}",
+                        f"component '{comp_name}' has no slot '{slot_name}'",
+                    )
+                )
+            elif not isinstance(slot_val, list):
+                diagnostics.append(
+                    Diagnostic.error(
+                        "invalid-type",
+                        f"{path}.slots.{slot_name}",
+                        "slot content must be a list of widget nodes",
+                    )
+                )
+        for slot_name in sorted(declared_slots):
+            slot_spec = declared_slots[slot_name]
+            required = isinstance(slot_spec, dict) and slot_spec.get("required") is True
+            provided = raw_slots.get(slot_name)
+            if required and (not isinstance(provided, list) or not provided):
+                diagnostics.append(
+                    Diagnostic.error(
+                        "missing-component-slot",
+                        f"{path}.slots.{slot_name}",
+                        f"component '{comp_name}' requires slot '{slot_name}'",
+                    )
+                )
+        if len([d for d in diagnostics if d.severity.value == "error"]) > before_errors:
             return node
-        expanded = _substitute_params(copy.deepcopy(comp_def["template"]), raw_props)
+
+        expanded = _replace_component_slots(copy.deepcopy(comp_def["template"]), raw_slots)
         if not isinstance(expanded, dict):
             return node
-        # Merge explicit instance overrides onto expanded template.
+        expanded = _substitute_params(expanded, resolved_props)
+        if not isinstance(expanded, dict):
+            return node
+        # Merge explicit instance overrides onto the expanded template.
         for key, value in node.items():
-            if key in {"component", "props"}:
+            if key in {"component", "props", "slots"}:
                 continue
             if (
                 key == "styles"
@@ -474,6 +884,13 @@ def _normalize_tree_ids(data: dict[str, Any], diagnostics: list[Diagnostic]) -> 
         for idx, overlay in enumerate(overlays):
             if isinstance(overlay, dict):
                 _normalize_screen_ids(overlay, f"$.overlays[{idx}]", diagnostics)
+    templates = data.get("templates")
+    if isinstance(templates, dict):
+        for name, template in templates.items():
+            if isinstance(template, dict) and isinstance(template.get("root"), dict):
+                _normalize_screen_ids(
+                    {"root": template["root"]}, f"$.templates.{name}", diagnostics
+                )
 
 
 def _validation_diagnostics(exc: ValidationError) -> list[Diagnostic]:
@@ -519,6 +936,7 @@ def parse_data(data: Any, *, theme: str | None = None) -> ParseResult:
 
     components = data.get("components")
     if isinstance(components, dict):
+        _validate_component_definitions(components, diagnostics)
         screen = data.get("screen")
         if isinstance(screen, dict) and isinstance(screen.get("root"), dict):
             screen["root"] = _expand_node_components(
@@ -542,6 +960,16 @@ def parse_data(data: Any, *, theme: str | None = None) -> ParseResult:
                         overlay["root"],
                         components,
                         f"$.overlays[{idx}].root",
+                        diagnostics,
+                    )
+        templates = data.get("templates")
+        if isinstance(templates, dict):
+            for name, template in templates.items():
+                if isinstance(template, dict) and isinstance(template.get("root"), dict):
+                    template["root"] = _expand_node_components(
+                        template["root"],
+                        components,
+                        f"$.templates.{name}.root",
                         diagnostics,
                     )
 
@@ -634,6 +1062,15 @@ def parse_data(data: Any, *, theme: str | None = None) -> ParseResult:
                 theme_token_names=theme_token_names,
                 theme_bindings=theme_bindings,
             )
+        if isinstance(data.get("templates"), dict):
+            data["templates"] = _resolve_token_value(
+                data["templates"],
+                effective_tokens,
+                "$.templates",
+                diagnostics,
+                theme_token_names=theme_token_names,
+                theme_bindings=theme_bindings,
+            )
 
     if theme_bindings and isinstance(raw_themes, dict) and len(raw_themes) >= 2:
         data["theme_bindings"] = {k: theme_bindings[k] for k in sorted(theme_bindings)}
@@ -647,6 +1084,20 @@ def parse_data(data: Any, *, theme: str | None = None) -> ParseResult:
             data["fonts"] = {k: data["fonts"][k] for k in sorted(data["fonts"])}
         if isinstance(data.get("state"), dict):
             data["state"] = {k: data["state"][k] for k in sorted(data["state"])}
+        if isinstance(data.get("templates"), dict):
+            normalized_templates: dict[str, Any] = {}
+            for tname in sorted(data["templates"]):
+                tdef = data["templates"][tname]
+                if isinstance(tdef, dict):
+                    tdef = copy.deepcopy(tdef)
+                    if isinstance(tdef.get("params"), dict):
+                        tdef["params"] = {
+                            pname: tdef["params"][pname] for pname in sorted(tdef["params"])
+                        }
+                    normalized_templates[tname] = tdef
+                else:
+                    normalized_templates[tname] = tdef
+            data["templates"] = normalized_templates
         raw_trans = data.get("translations")
         if isinstance(raw_trans, dict) and all(
             isinstance(k, str) and isinstance(v, dict) for k, v in raw_trans.items()
@@ -675,6 +1126,11 @@ def parse_data(data: Any, *, theme: str | None = None) -> ParseResult:
             for overlay in overlays:
                 if isinstance(overlay, dict) and isinstance(overlay.get("root"), dict):
                     _canonicalize_mappings(overlay["root"])
+        templates = data.get("templates")
+        if isinstance(templates, dict):
+            for template in templates.values():
+                if isinstance(template, dict) and isinstance(template.get("root"), dict):
+                    _canonicalize_mappings(template["root"])
 
     if diagnostics:
         return ParseResult(document=None, diagnostics=tuple(diagnostics))

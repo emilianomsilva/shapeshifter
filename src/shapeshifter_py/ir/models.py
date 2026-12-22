@@ -8,6 +8,8 @@ styles; catalog-specific semantic validation happens in
 
 from __future__ import annotations
 
+from typing import Annotated, Literal
+
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
 
@@ -254,6 +256,25 @@ class UiFontDef(StrictModel):
     data_base64: str | None = None
 
 
+class UiTemplateParam(StrictModel):
+    """Typed runtime field accepted by a dynamic UI template."""
+
+    type: str = "string"
+
+
+class UiTemplateDef(StrictModel):
+    """Reusable runtime-instantiated widget template.
+
+    Unlike static ``components`` (expanded while parsing), templates are
+    emitted as C create/update/render functions so frontends can instantiate
+    arbitrary repeated items (file rows, tabs, breadcrumbs, sidebar entries)
+    from JSON-defined widget trees without hand-building LVGL objects.
+    """
+
+    params: dict[str, UiTemplateParam] = Field(default_factory=dict)
+    root: UiNode
+
+
 class UiOverlay(StrictModel):
     """Top-layer overlay/modal rendered on ``lv_layer_top()``."""
 
@@ -274,10 +295,74 @@ class UiScreenTransition(StrictModel):
     auto_delete: bool = True
 
 
-class UiComponentDef(StrictModel):
-    """Reusable pure-JSON component definition expanded during parsing."""
+class UiSetStateAction(StrictModel):
+    """Set a reactive state subject to a literal value when ``trigger`` fires."""
 
-    params: tuple[str, ...] = ()
+    type: Literal["set_state"] = "set_state"
+    trigger: str = "clicked"
+    state: str
+    value: JsonValue
+
+
+class UiAdjustStateAction(StrictModel):
+    """Add ``delta`` to a numeric state subject when ``trigger`` fires."""
+
+    type: Literal["adjust_state"] = "adjust_state"
+    trigger: str = "clicked"
+    state: str
+    delta: int | float
+
+
+class UiToggleStateAction(StrictModel):
+    """Toggle a bool (or 0/1 int) state subject when ``trigger`` fires."""
+
+    type: Literal["toggle_state"] = "toggle_state"
+    trigger: str = "clicked"
+    state: str
+
+
+UiStateAction = Annotated[
+    UiSetStateAction | UiAdjustStateAction | UiToggleStateAction,
+    Field(discriminator="type"),
+]
+
+
+class UiComponentParam(StrictModel):
+    """Typed component parameter with an optional default value.
+
+    ``type`` is one of ``json``, ``string``, ``int``, ``float``, ``bool``,
+    ``color`` or ``enum``. Enum options live in ``values``. Omitting
+    ``default`` makes the parameter required.
+    """
+
+    type: Literal["json", "string", "int", "float", "bool", "color", "enum"] = "json"
+    default: JsonValue | None = None
+    values: tuple[JsonValue, ...] = ()
+
+    @field_validator("values", mode="before")
+    @classmethod
+    def _accept_values_list(cls, value: object) -> object:
+        if isinstance(value, list):
+            return tuple(value)
+        return value
+
+
+class UiComponentSlotDef(StrictModel):
+    """Declared content slot accepted by a reusable component."""
+
+    required: bool = False
+
+
+class UiComponentDef(StrictModel):
+    """Reusable pure-JSON component definition expanded during parsing.
+
+    ``params`` is either the legacy list of required, untyped parameter names
+    or a mapping of parameter names to :class:`UiComponentParam` definitions.
+    Components may declare slots filled by the caller's ``slots`` object.
+    """
+
+    params: tuple[str, ...] | dict[str, UiComponentParam] = ()
+    slots: dict[str, UiComponentSlotDef] = Field(default_factory=dict)
     template: dict[str, JsonValue]
 
     @field_validator("params", mode="before")
@@ -349,11 +434,13 @@ class UiNode(StrictModel):
     classes: tuple[str, ...] = ()
     icon: str | None = None
     icon_color: str | None = None
+    icon_size: int | None = None
     input: UiInput | None = None
     navigate_to: str | None = None
     screen_transition: UiScreenTransition | None = None
     open_overlay: str | None = None
     close_overlay: bool = False
+    actions: tuple[UiStateAction, ...] = ()
     animations: tuple[UiAnimation, ...] = ()
     bind: UiBindings | None = None
     data: dict[str, JsonValue] | None = None
@@ -365,7 +452,14 @@ class UiNode(StrictModel):
     children: tuple[UiNode, ...] = ()
 
     @field_validator(
-        "classes", "flags", "states", "user_flags", "children", "animations", mode="before"
+        "classes",
+        "flags",
+        "states",
+        "user_flags",
+        "children",
+        "animations",
+        "actions",
+        mode="before",
     )
     @classmethod
     def _accept_json_lists(cls, value: object) -> object:
@@ -391,6 +485,7 @@ class UiDocument(StrictModel):
 
     version: str
     icon_set: str = "outline"
+    event_dispatch: str | None = None
     theme: str | None = None
     themes: dict[str, dict[str, JsonValue]] = Field(default_factory=dict)
     theme_bindings: dict[str, str] = Field(default_factory=dict)
@@ -400,6 +495,7 @@ class UiDocument(StrictModel):
         default_factory=dict
     )
     components: dict[str, UiComponentDef] = Field(default_factory=dict)
+    templates: dict[str, UiTemplateDef] = Field(default_factory=dict)
     screen: UiScreen
     screens: tuple[UiScreen, ...] = ()
     overlays: tuple[UiOverlay, ...] = ()

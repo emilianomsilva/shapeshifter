@@ -19,6 +19,8 @@ typedef struct {
 extern void on_primary_clicked(lv_event_t *e);
 extern void on_volume_changed(lv_event_t *e);
 
+lv_obj_t *ui_demo_lookup(ui_demo_t *handles, const char *id);
+
 void ui_create_screen_demo(lv_obj_t *parent);
 void ui_create_screen_demo_ex(lv_obj_t *parent, ui_demo_t *handles);
 

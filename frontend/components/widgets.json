@@ -1,0 +1,106 @@
+{
+  "components": {
+    "ToolbarIconBtn": {
+      "params": {
+        "label": {"type": "string"},
+        "src": {"type": "string"}
+      },
+      "template": {
+        "kind": "image",
+        "classes": ["r_image_icon_btn"],
+        "size": {"width": 26, "height": 26},
+        "flags": ["clickable"],
+        "properties": {"src": "$src", "inner_align": "center"},
+        "input": {"focusable": true, "accessible_label": "$label"}
+      }
+    },
+    "FeatureCard": {
+      "params": {
+        "title": {"type": "string"},
+        "body": {"type": "string"},
+        "src": {"type": "string"}
+      },
+      "template": {
+        "kind": "obj",
+        "classes": ["r_card"],
+        "size": {"width": 1, "height": "content"},
+        "layout": {
+          "type": "flex",
+          "flex": {"flow": "column", "cross_place": "start"}
+        },
+        "children": [
+          {
+            "kind": "obj",
+            "classes": ["r_card_header"],
+            "size": {"width": "content", "height": "content"},
+            "layout": {
+              "type": "flex",
+              "flex": {"flow": "row", "cross_place": "center"}
+            },
+            "children": [
+              {
+                "kind": "image",
+                "classes": ["r_img_accent"],
+                "size": {"width": 20, "height": 20},
+                "properties": {"src": "$src"}
+              },
+              {
+                "kind": "label",
+                "classes": ["r_card_title"],
+                "properties": {"text": "$title"}
+              }
+            ]
+          },
+          {
+            "kind": "label",
+            "classes": ["r_card_subtitle"],
+            "size": {"width": "100%", "height": "content"},
+            "properties": {"text": "$body", "long_mode": "wrap"}
+          }
+        ]
+      }
+    },
+    "PipelineStep": {
+      "params": {
+        "num": {"type": "string"},
+        "title": {"type": "string"},
+        "detail": {"type": "string"},
+        "src": {"type": "string"}
+      },
+      "template": {
+        "kind": "obj",
+        "classes": ["r_pipeline_step"],
+        "size": {"width": "100%", "height": "content"},
+        "layout": {
+          "type": "flex",
+          "flex": {"flow": "row", "cross_place": "center"}
+        },
+        "children": [
+          {
+            "kind": "label",
+            "classes": ["r_step_num"],
+            "properties": {"text": "$num"}
+          },
+          {
+            "kind": "image",
+            "classes": ["r_img_accent"],
+            "size": {"width": 20, "height": 20},
+            "properties": {"src": "$src"}
+          },
+          {
+            "kind": "label",
+            "classes": ["r_label"],
+            "size": {"width": "content", "height": "content"},
+            "properties": {"text": "$title"}
+          },
+          {
+            "kind": "label",
+            "classes": ["r_label_secondary"],
+            "layout": {"item": {"flex_grow": 1}},
+            "properties": {"text": "$detail"}
+          }
+        ]
+      }
+    }
+  }
+}

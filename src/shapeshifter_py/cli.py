@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
@@ -33,6 +34,7 @@ from shapeshifter_py.icons import (
 )
 from shapeshifter_py.imports import load_json_with_imports
 from shapeshifter_py.pipeline import compile_data, validate_data
+from shapeshifter_py.preview import PreviewError, run_live_preview
 from shapeshifter_py.resources import get_resource_path, read_resource_text, starter_document
 from shapeshifter_py.style_extras import EXTRA_STYLE_PROPS
 from shapeshifter_py.validation import ValidationProfile
@@ -44,6 +46,7 @@ _CLI_EPILOG = (
     "  shapeshifter validate my_ui/app.json --profile touch --format json\n"
     "  shapeshifter convert my_ui/app.json --to lvgl -o build/lvgl\n"
     "  shapeshifter convert my_ui/app.json --to html --theme light -o build/html\n"
+    "  shapeshifter preview my_ui/app.json --handlers my_ui/handlers.c\n"
     "  shapeshifter widgets --kind chart --json\n"
     "  shapeshifter icons --set rounded\n"
     "  shapeshifter guide\n"
@@ -327,6 +330,89 @@ def convert(
         )
     elif result.diagnostics:
         _emit_diagnostics(result.diagnostics)
+
+
+@app.command()
+def preview(
+    input_file: Annotated[
+        Path,
+        typer.Argument(
+            exists=True,
+            dir_okay=False,
+            readable=True,
+            help="UI JSON document to render and live-preview.",
+        ),
+    ],
+    output_dir: Annotated[
+        Path,
+        typer.Option("-o", "--output", help="Directory for generated preview files and binary."),
+    ] = Path("build/preview"),
+    theme: Annotated[
+        str | None,
+        typer.Option("--theme", help="Named theme override from the document's themes."),
+    ] = None,
+    size: Annotated[
+        str | None,
+        typer.Option("--size", help="Explicit preview WxH, e.g. 1280x720."),
+    ] = None,
+    handlers: Annotated[
+        list[Path] | None,
+        typer.Option(
+            "--handlers",
+            help="Custom C handler source compiled into the preview (repeatable).",
+        ),
+    ] = None,
+    watch: Annotated[
+        bool,
+        typer.Option("--watch/--no-watch", help="Rebuild and relaunch when project files change."),
+    ] = True,
+    maximize: Annotated[
+        bool,
+        typer.Option("--maximize/--no-maximize", help="Maximize the preview window on launch."),
+    ] = True,
+    build_only: Annotated[
+        bool,
+        typer.Option("--build-only", help="Compile the preview without launching or watching."),
+    ] = False,
+) -> None:
+    """Compile and live-preview a UI document as native LVGL/SDL2 C.
+
+    Watches the document's directory (imports, assets, fonts, and handler C
+    sources), rebuilds incrementally, and relaunches the preview window on
+    successful builds. Failed builds keep the last successful window alive and
+    print diagnostics to stderr.
+
+    Examples:
+      shapeshifter preview frontend/app.json --handlers frontend/handlers.c
+      shapeshifter preview app.json --theme catppuccin_mocha --size 1280x800
+      shapeshifter preview app.json --build-only -o build/preview
+    """
+    explicit_size: tuple[int, int] | None = None
+    if size is not None:
+        match = re.fullmatch(r"(\d+)x(\d+)", size.strip())
+        if not match:
+            typer.echo(
+                "error[invalid-size]: --size must be formatted as WxH, e.g. 1280x720", err=True
+            )
+            raise typer.Exit(code=2)
+        explicit_size = (int(match.group(1)), int(match.group(2)))
+    handler_paths = tuple(p.resolve() for p in (handlers or ()))
+    try:
+        run_live_preview(
+            input_file.resolve(),
+            output_dir.resolve(),
+            theme=theme,
+            size=explicit_size,
+            maximize=maximize,
+            handlers=handler_paths,
+            watch=watch and not build_only,
+            launch=not build_only,
+            echo=typer.echo,
+        )
+    except PreviewError as exc:
+        for line in exc.lines:
+            typer.echo(line, err=True)
+        raise typer.Exit(code=1) from exc
 
 
 @app.command()

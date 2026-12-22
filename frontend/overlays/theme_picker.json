@@ -1,0 +1,783 @@
+{
+  "overlays": [
+    {
+      "id": "theme_picker",
+      "title": "Choose Theme",
+      "modal": true,
+      "scrim_color": "#000000",
+      "scrim_opa": 120,
+      "root": {
+        "id": "theme_picker_card",
+        "kind": "obj",
+        "classes": [
+          "r_overlay_card"
+        ],
+        "size": {
+          "width": 380,
+          "height": "content"
+        },
+        "layout": {
+          "type": "flex",
+          "flex": {
+            "flow": "column",
+            "cross_place": "start"
+          },
+          "align": "center"
+        },
+        "children": [
+          {
+            "id": "ov_header",
+            "kind": "obj",
+            "size": {
+              "width": "100%",
+              "height": "content"
+            },
+            "layout": {
+              "type": "flex",
+              "flex": {
+                "flow": "row",
+                "main_place": "space_between",
+                "cross_place": "center"
+              }
+            },
+            "children": [
+              {
+                "id": "ov_header_left",
+                "kind": "obj",
+                "size": {
+                  "width": "content",
+                  "height": "content"
+                },
+                "layout": {
+                  "type": "flex",
+                  "flex": {
+                    "flow": "row",
+                    "main_place": "start",
+                    "cross_place": "center"
+                  }
+                },
+                "children": [
+                  {
+                    "id": "ov_icon",
+                    "kind": "image",
+                    "classes": [
+                      "r_img_accent"
+                    ],
+                    "size": {
+                      "width": 20,
+                      "height": 20
+                    },
+                    "properties": {
+                      "src": "&qt_palette_20"
+                    }
+                  },
+                  {
+                    "kind": "label",
+                    "classes": [
+                      "r_overlay_title"
+                    ],
+                    "properties": {
+                      "text": "Choose theme"
+                    }
+                  }
+                ],
+                "styles": {
+                  "main": {
+                    "default": {
+                      "pad_column": 8
+                    }
+                  }
+                }
+              },
+              {
+                "id": "ov_close",
+                "kind": "image",
+                "classes": [
+                  "r_image_icon_btn"
+                ],
+                "size": {
+                  "width": 26,
+                  "height": 26
+                },
+                "close_overlay": true,
+                "input": {
+                  "focusable": true,
+                  "accessible_label": "Close theme picker"
+                },
+                "properties": {
+                  "src": "&qt_x_16",
+                  "inner_align": "center"
+                },
+                "flags": [
+                  "clickable"
+                ]
+              }
+            ],
+            "styles": {
+              "main": {
+                "default": {
+                  "pad_column": 8
+                }
+              }
+            }
+          },
+          {
+            "kind": "label",
+            "classes": [
+              "r_overlay_subtitle"
+            ],
+            "size": {
+              "width": "100%",
+              "height": "content"
+            },
+            "properties": {
+              "text": "Colors, borders, text, icons, and swatches switch together.",
+              "long_mode": "wrap"
+            }
+          },
+          {
+            "id": "ov_theme_catppuccin_mocha",
+            "kind": "button",
+            "classes": [
+              "r_theme_row"
+            ],
+            "size": {
+              "width": "100%",
+              "height": 34
+            },
+            "events": {
+              "clicked": "select_catppuccin_mocha"
+            },
+            "bind": {
+              "style_class": [
+                {
+                  "subject": "active_theme",
+                  "style_class": "r_theme_row_active",
+                  "ref_value": 1
+                }
+              ]
+            },
+            "input": {
+              "focusable": true,
+              "accessible_label": "Use Catppuccin Mocha theme"
+            },
+            "close_overlay": true,
+            "children": [
+              {
+                "kind": "image",
+                "classes": [
+                  "r_img_primary"
+                ],
+                "size": {
+                  "width": 16,
+                  "height": 16
+                },
+                "properties": {
+                  "src": "&qt_palette_16"
+                }
+              },
+              {
+                "kind": "label",
+                "classes": [
+                  "r_label"
+                ],
+                "size": {
+                  "width": 150,
+                  "height": "content"
+                },
+                "properties": {
+                  "text": "Catppuccin Mocha"
+                }
+              },
+              {
+                "kind": "label",
+                "classes": [
+                  "r_label_secondary"
+                ],
+                "layout": {
+                  "item": {
+                    "flex_grow": 1
+                  }
+                },
+                "properties": {
+                  "text": "Pastel dark"
+                }
+              },
+              {
+                "kind": "label",
+                "classes": [
+                  "r_badge"
+                ],
+                "properties": {
+                  "text": "Dark"
+                }
+              }
+            ]
+          },
+          {
+            "id": "ov_theme_catppuccin_latte",
+            "kind": "button",
+            "classes": [
+              "r_theme_row"
+            ],
+            "size": {
+              "width": "100%",
+              "height": 34
+            },
+            "events": {
+              "clicked": "select_catppuccin_latte"
+            },
+            "bind": {
+              "style_class": [
+                {
+                  "subject": "active_theme",
+                  "style_class": "r_theme_row_active",
+                  "ref_value": 0
+                }
+              ]
+            },
+            "input": {
+              "focusable": true,
+              "accessible_label": "Use Catppuccin Latte theme"
+            },
+            "close_overlay": true,
+            "children": [
+              {
+                "kind": "image",
+                "classes": [
+                  "r_img_primary"
+                ],
+                "size": {
+                  "width": 16,
+                  "height": 16
+                },
+                "properties": {
+                  "src": "&qt_palette_16"
+                }
+              },
+              {
+                "kind": "label",
+                "classes": [
+                  "r_label"
+                ],
+                "size": {
+                  "width": 150,
+                  "height": "content"
+                },
+                "properties": {
+                  "text": "Catppuccin Latte"
+                }
+              },
+              {
+                "kind": "label",
+                "classes": [
+                  "r_label_secondary"
+                ],
+                "layout": {
+                  "item": {
+                    "flex_grow": 1
+                  }
+                },
+                "properties": {
+                  "text": "Pastel light"
+                }
+              },
+              {
+                "kind": "label",
+                "classes": [
+                  "r_badge"
+                ],
+                "properties": {
+                  "text": "Light"
+                }
+              }
+            ]
+          },
+          {
+            "id": "ov_theme_nord",
+            "kind": "button",
+            "classes": [
+              "r_theme_row"
+            ],
+            "size": {
+              "width": "100%",
+              "height": 34
+            },
+            "events": {
+              "clicked": "select_nord"
+            },
+            "bind": {
+              "style_class": [
+                {
+                  "subject": "active_theme",
+                  "style_class": "r_theme_row_active",
+                  "ref_value": 4
+                }
+              ]
+            },
+            "input": {
+              "focusable": true,
+              "accessible_label": "Use Nord theme"
+            },
+            "close_overlay": true,
+            "children": [
+              {
+                "kind": "image",
+                "classes": [
+                  "r_img_primary"
+                ],
+                "size": {
+                  "width": 16,
+                  "height": 16
+                },
+                "properties": {
+                  "src": "&qt_palette_16"
+                }
+              },
+              {
+                "kind": "label",
+                "classes": [
+                  "r_label"
+                ],
+                "size": {
+                  "width": 150,
+                  "height": "content"
+                },
+                "properties": {
+                  "text": "Nord"
+                }
+              },
+              {
+                "kind": "label",
+                "classes": [
+                  "r_label_secondary"
+                ],
+                "layout": {
+                  "item": {
+                    "flex_grow": 1
+                  }
+                },
+                "properties": {
+                  "text": "Arctic dark"
+                }
+              },
+              {
+                "kind": "label",
+                "classes": [
+                  "r_badge"
+                ],
+                "properties": {
+                  "text": "Dark"
+                }
+              }
+            ]
+          },
+          {
+            "id": "ov_theme_dracula",
+            "kind": "button",
+            "classes": [
+              "r_theme_row"
+            ],
+            "size": {
+              "width": "100%",
+              "height": 34
+            },
+            "events": {
+              "clicked": "select_dracula"
+            },
+            "bind": {
+              "style_class": [
+                {
+                  "subject": "active_theme",
+                  "style_class": "r_theme_row_active",
+                  "ref_value": 2
+                }
+              ]
+            },
+            "input": {
+              "focusable": true,
+              "accessible_label": "Use Dracula theme"
+            },
+            "close_overlay": true,
+            "children": [
+              {
+                "kind": "image",
+                "classes": [
+                  "r_img_primary"
+                ],
+                "size": {
+                  "width": 16,
+                  "height": 16
+                },
+                "properties": {
+                  "src": "&qt_palette_16"
+                }
+              },
+              {
+                "kind": "label",
+                "classes": [
+                  "r_label"
+                ],
+                "size": {
+                  "width": 150,
+                  "height": "content"
+                },
+                "properties": {
+                  "text": "Dracula"
+                }
+              },
+              {
+                "kind": "label",
+                "classes": [
+                  "r_label_secondary"
+                ],
+                "layout": {
+                  "item": {
+                    "flex_grow": 1
+                  }
+                },
+                "properties": {
+                  "text": "Vivid dark"
+                }
+              },
+              {
+                "kind": "label",
+                "classes": [
+                  "r_badge"
+                ],
+                "properties": {
+                  "text": "Dark"
+                }
+              }
+            ]
+          },
+          {
+            "id": "ov_theme_tokyo_night",
+            "kind": "button",
+            "classes": [
+              "r_theme_row"
+            ],
+            "size": {
+              "width": "100%",
+              "height": 34
+            },
+            "events": {
+              "clicked": "select_tokyo_night"
+            },
+            "bind": {
+              "style_class": [
+                {
+                  "subject": "active_theme",
+                  "style_class": "r_theme_row_active",
+                  "ref_value": 7
+                }
+              ]
+            },
+            "input": {
+              "focusable": true,
+              "accessible_label": "Use Tokyo Night theme"
+            },
+            "close_overlay": true,
+            "children": [
+              {
+                "kind": "image",
+                "classes": [
+                  "r_img_primary"
+                ],
+                "size": {
+                  "width": 16,
+                  "height": 16
+                },
+                "properties": {
+                  "src": "&qt_palette_16"
+                }
+              },
+              {
+                "kind": "label",
+                "classes": [
+                  "r_label"
+                ],
+                "size": {
+                  "width": 150,
+                  "height": "content"
+                },
+                "properties": {
+                  "text": "Tokyo Night"
+                }
+              },
+              {
+                "kind": "label",
+                "classes": [
+                  "r_label_secondary"
+                ],
+                "layout": {
+                  "item": {
+                    "flex_grow": 1
+                  }
+                },
+                "properties": {
+                  "text": "Neon dark"
+                }
+              },
+              {
+                "kind": "label",
+                "classes": [
+                  "r_badge"
+                ],
+                "properties": {
+                  "text": "Dark"
+                }
+              }
+            ]
+          },
+          {
+            "id": "ov_theme_gruvbox",
+            "kind": "button",
+            "classes": [
+              "r_theme_row"
+            ],
+            "size": {
+              "width": "100%",
+              "height": 34
+            },
+            "events": {
+              "clicked": "select_gruvbox"
+            },
+            "bind": {
+              "style_class": [
+                {
+                  "subject": "active_theme",
+                  "style_class": "r_theme_row_active",
+                  "ref_value": 3
+                }
+              ]
+            },
+            "input": {
+              "focusable": true,
+              "accessible_label": "Use Gruvbox Dark theme"
+            },
+            "close_overlay": true,
+            "children": [
+              {
+                "kind": "image",
+                "classes": [
+                  "r_img_primary"
+                ],
+                "size": {
+                  "width": 16,
+                  "height": 16
+                },
+                "properties": {
+                  "src": "&qt_palette_16"
+                }
+              },
+              {
+                "kind": "label",
+                "classes": [
+                  "r_label"
+                ],
+                "size": {
+                  "width": 150,
+                  "height": "content"
+                },
+                "properties": {
+                  "text": "Gruvbox Dark"
+                }
+              },
+              {
+                "kind": "label",
+                "classes": [
+                  "r_label_secondary"
+                ],
+                "layout": {
+                  "item": {
+                    "flex_grow": 1
+                  }
+                },
+                "properties": {
+                  "text": "Warm dark"
+                }
+              },
+              {
+                "kind": "label",
+                "classes": [
+                  "r_badge"
+                ],
+                "properties": {
+                  "text": "Dark"
+                }
+              }
+            ]
+          },
+          {
+            "id": "ov_theme_solarized_light",
+            "kind": "button",
+            "classes": [
+              "r_theme_row"
+            ],
+            "size": {
+              "width": "100%",
+              "height": 34
+            },
+            "events": {
+              "clicked": "select_solarized_light"
+            },
+            "bind": {
+              "style_class": [
+                {
+                  "subject": "active_theme",
+                  "style_class": "r_theme_row_active",
+                  "ref_value": 6
+                }
+              ]
+            },
+            "input": {
+              "focusable": true,
+              "accessible_label": "Use Solarized Light theme"
+            },
+            "close_overlay": true,
+            "children": [
+              {
+                "kind": "image",
+                "classes": [
+                  "r_img_primary"
+                ],
+                "size": {
+                  "width": 16,
+                  "height": 16
+                },
+                "properties": {
+                  "src": "&qt_palette_16"
+                }
+              },
+              {
+                "kind": "label",
+                "classes": [
+                  "r_label"
+                ],
+                "size": {
+                  "width": 150,
+                  "height": "content"
+                },
+                "properties": {
+                  "text": "Solarized Light"
+                }
+              },
+              {
+                "kind": "label",
+                "classes": [
+                  "r_label_secondary"
+                ],
+                "layout": {
+                  "item": {
+                    "flex_grow": 1
+                  }
+                },
+                "properties": {
+                  "text": "Warm light"
+                }
+              },
+              {
+                "kind": "label",
+                "classes": [
+                  "r_badge"
+                ],
+                "properties": {
+                  "text": "Light"
+                }
+              }
+            ]
+          },
+          {
+            "id": "ov_theme_rose_pine",
+            "kind": "button",
+            "classes": [
+              "r_theme_row"
+            ],
+            "size": {
+              "width": "100%",
+              "height": 34
+            },
+            "events": {
+              "clicked": "select_rose_pine"
+            },
+            "bind": {
+              "style_class": [
+                {
+                  "subject": "active_theme",
+                  "style_class": "r_theme_row_active",
+                  "ref_value": 5
+                }
+              ]
+            },
+            "input": {
+              "focusable": true,
+              "accessible_label": "Use Rosé Pine theme"
+            },
+            "close_overlay": true,
+            "children": [
+              {
+                "kind": "image",
+                "classes": [
+                  "r_img_primary"
+                ],
+                "size": {
+                  "width": 16,
+                  "height": 16
+                },
+                "properties": {
+                  "src": "&qt_palette_16"
+                }
+              },
+              {
+                "kind": "label",
+                "classes": [
+                  "r_label"
+                ],
+                "size": {
+                  "width": 150,
+                  "height": "content"
+                },
+                "properties": {
+                  "text": "Rosé Pine"
+                }
+              },
+              {
+                "kind": "label",
+                "classes": [
+                  "r_label_secondary"
+                ],
+                "layout": {
+                  "item": {
+                    "flex_grow": 1
+                  }
+                },
+                "properties": {
+                  "text": "Muted dark"
+                }
+              },
+              {
+                "kind": "label",
+                "classes": [
+                  "r_badge"
+                ],
+                "properties": {
+                  "text": "Dark"
+                }
+              }
+            ]
+          },
+          {
+            "kind": "label",
+            "classes": [
+              "r_label_muted"
+            ],
+            "properties": {
+              "text": "Theme changes apply immediately to every screen."
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -67,10 +67,18 @@ The full initial compiler pipeline targeting LVGL v9.6.1 C is implemented:
   C emitter (`src/shapeshifter_py/emitters/lvgl/emitter.py`).
 - Pure in-memory pipeline (`src/shapeshifter_py/pipeline.py`) wired to the
   static registry (`src/shapeshifter_py/emitters/registry.py`) and the
-  `shapeshifter targets`, `shapeshifter validate`, and `shapeshifter convert`
-  CLI commands.
-- Golden tests (`tests/goldens/`) and `gcc -fsyntax-only` compile smoke test
-  against `vendor/lvgl/` headers in `tests/test_lvgl_emitter.py`.
+  `shapeshifter targets`, `shapeshifter validate`, `shapeshifter convert`, and
+  `shapeshifter preview` CLI commands.
+- Native LVGL/SDL2 live preview (`src/shapeshifter_py/preview.py`): incremental
+  C rebuild/relink, weak handler stubs overridden by `--handlers`, file watcher
+  (`watchfiles`), last-good window on failed builds, and graceful shutdown.
+- Self-hosted renderer UI in `frontend/` authored in Shapeshifter JSON and
+  compiled by the LVGL emitter; its styles, eight palettes, DejaVu fonts, exact
+  Qt/Lucide icon masks, and `handlers.c` theme dispatcher match the reference
+  Qt frontend.
+- Golden tests (`tests/goldens/`), `gcc -fsyntax-only` compile smoke tests
+  against `vendor/lvgl/` headers, preview controller tests, and frontend
+  validation/compile tests.
 
 ## Required checks before reporting done
 

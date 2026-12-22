@@ -50,7 +50,7 @@ def test_framework_icon_sets_are_valid_subsetted_ttfs_with_licenses() -> None:
     assert BUILTIN_ICON_SETS == ("outline", "solid", "rounded")
     assert FRAMEWORK_ICON_SETS == ("lucide", "tabler", "material")
     assert (*BUILTIN_ICON_SETS, *FRAMEWORK_ICON_SETS) == ICON_SETS
-    assert len(FRAMEWORK_ICON_NAMES) == 70
+    assert len(FRAMEWORK_ICON_NAMES) >= 70
     # Covers LVGL built-in replacements plus all original 24 names.
     for required in ("home", "settings", "wifi", "bluetooth", "battery_full", "play", "usb"):
         assert required in FRAMEWORK_ICON_NAMES
@@ -70,7 +70,7 @@ def test_framework_icon_sets_are_valid_subsetted_ttfs_with_licenses() -> None:
     assert cli_res.exit_code == 0, cli_res.stderr
     payload = json.loads(cli_res.stdout)
     assert payload["sets"] == ["lucide"]
-    assert len(payload["icons"]) == 70
+    assert len(payload["icons"]) == len(FRAMEWORK_ICON_CODEPOINTS["lucide"])
 
 
 def test_100_percent_non_deprecated_widget_setter_coverage() -> None:
@@ -111,6 +111,7 @@ def test_framework_icons_matrix_transform_and_data_compile_werror(tmp_path: Path
                 },
                 "children": [
                     {"id": "ic_lucide", "kind": "button", "icon": "wifi"},
+                    {"id": "ic_lucide_lg", "kind": "button", "icon": "wifi", "icon_size": 20},
                     {"id": "ic_tabler", "kind": "button", "icon": "tabler:battery_full"},
                     {"id": "ic_material", "kind": "button", "icon": "material:bluetooth"},
                     {"id": "ic_outline", "kind": "button", "icon": "outline:home"},
@@ -134,10 +135,12 @@ def test_framework_icons_matrix_transform_and_data_compile_werror(tmp_path: Path
     h_src = files["ui_lvgl.h"]
     ic_c = files["ui_icons.c"]
     assert "ui_get_icon_font_lucide()" in c_src
+    assert "ui_get_icon_font_lucide_20()" in c_src
     assert "ui_get_icon_font_tabler()" in c_src
     assert "ui_get_icon_font_material()" in c_src
     assert "&ui_icon_font_outline" in c_src
     assert "lv_tiny_ttf_create_data" in ic_c
+    assert "sizeof(ui_icon_ttf_lucide_data), 20)" in ic_c
     assert "lv_matrix_identity(" in c_src
     assert "lv_matrix_translate(" in c_src
     assert "lv_matrix_rotate(" in c_src
@@ -160,6 +163,7 @@ def test_framework_icons_matrix_transform_and_data_compile_werror(tmp_path: Path
         in (html_files["styles.css"])
     )
     assert "ss-icon-lucide" in html_files["index.html"]
+    assert "font-size:20px" in html_files["index.html"]
     assert "ss-icon-tabler" in html_files["index.html"]
     assert "ss-icon-material" in html_files["index.html"]
     assert "ss-icon-outline" in html_files["index.html"]

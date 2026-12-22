@@ -65,13 +65,15 @@ required.
 ### Viewport, layout, and button centering
 
 - Screen wrappers always render at `lv_pct(100) x lv_pct(100)` with zero
-  padding, border, radius, and scrollbars off. `tools/preview.py` dynamically
-  detects the top usable display resolution (`SDL_GetDisplayUsableBounds` with
-  `SDL_GetDesktopDisplayMode` fallback) and starts maximized & resizable.
+  padding, border, radius, and scrollbars off. `shapeshifter preview`
+  (`src/shapeshifter_py/preview.py`) dynamically detects the top usable display
+  resolution (`SDL_GetDisplayUsableBounds` with `SDL_GetDesktopDisplayMode`
+  fallback), starts maximized and resizable, and live-reloads on saves.
 - Structural `obj` containers auto-reset box defaults (`bg_opa: 0`,
   `border_width: 0`, `radius: 0`, `pad_all: 0`, scrollbar off unless
-  `layout.scroll` is set); semantic interactive widgets keep LVGL theme
-  defaults.
+  `layout.scroll` is set); explicit class styling of granular padding/border/
+  radius/bg properties is preserved instead of being erased by the default
+  reset. Semantic interactive widgets keep LVGL theme defaults.
 - `button` widgets with children or icons default to horizontal flex with
   vertical and horizontal centering (`LV_FLEX_ALIGN_CENTER`, plus
   `pad_column: 6` when both icon and children are present unless styled
@@ -154,13 +156,35 @@ required.
   to their direct LVGL v9.6.1 APIs with `LV_USE_OBJ_NAME`, `LV_USE_OBJ_ID`, and
   `LV_USE_EXT_DATA` compile-time guards.
 - Built-in icon sets (`outline`, `solid`, `rounded`) emit static 1-bpp
-  `lv_font_t` descriptors; framework icon font sets (`lucide`, `tabler`,
-  `material`, 70 glyphs each) embed subsetted TTFs via `lv_tiny_ttf_create_data`
+  `lv_font_t` descriptors at 14 px by default, with additional per-size getters
+  generated for `icon_size`; framework icon font sets (`lucide` 112 glyphs,
+  `tabler` and `material` 70 glyphs each) embed subsetted TTFs via
+  `lv_tiny_ttf_create_data`
   guarded by `LV_USE_TINY_TTF`.
-- Top-level `overlays` emit `ui_open_overlay_<id>()` / `ui_close_overlay_<id>()`
-  on `lv_layer_top()` with `LV_EVENT_DELETE` pointer safety.
+- Overlay grid/data descriptors are emitted before the open functions that
+  reference them (allowing grid layouts inside JSON overlays).
+- Top-level `overlays` emit `ui_overlay_<id>_t`, `ui_open_overlay_<id>_ex(handles)`,
+  `ui_open_overlay_<id>()`, `ui_close_overlay_<id>()`, and
+  `ui_overlay_<id>_lookup(handles, id)` on `lv_layer_top()` with
+  `LV_EVENT_DELETE` pointer safety.
+- Runtime `templates` emit typed param/handle structs and
+  `ui_template_<name>_create` / `_update` / `_render` / `_clear` / `_lookup`
+  functions from JSON node trees. Placeholder properties are re-applied by the
+  generated update function, runtime icons use a generated name→glyph lookup,
+  and conditional `${param:flag_or_state}` entries toggle flags/states.
+- Top-level `event_dispatch` emits handler definitions that forward to the
+  named C dispatcher (`void fn(char *handler, lv_event_t *e)`) instead of
+  requiring one hand-written C function per handler.
+- Nodes with declarative `actions` emit static event callbacks that write state
+  subjects (`lv_subject_set_int` / `set_float` / `set_string` / `set_color` or
+  read-modify-write toggle/adjust). Actions are grouped per trigger and
+  registered alongside explicit event handlers; a `clicked` action also supplies
+  the node's keyboard-shortcut target when no handler/navigation action does.
+- Screens emit `ui_<screen>_lookup(handles, id)`; reactive `state` emits
+  `ui_get_subject_by_name(const char *name)`.
 - Top-level `translations` emit `ui_init_translations()`, `ui_set_language()`,
-  and `lv_label_set_translation_tag()` guarded by `LV_USE_TRANSLATION`.
+  and `lv_label_set_translation_tag()` guarded by `LV_USE_TRANSLATION`; the
+  static table is emitted tag-major to match LVGL's lookup indexing.
 - Nodes with parseable `input.shortcut` and a wired action emit `ui_mod_t` and
   `bool ui_handle_shortcut(uint32_t key, uint8_t mods)`.
 - Event mappings reference external C handler symbols by name; arbitrary C code

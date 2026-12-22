@@ -53,8 +53,13 @@ Because the format is greenfield, the initial full schema starts at version
   via node `bind` (`text`, `value`, `checked`, `hidden_if`, `disabled_if`).
 - `style_classes` (optional): reusable named style maps attached via node
   `classes`.
-- `components` (optional): reusable pure-JSON component templates with
-  `params` and `$param` substitution.
+- `components` (optional): reusable pure-JSON component templates with typed
+  `params`, defaults, declared `slots`, and `$param` substitution (expanded
+  statically while parsing; see below).
+- `templates` (optional): runtime-instantiated dynamic widget templates emitted
+  as C creation/update/render APIs (see below).
+- `event_dispatch` (optional): external C dispatcher symbol used to generate
+  per-handler shim functions automatically.
 - `screen` (required inline or via import) and `screens` (optional list of
   additional screens for multi-page UIs).
 - `overlays` (optional): top-layer modals/dialogs rendered on `lv_layer_top()`
@@ -128,7 +133,9 @@ Every widget node has a common envelope, including explicit coordinates:
 - `layout`: flex/grid/general layout, item placement, and scroll attributes.
 - `classes`: list of `style_classes` names attached before inline styles.
 - `icon` and `icon_color`: built-in icon glyph (`"name"` or `"set:name"`) and
-  optional `#RRGGBB` tint.
+  optional `#RRGGBB` tint. `icon_size` optionally selects the rendered pixel
+  size for framework icon fonts (default `14`, which also sets the default
+  framework font size).
 - `input`: unified keyboard/mouse/touch/accessibility metadata (`focusable`,
   `tab_index`, `shortcut`, `accessible_label`, `role`).
 - `navigate_to`: target screen ID for multi-page navigation.
@@ -190,3 +197,158 @@ validation additionally checks:
 
 Diagnostics are structured as `severity[code] path: message`; any error stops
 emission.
+
+
+## Components: typed APIs, defaults, and slots
+
+Components remain pure JSON expanded while parsing. The legacy form
+`"params": ["label", "handler"]` still declares required untyped parameters.
+The typed form declares a map of parameters with defaults and validation:
+
+```json
+{
+  "components": {
+    "Panel": {
+      "params": {
+        "title": {"type": "string", "default": "Untitled"},
+        "tone": {"type": "enum", "values": ["neutral", "accent"], "default": "neutral"},
+        "compact": {"type": "bool", "default": false}
+      },
+      "slots": {"body": {"required": true}, "footer": {}},
+      "template": {
+        "kind": "obj",
+        "children": [
+          {"kind": "label", "properties": {"text": "$title"}},
+          {"kind": "obj", "children": [{"component_slot": "body"}]},
+          {"component_slot": "footer", "children": [
+            {"kind": "label", "properties": {"text": "default footer"}}
+          ]}
+        ]
+      }
+    }
+  }
+}
+```
+
+- Param types: `json` (default), `string`, `int`, `float`, `bool`, `color`,
+  and `enum` (`values` is a non-empty list of unique strings).
+- Omitting `default` makes a parameter required. `$param` substitution applies
+  to whole string values; values containing `$token` or `${...}` are validated
+  after expansion.
+- Slots are declared in `slots` with optional `required: true`. A component
+  template places a slot with a node containing `"component_slot": "<name>"`.
+  Its optional `children` array supplies default content. Slot nodes cannot be
+  the component root and each slot may be placed only once.
+- Instances pass `props` and `slots` maps:
+
+```json
+{
+  "component": "Panel",
+  "props": {"title": "Files", "tone": "accent"},
+  "slots": {"body": [{"kind": "label", "properties": {"text": "first body"}}]}
+}
+```
+
+- Unknown/missing props, incompatible literal types, unknown slots, missing
+  required slots, and duplicate or root slot placeholders are parse errors.
+
+## Declarative state actions
+
+Nodes may attach `actions` to mutate reactive state directly on any LVGL event.
+This is the Shapeshifter equivalent of LVML's `<set_subject_event>` and avoids
+hand-written callbacks for common UI interactions:
+
+```json
+{
+  "kind": "button",
+  "actions": [
+    {"trigger": "clicked", "type": "set_state", "state": "active_page", "value": 2},
+    {"trigger": "clicked", "type": "adjust_state", "state": "count", "delta": 1},
+    {"trigger": "clicked", "type": "toggle_state", "state": "sidebar_open"}
+  ]
+}
+```
+
+- `trigger` defaults to `"clicked"` and accepts any LVML/LVGL event name from
+  the catalog (for example `value_changed`, `pressed`, `long_pressed`).
+- `set_state`: writes a literal matching the subject type (`int`, `float`,
+  `bool`, `string`, `color`; pointer subjects are rejected). LVGL clamps numeric
+  writes to the subject's `min`/`max`; string values must fit `buffer_size`.
+- `adjust_state`: adds `delta` to an `int` or `float` subject. Int deltas must be
+  in signed 32-bit magnitude; float deltas must be finite numbers.
+- `toggle_state`: toggles a `bool` or `int` subject between 0 and 1.
+- Multiple actions on the same trigger run in array order. Missing subjects,
+  unknown event names, and type mismatches are validation errors. Actions work in
+  screens, overlays, and runtime templates (they write global subjects; template
+  placeholder values are not supported in actions).
+
+## Runtime templates (dynamic UI)
+
+Static `components` are expanded at parse time. To build data-driven views
+(file rows, tabs, breadcrumbs, sidebar nodes, search results, menu rows) while
+keeping every widget definition in JSON, use top-level `templates`:
+
+```json
+{
+  "version": "1.0.0",
+  "templates": {
+    "file_row": {
+      "params": {
+        "name": {"type": "string"},
+        "icon": {"type": "string"},
+        "selected": {"type": "bool"}
+      },
+      "root": {
+        "id": "row",
+        "kind": "button",
+        "states": ["${selected:checked}"],
+        "icon": "${icon}",
+        "events": {"clicked": "on_file_row_click"},
+        "children": [
+          {"id": "row_label", "kind": "label", "properties": {"text": "${name}"}}
+        ]
+      }
+    }
+  },
+  "screen": {"id": "main", "root": {"id": "root", "kind": "obj"}}
+}
+```
+
+- Param types: `string`, `int`, `float`, `bool`, `color`.
+- Placeholder syntax:
+  - `"${param}"` is allowed as the exact value of a single-value widget
+    property (for example label `text`, textarea `text`) and in `icon` to pick
+    a runtime icon name from the document's `icon_set`.
+  - `"${param:flag_or_state}"` is allowed in `flags` and `states` arrays, for
+    example `"${selected:checked}"` or `"${hidden:hidden}"`; the generated
+    create/update functions toggle the LVGL flag/state from the boolean field.
+- The LVGL emitter generates for each template:
+  - `ui_template_<name>_params_t` (C fields matching param types);
+  - `ui_template_<name>_t` (root/child widget handles, including runtime icon
+    label handles);
+  - `ui_template_<name>_create(parent, params, out)`;
+  - `ui_template_<name>_update(item, params)`;
+  - `ui_template_<name>_render(parent, items, count, out_items)` (clears parent
+    and creates each item);
+  - `ui_template_<name>_clear(parent)`;
+  - `ui_template_<name>_lookup(item, "id")`.
+- Imported JSON files can define templates; imports merge them like
+  `components`/`style_classes`.
+- Template restrictions (structured diagnostic): no screen navigation,
+  overlays, trigger animations, or keyboard shortcuts inside templates. Styles
+  do not accept placeholders; use conditional `states`/`flags` with styled
+  selector states instead.
+
+## Event dispatchers and runtime handles
+
+- `event_dispatch`: when set to a C identifier, the LVGL emitter still declares
+  the handlers referenced by JSON, but also emits their definitions in
+  `ui_lvgl.c` forwarding `(handler_name, lv_event_t *)` to the named dispatcher.
+  This lets Go/C frontends provide one dispatcher instead of hand-writing one C
+  callback per JSON handler.
+- Screens emit `ui_<screen>_t` with a `ui_create_screen_<screen>_ex(parent,
+  handles)` entry point and `ui_<screen>_lookup(handles, id)`.
+- Overlays emit `ui_overlay_<id>_t`, `ui_open_overlay_<id>_ex(handles)`,
+  `ui_overlay_<id>_lookup(handles, id)`, and the usual open/close wrappers.
+- Reactive state emits `ui_get_subject_by_name(const char *name)` in addition to
+  typed `ui_get_subject_<name>()` accessors.

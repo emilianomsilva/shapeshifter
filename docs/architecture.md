@@ -29,6 +29,22 @@ target emitter  [lvgl -> C, html -> HTML5/CSS3]
 Parsers never know about LVGL. Emitters never parse JSON. The CLI is the only
 layer that touches the filesystem.
 
+## Native preview edge
+
+The compiler layers stay pure. `src/shapeshifter_py/preview.py` is the CLI/tool
+edge for native live preview: it resolves imports, packs assets/fonts, calls
+the compiler pipeline, generates the SDL2 bootstrap plus weak handler stubs,
+compiles/links with `gcc` against `vendor/lvgl` and SDL2, and watches the
+project directory with `watchfiles`. Successful rebuilds relaunch the window;
+failed builds keep the last good process alive and print diagnostics.
+`shapeshifter preview` is the first-class CLI command; `tools/preview.py` is a
+compatibility wrapper.
+
+`frontend/` is the self-hosted renderer UI authored entirely in Shapeshifter
+JSON (plus `handlers.c` for its dispatch boundary). It is compiled through the
+LVGL emitter like any other document and is the repository's visual regression
+target for the reference Qt frontend's themes, spacing, and icons.
+
 ## Layers and modules
 
 | Area | Location | Responsibility |
@@ -40,6 +56,8 @@ layer that touches the filesystem.
 | Emitters | `src/shapeshifter_py/emitters/` | Output target metadata, static registry, capability declarations, and code renderers |
 | Pipeline | `src/shapeshifter_py/pipeline.py` | Parse -> validate -> capability check -> emit orchestration |
 | CLI | `src/shapeshifter_py/cli.py` | Argument parsing, file I/O, diagnostic display, exit codes |
+| Native preview | `src/shapeshifter_py/preview.py` | Build/link/relaunch SDL2 preview process, watcher, handler override stubs |
+| Renderer UI | `frontend/` | Self-hosted Shapeshifter JSON UI, themes, Qt/Lucide icon masks, fonts, and C dispatch |
 
 ## Design invariants
 

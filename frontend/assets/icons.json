@@ -1,0 +1,80 @@
+{
+  "assets": {
+    "qt_command_16": {
+      "path": "assets/icons/qt_command_16.png",
+      "format": "argb8888"
+    },
+    "qt_command_20": {
+      "path": "assets/icons/qt_command_20.png",
+      "format": "argb8888"
+    },
+    "qt_monitor_16": {
+      "path": "assets/icons/qt_monitor_16.png",
+      "format": "argb8888"
+    },
+    "qt_layers_16": {
+      "path": "assets/icons/qt_layers_16.png",
+      "format": "argb8888"
+    },
+    "qt_palette_16": {
+      "path": "assets/icons/qt_palette_16.png",
+      "format": "argb8888"
+    },
+    "qt_palette_20": {
+      "path": "assets/icons/qt_palette_20.png",
+      "format": "argb8888"
+    },
+    "qt_home_16": {
+      "path": "assets/icons/qt_home_16.png",
+      "format": "argb8888"
+    },
+    "qt_folderOpen_16": {
+      "path": "assets/icons/qt_folderOpen_16.png",
+      "format": "argb8888"
+    },
+    "qt_search_16": {
+      "path": "assets/icons/qt_search_16.png",
+      "format": "argb8888"
+    },
+    "qt_plus_16": {
+      "path": "assets/icons/qt_plus_16.png",
+      "format": "argb8888"
+    },
+    "qt_pencil_16": {
+      "path": "assets/icons/qt_pencil_16.png",
+      "format": "argb8888"
+    },
+    "qt_trash_16": {
+      "path": "assets/icons/qt_trash_16.png",
+      "format": "argb8888"
+    },
+    "qt_sliders_16": {
+      "path": "assets/icons/qt_sliders_16.png",
+      "format": "argb8888"
+    },
+    "qt_sliders_20": {
+      "path": "assets/icons/qt_sliders_20.png",
+      "format": "argb8888"
+    },
+    "qt_download_16": {
+      "path": "assets/icons/qt_download_16.png",
+      "format": "argb8888"
+    },
+    "qt_refresh_20": {
+      "path": "assets/icons/qt_refresh_20.png",
+      "format": "argb8888"
+    },
+    "qt_file_20": {
+      "path": "assets/icons/qt_file_20.png",
+      "format": "argb8888"
+    },
+    "qt_check_20": {
+      "path": "assets/icons/qt_check_20.png",
+      "format": "argb8888"
+    },
+    "qt_x_16": {
+      "path": "assets/icons/qt_x_16.png",
+      "format": "argb8888"
+    }
+  }
+}

@@ -1,0 +1,3214 @@
+{
+  "screen": {
+    "id": "renderer",
+    "title": "Shapeshifter Renderer",
+    "width": 1280,
+    "height": 800,
+    "background_color": "$bg_base",
+    "root": {
+      "id": "window",
+      "kind": "obj",
+      "size": {
+        "width": "100%",
+        "height": "100%"
+      },
+      "layout": {
+        "type": "flex",
+        "flex": {
+          "flow": "column",
+          "cross_place": "start"
+        }
+      },
+      "styles": {
+        "main": {
+          "default": {
+            "pad_all": 0,
+            "pad_row": 0
+          }
+        }
+      },
+      "children": [
+        {
+          "id": "app_bar",
+          "kind": "obj",
+          "classes": [
+            "app_bar"
+          ],
+          "size": {
+            "width": "100%",
+            "height": 34
+          },
+          "layout": {
+            "type": "flex",
+            "flex": {
+              "flow": "row",
+              "main_place": "space_between",
+              "cross_place": "center"
+            }
+          },
+          "children": [
+            {
+              "id": "app_left",
+              "kind": "obj",
+              "classes": [
+                "r_row_cluster"
+              ],
+              "size": {
+                "width": "content",
+                "height": "content"
+              },
+              "layout": {
+                "type": "flex",
+                "flex": {
+                  "flow": "row",
+                  "cross_place": "center"
+                }
+              },
+              "children": [
+                {
+                  "id": "app_mark",
+                  "kind": "image",
+                  "classes": [
+                    "r_image_icon_btn_accent"
+                  ],
+                  "size": {
+                    "width": 22,
+                    "height": 22
+                  },
+                  "input": {
+                    "focusable": true,
+                    "accessible_label": "Shapeshifter"
+                  },
+                  "properties": {
+                    "src": "&qt_command_16",
+                    "inner_align": "center"
+                  },
+                  "flags": [
+                    "clickable"
+                  ]
+                },
+                {
+                  "id": "app_title_lbl",
+                  "kind": "label",
+                  "classes": [
+                    "app_title"
+                  ],
+                  "properties": {
+                    "text": "Shapeshifter"
+                  }
+                },
+                {
+                  "id": "app_divider",
+                  "kind": "obj",
+                  "classes": [
+                    "chrome_divider"
+                  ],
+                  "size": {
+                    "width": 1,
+                    "height": 16
+                  }
+                },
+                {
+                  "id": "tab_0",
+                  "kind": "button",
+                  "classes": [
+                    "r_app_tab"
+                  ],
+                  "size": {
+                    "width": "content",
+                    "height": 24
+                  },
+                  "input": {
+                    "focusable": true,
+                    "accessible_label": "Open Renderer",
+                    "shortcut": "ctrl+1"
+                  },
+                  "children": [
+                    {
+                      "kind": "label",
+                      "properties": {
+                        "text": "Renderer"
+                      }
+                    }
+                  ],
+                  "actions": [
+                    {
+                      "trigger": "clicked",
+                      "type": "set_state",
+                      "state": "active_tab",
+                      "value": 0
+                    }
+                  ],
+                  "bind": {
+                    "style_class": [
+                      {
+                        "subject": "active_tab",
+                        "style_class": "r_app_tab_active",
+                        "ref_value": 0
+                      }
+                    ]
+                  }
+                },
+                {
+                  "id": "tab_1",
+                  "kind": "button",
+                  "classes": [
+                    "r_app_tab"
+                  ],
+                  "size": {
+                    "width": "content",
+                    "height": 24
+                  },
+                  "input": {
+                    "focusable": true,
+                    "accessible_label": "Open Components",
+                    "shortcut": "ctrl+2"
+                  },
+                  "children": [
+                    {
+                      "kind": "label",
+                      "properties": {
+                        "text": "Components"
+                      }
+                    }
+                  ],
+                  "actions": [
+                    {
+                      "trigger": "clicked",
+                      "type": "set_state",
+                      "state": "active_tab",
+                      "value": 1
+                    }
+                  ],
+                  "bind": {
+                    "style_class": [
+                      {
+                        "subject": "active_tab",
+                        "style_class": "r_app_tab_active",
+                        "ref_value": 1
+                      }
+                    ]
+                  }
+                },
+                {
+                  "id": "tab_2",
+                  "kind": "button",
+                  "classes": [
+                    "r_app_tab"
+                  ],
+                  "size": {
+                    "width": "content",
+                    "height": 24
+                  },
+                  "input": {
+                    "focusable": true,
+                    "accessible_label": "Open Themes",
+                    "shortcut": "ctrl+3"
+                  },
+                  "children": [
+                    {
+                      "kind": "label",
+                      "properties": {
+                        "text": "Themes"
+                      }
+                    }
+                  ],
+                  "actions": [
+                    {
+                      "trigger": "clicked",
+                      "type": "set_state",
+                      "state": "active_tab",
+                      "value": 2
+                    }
+                  ],
+                  "bind": {
+                    "style_class": [
+                      {
+                        "subject": "active_tab",
+                        "style_class": "r_app_tab_active",
+                        "ref_value": 2
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "app_right",
+              "kind": "obj",
+              "size": {
+                "width": "content",
+                "height": "content"
+              },
+              "layout": {
+                "type": "flex",
+                "flex": {
+                  "flow": "row",
+                  "main_place": "start",
+                  "cross_place": "center"
+                }
+              },
+              "children": [
+                {
+                  "id": "theme_btn",
+                  "kind": "button",
+                  "classes": [
+                    "r_flat_btn"
+                  ],
+                  "size": {
+                    "width": "content",
+                    "height": 26
+                  },
+                  "open_overlay": "theme_picker",
+                  "input": {
+                    "focusable": true,
+                    "accessible_label": "Choose theme"
+                  },
+                  "children": [
+                    {
+                      "kind": "image",
+                      "classes": [
+                        "r_img_accent"
+                      ],
+                      "size": {
+                        "width": 16,
+                        "height": 16
+                      },
+                      "properties": {
+                        "src": "&qt_palette_16"
+                      }
+                    },
+                    {
+                      "kind": "label",
+                      "properties": {
+                        "text": "Catppuccin Mocha"
+                      },
+                      "bind": {
+                        "text": "theme_name"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "classes": [
+                "r_row_cluster"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "body",
+          "kind": "obj",
+          "size": {
+            "width": "100%",
+            "height": 1
+          },
+          "layout": {
+            "type": "flex",
+            "flex": {
+              "flow": "row",
+              "cross_place": "start"
+            },
+            "item": {
+              "flex_grow": 1
+            }
+          },
+          "styles": {
+            "main": {
+              "default": {
+                "pad_all": 0,
+                "pad_column": 0
+              }
+            }
+          },
+          "children": [
+            {
+              "id": "sidebar",
+              "kind": "obj",
+              "size": {
+                "width": 220,
+                "height": "100%"
+              },
+              "layout": {
+                "type": "flex",
+                "flex": {
+                  "flow": "column",
+                  "cross_place": "start"
+                }
+              },
+              "children": [
+                {
+                  "id": "sidebar_ws_hdr",
+                  "kind": "label",
+                  "classes": [
+                    "r_sidebar_header"
+                  ],
+                  "properties": {
+                    "text": "WORKSPACE"
+                  }
+                },
+                {
+                  "id": "nav_0",
+                  "kind": "button",
+                  "classes": [
+                    "r_sidebar_item"
+                  ],
+                  "size": {
+                    "width": "100%",
+                    "height": 26
+                  },
+                  "input": {
+                    "focusable": true,
+                    "accessible_label": "Open Renderer page"
+                  },
+                  "children": [
+                    {
+                      "kind": "image",
+                      "classes": [
+                        "r_img_primary"
+                      ],
+                      "size": {
+                        "width": 16,
+                        "height": 16
+                      },
+                      "properties": {
+                        "src": "&qt_monitor_16"
+                      }
+                    },
+                    {
+                      "kind": "label",
+                      "properties": {
+                        "text": "Renderer"
+                      }
+                    }
+                  ],
+                  "actions": [
+                    {
+                      "trigger": "clicked",
+                      "type": "set_state",
+                      "state": "active_tab",
+                      "value": 0
+                    }
+                  ],
+                  "bind": {
+                    "style_class": [
+                      {
+                        "subject": "active_tab",
+                        "style_class": "r_sidebar_item_active",
+                        "ref_value": 0
+                      }
+                    ]
+                  },
+                  "layout": {
+                    "type": "flex",
+                    "flex": {
+                      "flow": "row",
+                      "main_place": "start",
+                      "cross_place": "center"
+                    }
+                  }
+                },
+                {
+                  "id": "nav_1",
+                  "kind": "button",
+                  "classes": [
+                    "r_sidebar_item"
+                  ],
+                  "size": {
+                    "width": "100%",
+                    "height": 26
+                  },
+                  "input": {
+                    "focusable": true,
+                    "accessible_label": "Open Components page"
+                  },
+                  "children": [
+                    {
+                      "kind": "image",
+                      "classes": [
+                        "r_img_primary"
+                      ],
+                      "size": {
+                        "width": 16,
+                        "height": 16
+                      },
+                      "properties": {
+                        "src": "&qt_layers_16"
+                      }
+                    },
+                    {
+                      "kind": "label",
+                      "properties": {
+                        "text": "Components"
+                      }
+                    }
+                  ],
+                  "actions": [
+                    {
+                      "trigger": "clicked",
+                      "type": "set_state",
+                      "state": "active_tab",
+                      "value": 1
+                    }
+                  ],
+                  "bind": {
+                    "style_class": [
+                      {
+                        "subject": "active_tab",
+                        "style_class": "r_sidebar_item_active",
+                        "ref_value": 1
+                      }
+                    ]
+                  },
+                  "layout": {
+                    "type": "flex",
+                    "flex": {
+                      "flow": "row",
+                      "main_place": "start",
+                      "cross_place": "center"
+                    }
+                  }
+                },
+                {
+                  "id": "nav_2",
+                  "kind": "button",
+                  "classes": [
+                    "r_sidebar_item"
+                  ],
+                  "size": {
+                    "width": "100%",
+                    "height": 26
+                  },
+                  "input": {
+                    "focusable": true,
+                    "accessible_label": "Open Themes page"
+                  },
+                  "children": [
+                    {
+                      "kind": "image",
+                      "classes": [
+                        "r_img_primary"
+                      ],
+                      "size": {
+                        "width": 16,
+                        "height": 16
+                      },
+                      "properties": {
+                        "src": "&qt_palette_16"
+                      }
+                    },
+                    {
+                      "kind": "label",
+                      "properties": {
+                        "text": "Themes"
+                      }
+                    }
+                  ],
+                  "actions": [
+                    {
+                      "trigger": "clicked",
+                      "type": "set_state",
+                      "state": "active_tab",
+                      "value": 2
+                    }
+                  ],
+                  "bind": {
+                    "style_class": [
+                      {
+                        "subject": "active_tab",
+                        "style_class": "r_sidebar_item_active",
+                        "ref_value": 2
+                      }
+                    ]
+                  },
+                  "layout": {
+                    "type": "flex",
+                    "flex": {
+                      "flow": "row",
+                      "main_place": "start",
+                      "cross_place": "center"
+                    }
+                  }
+                },
+                {
+                  "id": "sidebar_spacer",
+                  "kind": "obj",
+                  "classes": [
+                    "r_sidebar_spacer"
+                  ],
+                  "size": {
+                    "width": "100%",
+                    "height": 1
+                  },
+                  "layout": {
+                    "item": {
+                      "flex_grow": 1
+                    }
+                  }
+                },
+                {
+                  "id": "sidebar_divider",
+                  "kind": "obj",
+                  "classes": [
+                    "r_divider"
+                  ],
+                  "size": {
+                    "width": "100%",
+                    "height": 1
+                  }
+                },
+                {
+                  "id": "sidebar_theme_hdr",
+                  "kind": "label",
+                  "classes": [
+                    "r_sidebar_header"
+                  ],
+                  "properties": {
+                    "text": "THEME"
+                  }
+                },
+                {
+                  "id": "sidebar_theme_btn",
+                  "kind": "button",
+                  "classes": [
+                    "r_sidebar_item"
+                  ],
+                  "size": {
+                    "width": "100%",
+                    "height": 26
+                  },
+                  "open_overlay": "theme_picker",
+                  "input": {
+                    "focusable": true,
+                    "accessible_label": "Change theme"
+                  },
+                  "children": [
+                    {
+                      "kind": "image",
+                      "classes": [
+                        "r_img_primary"
+                      ],
+                      "size": {
+                        "width": 16,
+                        "height": 16
+                      },
+                      "properties": {
+                        "src": "&qt_palette_16"
+                      }
+                    },
+                    {
+                      "kind": "label",
+                      "size": {
+                        "width": 1,
+                        "height": "content"
+                      },
+                      "layout": {
+                        "item": {
+                          "flex_grow": 1
+                        }
+                      },
+                      "properties": {
+                        "text": "Catppuccin Mocha"
+                      },
+                      "bind": {
+                        "text": "theme_name"
+                      }
+                    }
+                  ],
+                  "layout": {
+                    "type": "flex",
+                    "flex": {
+                      "flow": "row",
+                      "main_place": "start",
+                      "cross_place": "center"
+                    }
+                  }
+                },
+                {
+                  "id": "sidebar_footer",
+                  "kind": "label",
+                  "classes": [
+                    "r_sidebar_footer"
+                  ],
+                  "properties": {
+                    "text": "8 palettes · 4 px grid"
+                  }
+                }
+              ],
+              "classes": [
+                "r_sidebar"
+              ],
+              "styles": {
+                "main": {
+                  "default": {
+                    "pad_row": 2
+                  }
+                }
+              }
+            },
+            {
+              "id": "pages_area",
+              "kind": "obj",
+              "size": {
+                "width": 1,
+                "height": "100%"
+              },
+              "layout": {
+                "type": "flex",
+                "flex": {
+                  "flow": "column",
+                  "cross_place": "start"
+                },
+                "item": {
+                  "flex_grow": 1
+                }
+              },
+              "styles": {
+                "main": {
+                  "default": {
+                    "pad_all": 0,
+                    "pad_row": 0
+                  }
+                }
+              },
+              "children": [
+                {
+                  "id": "page_renderer",
+                  "kind": "obj",
+                  "size": {
+                    "width": "100%",
+                    "height": "100%"
+                  },
+                  "layout": {
+                    "type": "flex",
+                    "flex": {
+                      "flow": "column",
+                      "cross_place": "start"
+                    }
+                  },
+                  "children": [
+                    {
+                      "id": "crumbs_renderer",
+                      "kind": "obj",
+                      "size": {
+                        "width": "content",
+                        "height": "content"
+                      },
+                      "layout": {
+                        "type": "flex",
+                        "flex": {
+                          "flow": "row",
+                          "main_place": "start",
+                          "cross_place": "center"
+                        }
+                      },
+                      "children": [
+                        {
+                          "kind": "label",
+                          "classes": [
+                            "r_crumb_current"
+                          ],
+                          "properties": {
+                            "text": "Workspace"
+                          }
+                        },
+                        {
+                          "kind": "label",
+                          "classes": [
+                            "r_label_muted"
+                          ],
+                          "properties": {
+                            "text": "→"
+                          }
+                        },
+                        {
+                          "kind": "label",
+                          "classes": [
+                            "r_crumb_current"
+                          ],
+                          "properties": {
+                            "text": "Renderer"
+                          }
+                        }
+                      ],
+                      "styles": {
+                        "main": {
+                          "default": {
+                            "pad_column": 4
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "id": "renderer_header",
+                      "kind": "obj",
+                      "size": {
+                        "width": "100%",
+                        "height": "content"
+                      },
+                      "layout": {
+                        "type": "flex",
+                        "flex": {
+                          "flow": "row",
+                          "main_place": "space_between",
+                          "cross_place": "start"
+                        }
+                      },
+                      "children": [
+                        {
+                          "id": "renderer_title_block",
+                          "kind": "obj",
+                          "size": {
+                            "width": "content",
+                            "height": "content"
+                          },
+                          "layout": {
+                            "type": "flex",
+                            "flex": {
+                              "flow": "column",
+                              "cross_place": "start"
+                            }
+                          },
+                          "children": [
+                            {
+                              "id": "renderer_title",
+                              "kind": "label",
+                              "classes": [
+                                "r_page_title"
+                              ],
+                              "properties": {
+                                "text": "Live renderer"
+                              }
+                            },
+                            {
+                              "id": "renderer_subtitle",
+                              "kind": "label",
+                              "classes": [
+                                "r_page_subtitle"
+                              ],
+                              "properties": {
+                                "text": "Edit JSON in your editor. Shapeshifter compiles C and refreshes this native LVGL window on save."
+                              }
+                            }
+                          ],
+                          "styles": {
+                            "main": {
+                              "default": {
+                                "pad_row": 4
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "id": "renderer_actions",
+                          "kind": "obj",
+                          "size": {
+                            "width": "content",
+                            "height": "content"
+                          },
+                          "layout": {
+                            "type": "flex",
+                            "flex": {
+                              "flow": "row",
+                              "main_place": "start",
+                              "cross_place": "center"
+                            }
+                          },
+                          "children": [
+                            {
+                              "id": "open_components",
+                              "kind": "button",
+                              "classes": [
+                                "r_chrome_btn"
+                              ],
+                              "size": {
+                                "width": "content",
+                                "height": 32
+                              },
+                              "input": {
+                                "focusable": true,
+                                "accessible_label": "Open component gallery"
+                              },
+                              "children": [
+                                {
+                                  "kind": "image",
+                                  "classes": [
+                                    "r_img_primary"
+                                  ],
+                                  "size": {
+                                    "width": 16,
+                                    "height": 16
+                                  },
+                                  "properties": {
+                                    "src": "&qt_layers_16"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "properties": {
+                                    "text": "Components"
+                                  }
+                                }
+                              ],
+                              "actions": [
+                                {
+                                  "trigger": "clicked",
+                                  "type": "set_state",
+                                  "state": "active_tab",
+                                  "value": 1
+                                }
+                              ]
+                            },
+                            {
+                              "id": "open_theme_picker",
+                              "kind": "button",
+                              "classes": [
+                                "r_accent_btn"
+                              ],
+                              "size": {
+                                "width": "content",
+                                "height": 32
+                              },
+                              "open_overlay": "theme_picker",
+                              "input": {
+                                "focusable": true,
+                                "accessible_label": "Choose theme"
+                              },
+                              "children": [
+                                {
+                                  "kind": "image",
+                                  "classes": [
+                                    "r_img_accent_fg"
+                                  ],
+                                  "size": {
+                                    "width": 16,
+                                    "height": 16
+                                  },
+                                  "properties": {
+                                    "src": "&qt_palette_16"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "properties": {
+                                    "text": "Choose theme"
+                                  }
+                                }
+                              ]
+                            }
+                          ],
+                          "styles": {
+                            "main": {
+                              "default": {
+                                "pad_column": 8
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "styles": {
+                        "main": {
+                          "default": {
+                            "pad_column": 12
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "id": "cards_row",
+                      "kind": "obj",
+                      "size": {
+                        "width": "100%",
+                        "height": "content"
+                      },
+                      "layout": {
+                        "type": "flex",
+                        "flex": {
+                          "flow": "row",
+                          "main_place": "start",
+                          "cross_place": "start"
+                        }
+                      },
+                      "children": [
+                        {
+                          "id": "card_theme",
+                          "kind": "obj",
+                          "size": {
+                            "width": 1,
+                            "height": "content"
+                          },
+                          "layout": {
+                            "type": "flex",
+                            "flex": {
+                              "flow": "column",
+                              "cross_place": "start"
+                            },
+                            "item": {
+                              "flex_grow": 1
+                            }
+                          },
+                          "children": [
+                            {
+                              "id": "card_theme_head",
+                              "kind": "obj",
+                              "size": {
+                                "width": "content",
+                                "height": "content"
+                              },
+                              "layout": {
+                                "type": "flex",
+                                "flex": {
+                                  "flow": "row",
+                                  "main_place": "start",
+                                  "cross_place": "center"
+                                }
+                              },
+                              "children": [
+                                {
+                                  "id": "card_theme_icon",
+                                  "kind": "image",
+                                  "classes": [
+                                    "r_img_accent"
+                                  ],
+                                  "size": {
+                                    "width": 20,
+                                    "height": 20
+                                  },
+                                  "properties": {
+                                    "src": "&qt_palette_20"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_card_title"
+                                  ],
+                                  "properties": {
+                                    "text": "Active theme"
+                                  }
+                                }
+                              ],
+                              "styles": {
+                                "main": {
+                                  "default": {
+                                    "pad_column": 8
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "kind": "label",
+                              "classes": [
+                                "r_label"
+                              ],
+                              "properties": {
+                                "text": "Catppuccin Mocha"
+                              },
+                              "bind": {
+                                "text": "theme_name"
+                              }
+                            },
+                            {
+                              "kind": "label",
+                              "classes": [
+                                "r_card_subtitle"
+                              ],
+                              "size": {
+                                "width": "100%",
+                                "height": "content"
+                              },
+                              "properties": {
+                                "text": "Eight built-in palettes shared with the Qt frontend. Every class and swatch follows the active theme.",
+                                "long_mode": "wrap"
+                              }
+                            }
+                          ],
+                          "classes": [
+                            "r_card"
+                          ],
+                          "styles": {
+                            "main": {
+                              "default": {
+                                "pad_row": 8
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "component": "FeatureCard",
+                          "id": "card_reload",
+                          "props": {
+                            "title": "Live reload",
+                            "body": "Watches JSON, assets, fonts, and handlers. A failed build keeps the last good window alive.",
+                            "src": "&qt_refresh_20"
+                          },
+                          "layout": {
+                            "item": {
+                              "flex_grow": 1
+                            }
+                          }
+                        },
+                        {
+                          "component": "FeatureCard",
+                          "id": "card_model",
+                          "props": {
+                            "title": "Self-hosted model",
+                            "body": "This window is authored in Shapeshifter JSON with components, slots, actions, and runtime themes.",
+                            "src": "&qt_sliders_20"
+                          },
+                          "layout": {
+                            "item": {
+                              "flex_grow": 1
+                            }
+                          }
+                        }
+                      ],
+                      "styles": {
+                        "main": {
+                          "default": {
+                            "pad_column": 12
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "id": "pipeline_row",
+                      "kind": "obj",
+                      "size": {
+                        "width": "100%",
+                        "height": "content"
+                      },
+                      "layout": {
+                        "type": "flex",
+                        "flex": {
+                          "flow": "row",
+                          "main_place": "start",
+                          "cross_place": "start"
+                        }
+                      },
+                      "children": [
+                        {
+                          "id": "pipeline_card",
+                          "kind": "obj",
+                          "size": {
+                            "width": 1,
+                            "height": "content"
+                          },
+                          "layout": {
+                            "type": "flex",
+                            "flex": {
+                              "flow": "column",
+                              "cross_place": "start"
+                            },
+                            "item": {
+                              "flex_grow": 1
+                            }
+                          },
+                          "children": [
+                            {
+                              "kind": "label",
+                              "classes": [
+                                "r_card_title"
+                              ],
+                              "properties": {
+                                "text": "Renderer pipeline"
+                              }
+                            },
+                            {
+                              "kind": "label",
+                              "classes": [
+                                "r_card_subtitle"
+                              ],
+                              "size": {
+                                "width": "100%",
+                                "height": "content"
+                              },
+                              "properties": {
+                                "text": "Saving a JSON file walks through the same stack you ship.",
+                                "long_mode": "wrap"
+                              }
+                            },
+                            {
+                              "component": "PipelineStep",
+                              "props": {
+                                "num": "01",
+                                "title": "UI JSON",
+                                "detail": "frontend/app.json + imported screens, styles, and themes",
+                                "src": "&qt_file_20"
+                              }
+                            },
+                            {
+                              "component": "PipelineStep",
+                              "props": {
+                                "num": "02",
+                                "title": "Canonical IR",
+                                "detail": "strict parse and catalog-driven validation",
+                                "src": "&qt_check_20"
+                              }
+                            },
+                            {
+                              "component": "PipelineStep",
+                              "props": {
+                                "num": "03",
+                                "title": "LVGL C",
+                                "detail": "deterministic emitter output and borderless Lucide icons",
+                                "src": "&qt_command_20"
+                              }
+                            },
+                            {
+                              "component": "PipelineStep",
+                              "props": {
+                                "num": "04",
+                                "title": "SDL2 window",
+                                "detail": "rebuilt and relaunched on every successful save",
+                                "src": "&qt_refresh_20"
+                              }
+                            }
+                          ],
+                          "classes": [
+                            "r_card"
+                          ],
+                          "styles": {
+                            "main": {
+                              "default": {
+                                "pad_row": 8
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "id": "palette_card_tokens",
+                          "kind": "obj",
+                          "size": {
+                            "width": 330,
+                            "height": "content"
+                          },
+                          "layout": {
+                            "type": "flex",
+                            "flex": {
+                              "flow": "column",
+                              "cross_place": "start"
+                            }
+                          },
+                          "children": [
+                            {
+                              "id": "palette_head",
+                              "kind": "obj",
+                              "size": {
+                                "width": "content",
+                                "height": "content"
+                              },
+                              "layout": {
+                                "type": "flex",
+                                "flex": {
+                                  "flow": "row",
+                                  "main_place": "start",
+                                  "cross_place": "center"
+                                }
+                              },
+                              "children": [
+                                {
+                                  "id": "palette_icon",
+                                  "kind": "image",
+                                  "classes": [
+                                    "r_img_accent"
+                                  ],
+                                  "size": {
+                                    "width": 20,
+                                    "height": 20
+                                  },
+                                  "properties": {
+                                    "src": "&qt_palette_20"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_card_title"
+                                  ],
+                                  "properties": {
+                                    "text": "Token preview"
+                                  }
+                                }
+                              ],
+                              "styles": {
+                                "main": {
+                                  "default": {
+                                    "pad_column": 8
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "kind": "label",
+                              "classes": [
+                                "r_card_subtitle"
+                              ],
+                              "properties": {
+                                "text": "base · surface · elevated · accent · success · danger",
+                                "long_mode": "wrap"
+                              },
+                              "size": {
+                                "width": "100%",
+                                "height": "content"
+                              }
+                            },
+                            {
+                              "id": "palette_swatches",
+                              "kind": "obj",
+                              "size": {
+                                "width": "content",
+                                "height": "content"
+                              },
+                              "layout": {
+                                "type": "flex",
+                                "flex": {
+                                  "flow": "row",
+                                  "main_place": "start",
+                                  "cross_place": "center"
+                                }
+                              },
+                              "children": [
+                                {
+                                  "kind": "obj",
+                                  "classes": [
+                                    "r_swatch_base"
+                                  ],
+                                  "size": {
+                                    "width": 34,
+                                    "height": 34
+                                  }
+                                },
+                                {
+                                  "kind": "obj",
+                                  "classes": [
+                                    "r_swatch_surface"
+                                  ],
+                                  "size": {
+                                    "width": 34,
+                                    "height": 34
+                                  }
+                                },
+                                {
+                                  "kind": "obj",
+                                  "classes": [
+                                    "r_swatch_elevated"
+                                  ],
+                                  "size": {
+                                    "width": 34,
+                                    "height": 34
+                                  }
+                                },
+                                {
+                                  "kind": "obj",
+                                  "classes": [
+                                    "r_swatch_accent"
+                                  ],
+                                  "size": {
+                                    "width": 34,
+                                    "height": 34
+                                  }
+                                },
+                                {
+                                  "kind": "obj",
+                                  "classes": [
+                                    "r_swatch_success"
+                                  ],
+                                  "size": {
+                                    "width": 34,
+                                    "height": 34
+                                  }
+                                },
+                                {
+                                  "kind": "obj",
+                                  "classes": [
+                                    "r_swatch_danger"
+                                  ],
+                                  "size": {
+                                    "width": 34,
+                                    "height": 34
+                                  }
+                                }
+                              ],
+                              "styles": {
+                                "main": {
+                                  "default": {
+                                    "pad_column": 6
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "kind": "label",
+                              "classes": [
+                                "r_mono_muted"
+                              ],
+                              "properties": {
+                                "text": "Catppuccin Mocha"
+                              },
+                              "bind": {
+                                "text": "theme_name"
+                              }
+                            }
+                          ],
+                          "classes": [
+                            "r_card"
+                          ],
+                          "styles": {
+                            "main": {
+                              "default": {
+                                "pad_row": 8
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "styles": {
+                        "main": {
+                          "default": {
+                            "pad_column": 12
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "classes": [
+                    "r_page"
+                  ],
+                  "styles": {
+                    "main": {
+                      "default": {
+                        "pad_row": 12
+                      }
+                    }
+                  },
+                  "bind": {
+                    "hidden_if": {
+                      "subject": "active_tab",
+                      "eq": 0,
+                      "negate": true
+                    }
+                  }
+                },
+                {
+                  "id": "page_components",
+                  "kind": "obj",
+                  "size": {
+                    "width": "100%",
+                    "height": "100%"
+                  },
+                  "layout": {
+                    "type": "flex",
+                    "flex": {
+                      "flow": "column",
+                      "cross_place": "start"
+                    }
+                  },
+                  "children": [
+                    {
+                      "id": "crumbs_components",
+                      "kind": "obj",
+                      "size": {
+                        "width": "content",
+                        "height": "content"
+                      },
+                      "layout": {
+                        "type": "flex",
+                        "flex": {
+                          "flow": "row",
+                          "main_place": "start",
+                          "cross_place": "center"
+                        }
+                      },
+                      "children": [
+                        {
+                          "kind": "label",
+                          "classes": [
+                            "r_crumb_current"
+                          ],
+                          "properties": {
+                            "text": "Workspace"
+                          }
+                        },
+                        {
+                          "kind": "label",
+                          "classes": [
+                            "r_label_muted"
+                          ],
+                          "properties": {
+                            "text": "→"
+                          }
+                        },
+                        {
+                          "kind": "label",
+                          "classes": [
+                            "r_crumb_current"
+                          ],
+                          "properties": {
+                            "text": "Components"
+                          }
+                        }
+                      ],
+                      "styles": {
+                        "main": {
+                          "default": {
+                            "pad_column": 4
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "id": "components_header",
+                      "kind": "obj",
+                      "size": {
+                        "width": "100%",
+                        "height": "content"
+                      },
+                      "layout": {
+                        "type": "flex",
+                        "flex": {
+                          "flow": "row",
+                          "main_place": "space_between",
+                          "cross_place": "start"
+                        }
+                      },
+                      "children": [
+                        {
+                          "id": "components_title_block",
+                          "kind": "obj",
+                          "size": {
+                            "width": "content",
+                            "height": "content"
+                          },
+                          "layout": {
+                            "type": "flex",
+                            "flex": {
+                              "flow": "column",
+                              "cross_place": "start"
+                            }
+                          },
+                          "children": [
+                            {
+                              "id": "components_title",
+                              "kind": "label",
+                              "classes": [
+                                "r_page_title"
+                              ],
+                              "properties": {
+                                "text": "Component gallery"
+                              }
+                            },
+                            {
+                              "id": "components_subtitle",
+                              "kind": "label",
+                              "classes": [
+                                "r_page_subtitle"
+                              ],
+                              "properties": {
+                                "text": "Reusable pieces stay theme-coherent through style classes and design tokens."
+                              }
+                            }
+                          ],
+                          "styles": {
+                            "main": {
+                              "default": {
+                                "pad_row": 4
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "styles": {
+                        "main": {
+                          "default": {
+                            "pad_column": 12
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "id": "components_row",
+                      "kind": "obj",
+                      "size": {
+                        "width": "100%",
+                        "height": "content"
+                      },
+                      "layout": {
+                        "type": "flex",
+                        "flex": {
+                          "flow": "row",
+                          "main_place": "start",
+                          "cross_place": "start"
+                        }
+                      },
+                      "children": [
+                        {
+                          "id": "buttons_card",
+                          "kind": "obj",
+                          "size": {
+                            "width": 1,
+                            "height": "content"
+                          },
+                          "layout": {
+                            "type": "flex",
+                            "flex": {
+                              "flow": "column",
+                              "cross_place": "start"
+                            },
+                            "item": {
+                              "flex_grow": 1
+                            }
+                          },
+                          "children": [
+                            {
+                              "kind": "label",
+                              "classes": [
+                                "r_card_title"
+                              ],
+                              "properties": {
+                                "text": "Buttons"
+                              }
+                            },
+                            {
+                              "kind": "label",
+                              "classes": [
+                                "r_card_subtitle"
+                              ],
+                              "properties": {
+                                "text": "Accent, chrome, flat, and danger states inherit the active palette."
+                              }
+                            },
+                            {
+                              "id": "button_samples",
+                              "kind": "obj",
+                              "size": {
+                                "width": "content",
+                                "height": "content"
+                              },
+                              "layout": {
+                                "type": "flex",
+                                "flex": {
+                                  "flow": "row",
+                                  "main_place": "start",
+                                  "cross_place": "center"
+                                }
+                              },
+                              "children": [
+                                {
+                                  "id": "btn_accent",
+                                  "kind": "button",
+                                  "classes": [
+                                    "r_accent_btn"
+                                  ],
+                                  "size": {
+                                    "width": "content",
+                                    "height": 32
+                                  },
+                                  "input": {
+                                    "focusable": true,
+                                    "accessible_label": "Apply"
+                                  },
+                                  "children": [
+                                    {
+                                      "kind": "label",
+                                      "properties": {
+                                        "text": "Apply"
+                                      }
+                                    }
+                                  ]
+                                },
+                                {
+                                  "id": "btn_chrome",
+                                  "kind": "button",
+                                  "classes": [
+                                    "r_chrome_btn"
+                                  ],
+                                  "size": {
+                                    "width": "content",
+                                    "height": 32
+                                  },
+                                  "input": {
+                                    "focusable": true,
+                                    "accessible_label": "Preview"
+                                  },
+                                  "children": [
+                                    {
+                                      "kind": "label",
+                                      "properties": {
+                                        "text": "Preview"
+                                      }
+                                    }
+                                  ]
+                                },
+                                {
+                                  "id": "btn_flat",
+                                  "kind": "button",
+                                  "classes": [
+                                    "r_flat_action"
+                                  ],
+                                  "size": {
+                                    "width": "content",
+                                    "height": 32
+                                  },
+                                  "input": {
+                                    "focusable": true,
+                                    "accessible_label": "Cancel"
+                                  },
+                                  "children": [
+                                    {
+                                      "kind": "label",
+                                      "properties": {
+                                        "text": "Cancel"
+                                      }
+                                    }
+                                  ]
+                                },
+                                {
+                                  "id": "btn_danger",
+                                  "kind": "button",
+                                  "classes": [
+                                    "r_danger_btn"
+                                  ],
+                                  "size": {
+                                    "width": "content",
+                                    "height": 32
+                                  },
+                                  "input": {
+                                    "focusable": true,
+                                    "accessible_label": "Reset"
+                                  },
+                                  "children": [
+                                    {
+                                      "kind": "label",
+                                      "properties": {
+                                        "text": "Reset"
+                                      }
+                                    }
+                                  ]
+                                }
+                              ],
+                              "styles": {
+                                "main": {
+                                  "default": {
+                                    "pad_column": 8
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "kind": "label",
+                              "classes": [
+                                "r_label_secondary"
+                              ],
+                              "properties": {
+                                "text": "Icon buttons · borderless at rest, hover, pressed, and focused"
+                              }
+                            },
+                            {
+                              "id": "icon_samples",
+                              "kind": "obj",
+                              "size": {
+                                "width": "content",
+                                "height": "content"
+                              },
+                              "layout": {
+                                "type": "flex",
+                                "flex": {
+                                  "flow": "row",
+                                  "main_place": "start",
+                                  "cross_place": "center"
+                                }
+                              },
+                              "children": [
+                                {
+                                  "component": "ToolbarIconBtn",
+                                  "props": {
+                                    "label": "Home",
+                                    "src": "&qt_home_16"
+                                  }
+                                },
+                                {
+                                  "component": "ToolbarIconBtn",
+                                  "props": {
+                                    "label": "Folders",
+                                    "src": "&qt_folderOpen_16"
+                                  }
+                                },
+                                {
+                                  "component": "ToolbarIconBtn",
+                                  "props": {
+                                    "label": "Search",
+                                    "src": "&qt_search_16"
+                                  }
+                                },
+                                {
+                                  "component": "ToolbarIconBtn",
+                                  "props": {
+                                    "label": "Add",
+                                    "src": "&qt_plus_16"
+                                  }
+                                },
+                                {
+                                  "component": "ToolbarIconBtn",
+                                  "props": {
+                                    "label": "Edit",
+                                    "src": "&qt_pencil_16"
+                                  }
+                                },
+                                {
+                                  "component": "ToolbarIconBtn",
+                                  "props": {
+                                    "label": "Delete",
+                                    "src": "&qt_trash_16"
+                                  }
+                                },
+                                {
+                                  "component": "ToolbarIconBtn",
+                                  "props": {
+                                    "label": "Settings",
+                                    "src": "&qt_sliders_16"
+                                  }
+                                },
+                                {
+                                  "component": "ToolbarIconBtn",
+                                  "props": {
+                                    "label": "Download",
+                                    "src": "&qt_download_16"
+                                  }
+                                }
+                              ],
+                              "styles": {
+                                "main": {
+                                  "default": {
+                                    "pad_column": 4
+                                  }
+                                }
+                              }
+                            }
+                          ],
+                          "classes": [
+                            "r_card"
+                          ],
+                          "styles": {
+                            "main": {
+                              "default": {
+                                "pad_row": 8
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "id": "inputs_card",
+                          "kind": "obj",
+                          "size": {
+                            "width": 1,
+                            "height": "content"
+                          },
+                          "layout": {
+                            "type": "flex",
+                            "flex": {
+                              "flow": "column",
+                              "cross_place": "start"
+                            },
+                            "item": {
+                              "flex_grow": 1
+                            }
+                          },
+                          "children": [
+                            {
+                              "kind": "label",
+                              "classes": [
+                                "r_card_title"
+                              ],
+                              "properties": {
+                                "text": "Inputs & badges"
+                              }
+                            },
+                            {
+                              "kind": "label",
+                              "classes": [
+                                "r_card_subtitle"
+                              ],
+                              "properties": {
+                                "text": "Shared borders, radii, and focus accents."
+                              }
+                            },
+                            {
+                              "id": "demo_input",
+                              "kind": "textarea",
+                              "classes": [
+                                "r_input"
+                              ],
+                              "size": {
+                                "width": "100%",
+                                "height": 36
+                              },
+                              "properties": {
+                                "text": "frontend/app.json"
+                              }
+                            },
+                            {
+                              "id": "demo_dropdown",
+                              "kind": "dropdown",
+                              "classes": [
+                                "r_combo_box"
+                              ],
+                              "size": {
+                                "width": "100%",
+                                "height": 36
+                              },
+                              "properties": {
+                                "options": "Renderer\nComponents\nThemes\nDiagnostics",
+                                "selected": 0
+                              },
+                              "data": {
+                                "symbol": "▾"
+                              }
+                            },
+                            {
+                              "id": "badge_row",
+                              "kind": "obj",
+                              "size": {
+                                "width": "content",
+                                "height": "content"
+                              },
+                              "layout": {
+                                "type": "flex",
+                                "flex": {
+                                  "flow": "row",
+                                  "main_place": "start",
+                                  "cross_place": "center"
+                                }
+                              },
+                              "children": [
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_badge"
+                                  ],
+                                  "properties": {
+                                    "text": "Radius 4 px"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_badge_accent"
+                                  ],
+                                  "properties": {
+                                    "text": "Accent"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_badge_success"
+                                  ],
+                                  "properties": {
+                                    "text": "Valid"
+                                  }
+                                }
+                              ],
+                              "styles": {
+                                "main": {
+                                  "default": {
+                                    "pad_column": 6
+                                  }
+                                }
+                              }
+                            }
+                          ],
+                          "classes": [
+                            "r_card"
+                          ],
+                          "styles": {
+                            "main": {
+                              "default": {
+                                "pad_row": 8
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "styles": {
+                        "main": {
+                          "default": {
+                            "pad_column": 12
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "id": "spacing_card",
+                      "kind": "obj",
+                      "size": {
+                        "width": "100%",
+                        "height": "content"
+                      },
+                      "layout": {
+                        "type": "flex",
+                        "flex": {
+                          "flow": "row",
+                          "main_place": "start",
+                          "cross_place": "center"
+                        }
+                      },
+                      "children": [
+                        {
+                          "kind": "label",
+                          "classes": [
+                            "r_card_title"
+                          ],
+                          "properties": {
+                            "text": "Spacing & type"
+                          }
+                        },
+                        {
+                          "kind": "label",
+                          "classes": [
+                            "r_label_secondary"
+                          ],
+                          "properties": {
+                            "text": "4 px grid · 6 px controls · 8 px cards · 12 px rows · 16 px page padding"
+                          }
+                        },
+                        {
+                          "kind": "label",
+                          "classes": [
+                            "r_mono_muted"
+                          ],
+                          "properties": {
+                            "text": "r_sm 4   r_md 8   r_lg 12   xs 12   sm 14   md 16   xl 22   mono 12"
+                          }
+                        }
+                      ],
+                      "classes": [
+                        "r_card"
+                      ],
+                      "styles": {
+                        "main": {
+                          "default": {
+                            "pad_column": 6
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "classes": [
+                    "r_page"
+                  ],
+                  "styles": {
+                    "main": {
+                      "default": {
+                        "pad_row": 12
+                      }
+                    }
+                  },
+                  "bind": {
+                    "hidden_if": {
+                      "subject": "active_tab",
+                      "eq": 1,
+                      "negate": true
+                    }
+                  }
+                },
+                {
+                  "id": "page_themes",
+                  "kind": "obj",
+                  "size": {
+                    "width": "100%",
+                    "height": "100%"
+                  },
+                  "layout": {
+                    "type": "flex",
+                    "flex": {
+                      "flow": "column",
+                      "cross_place": "start"
+                    }
+                  },
+                  "children": [
+                    {
+                      "id": "crumbs_themes",
+                      "kind": "obj",
+                      "size": {
+                        "width": "content",
+                        "height": "content"
+                      },
+                      "layout": {
+                        "type": "flex",
+                        "flex": {
+                          "flow": "row",
+                          "main_place": "start",
+                          "cross_place": "center"
+                        }
+                      },
+                      "children": [
+                        {
+                          "kind": "label",
+                          "classes": [
+                            "r_crumb_current"
+                          ],
+                          "properties": {
+                            "text": "Workspace"
+                          }
+                        },
+                        {
+                          "kind": "label",
+                          "classes": [
+                            "r_label_muted"
+                          ],
+                          "properties": {
+                            "text": "→"
+                          }
+                        },
+                        {
+                          "kind": "label",
+                          "classes": [
+                            "r_crumb_current"
+                          ],
+                          "properties": {
+                            "text": "Themes"
+                          }
+                        }
+                      ],
+                      "styles": {
+                        "main": {
+                          "default": {
+                            "pad_column": 4
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "id": "themes_header",
+                      "kind": "obj",
+                      "size": {
+                        "width": "100%",
+                        "height": "content"
+                      },
+                      "layout": {
+                        "type": "flex",
+                        "flex": {
+                          "flow": "row",
+                          "main_place": "space_between",
+                          "cross_place": "start"
+                        }
+                      },
+                      "children": [
+                        {
+                          "id": "themes_title_block",
+                          "kind": "obj",
+                          "size": {
+                            "width": "content",
+                            "height": "content"
+                          },
+                          "layout": {
+                            "type": "flex",
+                            "flex": {
+                              "flow": "column",
+                              "cross_place": "start"
+                            }
+                          },
+                          "children": [
+                            {
+                              "id": "themes_title",
+                              "kind": "label",
+                              "classes": [
+                                "r_page_title"
+                              ],
+                              "properties": {
+                                "text": "Themes"
+                              }
+                            },
+                            {
+                              "id": "themes_subtitle",
+                              "kind": "label",
+                              "classes": [
+                                "r_page_subtitle"
+                              ],
+                              "properties": {
+                                "text": "Eight coherent palettes. One click updates all tokens together."
+                              }
+                            }
+                          ],
+                          "styles": {
+                            "main": {
+                              "default": {
+                                "pad_row": 4
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "id": "themes_actions",
+                          "kind": "obj",
+                          "size": {
+                            "width": "content",
+                            "height": "content"
+                          },
+                          "layout": {
+                            "type": "flex",
+                            "flex": {
+                              "flow": "row",
+                              "main_place": "start",
+                              "cross_place": "center"
+                            }
+                          },
+                          "children": [
+                            {
+                              "id": "page_theme_picker",
+                              "kind": "button",
+                              "classes": [
+                                "r_accent_btn"
+                              ],
+                              "size": {
+                                "width": "content",
+                                "height": 32
+                              },
+                              "open_overlay": "theme_picker",
+                              "input": {
+                                "focusable": true,
+                                "accessible_label": "Choose theme"
+                              },
+                              "children": [
+                                {
+                                  "kind": "image",
+                                  "classes": [
+                                    "r_img_accent_fg"
+                                  ],
+                                  "size": {
+                                    "width": 16,
+                                    "height": 16
+                                  },
+                                  "properties": {
+                                    "src": "&qt_palette_16"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "properties": {
+                                    "text": "Open theme picker"
+                                  }
+                                }
+                              ]
+                            }
+                          ],
+                          "styles": {
+                            "main": {
+                              "default": {
+                                "pad_column": 8
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "styles": {
+                        "main": {
+                          "default": {
+                            "pad_column": 12
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "id": "themes_row",
+                      "kind": "obj",
+                      "size": {
+                        "width": "100%",
+                        "height": "content"
+                      },
+                      "layout": {
+                        "type": "flex",
+                        "flex": {
+                          "flow": "row",
+                          "main_place": "start",
+                          "cross_place": "start"
+                        }
+                      },
+                      "children": [
+                        {
+                          "id": "active_strip",
+                          "kind": "obj",
+                          "size": {
+                            "width": 280,
+                            "height": "content"
+                          },
+                          "layout": {
+                            "type": "flex",
+                            "flex": {
+                              "flow": "column",
+                              "cross_place": "start"
+                            }
+                          },
+                          "children": [
+                            {
+                              "id": "active_strip_head",
+                              "kind": "obj",
+                              "size": {
+                                "width": "content",
+                                "height": "content"
+                              },
+                              "layout": {
+                                "type": "flex",
+                                "flex": {
+                                  "flow": "row",
+                                  "main_place": "start",
+                                  "cross_place": "center"
+                                }
+                              },
+                              "children": [
+                                {
+                                  "id": "active_strip_icon",
+                                  "kind": "image",
+                                  "classes": [
+                                    "r_img_accent"
+                                  ],
+                                  "size": {
+                                    "width": 20,
+                                    "height": 20
+                                  },
+                                  "properties": {
+                                    "src": "&qt_palette_20"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_card_title"
+                                  ],
+                                  "properties": {
+                                    "text": "Current theme"
+                                  }
+                                }
+                              ],
+                              "styles": {
+                                "main": {
+                                  "default": {
+                                    "pad_column": 8
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "kind": "label",
+                              "classes": [
+                                "r_label"
+                              ],
+                              "properties": {
+                                "text": "Catppuccin Mocha"
+                              },
+                              "bind": {
+                                "text": "theme_name"
+                              }
+                            },
+                            {
+                              "kind": "label",
+                              "classes": [
+                                "r_card_subtitle"
+                              ],
+                              "size": {
+                                "width": "100%",
+                                "height": "content"
+                              },
+                              "properties": {
+                                "text": "Switch a row to update every token-bound background, border, text color, icon, and swatch.",
+                                "long_mode": "wrap"
+                              }
+                            },
+                            {
+                              "id": "active_swatches",
+                              "kind": "obj",
+                              "size": {
+                                "width": "content",
+                                "height": "content"
+                              },
+                              "layout": {
+                                "type": "flex",
+                                "flex": {
+                                  "flow": "row",
+                                  "main_place": "start",
+                                  "cross_place": "center"
+                                }
+                              },
+                              "children": [
+                                {
+                                  "kind": "obj",
+                                  "classes": [
+                                    "r_swatch_base"
+                                  ],
+                                  "size": {
+                                    "width": 32,
+                                    "height": 32
+                                  }
+                                },
+                                {
+                                  "kind": "obj",
+                                  "classes": [
+                                    "r_swatch_surface"
+                                  ],
+                                  "size": {
+                                    "width": 32,
+                                    "height": 32
+                                  }
+                                },
+                                {
+                                  "kind": "obj",
+                                  "classes": [
+                                    "r_swatch_accent"
+                                  ],
+                                  "size": {
+                                    "width": 32,
+                                    "height": 32
+                                  }
+                                }
+                              ],
+                              "styles": {
+                                "main": {
+                                  "default": {
+                                    "pad_column": 6
+                                  }
+                                }
+                              }
+                            }
+                          ],
+                          "classes": [
+                            "r_card"
+                          ],
+                          "styles": {
+                            "main": {
+                              "default": {
+                                "pad_row": 8
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "id": "palette_card_themes",
+                          "kind": "obj",
+                          "size": {
+                            "width": 1,
+                            "height": "content"
+                          },
+                          "layout": {
+                            "type": "flex",
+                            "flex": {
+                              "flow": "column",
+                              "cross_place": "start"
+                            },
+                            "item": {
+                              "flex_grow": 1
+                            }
+                          },
+                          "children": [
+                            {
+                              "kind": "label",
+                              "classes": [
+                                "r_card_title"
+                              ],
+                              "properties": {
+                                "text": "Built-in palettes"
+                              }
+                            },
+                            {
+                              "kind": "label",
+                              "classes": [
+                                "r_card_subtitle"
+                              ],
+                              "properties": {
+                                "text": "The same eight color themes as the Qt frontend, with shared radii and spacing."
+                              }
+                            },
+                            {
+                              "id": "theme_page_catppuccin_mocha",
+                              "kind": "button",
+                              "classes": [
+                                "r_theme_row"
+                              ],
+                              "size": {
+                                "width": "100%",
+                                "height": 34
+                              },
+                              "events": {
+                                "clicked": "select_catppuccin_mocha"
+                              },
+                              "bind": {
+                                "style_class": [
+                                  {
+                                    "subject": "active_theme",
+                                    "style_class": "r_theme_row_active",
+                                    "ref_value": 1
+                                  }
+                                ]
+                              },
+                              "input": {
+                                "focusable": true,
+                                "accessible_label": "Use Catppuccin Mocha theme"
+                              },
+                              "children": [
+                                {
+                                  "kind": "image",
+                                  "classes": [
+                                    "r_img_primary"
+                                  ],
+                                  "size": {
+                                    "width": 16,
+                                    "height": 16
+                                  },
+                                  "properties": {
+                                    "src": "&qt_palette_16"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_label"
+                                  ],
+                                  "size": {
+                                    "width": 150,
+                                    "height": "content"
+                                  },
+                                  "properties": {
+                                    "text": "Catppuccin Mocha"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_label_secondary"
+                                  ],
+                                  "layout": {
+                                    "item": {
+                                      "flex_grow": 1
+                                    }
+                                  },
+                                  "properties": {
+                                    "text": "Pastel dark"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_badge"
+                                  ],
+                                  "properties": {
+                                    "text": "Dark"
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "id": "theme_page_catppuccin_latte",
+                              "kind": "button",
+                              "classes": [
+                                "r_theme_row"
+                              ],
+                              "size": {
+                                "width": "100%",
+                                "height": 34
+                              },
+                              "events": {
+                                "clicked": "select_catppuccin_latte"
+                              },
+                              "bind": {
+                                "style_class": [
+                                  {
+                                    "subject": "active_theme",
+                                    "style_class": "r_theme_row_active",
+                                    "ref_value": 0
+                                  }
+                                ]
+                              },
+                              "input": {
+                                "focusable": true,
+                                "accessible_label": "Use Catppuccin Latte theme"
+                              },
+                              "children": [
+                                {
+                                  "kind": "image",
+                                  "classes": [
+                                    "r_img_primary"
+                                  ],
+                                  "size": {
+                                    "width": 16,
+                                    "height": 16
+                                  },
+                                  "properties": {
+                                    "src": "&qt_palette_16"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_label"
+                                  ],
+                                  "size": {
+                                    "width": 150,
+                                    "height": "content"
+                                  },
+                                  "properties": {
+                                    "text": "Catppuccin Latte"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_label_secondary"
+                                  ],
+                                  "layout": {
+                                    "item": {
+                                      "flex_grow": 1
+                                    }
+                                  },
+                                  "properties": {
+                                    "text": "Pastel light"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_badge"
+                                  ],
+                                  "properties": {
+                                    "text": "Light"
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "id": "theme_page_nord",
+                              "kind": "button",
+                              "classes": [
+                                "r_theme_row"
+                              ],
+                              "size": {
+                                "width": "100%",
+                                "height": 34
+                              },
+                              "events": {
+                                "clicked": "select_nord"
+                              },
+                              "bind": {
+                                "style_class": [
+                                  {
+                                    "subject": "active_theme",
+                                    "style_class": "r_theme_row_active",
+                                    "ref_value": 4
+                                  }
+                                ]
+                              },
+                              "input": {
+                                "focusable": true,
+                                "accessible_label": "Use Nord theme"
+                              },
+                              "children": [
+                                {
+                                  "kind": "image",
+                                  "classes": [
+                                    "r_img_primary"
+                                  ],
+                                  "size": {
+                                    "width": 16,
+                                    "height": 16
+                                  },
+                                  "properties": {
+                                    "src": "&qt_palette_16"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_label"
+                                  ],
+                                  "size": {
+                                    "width": 150,
+                                    "height": "content"
+                                  },
+                                  "properties": {
+                                    "text": "Nord"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_label_secondary"
+                                  ],
+                                  "layout": {
+                                    "item": {
+                                      "flex_grow": 1
+                                    }
+                                  },
+                                  "properties": {
+                                    "text": "Arctic dark"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_badge"
+                                  ],
+                                  "properties": {
+                                    "text": "Dark"
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "id": "theme_page_dracula",
+                              "kind": "button",
+                              "classes": [
+                                "r_theme_row"
+                              ],
+                              "size": {
+                                "width": "100%",
+                                "height": 34
+                              },
+                              "events": {
+                                "clicked": "select_dracula"
+                              },
+                              "bind": {
+                                "style_class": [
+                                  {
+                                    "subject": "active_theme",
+                                    "style_class": "r_theme_row_active",
+                                    "ref_value": 2
+                                  }
+                                ]
+                              },
+                              "input": {
+                                "focusable": true,
+                                "accessible_label": "Use Dracula theme"
+                              },
+                              "children": [
+                                {
+                                  "kind": "image",
+                                  "classes": [
+                                    "r_img_primary"
+                                  ],
+                                  "size": {
+                                    "width": 16,
+                                    "height": 16
+                                  },
+                                  "properties": {
+                                    "src": "&qt_palette_16"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_label"
+                                  ],
+                                  "size": {
+                                    "width": 150,
+                                    "height": "content"
+                                  },
+                                  "properties": {
+                                    "text": "Dracula"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_label_secondary"
+                                  ],
+                                  "layout": {
+                                    "item": {
+                                      "flex_grow": 1
+                                    }
+                                  },
+                                  "properties": {
+                                    "text": "Vivid dark"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_badge"
+                                  ],
+                                  "properties": {
+                                    "text": "Dark"
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "id": "theme_page_tokyo_night",
+                              "kind": "button",
+                              "classes": [
+                                "r_theme_row"
+                              ],
+                              "size": {
+                                "width": "100%",
+                                "height": 34
+                              },
+                              "events": {
+                                "clicked": "select_tokyo_night"
+                              },
+                              "bind": {
+                                "style_class": [
+                                  {
+                                    "subject": "active_theme",
+                                    "style_class": "r_theme_row_active",
+                                    "ref_value": 7
+                                  }
+                                ]
+                              },
+                              "input": {
+                                "focusable": true,
+                                "accessible_label": "Use Tokyo Night theme"
+                              },
+                              "children": [
+                                {
+                                  "kind": "image",
+                                  "classes": [
+                                    "r_img_primary"
+                                  ],
+                                  "size": {
+                                    "width": 16,
+                                    "height": 16
+                                  },
+                                  "properties": {
+                                    "src": "&qt_palette_16"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_label"
+                                  ],
+                                  "size": {
+                                    "width": 150,
+                                    "height": "content"
+                                  },
+                                  "properties": {
+                                    "text": "Tokyo Night"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_label_secondary"
+                                  ],
+                                  "layout": {
+                                    "item": {
+                                      "flex_grow": 1
+                                    }
+                                  },
+                                  "properties": {
+                                    "text": "Neon dark"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_badge"
+                                  ],
+                                  "properties": {
+                                    "text": "Dark"
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "id": "theme_page_gruvbox",
+                              "kind": "button",
+                              "classes": [
+                                "r_theme_row"
+                              ],
+                              "size": {
+                                "width": "100%",
+                                "height": 34
+                              },
+                              "events": {
+                                "clicked": "select_gruvbox"
+                              },
+                              "bind": {
+                                "style_class": [
+                                  {
+                                    "subject": "active_theme",
+                                    "style_class": "r_theme_row_active",
+                                    "ref_value": 3
+                                  }
+                                ]
+                              },
+                              "input": {
+                                "focusable": true,
+                                "accessible_label": "Use Gruvbox Dark theme"
+                              },
+                              "children": [
+                                {
+                                  "kind": "image",
+                                  "classes": [
+                                    "r_img_primary"
+                                  ],
+                                  "size": {
+                                    "width": 16,
+                                    "height": 16
+                                  },
+                                  "properties": {
+                                    "src": "&qt_palette_16"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_label"
+                                  ],
+                                  "size": {
+                                    "width": 150,
+                                    "height": "content"
+                                  },
+                                  "properties": {
+                                    "text": "Gruvbox Dark"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_label_secondary"
+                                  ],
+                                  "layout": {
+                                    "item": {
+                                      "flex_grow": 1
+                                    }
+                                  },
+                                  "properties": {
+                                    "text": "Warm dark"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_badge"
+                                  ],
+                                  "properties": {
+                                    "text": "Dark"
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "id": "theme_page_solarized_light",
+                              "kind": "button",
+                              "classes": [
+                                "r_theme_row"
+                              ],
+                              "size": {
+                                "width": "100%",
+                                "height": 34
+                              },
+                              "events": {
+                                "clicked": "select_solarized_light"
+                              },
+                              "bind": {
+                                "style_class": [
+                                  {
+                                    "subject": "active_theme",
+                                    "style_class": "r_theme_row_active",
+                                    "ref_value": 6
+                                  }
+                                ]
+                              },
+                              "input": {
+                                "focusable": true,
+                                "accessible_label": "Use Solarized Light theme"
+                              },
+                              "children": [
+                                {
+                                  "kind": "image",
+                                  "classes": [
+                                    "r_img_primary"
+                                  ],
+                                  "size": {
+                                    "width": 16,
+                                    "height": 16
+                                  },
+                                  "properties": {
+                                    "src": "&qt_palette_16"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_label"
+                                  ],
+                                  "size": {
+                                    "width": 150,
+                                    "height": "content"
+                                  },
+                                  "properties": {
+                                    "text": "Solarized Light"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_label_secondary"
+                                  ],
+                                  "layout": {
+                                    "item": {
+                                      "flex_grow": 1
+                                    }
+                                  },
+                                  "properties": {
+                                    "text": "Warm light"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_badge"
+                                  ],
+                                  "properties": {
+                                    "text": "Light"
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "id": "theme_page_rose_pine",
+                              "kind": "button",
+                              "classes": [
+                                "r_theme_row"
+                              ],
+                              "size": {
+                                "width": "100%",
+                                "height": 34
+                              },
+                              "events": {
+                                "clicked": "select_rose_pine"
+                              },
+                              "bind": {
+                                "style_class": [
+                                  {
+                                    "subject": "active_theme",
+                                    "style_class": "r_theme_row_active",
+                                    "ref_value": 5
+                                  }
+                                ]
+                              },
+                              "input": {
+                                "focusable": true,
+                                "accessible_label": "Use Rosé Pine theme"
+                              },
+                              "children": [
+                                {
+                                  "kind": "image",
+                                  "classes": [
+                                    "r_img_primary"
+                                  ],
+                                  "size": {
+                                    "width": 16,
+                                    "height": 16
+                                  },
+                                  "properties": {
+                                    "src": "&qt_palette_16"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_label"
+                                  ],
+                                  "size": {
+                                    "width": 150,
+                                    "height": "content"
+                                  },
+                                  "properties": {
+                                    "text": "Rosé Pine"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_label_secondary"
+                                  ],
+                                  "layout": {
+                                    "item": {
+                                      "flex_grow": 1
+                                    }
+                                  },
+                                  "properties": {
+                                    "text": "Muted dark"
+                                  }
+                                },
+                                {
+                                  "kind": "label",
+                                  "classes": [
+                                    "r_badge"
+                                  ],
+                                  "properties": {
+                                    "text": "Dark"
+                                  }
+                                }
+                              ]
+                            }
+                          ],
+                          "classes": [
+                            "r_card"
+                          ],
+                          "styles": {
+                            "main": {
+                              "default": {
+                                "pad_row": 4
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "styles": {
+                        "main": {
+                          "default": {
+                            "pad_column": 12
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "classes": [
+                    "r_page"
+                  ],
+                  "styles": {
+                    "main": {
+                      "default": {
+                        "pad_row": 12
+                      }
+                    }
+                  },
+                  "bind": {
+                    "hidden_if": {
+                      "subject": "active_tab",
+                      "eq": 2,
+                      "negate": true
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "status_bar",
+          "kind": "obj",
+          "classes": [
+            "r_status_bar"
+          ],
+          "size": {
+            "width": "100%",
+            "height": 26
+          },
+          "layout": {
+            "type": "flex",
+            "flex": {
+              "flow": "row",
+              "main_place": "space_between",
+              "cross_place": "center"
+            }
+          },
+          "children": [
+            {
+              "id": "status_left",
+              "kind": "obj",
+              "size": {
+                "width": "content",
+                "height": "content"
+              },
+              "layout": {
+                "type": "flex",
+                "flex": {
+                  "flow": "row",
+                  "main_place": "start",
+                  "cross_place": "center"
+                }
+              },
+              "children": [
+                {
+                  "kind": "label",
+                  "classes": [
+                    "r_status_label"
+                  ],
+                  "properties": {
+                    "text": "frontend/app.json"
+                  }
+                },
+                {
+                  "kind": "label",
+                  "classes": [
+                    "r_status_accent"
+                  ],
+                  "properties": {
+                    "text": "LVGL 9.6.1 · C11"
+                  }
+                },
+                {
+                  "kind": "label",
+                  "classes": [
+                    "r_status_label"
+                  ],
+                  "properties": {
+                    "text": "SDL2"
+                  }
+                }
+              ],
+              "classes": [
+                "r_status_cluster"
+              ],
+              "styles": {
+                "main": {
+                  "default": {
+                    "pad_column": 12
+                  }
+                }
+              }
+            },
+            {
+              "id": "status_right",
+              "kind": "obj",
+              "size": {
+                "width": "content",
+                "height": "content"
+              },
+              "layout": {
+                "type": "flex",
+                "flex": {
+                  "flow": "row",
+                  "main_place": "start",
+                  "cross_place": "center"
+                }
+              },
+              "children": [
+                {
+                  "kind": "label",
+                  "classes": [
+                    "r_status_label"
+                  ],
+                  "properties": {
+                    "text": "8 themes"
+                  }
+                },
+                {
+                  "kind": "label",
+                  "classes": [
+                    "r_status_success"
+                  ],
+                  "properties": {
+                    "text": "READY"
+                  }
+                }
+              ],
+              "classes": [
+                "r_status_cluster"
+              ],
+              "styles": {
+                "main": {
+                  "default": {
+                    "pad_column": 12
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

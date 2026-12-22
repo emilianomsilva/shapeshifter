@@ -78,11 +78,22 @@ def _value_type_schema(
     return {}
 
 
+_PLACEHOLDER_SCHEMA = {
+    "type": "string",
+    "pattern": r"^\$\{[A-Za-z_][A-Za-z0-9_]*\}$",
+}
+_CONDITIONAL_PLACEHOLDER_SCHEMA = {
+    "type": "string",
+    "pattern": r"^\$\{[A-Za-z_][A-Za-z0-9_]*:[A-Za-z_][A-Za-z0-9_]*\}$",
+}
+
+
 def _spec_schema(spec: dict[str, Any], *, allow_size_expr: bool = False) -> dict[str, Any]:
     classification = spec.get("classification")
     params = spec.get("params", [])
     if classification == "property" and len(params) == 1:
-        return _value_type_schema(params[0]["value_type"], allow_size_expr=allow_size_expr)
+        value_schema = _value_type_schema(params[0]["value_type"], allow_size_expr=allow_size_expr)
+        return {"anyOf": [value_schema, _PLACEHOLDER_SCHEMA]}
     if classification == "composite":
         props: dict[str, Any] = {}
         required: list[str] = []
@@ -121,6 +132,16 @@ def build_schema() -> dict[str, Any]:
         "type": "array",
         "items": {"type": "string", "minLength": 1},
         "description": "Relative JSON files merged before parsing (resolved at the CLI edge).",
+    }
+    schema["properties"]["event_dispatch"] = {
+        "anyOf": [
+            {"type": "string", "pattern": r"^[A-Za-z_][A-Za-z0-9_]*$"},
+            {"type": "null"},
+        ],
+        "description": (
+            "Optional C dispatcher function (char *handler, lv_event_t *e) used to emit "
+            "generated event-handler definitions instead of requiring one C function per handler."
+        ),
     }
     schema["properties"]["theme"] = {
         "anyOf": [
@@ -360,6 +381,14 @@ def build_schema() -> dict[str, Any]:
         for k in ("duration_ms", "delay_ms", "repeat_count", "reverse_duration_ms"):
             ap[k] = {"type": "integer", "minimum": 0}
 
+    # Enrich UiTemplateParam with the supported runtime value types.
+    tp_schema = defs.get("UiTemplateParam")
+    if isinstance(tp_schema, dict):
+        tp_schema.get("properties", {})["type"] = {
+            "type": "string",
+            "enum": ["string", "int", "float", "bool", "color"],
+        }
+
     # Enrich UiScreenTransition with catalog screen-load animation enum.
     st_schema = defs.get("UiScreenTransition")
     if isinstance(st_schema, dict):
@@ -412,6 +441,7 @@ def build_schema() -> dict[str, Any]:
                         }
                     ),
                 },
+                _PLACEHOLDER_SCHEMA,
             ]
         }
         node_props["icon_color"] = {
@@ -422,11 +452,21 @@ def build_schema() -> dict[str, Any]:
         }
         node_props["flags"] = {
             "type": "array",
-            "items": {"type": "string", "enum": sorted(FLAGS["values"])},
+            "items": {
+                "anyOf": [
+                    {"type": "string", "enum": sorted(FLAGS["values"])},
+                    _CONDITIONAL_PLACEHOLDER_SCHEMA,
+                ]
+            },
         }
         node_props["states"] = {
             "type": "array",
-            "items": {"type": "string", "enum": sorted(STATES["values"])},
+            "items": {
+                "anyOf": [
+                    {"type": "string", "enum": sorted(STATES["values"])},
+                    _CONDITIONAL_PLACEHOLDER_SCHEMA,
+                ]
+            },
         }
         node_props["events"] = {
             "type": "object",

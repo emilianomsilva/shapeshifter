@@ -1,0 +1,34 @@
+{
+  "fonts": {
+    "sans_xs": {
+      "path": "fonts/DejaVuSans.ttf",
+      "size": 12,
+      "strip_metadata": true,
+      "subset_chars": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~·→▸▾✓—×…é"
+    },
+    "sans_sm": {
+      "path": "fonts/DejaVuSans.ttf",
+      "size": 14,
+      "strip_metadata": true,
+      "subset_chars": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~·→▸▾✓—×…é"
+    },
+    "sans_md": {
+      "path": "fonts/DejaVuSans.ttf",
+      "size": 16,
+      "strip_metadata": true,
+      "subset_chars": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~·→▸▾✓—×…é"
+    },
+    "sans_xl": {
+      "path": "fonts/DejaVuSans.ttf",
+      "size": 22,
+      "strip_metadata": true,
+      "subset_chars": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~·→▸▾✓—×…é"
+    },
+    "mono": {
+      "path": "fonts/DejaVuSansMono.ttf",
+      "size": 12,
+      "strip_metadata": true,
+      "subset_chars": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~·→▸▾✓—×…é"
+    }
+  }
+}

@@ -5,6 +5,8 @@
 - Python 3.12+
 - [`uv`](https://docs.astral.sh/uv/)
 - Git (for the pinned `vendor/lvgl` submodule)
+- For native live preview: `gcc`, `pkg-config`, and SDL2 development headers
+  (`libsdl2-dev`); `watchfiles` is installed by `uv sync`
 
 ## Setup
 
@@ -34,6 +36,26 @@ uv run ruff check . && \
   uv run mypy && \
   uv run pytest
 ```
+
+## Native preview development
+
+Use the CLI while editing a UI or the self-hosted renderer under `frontend/`:
+
+```sh
+uv run shapeshifter preview frontend/app.json \
+  --handlers frontend/handlers.c
+```
+
+- The command watches the input document's directory for JSON, assets, fonts,
+  and C/H changes; it debounces saves, rebuilds incrementally, and relaunches
+  only after a successful build.
+- Preview output/cache lives under `build/` (ignored). `--build-only` compiles
+  without launching; `--no-watch` launches once; `--handlers` is repeatable.
+- Custom handler sources are compiled as strong symbols over generated weak
+  stubs, so partial handler implementations still compile and log.
+- `tools/preview.py` remains as a compatibility wrapper around the same builder.
+  `frontend/README.md` documents the renderer UI layout and its Qt-matched
+  palette, spacing, and icon assets.
 
 ## Package management with uv
 

@@ -28,14 +28,17 @@ from shapeshifter_py.fonts import resolve_font
 from shapeshifter_py.gradients import parse_grad_spec
 from shapeshifter_py.icons import ICON_SETS, resolve_icon
 from shapeshifter_py.ir.models import (
+    UiAdjustStateAction,
     UiBindCondition,
     UiDocument,
     UiLayout,
     UiNode,
     UiPosition,
     UiScreen,
+    UiSetStateAction,
     UiSize,
     UiTextBind,
+    UiToggleStateAction,
 )
 from shapeshifter_py.motion import ANIM_PROPS, ANIM_TRIGGERS, is_translation_ref
 from shapeshifter_py.parser import MAX_TREE_DEPTH, SUPPORTED_VERSION
@@ -44,6 +47,13 @@ from shapeshifter_py.style_extras import (
     parse_color_filter_ref,
     parse_colorkey_spec,
     parse_style_anim_spec,
+)
+from shapeshifter_py.templates import (
+    PARAM_TYPES,
+    contains_placeholder_syntax,
+    parse_conditional_placeholder,
+    parse_placeholder,
+    placeholder_compatible,
 )
 from shapeshifter_py.transitions import parse_easing, parse_transition_spec
 from shapeshifter_py.widgets_data import validate_widget_data
@@ -89,6 +99,7 @@ class _Validator:
         self.nodes: list[_NodeRecord] = []
         self.screen_ids: set[str] = set()
         self.overlay_ids: set[str] = set()
+        self._template_params: dict[str, str] | None = None
 
     def error(self, code: str, path: str, message: str) -> None:
         self.diagnostics.append(Diagnostic.error(code, path, message))
@@ -110,6 +121,14 @@ class _Validator:
                 "$.icon_set",
                 f"unknown icon set '{self.document.icon_set}'; "
                 f"expected one of {', '.join(ICON_SETS)}",
+            )
+        if self.document.event_dispatch is not None and not _IDENTIFIER_RE.fullmatch(
+            self.document.event_dispatch
+        ):
+            self.error(
+                "invalid-handler",
+                "$.event_dispatch",
+                "event_dispatch must be a valid C function identifier",
             )
         for theme_name in sorted(self.document.themes):
             if not _IDENTIFIER_RE.fullmatch(theme_name):
@@ -186,7 +205,44 @@ class _Validator:
             self._collect_nodes(overlay.root, f"{obase}.root", 1, None)
             for record in self.nodes:
                 self._validate_node(record)
+
+        for tname, template in sorted(self.document.templates.items()):
+            self._validate_template(tname, template)
         return tuple(self.diagnostics)
+
+    def _validate_template(self, name: str, template: Any) -> None:
+        base = f"$.templates.{name}"
+        if not _IDENTIFIER_RE.fullmatch(name):
+            self.error("invalid-id", base, "template name must be a valid C identifier")
+        param_types: dict[str, str] = {}
+        for pname, pspec in sorted(template.params.items()):
+            ppath = f"{base}.params.{pname}"
+            if not _IDENTIFIER_RE.fullmatch(pname):
+                self.error("invalid-id", ppath, "template param name must be a valid C identifier")
+            if pspec.type not in PARAM_TYPES:
+                self.error(
+                    "invalid-value",
+                    f"{ppath}.type",
+                    f"invalid template param type '{pspec.type}'; expected one of "
+                    f"{', '.join(PARAM_TYPES)}",
+                )
+            param_types[pname] = pspec.type
+        self.node_ids = set()
+        self.nodes = []
+        self._template_params = param_types
+        self._collect_nodes(template.root, f"{base}.root", 1, None)
+        for record in self.nodes:
+            if record.parent is not None and record.node.id == "root":
+                self.error(
+                    "invalid-id",
+                    f"{self._node_path(record)}.id",
+                    "template child id 'root' is reserved for the template root handle",
+                )
+            self._validate_node(record)
+        self._template_params = None
+
+    def _node_path(self, record: _NodeRecord) -> str:
+        return record.path
 
     def _validate_screen_obj(self, screen: UiScreen, base: str) -> None:
         if not screen.id or not _IDENTIFIER_RE.fullmatch(screen.id):
@@ -243,6 +299,31 @@ class _Validator:
     def _validate_node(self, record: _NodeRecord) -> None:
         node = record.node
         path = record.path
+        if self._template_params is not None:
+            if node.navigate_to is not None:
+                self.error(
+                    "invalid-template-feature",
+                    f"{path}.navigate_to",
+                    "screen navigation is not supported inside runtime templates",
+                )
+            if node.open_overlay is not None or node.close_overlay:
+                self.error(
+                    "invalid-template-feature",
+                    f"{path}.open_overlay",
+                    "overlay actions are not supported inside runtime templates",
+                )
+            if node.animations:
+                self.error(
+                    "invalid-template-feature",
+                    f"{path}.animations",
+                    "trigger animations are not supported inside runtime templates",
+                )
+            if node.input is not None and node.input.shortcut is not None:
+                self.error(
+                    "invalid-template-feature",
+                    f"{path}.input.shortcut",
+                    "keyboard shortcuts are not supported inside runtime templates",
+                )
         if node.slot is not None:
             parent = record.parent
             if parent is None or parent.kind not in {"tabview", "tileview"}:
@@ -374,14 +455,36 @@ class _Validator:
                     f"{path}.classes[{idx}]",
                     f"unknown style class '{cls_name}'",
                 )
-        if node.icon is not None and resolve_icon(node.icon, self.document.icon_set) is None:
-            self.error(
-                "unknown-icon",
-                f"{path}.icon",
-                f"unknown icon '{node.icon}' (default set '{self.document.icon_set}')",
-            )
+        if node.icon is not None:
+            icon_field = parse_placeholder(node.icon)
+            if icon_field is not None and self._template_params is not None:
+                ptype = self._template_params.get(icon_field)
+                if ptype is None:
+                    self.error(
+                        "unknown-template-param",
+                        f"{path}.icon",
+                        f"unknown template param '{icon_field}'",
+                    )
+                elif ptype != "string":
+                    self.error(
+                        "invalid-template-placeholder",
+                        f"{path}.icon",
+                        f"icon placeholder requires a 'string' param, got '{ptype}'",
+                    )
+            elif resolve_icon(node.icon, self.document.icon_set) is None:
+                self.error(
+                    "unknown-icon",
+                    f"{path}.icon",
+                    f"unknown icon '{node.icon}' (default set '{self.document.icon_set}')",
+                )
         if node.icon_color is not None:
             self._validate_color(node.icon_color, f"{path}.icon_color")
+        if node.icon_size is not None and (type(node.icon_size) is not int or node.icon_size <= 0):
+            self.error(
+                "invalid-value",
+                f"{path}.icon_size",
+                "icon_size must be a positive integer",
+            )
         if node.navigate_to is not None and node.navigate_to not in self.screen_ids:
             self.error(
                 "unknown-screen-reference",
@@ -422,6 +525,7 @@ class _Validator:
             )
         if node.bind is not None:
             self._validate_bindings(node, f"{path}.bind")
+        self._validate_actions(node, f"{path}.actions")
         if node.open_overlay is not None and node.open_overlay not in self.overlay_ids:
             self.error(
                 "unknown-overlay-reference",
@@ -1212,6 +1316,18 @@ class _Validator:
                     spec.get("reason", "property is unsupported"),
                 )
                 continue
+            ph_field = parse_placeholder(value)
+            if ph_field is not None and self._template_params is not None:
+                self._validate_property_placeholder(ph_field, spec, f"{path}.{name}")
+                continue
+            if contains_placeholder_syntax(value):
+                self.error(
+                    "invalid-template-placeholder",
+                    f"{path}.{name}",
+                    "placeholders must be the exact string '${param}' "
+                    "and may only appear inside templates",
+                )
+                continue
             self._validate_spec_value(
                 value,
                 spec,
@@ -1227,6 +1343,40 @@ class _Validator:
                     f"{path}.{name}",
                     f"widget kind '{node.kind}' requires creation property '{name}'",
                 )
+
+    def _validate_property_placeholder(self, field: str, spec: dict[str, Any], path: str) -> None:
+        assert self._template_params is not None
+        ptype = self._template_params.get(field)
+        if ptype is None:
+            self.error(
+                "unknown-template-param",
+                path,
+                f"unknown template param '{field}'",
+            )
+            return
+        params = spec.get("params", [])
+        if spec.get("classification") != "property" or len(params) != 1:
+            self.error(
+                "invalid-template-placeholder",
+                path,
+                "placeholders are supported only on single-value widget properties",
+            )
+            return
+        if spec.get("creation_only"):
+            self.error(
+                "invalid-template-placeholder",
+                path,
+                "placeholders are not supported on creation-only properties",
+            )
+            return
+        value_kind = str(params[0].get("value_type", {}).get("kind", ""))
+        if not placeholder_compatible(ptype, value_kind):
+            self.error(
+                "invalid-template-placeholder",
+                path,
+                f"template param '{field}' of type '{ptype}' cannot populate "
+                f"'{value_kind}' property value",
+            )
 
     def _validate_spec_value(
         self,
@@ -1422,6 +1572,38 @@ class _Validator:
         seen_flags: set[str] = set()
         for index, flag in enumerate(node.flags):
             flag_path = f"{path}.flags[{index}]"
+            cond = parse_conditional_placeholder(flag)
+            if cond is not None:
+                if self._template_params is None:
+                    self.error(
+                        "invalid-template-placeholder",
+                        flag_path,
+                        "conditional flag placeholders are only valid inside templates",
+                    )
+                    continue
+                field_name, target = cond
+                ptype = self._template_params.get(field_name)
+                if ptype is None:
+                    self.error(
+                        "unknown-template-param",
+                        flag_path,
+                        f"unknown template param '{field_name}'",
+                    )
+                    continue
+                if ptype != "bool":
+                    self.error(
+                        "invalid-template-placeholder",
+                        flag_path,
+                        f"conditional flag requires a 'bool' param, got '{ptype}'",
+                    )
+                    continue
+                if target not in flag_values:
+                    self.error("unknown-flag", flag_path, f"unknown object flag '{target}'")
+                    continue
+                if target in seen_flags:
+                    self.error("duplicate-flag", flag_path, f"duplicate object flag '{target}'")
+                seen_flags.add(target)
+                continue
             if flag not in flag_values:
                 self.error("unknown-flag", flag_path, f"unknown object flag '{flag}'")
                 continue
@@ -1431,6 +1613,42 @@ class _Validator:
         seen_states: set[str] = set()
         for index, state in enumerate(node.states):
             state_path = f"{path}.states[{index}]"
+            cond = parse_conditional_placeholder(state)
+            if cond is not None:
+                if self._template_params is None:
+                    self.error(
+                        "invalid-template-placeholder",
+                        state_path,
+                        "conditional state placeholders are only valid inside templates",
+                    )
+                    continue
+                field_name, target = cond
+                ptype = self._template_params.get(field_name)
+                if ptype is None:
+                    self.error(
+                        "unknown-template-param",
+                        state_path,
+                        f"unknown template param '{field_name}'",
+                    )
+                    continue
+                if ptype != "bool":
+                    self.error(
+                        "invalid-template-placeholder",
+                        state_path,
+                        f"conditional state requires a 'bool' param, got '{ptype}'",
+                    )
+                    continue
+                if target not in state_values:
+                    self.error("unknown-state", state_path, f"unknown widget state '{target}'")
+                    continue
+                if target in seen_states:
+                    self.error(
+                        "duplicate-state",
+                        state_path,
+                        f"duplicate widget state '{target}'",
+                    )
+                seen_states.add(target)
+                continue
             if state not in state_values:
                 self.error("unknown-state", state_path, f"unknown widget state '{state}'")
                 continue
@@ -1457,6 +1675,101 @@ class _Validator:
                     "invalid-handler",
                     event_path,
                     "event handler must be a valid C function identifier",
+                )
+
+    def _validate_actions(self, node: UiNode, path: str) -> None:
+        event_values = EVENTS["values"]
+        for index, action in enumerate(node.actions):
+            action_path = f"{path}[{index}]"
+            if action.trigger not in event_values:
+                self.error(
+                    "unknown-event",
+                    f"{action_path}.trigger",
+                    f"unknown event '{action.trigger}'",
+                )
+            var = self.document.state.get(action.state)
+            if var is None:
+                self.error(
+                    "unknown-state-subject",
+                    f"{action_path}.state",
+                    f"unknown state subject '{action.state}'",
+                )
+                continue
+            if isinstance(action, UiSetStateAction):
+                value = action.value
+                value_path = f"{action_path}.value"
+                if var.type == "int":
+                    if type(value) is not int:
+                        self.error("invalid-value", value_path, "int state requires an integer")
+                    elif not (_INT32_MIN <= value <= _INT32_MAX):
+                        self.error("invalid-value", value_path, "value is outside int32 range")
+                elif var.type == "float":
+                    if (
+                        isinstance(value, bool)
+                        or not isinstance(value, (int, float))
+                        or not math.isfinite(float(value))
+                    ):
+                        self.error("invalid-value", value_path, "float state requires a number")
+                elif var.type == "bool":
+                    if type(value) is not bool:
+                        self.error("invalid-value", value_path, "bool state requires a boolean")
+                elif var.type == "string":
+                    if not isinstance(value, str):
+                        self.error("invalid-value", value_path, "string state requires a string")
+                    elif len(value.encode("utf-8")) >= var.buffer_size:
+                        self.error(
+                            "invalid-value",
+                            value_path,
+                            "string value must fit within the state buffer_size (including NUL)",
+                        )
+                elif var.type == "color":
+                    if not isinstance(value, str) or not _COLOR_RE.fullmatch(value):
+                        self.error(
+                            "invalid-value",
+                            value_path,
+                            "color state requires a '#rrggbb' hex string",
+                        )
+                elif var.type == "pointer":
+                    self.error(
+                        "invalid-action",
+                        value_path,
+                        "pointer state subjects cannot be written by declarative actions",
+                    )
+            elif isinstance(action, UiAdjustStateAction):
+                if var.type not in {"int", "float"}:
+                    self.error(
+                        "invalid-action",
+                        f"{action_path}.state",
+                        f"adjust_state requires an int or float state, got '{var.type}'",
+                    )
+                elif var.type == "int":
+                    if type(action.delta) is not int:
+                        self.error(
+                            "invalid-value",
+                            f"{action_path}.delta",
+                            "adjust_state delta must be an integer for int state",
+                        )
+                    elif not (-_INT32_MAX <= action.delta <= _INT32_MAX):
+                        self.error(
+                            "invalid-value",
+                            f"{action_path}.delta",
+                            "adjust_state delta must fit in a signed 32-bit magnitude",
+                        )
+                elif var.type == "float" and (
+                    isinstance(action.delta, bool)
+                    or not isinstance(action.delta, (int, float))
+                    or not math.isfinite(float(action.delta))
+                ):
+                    self.error(
+                        "invalid-value",
+                        f"{action_path}.delta",
+                        "adjust_state delta must be a finite number for float state",
+                    )
+            elif isinstance(action, UiToggleStateAction) and var.type not in {"bool", "int"}:
+                self.error(
+                    "invalid-action",
+                    f"{action_path}.state",
+                    f"toggle_state requires a bool or int state, got '{var.type}'",
                 )
 
     def _validate_enum(self, value: str, enum_name: str, path: str) -> None:

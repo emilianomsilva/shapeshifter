@@ -34,6 +34,7 @@ from shapeshifter_py.style_extras import (
     parse_colorkey_spec,
     parse_style_anim_spec,
 )
+from shapeshifter_py.templates import parse_conditional_placeholder, parse_placeholder
 from shapeshifter_py.transitions import parse_transition_spec
 from shapeshifter_py.widgets_data import validate_widget_data
 
@@ -74,11 +75,26 @@ class _CapabilityChecker:
         for idx, screen in enumerate(self.document.all_screens()):
             base = "$.screen" if idx == 0 else f"$.screens[{idx - 1}]"
             self._check_screen(screen, base, screen_ids)
+        for tname, template in sorted(self.document.templates.items()):
+            pseudo = UiScreen(id=f"template_{tname}", root=template.root)
+            self._check_screen(
+                pseudo,
+                f"$.templates.{tname}",
+                screen_ids,
+                template_params={k: v.type for k, v in template.params.items()},
+                template_name=tname,
+                action_prefix=f"tpl_{tname}_",
+            )
         overlay_ids = {o.id for o in self.document.overlays}
         for o_idx, overlay in enumerate(self.document.overlays):
             obase = f"$.overlays[{o_idx}]"
             pseudo_screen = UiScreen(id=overlay.id, title=overlay.title, root=overlay.root)
-            self._check_screen(pseudo_screen, obase, screen_ids)
+            self._check_screen(
+                pseudo_screen,
+                obase,
+                screen_ids,
+                action_prefix=f"ov_{overlay.id}_",
+            )
             if not _IDENTIFIER_RE.fullmatch(overlay.id):
                 self.error("invalid-id", f"{obase}.id", "overlay id must be a valid C identifier")
         for screen in self.document.all_screens():
@@ -96,13 +112,37 @@ class _CapabilityChecker:
                     )
         return tuple(self.diagnostics)
 
-    def _check_screen(self, screen: UiScreen, base: str, screen_ids: set[str]) -> None:
+    def _check_screen(
+        self,
+        screen: UiScreen,
+        base: str,
+        screen_ids: set[str],
+        *,
+        template_params: dict[str, str] | None = None,
+        template_name: str | None = None,
+        action_prefix: str | None = None,
+    ) -> None:
         self.entries = []
         self.collect(screen.root, f"{base}.root")
         node_ids = {entry.node.id for entry in self.entries}
         local_names = {f"ui_{node_id}" for node_id in node_ids}
         local_names.add(_wrapper_name(node_ids))
-        screen_function = f"ui_create_screen_{screen.id}"
+        local_names.update({f"ui_{node_id}_icon" for node_id in node_ids})
+        cb_prefix = (
+            action_prefix
+            if action_prefix is not None
+            else f"tpl_{template_name}_"
+            if template_name is not None
+            else f"{screen.id}_"
+        )
+        for entry in self.entries:
+            for action in entry.node.actions:
+                local_names.add(f"ui_action_{cb_prefix}{entry.node.id}_{action.trigger}")
+        screen_function = (
+            f"ui_template_{template_name}_create"
+            if template_name is not None
+            else f"ui_create_screen_{screen.id}"
+        )
         if not _IDENTIFIER_RE.fullmatch(screen.id):
             self.error(
                 "invalid-id",
@@ -126,12 +166,16 @@ class _CapabilityChecker:
                         f"{path}.classes[{cls_idx}]",
                         f"unknown style class '{cls_name}'",
                     )
-            if node.icon is not None and resolve_icon(node.icon, self.document.icon_set) is None:
-                self.error(
-                    "unknown-icon",
-                    f"{path}.icon",
-                    f"unknown icon '{node.icon}'",
+            if node.icon is not None:
+                is_dynamic_icon = (
+                    template_params is not None and parse_placeholder(node.icon) is not None
                 )
+                if not is_dynamic_icon and resolve_icon(node.icon, self.document.icon_set) is None:
+                    self.error(
+                        "unknown-icon",
+                        f"{path}.icon",
+                        f"unknown icon '{node.icon}'",
+                    )
             if node.navigate_to is not None and node.navigate_to not in screen_ids:
                 self.error(
                     "unknown-screen-reference",
@@ -172,9 +216,16 @@ class _CapabilityChecker:
                     f"unknown widget kind '{node.kind}'",
                 )
             else:
-                self._check_widget(entry, widget, node_ids, local_names, screen_function)
+                self._check_widget(
+                    entry,
+                    widget,
+                    node_ids,
+                    local_names,
+                    screen_function,
+                    template_params=template_params,
+                )
             self._check_styles(entry, local_names, screen_function)
-            self._check_flags_states(entry)
+            self._check_flags_states(entry, template_params=template_params)
             for event_name in sorted(node.events):
                 event_path = f"{path}.events.{event_name}"
                 handler = node.events[event_name]
@@ -212,6 +263,8 @@ class _CapabilityChecker:
         node_ids: set[str],
         local_names: set[str],
         screen_function: str,
+        *,
+        template_params: dict[str, str] | None = None,
     ) -> None:
         node = entry.node
         path = entry.path
@@ -258,14 +311,18 @@ class _CapabilityChecker:
                     str(spec.get("reason", "property is unsupported")),
                 )
                 continue
-            self._check_property_references(
-                node.properties[prop_name],
-                spec,
-                prop_path,
-                node_ids,
-                local_names,
-                screen_function,
-            )
+            if not (
+                template_params is not None
+                and parse_placeholder(node.properties[prop_name]) is not None
+            ):
+                self._check_property_references(
+                    node.properties[prop_name],
+                    spec,
+                    prop_path,
+                    node_ids,
+                    local_names,
+                    screen_function,
+                )
         creation_params = widget.get("creation_params", [])
         assert isinstance(creation_params, list)
         for param in creation_params:
@@ -607,10 +664,21 @@ class _CapabilityChecker:
                             "emitter-symbol-collision",
                         )
 
-    def _check_flags_states(self, entry: _NodeEntry) -> None:
+    def _check_flags_states(
+        self, entry: _NodeEntry, *, template_params: dict[str, str] | None = None
+    ) -> None:
         node = entry.node
         path = entry.path
         for index, flag in enumerate(node.flags):
+            cond = parse_conditional_placeholder(flag)
+            if cond is not None and template_params is not None:
+                if cond[1] not in FLAGS["values"]:
+                    self.error(
+                        "unknown-flag",
+                        f"{path}.flags[{index}]",
+                        f"unknown object flag '{cond[1]}'",
+                    )
+                continue
             if flag not in FLAGS["values"]:
                 self.error(
                     "unknown-flag",
@@ -618,6 +686,15 @@ class _CapabilityChecker:
                     f"unknown object flag '{flag}'",
                 )
         for index, state in enumerate(node.states):
+            cond = parse_conditional_placeholder(state)
+            if cond is not None and template_params is not None:
+                if cond[1] not in STATES["values"]:
+                    self.error(
+                        "unknown-state",
+                        f"{path}.states[{index}]",
+                        f"unknown widget state '{cond[1]}'",
+                    )
+                continue
             if state not in STATES["values"]:
                 self.error(
                     "unknown-state",

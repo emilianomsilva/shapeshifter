@@ -1,0 +1,34 @@
+{
+  "version": "1.0.0",
+  "icon_set": "lucide",
+  "event_dispatch": "renderer_dispatch",
+  "theme": "catppuccin_mocha",
+  "imports": [
+    "assets/icons.json",
+    "themes/builtins.json",
+    "fonts/fonts.json",
+    "styles/theme.json",
+    "components/widgets.json",
+    "overlays/theme_picker.json",
+    "screens/renderer.json"
+  ],
+  "state": {
+    "active_tab": {
+      "type": "int",
+      "default": 0,
+      "min": 0,
+      "max": 2
+    },
+    "active_theme": {
+      "type": "int",
+      "default": 1,
+      "min": 0,
+      "max": 7
+    },
+    "theme_name": {
+      "type": "string",
+      "default": "Catppuccin Mocha",
+      "buffer_size": 64
+    }
+  }
+}

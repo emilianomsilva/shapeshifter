@@ -45,18 +45,22 @@ from shapeshifter_py.gradients import (
 from shapeshifter_py.icons import (
     icon_c_utf8_literal,
     icon_font_expr,
+    icon_names_for_set,
     is_framework_icon_set,
     render_lvgl_icon_fonts_c,
     render_lvgl_icon_fonts_h,
     resolve_icon,
 )
 from shapeshifter_py.ir.models import (
+    UiAdjustStateAction,
     UiAnimation,
     UiBindCondition,
     UiDocument,
     UiNode,
     UiScreenTransition,
+    UiSetStateAction,
     UiTextBind,
+    UiToggleStateAction,
 )
 from shapeshifter_py.motion import (
     ANIM_PROP_LVGL_EXEC,
@@ -71,6 +75,11 @@ from shapeshifter_py.style_extras import (
     parse_color_filter_ref,
     parse_colorkey_spec,
     parse_style_anim_spec,
+)
+from shapeshifter_py.templates import (
+    PARAM_C_TYPES,
+    parse_conditional_placeholder,
+    parse_placeholder,
 )
 from shapeshifter_py.transitions import (
     EASINGS,
@@ -176,6 +185,27 @@ def _emit_state_call(var: str, state: str) -> str:
     if setter is not None:
         return f"    {setter}({var}, true);"
     return f"    lv_obj_add_state({var}, {STATES['values'][state]});"
+
+
+def _emit_state_set_call(var: str, state: str, expr: str) -> str:
+    setter = _DEDICATED_STATE_SETTERS.get(state)
+    if setter is not None:
+        return f"    {setter}({var}, {expr});"
+    return (
+        f"    if ({expr}) lv_obj_add_state({var}, {STATES['values'][state]});\n"
+        f"    else lv_obj_remove_state({var}, {STATES['values'][state]});"
+    )
+
+
+def _emit_flag_set_call(var: str, flag: str, expr: str) -> str:
+    setter = _DEDICATED_FLAG_SETTERS.get(flag)
+    if setter is not None:
+        # Dedicated setters exist for a subset of flags; hidden is the common one.
+        return f"    {setter}({var}, {expr});"
+    return (
+        f"    if ({expr}) lv_obj_add_flag({var}, {FLAGS['values'][flag]});\n"
+        f"    else lv_obj_remove_flag({var}, {FLAGS['values'][flag]});"
+    )
 
 
 def _property_sort_key(canonical: str) -> tuple[int, str]:
@@ -588,6 +618,7 @@ class _LvglEmitter:
         self.font_symbols: set[str] = set()
         self.packed_font_symbols: set[str] = set()
         self.used_icon_sets: set[str] = set()
+        self.used_icon_sizes: dict[str, set[int]] = {}
         self.nav_actions: dict[str, tuple[str, UiScreenTransition | None]] = {}
         self.transitions: dict[TransitionSpec, str] = {}
         self.transition_decls: list[str] = []
@@ -608,6 +639,7 @@ class _LvglEmitter:
         self.subject_decls: list[str] = []
         self.subject_c_lines: list[str] = []
         self.bind_helpers: dict[str, str] = {}
+        self.action_helpers: dict[str, str] = {}
         self.extra_header_decls: list[str] = []
         self.extra_externs: set[str] = set()
         self.i18n_c_lines: list[str] = []
@@ -633,6 +665,84 @@ class _LvglEmitter:
         self.screen_fns: list[str] = []
         self.function_blocks: list[str] = []
         self.class_style_index: dict[str, list[tuple[str, str]]] = {}
+        self.current_handles_expr: str | None = None
+        self.current_handle_root_id: str | None = None
+        self.template_icon_sets: set[str] = set()
+        self.icon_lookup_blocks: list[str] = []
+        self.need_string_h = False
+        self._template_names: set[str] = set()
+        self._current_template_params: dict[str, str] | None = None
+        self._has_styles_init = False
+
+    def _handle_field(self, node_id: str) -> str:
+        if self.current_handle_root_id is not None and node_id == self.current_handle_root_id:
+            return "root"
+        return node_id
+
+    def _emit_handle_assign(
+        self, body_lines: list[str], node_id: str, var: str, icon: bool = False
+    ) -> None:
+        if self.current_handles_expr is None:
+            return
+        field = self._handle_field(node_id) + ("_icon" if icon else "")
+        body_lines.append(
+            f"    if ({self.current_handles_expr}) {self.current_handles_expr}->{field} = {var};"
+        )
+
+    def _runtime_param_expr(
+        self, params_expr: str, field: str, param_type: str, value_kind: str
+    ) -> str:
+        base = f"{params_expr}->{field}"
+        if value_kind == "color" and param_type == "color":
+            return f"lv_color_hex({base})"
+        return base
+
+    def _emit_runtime_property_call(
+        self,
+        body_lines: list[str],
+        var_expr: str,
+        kind: str,
+        spec: dict[str, Any],
+        field: str,
+        param_type: str,
+        params_expr: str = "params",
+    ) -> None:
+        params = spec.get("params", [])
+        if not params:
+            raise ValueError("runtime placeholder on a property without parameters")
+        value_kind = str(params[0].get("value_type", {}).get("kind", ""))
+        value_expr = self._runtime_param_expr(params_expr, field, param_type, value_kind)
+        if kind == "label" and str(spec.get("setter")) == "lv_label_set_text":
+            value_expr = self._runtime_param_expr(params_expr, field, param_type, "string")
+        tail_args = [str(arg) for arg in spec.get("tail_args", [])]
+        call_args = ", ".join([var_expr, value_expr, *tail_args])
+        body_lines.append(f"    {spec['setter']}({call_args});")
+
+    def _icon_lookup_fn(self, icon_set: str) -> str:
+        self.used_icon_sets.add(icon_set)
+        self.template_icon_sets.add(icon_set)
+        if is_framework_icon_set(icon_set):
+            self.guards.setdefault(
+                "LV_USE_TINY_TTF",
+                f"framework icon set '{icon_set}' requires LV_USE_TINY_TTF",
+            )
+        self.need_string_h = True
+        fn = f"ui_icon_glyph_{icon_set}"
+        if any(block.startswith(f"static const char *{fn}(") for block in self.icon_lookup_blocks):
+            return fn
+        lines = [
+            f"static const char *{fn}(const char *name)",
+            "{",
+            '    if (name == NULL) return "";',
+        ]
+        for icon_name in icon_names_for_set(icon_set):
+            lines.append(
+                f'    if (strcmp(name, "{icon_name}") == 0) '
+                f"return {icon_c_utf8_literal(icon_name, icon_set)};"
+            )
+        lines.extend(['    return "";', "}"])
+        self.icon_lookup_blocks.append("\n".join(lines))
+        return fn
 
     def _register_transition(self, raw_value: Any) -> str:
         spec, err = parse_transition_spec(raw_value)
@@ -863,6 +973,20 @@ class _LvglEmitter:
                 f"    return {subj_var};\n}}"
             )
         init_lines.append("}")
+        self.need_string_h = True
+        self.subject_decls.append("lv_subject_t *ui_get_subject_by_name(const char *name);")
+        lookup_lines = [
+            "lv_subject_t *ui_get_subject_by_name(const char *name)",
+            "{",
+            "    ui_init_subjects();",
+            "    if (name == NULL) return NULL;",
+        ]
+        for name in sorted(self.document.state):
+            lookup_lines.append(
+                f'    if (strcmp(name, "{name}") == 0) return ui_get_subject_{name}();'
+            )
+        lookup_lines.extend(["    return NULL;", "}"])
+        getters.append("\n".join(lookup_lines))
         self.subject_c_lines = [*decls, "", *init_lines, "", *getters]
 
     def _emit_translations(self) -> None:
@@ -875,11 +999,13 @@ class _LvglEmitter:
         default_lang = self.document.default_language or langs[0]
         langs_init = ", ".join([*(_escape_c_string(lg) for lg in langs), "NULL"])
         tags_init = ", ".join([*(_escape_c_string(tg) for tg in all_tags), "NULL"])
+        # LVGL's static pack is indexed tag-major (see lv_translation.c:
+        # translation_p + language_cnt * tag_index), so emit row-per-tag.
         flat_vals: list[str] = []
-        for lg in langs:
-            entries = trans[lg]
-            fallback = trans.get(default_lang, {})
-            for tg in all_tags:
+        for tg in all_tags:
+            for lg in langs:
+                entries = trans[lg]
+                fallback = trans.get(default_lang, {})
                 flat_vals.append(_escape_c_string(entries.get(tg, fallback.get(tg, tg))))
         vals_init = ", ".join(flat_vals)
         self.extra_header_decls.extend(
@@ -907,6 +1033,221 @@ class _LvglEmitter:
             "}",
         ]
 
+    def _emit_template_update_node(
+        self,
+        node: UiNode,
+        body_lines: list[str],
+        params: dict[str, str],
+    ) -> None:
+        var = f"item->{self._handle_field(node.id)}"
+        for prop_name in sorted(node.properties):
+            value = node.properties[prop_name]
+            ph_field = parse_placeholder(value)
+            if ph_field is None:
+                continue
+            canonical, spec = resolve_widget_property(node.kind, prop_name)
+            if spec is None or spec.get("creation_only"):
+                continue
+            assert canonical is not None
+            self._emit_runtime_property_call(
+                body_lines,
+                var,
+                node.kind,
+                spec,
+                ph_field,
+                params[ph_field],
+            )
+        if node.icon is not None:
+            icon_field = parse_placeholder(node.icon)
+            if icon_field is not None:
+                icon_set = self.document.icon_set
+                lookup = self._icon_lookup_fn(icon_set)
+                icon_handle = f"item->{self._handle_field(node.id)}_icon"
+                body_lines.append(
+                    f"    lv_label_set_text({icon_handle}, {lookup}(params->{icon_field}));"
+                )
+        for flag in node.flags:
+            cond = parse_conditional_placeholder(flag)
+            if cond is not None:
+                body_lines.append(_emit_flag_set_call(var, cond[1], f"params->{cond[0]}"))
+        for state in node.states:
+            cond = parse_conditional_placeholder(state)
+            if cond is not None:
+                body_lines.append(_emit_state_set_call(var, cond[1], f"params->{cond[0]}"))
+        for child in node.children:
+            self._emit_template_update_node(child, body_lines, params)
+
+    def _emit_templates(self) -> None:
+        for name in sorted(self.document.templates):
+            template = self.document.templates[name]
+            params = {k: v.type for k, v in template.params.items()}
+            prefix = f"ui_template_{name}"
+            params_type = f"{prefix}_params_t"
+            handle_type = f"{prefix}_t"
+            entries: list[tuple[UiNode, str]] = []
+            _collect_nodes(template.root, f"$.templates.{name}.root", entries)
+            _collect_guards(entries, self.document, self.guards)
+            for node, _p in entries:
+                self.handlers.update(node.events.values())
+
+            grid_lines, grid_refs = _emit_grid_arrays(entries, f"tpl_{name}_")
+            self.all_grid_lines.extend(grid_lines)
+
+            # Parameter and handle structs.
+            params_fields: list[str] = []
+            for pname in sorted(template.params):
+                ptype = template.params[pname].type
+                params_fields.append(f"    {PARAM_C_TYPES[ptype]} {pname};")
+            if not params_fields:
+                params_fields.append("    uint8_t _unused;")
+            handle_fields = ["    lv_obj_t *root;"]
+            icon_fields: set[str] = set()
+            for node, _p in entries:
+                if node.id != template.root.id:
+                    handle_fields.append(f"    lv_obj_t *{node.id};")
+                if node.icon is not None and parse_placeholder(node.icon) is not None:
+                    base_field = "root" if node.id == template.root.id else node.id
+                    icon_field = f"{base_field}_icon"
+                    if icon_field not in icon_fields:
+                        icon_fields.add(icon_field)
+                        handle_fields.append(f"    lv_obj_t *{icon_field};")
+            struct_decls = [
+                "typedef struct {",
+                *params_fields,
+                f"}} {params_type};",
+                "",
+                "typedef struct {",
+                *handle_fields,
+                f"}} {handle_type};",
+                "",
+                f"void {prefix}_create(lv_obj_t *parent, const {params_type} *params, "
+                f"{handle_type} *out);",
+                f"void {prefix}_update({handle_type} *item, const {params_type} *params);",
+                f"void {prefix}_render(lv_obj_t *parent, const {params_type} *items, "
+                f"uint32_t count, {handle_type} *out_items);",
+                f"void {prefix}_clear(lv_obj_t *parent);",
+                f"lv_obj_t *{prefix}_lookup({handle_type} *item, const char *id);",
+            ]
+            self.extra_header_decls.extend(struct_decls)
+            self.extra_header_decls.append("")
+
+            # Create function body reuses the normal node emitter.
+            old_handles = self.current_handles_expr
+            old_root = self.current_handle_root_id
+            old_params = self._current_template_params
+            old_overlay = self.current_overlay_id
+            old_prefix = self.current_screen_prefix
+            old_load = self.current_load_anims
+            old_data_prefix = self.current_data_prefix
+            self.current_overlay_id = None
+            self.current_screen_prefix = f"tpl_{name}_"
+            self.current_load_anims = []
+            self.current_handles_expr = "out"
+            self.current_handle_root_id = template.root.id
+            self._current_template_params = params
+            self.current_data_prefix = f"tpl_{name}_"
+            root_var = f"ui_{template.root.id}"
+            create_body: list[str] = [
+                "    if (params == NULL) return;",
+            ]
+            if self._has_styles_init:
+                create_body.append("    ui_init_styles();")
+            if self.subject_c_lines:
+                create_body.append("    ui_init_subjects();")
+            if self.i18n_c_lines:
+                create_body.append("    ui_init_translations();")
+            deferred: list[_DeferredCall] = []
+            focus_items: list[tuple[int, int, str]] = []
+            self._emit_node(
+                template.root,
+                "parent",
+                f"$.templates.{name}.root",
+                create_body,
+                grid_refs,
+                deferred,
+                focus_items,
+            )
+            for call in deferred:
+                self._emit_property_call(create_body, f"ui_{call.widget_id}", call.spec, call.value)
+            create_body = _mark_unused_locals(create_body, root_var)
+
+            update_body: list[str] = [
+                "    if (item == NULL || params == NULL) return;",
+            ]
+            self._emit_template_update_node(template.root, update_body, params)
+            if len(update_body) == 1:
+                update_body.append("    (void)item;")
+
+            create_block = "\n".join(
+                [
+                    f"void {prefix}_create(lv_obj_t *parent, const {params_type} *params, "
+                    f"{handle_type} *out)",
+                    "{",
+                    *create_body,
+                    "}",
+                ]
+            )
+            update_block = "\n".join(
+                [
+                    f"void {prefix}_update({handle_type} *item, const {params_type} *params)",
+                    "{",
+                    *update_body,
+                    "}",
+                ]
+            )
+            render_block = "\n".join(
+                [
+                    f"void {prefix}_render(lv_obj_t *parent, const {params_type} *items, "
+                    f"uint32_t count, {handle_type} *out_items)",
+                    "{",
+                    "    if (parent == NULL) return;",
+                    "    lv_obj_clean(parent);",
+                    "    if (items == NULL) return;",
+                    "    for (uint32_t i = 0; i < count; ++i) {",
+                    f"        {prefix}_create(parent, &items[i], "
+                    "out_items != NULL ? &out_items[i] : NULL);",
+                    "    }",
+                    "}",
+                ]
+            )
+            clear_block = "\n".join(
+                [
+                    f"void {prefix}_clear(lv_obj_t *parent)",
+                    "{",
+                    "    if (parent != NULL) lv_obj_clean(parent);",
+                    "}",
+                ]
+            )
+            self.need_string_h = True
+            lookup_lines = [
+                f"lv_obj_t *{prefix}_lookup({handle_type} *item, const char *id)",
+                "{",
+                "    if (item == NULL || id == NULL) return NULL;",
+                '    if (strcmp(id, "root") == 0) return item->root;',
+            ]
+            for field in sorted(icon_fields):
+                lookup_lines.append(
+                    f"    if (strcmp(id, {_escape_c_string(field)}) == 0) return item->{field};"
+                )
+            for node, _p in entries:
+                if node.id == template.root.id:
+                    continue
+                lookup_lines.append(
+                    f"    if (strcmp(id, {_escape_c_string(node.id)}) == 0) return item->{node.id};"
+                )
+            lookup_lines.extend(["    return NULL;", "}"])
+            lookup_block = "\n".join(lookup_lines)
+            self.function_blocks.append(
+                "\n\n".join([create_block, update_block, render_block, clear_block, lookup_block])
+            )
+            self.current_handles_expr = old_handles
+            self.current_handle_root_id = old_root
+            self._current_template_params = old_params
+            self.current_overlay_id = old_overlay
+            self.current_screen_prefix = old_prefix
+            self.current_load_anims = old_load
+            self.current_data_prefix = old_data_prefix
+
     def _emit_overlays(self, has_styles: bool) -> None:
         for overlay in self.document.overlays:
             oid = overlay.id
@@ -926,7 +1267,31 @@ class _LvglEmitter:
             grid_lines, grid_refs = _emit_grid_arrays(entries, f"ov_{oid}_")
             self.all_grid_lines.extend(grid_lines)
 
+            overlay_handle_type = f"ui_overlay_{oid}_t"
+            overlay_fields = ["    lv_obj_t *root;"]
+            for node, _p in entries:
+                if node.id != "root":
+                    overlay_fields.append(f"    lv_obj_t *{node.id};")
+            self.handle_structs.extend(
+                [
+                    "typedef struct {",
+                    *overlay_fields,
+                    f"}} {overlay_handle_type};",
+                    "",
+                ]
+            )
+            self.extra_header_decls.append(
+                f"lv_obj_t *ui_open_overlay_{oid}_ex({overlay_handle_type} *handles);"
+            )
+            overlay_lookup_fn = f"ui_overlay_{oid}_lookup"
+            self.extra_header_decls.append(
+                f"lv_obj_t *{overlay_lookup_fn}({overlay_handle_type} *handles, const char *id);"
+            )
+
             self.current_overlay_id = oid
+            self.current_handles_expr = "handles"
+            self.current_handle_root_id = None
+            self._current_template_params = None
             self.current_load_anims = []
             self.current_screen_prefix = f"ov_{oid}_"
             body_lines: list[str] = [
@@ -949,6 +1314,7 @@ class _LvglEmitter:
                     f"    lv_obj_set_scrollbar_mode({ovar}, LV_SCROLLBAR_MODE_OFF);",
                 ]
             )
+            body_lines.append(f"    if (handles) handles->root = {ovar};")
             if overlay.modal:
                 body_lines.append(
                     f"    lv_obj_set_style_bg_color({ovar}, "
@@ -979,6 +1345,7 @@ class _LvglEmitter:
             body_lines.append(f"    return {ovar};")
             body_lines = _mark_unused_locals(body_lines, ovar)
             self.current_overlay_id = None
+            self.current_handles_expr = None
 
             uses_close_cb = any(n.close_overlay for n, _p in entries)
             close_cb = f"ui_close_overlay_cb_{oid}"
@@ -1007,7 +1374,33 @@ class _LvglEmitter:
                         "}",
                     ]
                 )
-            block_lines.extend([f"lv_obj_t *{open_fn}(void)", "{", *body_lines, "}"])
+            block_lines.extend(
+                [
+                    f"lv_obj_t *ui_open_overlay_{oid}_ex({overlay_handle_type} *handles)",
+                    "{",
+                    *body_lines,
+                    "}",
+                    f"lv_obj_t *ui_open_overlay_{oid}(void)",
+                    "{",
+                    f"    return ui_open_overlay_{oid}_ex(NULL);",
+                    "}",
+                ]
+            )
+            self.need_string_h = True
+            lookup_lines = [
+                f"lv_obj_t *{overlay_lookup_fn}({overlay_handle_type} *handles, const char *id)",
+                "{",
+                "    if (handles == NULL || id == NULL) return NULL;",
+                '    if (strcmp(id, "root") == 0) return handles->root;',
+            ]
+            for node, _p in entries:
+                if node.id != "root":
+                    lookup_lines.append(
+                        f"    if (strcmp(id, {_escape_c_string(node.id)}) == 0) "
+                        f"return handles->{node.id};"
+                    )
+            lookup_lines.extend(["    return NULL;", "}"])
+            block_lines.extend(["", *lookup_lines])
             self.overlay_c_blocks.append("\n".join(block_lines))
             uses_open_cb = any(
                 n.open_overlay == oid
@@ -1186,10 +1579,16 @@ class _LvglEmitter:
         # Pre-collect inline transitions, gradients, and Wave B widget data styles
         # so ui_init_styles initializes every static descriptor before binding.
         multi_screen = len(screens) > 1
+        precollect_entries: list[tuple[list[tuple[UiNode, str]], str]] = []
         for screen in screens:
             entries: list[tuple[UiNode, str]] = []
             _collect_nodes(screen.root, "", entries)
-            prefix = f"{screen.id}_" if multi_screen else ""
+            precollect_entries.append((entries, f"{screen.id}_" if multi_screen else ""))
+        for tname, template in sorted(self.document.templates.items()):
+            entries = []
+            _collect_nodes(template.root, "", entries)
+            precollect_entries.append((entries, f"tpl_{tname}_"))
+        for entries, prefix in precollect_entries:
             for node, _p in entries:
                 for _part, states in sorted(node.styles.items()):
                     for _state_key, props in sorted(states.items()):
@@ -1354,8 +1753,14 @@ class _LvglEmitter:
         multi_screen = len(screens) > 1
         self._emit_subjects()
         self._emit_translations()
+        if self.document.event_dispatch is not None:
+            self.extra_header_decls.append(
+                f"extern void {self.document.event_dispatch}(char *handler, lv_event_t *e);"
+            )
         self._emit_runtime_themes(screens)
         class_lines = self._emit_style_classes(screens)
+        self._has_styles_init = bool(class_lines)
+        self._emit_templates()
 
         for screen_idx, screen in enumerate(screens):
             self.current_overlay_id = None
@@ -1464,6 +1869,9 @@ class _LvglEmitter:
                     "LV_PART_MAIN | LV_STATE_DEFAULT);"
                 )
 
+            self.current_handles_expr = "handles"
+            self.current_handle_root_id = None
+            self._current_template_params = None
             self._emit_node(
                 screen.root,
                 wrapper,
@@ -1473,6 +1881,7 @@ class _LvglEmitter:
                 deferred_calls,
                 focus_items,
             )
+            self.current_handles_expr = None
 
             for call in deferred_calls:
                 if call.prop_name == "__bind_needle__":
@@ -1556,6 +1965,29 @@ class _LvglEmitter:
             ]
             self.function_blocks.append("\n".join(ex_lines))
             self.function_blocks.append("\n".join(wrap_lines))
+            self.need_string_h = True
+            lookup_fn = f"ui_{screen.id}_lookup"
+            self.extra_header_decls.append(
+                f"lv_obj_t *{lookup_fn}({handle_type} *handles, const char *id);"
+            )
+            lookup_lines = [
+                f"lv_obj_t *{lookup_fn}({handle_type} *handles, const char *id)",
+                "{",
+                "    if (handles == NULL || id == NULL) return NULL;",
+                f"    if (strcmp(id, {_escape_c_string(wrapper_field)}) == 0) "
+                f"return handles->{wrapper_field};",
+            ]
+            for node, _p in entries:
+                lookup_lines.append(
+                    f"    if (strcmp(id, {_escape_c_string(node.id)}) == 0) "
+                    f"return handles->{node.id};"
+                )
+            lookup_lines.extend(["    return NULL;", "}"])
+            self.function_blocks.append("\n".join(lookup_lines))
+
+        # Overlays can contribute grid/data descriptors too; emit them before
+        # assembling the file so those static declarations precede their use.
+        self._emit_overlays(bool(class_lines))
 
         nav_blocks: list[str] = []
         for fn_name in sorted(self.nav_actions):
@@ -1587,6 +2019,8 @@ class _LvglEmitter:
             "/* Generated by shapeshifter (LVGL v" + LVGL_VERSION + "). Do not edit. */",
             '#include "ui_lvgl.h"',
         ]
+        if self.need_string_h:
+            c_lines.append("#include <string.h>")
         if self.document.theme is not None:
             c_lines.append(f"/* Theme: {_sanitize_c_comment(self.document.theme)} */")
         c_lines.append("")
@@ -1621,7 +2055,6 @@ class _LvglEmitter:
         if self.subject_c_lines:
             c_lines.extend(self.subject_c_lines)
             c_lines.append("")
-        self._emit_overlays(bool(class_lines))
         shortcut_lines = self._emit_shortcut_lines()
 
         if self.i18n_c_lines:
@@ -1630,6 +2063,14 @@ class _LvglEmitter:
         if self.bind_helpers:
             for helper_name in sorted(self.bind_helpers):
                 c_lines.append(self.bind_helpers[helper_name])
+                c_lines.append("")
+        if self.action_helpers:
+            for helper_name in sorted(self.action_helpers):
+                c_lines.append(self.action_helpers[helper_name])
+                c_lines.append("")
+        if self.icon_lookup_blocks:
+            for block in self.icon_lookup_blocks:
+                c_lines.append(block)
                 c_lines.append("")
         if self.anim_exec_props:
             for prop_name in sorted(self.anim_exec_props):
@@ -1659,6 +2100,17 @@ class _LvglEmitter:
             for cb_name in sorted(self.overlay_cbs):
                 c_lines.append(self.overlay_cbs[cb_name])
                 c_lines.append("")
+        if self.document.event_dispatch is not None and self.handlers:
+            for handler in sorted(self.handlers):
+                c_lines.extend(
+                    [
+                        f"void {handler}(lv_event_t *e)",
+                        "{",
+                        f'    {self.document.event_dispatch}("{handler}", e);',
+                        "}",
+                        "",
+                    ]
+                )
         for idx, block in enumerate(self.function_blocks):
             c_lines.append(block)
             if idx < len(self.function_blocks) - 1:
@@ -1721,11 +2173,16 @@ class _LvglEmitter:
             EmittedFile(path="ui_lvgl.c", content="\n".join(c_lines)),
         ]
         if used_sets:
+            icon_sizes = {k: tuple(sorted(v)) for k, v in self.used_icon_sizes.items()}
             files.append(
-                EmittedFile(path="ui_icons.h", content=render_lvgl_icon_fonts_h(used_sets))
+                EmittedFile(
+                    path="ui_icons.h", content=render_lvgl_icon_fonts_h(used_sets, icon_sizes)
+                )
             )
             files.append(
-                EmittedFile(path="ui_icons.c", content=render_lvgl_icon_fonts_c(used_sets))
+                EmittedFile(
+                    path="ui_icons.c", content=render_lvgl_icon_fonts_c(used_sets, icon_sizes)
+                )
             )
         if packed_tuple:
             files.append(
@@ -1742,6 +2199,57 @@ class _LvglEmitter:
                 EmittedFile(path="ui_fonts.c", content=render_lvgl_fonts_c(packed_fonts_tuple))
             )
         return tuple(files)
+
+    def _register_action_callback(self, node: UiNode, trigger: str, actions: list[Any]) -> str:
+        cb_name = f"ui_action_{self.current_screen_prefix}{node.id}_{trigger}"
+        if cb_name in self.action_helpers:
+            return cb_name
+        lines = [
+            f"static void {cb_name}(lv_event_t *e)",
+            "{",
+            "    (void)e;",
+        ]
+        for action in actions:
+            subj = f"ui_get_subject_{action.state}()"
+            var = self.document.state[action.state]
+            if isinstance(action, UiSetStateAction):
+                value = action.value
+                if var.type == "int":
+                    assert type(value) is int
+                    lines.append(f"    lv_subject_set_int({subj}, {_format_int(value)});")
+                elif var.type == "float":
+                    assert isinstance(value, (int, float)) and not isinstance(value, bool)
+                    lines.append(
+                        f"    lv_subject_set_float({subj}, {_format_float(float(value))});"
+                    )
+                elif var.type == "bool":
+                    assert isinstance(value, bool)
+                    lines.append(f"    lv_subject_set_int({subj}, {1 if value else 0});")
+                elif var.type == "string":
+                    assert isinstance(value, str)
+                    lines.append(f"    lv_subject_set_string({subj}, {_escape_c_string(value)});")
+                elif var.type == "color":
+                    assert isinstance(value, str)
+                    lines.append(f"    lv_subject_set_color({subj}, {_format_color(value)});")
+            elif isinstance(action, UiToggleStateAction):
+                lines.append(
+                    f"    lv_subject_set_int({subj}, lv_subject_get_int({subj}) == 0 ? 1 : 0);"
+                )
+            elif isinstance(action, UiAdjustStateAction):
+                if var.type == "float":
+                    lines.append(
+                        f"    lv_subject_set_float({subj}, lv_subject_get_float({subj}) + "
+                        f"{_format_float(float(action.delta))});"
+                    )
+                else:
+                    sign = "-" if action.delta < 0 else "+"
+                    lines.append(
+                        f"    lv_subject_set_int({subj}, lv_subject_get_int({subj}) "
+                        f"{sign} {_format_int(abs(int(action.delta)))});"
+                    )
+        lines.append("}")
+        self.action_helpers[cb_name] = "\n".join(lines)
+        return cb_name
 
     def _emit_node(
         self,
@@ -1770,8 +2278,7 @@ class _LvglEmitter:
                 )
             )
         body_lines.append(f"    lv_obj_t *{var} = {creator_fn}({', '.join(creator_args)});")
-        if self.current_overlay_id is None:
-            body_lines.append(f"    if (handles) handles->{node.id} = {var};")
+        self._emit_handle_assign(body_lines, node.id, var)
         if node.remove_style_all:
             body_lines.append(f"    lv_obj_remove_style_all({var});")
         if node.remove_theme:
@@ -1811,26 +2318,38 @@ class _LvglEmitter:
         # flexbox/grid layouts behave predictably; explicit styles override them.
         if node.kind == "obj":
             main_default = node.styles.get("main", {}).get("default", {})
-            has_class_bg = any(
-                "bg_color" in self.document.style_classes[c].get("main", {}).get("default", {})
-                or "bg_opa" in self.document.style_classes[c].get("main", {}).get("default", {})
+            class_defaults = [
+                self.document.style_classes[c].get("main", {}).get("default", {})
                 for c in node.classes
                 if c in self.document.style_classes
+            ]
+            has_class_bg = any(
+                key in cls_default
+                for cls_default in class_defaults
+                for key in ("bg_color", "bg_opa", "bg_grad", "bg_image_src")
             )
             has_class_border = any(
-                "border_width" in self.document.style_classes[c].get("main", {}).get("default", {})
-                for c in node.classes
-                if c in self.document.style_classes
+                key in cls_default
+                for cls_default in class_defaults
+                for key in ("border_width", "border_side")
             )
             has_class_radius = any(
-                "radius" in self.document.style_classes[c].get("main", {}).get("default", {})
-                for c in node.classes
-                if c in self.document.style_classes
+                key in cls_default
+                for cls_default in class_defaults
+                for key in ("radius", "clip_corner")
             )
             has_class_pad = any(
-                "pad_all" in self.document.style_classes[c].get("main", {}).get("default", {})
-                for c in node.classes
-                if c in self.document.style_classes
+                key in cls_default
+                for cls_default in class_defaults
+                for key in (
+                    "pad_all",
+                    "pad_hor",
+                    "pad_ver",
+                    "pad_top",
+                    "pad_bottom",
+                    "pad_left",
+                    "pad_right",
+                )
             )
             if "bg_opa" not in main_default and "bg_color" not in main_default and not has_class_bg:
                 body_lines.append(
@@ -2028,6 +2547,17 @@ class _LvglEmitter:
                         f"    lv_label_set_translation_tag({var}, {_escape_c_string(tkey)});"
                     )
                     continue
+            ph_field = parse_placeholder(value)
+            if ph_field is not None and self._current_template_params is not None:
+                self._emit_runtime_property_call(
+                    body_lines,
+                    var,
+                    node.kind,
+                    spec,
+                    ph_field,
+                    self._current_template_params[ph_field],
+                )
+                continue
             if _has_node_ref(spec):
                 deferred_calls.append(
                     _DeferredCall(
@@ -2124,26 +2654,49 @@ class _LvglEmitter:
                     call_args = ", ".join([var, *args, selector])
                     body_lines.append(f"    {spec['setter']}({call_args});")
 
-        # Built-in icon font glyph child.
+        # Built-in icon font glyph child (static glyph or ${param} icon name).
         if node.icon is not None:
-            resolved_icon = resolve_icon(node.icon, self.document.icon_set)
-            assert resolved_icon is not None
-            icon_set, icon_name = resolved_icon
-            self.used_icon_sets.add(icon_set)
-            if is_framework_icon_set(icon_set):
-                self.guards.setdefault(
-                    "LV_USE_TINY_TTF",
-                    f"framework icon set '{icon_set}' requires LV_USE_TINY_TTF",
-                )
+            icon_field = parse_placeholder(node.icon)
+            dynamic_icon = icon_field is not None and self._current_template_params is not None
+            icon_set: str
+            icon_name: str | None
+            if dynamic_icon:
+                assert icon_field is not None
+                icon_set = self.document.icon_set
+                icon_name = None
+                lookup_fn = self._icon_lookup_fn(icon_set)
+            else:
+                resolved_icon = resolve_icon(node.icon, self.document.icon_set)
+                assert resolved_icon is not None
+                icon_set, icon_name = resolved_icon
+                self.used_icon_sets.add(icon_set)
+                if is_framework_icon_set(icon_set):
+                    self.guards.setdefault(
+                        "LV_USE_TINY_TTF",
+                        f"framework icon set '{icon_set}' requires LV_USE_TINY_TTF",
+                    )
+                lookup_fn = ""
             icon_var = f"{var}_icon"
             body_lines.append(f"    lv_obj_t *{icon_var} = lv_label_create({var});")
+            icon_size = int(node.icon_size) if node.icon_size is not None else 14
+            if is_framework_icon_set(icon_set):
+                self.used_icon_sizes.setdefault(icon_set, set()).add(icon_size)
             body_lines.append(
                 f"    lv_obj_set_style_text_font({icon_var}, "
-                f"{icon_font_expr(icon_set)}, LV_PART_MAIN | LV_STATE_DEFAULT);"
+                f"{icon_font_expr(icon_set, icon_size)}, LV_PART_MAIN | LV_STATE_DEFAULT);"
             )
-            body_lines.append(
-                f"    lv_label_set_text({icon_var}, {icon_c_utf8_literal(icon_name, icon_set)});"
-            )
+            if dynamic_icon:
+                assert icon_field is not None
+                body_lines.append(
+                    f"    lv_label_set_text({icon_var}, {lookup_fn}(params->{icon_field}));"
+                )
+                self._emit_handle_assign(body_lines, node.id, icon_var, icon=True)
+            else:
+                assert icon_name is not None
+                body_lines.append(
+                    f"    lv_label_set_text({icon_var}, "
+                    f"{icon_c_utf8_literal(icon_name, icon_set)});"
+                )
             if node.icon_color is not None:
                 body_lines.append(
                     f"    lv_obj_set_style_text_color({icon_var}, "
@@ -2175,10 +2728,19 @@ class _LvglEmitter:
                 tab = node.input.tab_index if node.input.tab_index is not None else 1_000_000
                 focus_items.append((tab, len(focus_items), var))
 
-        # Flags and states (prefer dedicated LVGL v9.6.1 setters).
+        # Flags and states (prefer dedicated LVGL v9.6.1 setters; templates may
+        # use conditional ${field:flag_or_state} placeholders).
         for flag in node.flags:
+            cond = parse_conditional_placeholder(flag)
+            if cond is not None and self._current_template_params is not None:
+                body_lines.append(_emit_flag_set_call(var, cond[1], f"params->{cond[0]}"))
+                continue
             body_lines.append(_emit_flag_call(var, flag))
         for state in node.states:
+            cond = parse_conditional_placeholder(state)
+            if cond is not None and self._current_template_params is not None:
+                body_lines.append(_emit_state_set_call(var, cond[1], f"params->{cond[0]}"))
+                continue
             body_lines.append(_emit_state_call(var, state))
         if node.ext_click_area is not None:
             body_lines.append(f"    lv_obj_set_ext_click_area({var}, {node.ext_click_area});")
@@ -2344,6 +2906,20 @@ class _LvglEmitter:
         shortcut_action: str | None = None
         if "clicked" in node.events:
             shortcut_action = f"{node.events['clicked']}(NULL)"
+        if node.actions:
+            actions_by_trigger: dict[str, list[Any]] = {}
+            for action in node.actions:
+                actions_by_trigger.setdefault(action.trigger, []).append(action)
+            for event_name in sorted(actions_by_trigger):
+                event_const = EVENTS["values"][event_name]
+                action_cb = self._register_action_callback(
+                    node, event_name, actions_by_trigger[event_name]
+                )
+                body_lines.append(
+                    f"    lv_obj_add_event_cb({var}, {action_cb}, {event_const}, NULL);"
+                )
+                if event_name == "clicked" and shortcut_action is None:
+                    shortcut_action = f"{action_cb}(NULL)"
         if node.navigate_to is not None:
             st = node.screen_transition
             effective_st = st if (st is not None and st.type != "none") else None

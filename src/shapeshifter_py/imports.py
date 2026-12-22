@@ -28,6 +28,7 @@ _DICT_SECTIONS = (
     "translations",
     "style_classes",
     "components",
+    "templates",
 )
 
 
@@ -211,7 +212,13 @@ def resolve_imports(
                 merged_screens.extend(copy.deepcopy(child["screens"]))
             if isinstance(child.get("overlays"), list):
                 merged_overlays.extend(copy.deepcopy(child["overlays"]))
-            for scalar_key in ("version", "icon_set", "theme", "default_language"):
+            for scalar_key in (
+                "version",
+                "icon_set",
+                "event_dispatch",
+                "theme",
+                "default_language",
+            ):
                 if scalar_key in child and scalar_key not in merged:
                     merged[scalar_key] = child[scalar_key]
 

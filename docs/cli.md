@@ -83,17 +83,25 @@ under the requested output directory:
 Refuses to write outside `-o/--output`. With `--format json`, stdout emits
 `{"ok": bool, "target": str, "files": [...], "diagnostics": [...]}`.
 
-### Preview (developer tool)
+### Preview (native live C)
 
 ```sh
-uv run python tools/preview.py examples/filebadger/app.json
-uv run python tools/preview.py examples/filebadger/app.json --theme latte --build-only -o build/preview
+shapeshifter preview frontend/app.json --handlers frontend/handlers.c
+shapeshifter preview examples/filebadger/app.json --theme latte
+shapeshifter preview frontend/app.json --handlers frontend/handlers.c --build-only -o build/preview
 ```
 
-Compiles the document (resolving any relative `imports`, packing `assets`/`fonts`,
-and auto-enabling guarded `LV_USE_*` / `LV_FONT_MONTSERRAT_*` macros) to LVGL
-v9.6.1 C, links against `vendor/lvgl` + SDL2, binds generated focus groups to the
-keyboard input device, and opens a live desktop window.
+Runs import resolution -> asset/font packing -> parse -> validate -> LVGL C
+emission -> `gcc` compile/link against `vendor/lvgl` + SDL2, then launches the
+native window. By default it watches the document's directory for JSON,
+asset, font, and handler C changes with debounce, rebuilds incrementally, and
+relaunches only after a successful build. Failed builds print diagnostics and
+keep the last successful preview process running. `--handlers` may be repeated
+and compiles user C callbacks as strong symbols over weak preview stubs.
+`--build-only` compiles without launching or watching; `--no-watch` launches
+once; `--size WxH` and `--theme <name>` override preview defaults.
+
+`tools/preview.py` remains as a compatibility wrapper around the same builder.
 
 ## Exit codes
 

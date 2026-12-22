@@ -7,6 +7,7 @@ import json
 import re
 from typing import Any
 
+from shapeshifter_py.diagnostics import Diagnostic
 from shapeshifter_py.emitters.base import EmitResult, EmittedFile
 from shapeshifter_py.fonts import FontSpec, resolve_font
 from shapeshifter_py.gradients import css_gradient_value, parse_grad_spec
@@ -504,7 +505,7 @@ def _render_node_html(
         resolved = resolve_icon(node.icon, document.icon_set)
         if resolved is not None:
             icon_set, icon_name = resolved
-            markup = icon_html(icon_set, icon_name, size=16)
+            markup = icon_html(icon_set, icon_name, size=node.icon_size or 16)
             if node.icon_color:
                 color = html.escape(node.icon_color)
                 icon_markup = f'<span style="color: {color}; display:inline-flex;">{markup}</span>'
@@ -970,8 +971,43 @@ def _collect_used_framework_icon_sets(document: UiDocument) -> tuple[str, ...]:
     return tuple(sorted(used))
 
 
+def _unsupported_html_diagnostics(document: UiDocument) -> tuple[Diagnostic, ...]:
+    """Reject constructs the HTML preview target cannot render yet."""
+    diagnostics: list[Diagnostic] = []
+    if document.templates:
+        diagnostics.append(
+            Diagnostic.error(
+                "unsupported-html-feature",
+                "$.templates",
+                "runtime templates are supported only by the lvgl target",
+            )
+        )
+
+    def _walk(node: UiNode, path: str) -> None:
+        if node.actions:
+            diagnostics.append(
+                Diagnostic.error(
+                    "unsupported-html-feature",
+                    f"{path}.actions",
+                    "declarative state actions are supported only by the lvgl target",
+                )
+            )
+        for idx, child in enumerate(node.children):
+            _walk(child, f"{path}.children[{idx}]")
+
+    for idx, screen in enumerate(document.all_screens()):
+        base = "$.screen" if idx == 0 else f"$.screens[{idx - 1}]"
+        _walk(screen.root, f"{base}.root")
+    for idx, overlay in enumerate(document.overlays):
+        _walk(overlay.root, f"$.overlays[{idx}].root")
+    return tuple(diagnostics)
+
+
 def emit_html(document: UiDocument) -> EmitResult:
     """Emit deterministic 100%-viewport HTML5/CSS3 preview files."""
+    unsupported = _unsupported_html_diagnostics(document)
+    if unsupported:
+        return EmitResult(files=(), diagnostics=unsupported)
     css_rules: list[str] = []
     css_rules.extend(render_html_icon_font_css(_collect_used_framework_icon_sets(document)))
     packed_fonts: dict[str, int] = {}
