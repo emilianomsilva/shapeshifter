@@ -161,6 +161,15 @@ def test_wave_c_lvgl_and_html_emission() -> None:
     assert "ui_open_overlay_cb_confirm_dlg" in c_src
     assert "ui_close_overlay_cb_confirm_dlg" in c_src
 
+    # Non-modal overlay passes pointer events through
+    non_modal_doc = json.loads(json.dumps(doc))
+    non_modal_doc["overlays"][0]["modal"] = False
+    nm_res = compile_json_text(json.dumps(non_modal_doc), target="lvgl")
+    assert nm_res.ok, nm_res.diagnostics
+    nm_c = next(f.content for f in nm_res.files if f.path == "ui_lvgl.c")
+    assert "lv_obj_set_clickable(ui_overlay_confirm_dlg, false);" in nm_c
+    assert "lv_obj_set_scrollable(ui_overlay_confirm_dlg, false);" in nm_c
+
     # Translations
     assert "LV_USE_TRANSLATION" in c_src
     assert "void ui_set_language(const char *lang);" in h_src

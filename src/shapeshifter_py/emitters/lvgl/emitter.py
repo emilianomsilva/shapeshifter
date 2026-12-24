@@ -1328,6 +1328,8 @@ class _LvglEmitter:
                 body_lines.append(
                     f"    lv_obj_set_style_bg_opa({ovar}, 0, LV_PART_MAIN | LV_STATE_DEFAULT);"
                 )
+                body_lines.append(f"    lv_obj_set_clickable({ovar}, false);")
+                body_lines.append(f"    lv_obj_set_scrollable({ovar}, false);")
             body_lines.append(f"    lv_obj_add_event_cb({ovar}, {del_cb}, LV_EVENT_DELETE, NULL);")
             deferred: list[_DeferredCall] = []
             focus_items: list[tuple[int, int, str]] = []
@@ -1739,6 +1741,46 @@ class _LvglEmitter:
             *class_init_lines,
             "}",
         ]
+        style_helper_lines: list[str] = []
+        non_empty_classes = [
+            cls_name
+            for cls_name in sorted(self.class_style_index)
+            if self.class_style_index[cls_name]
+        ]
+        if non_empty_classes:
+            self.need_string_h = True
+            self.extra_header_decls.append(
+                "void ui_apply_style_class(lv_obj_t *obj, const char *class_name);"
+            )
+            self.extra_header_decls.append(
+                "void ui_remove_style_class(lv_obj_t *obj, const char *class_name);"
+            )
+            apply_lines = [
+                "void ui_apply_style_class(lv_obj_t *obj, const char *class_name)",
+                "{",
+                "    if (obj == NULL || class_name == NULL) return;",
+                "    ui_init_styles();",
+            ]
+            remove_lines = [
+                "void ui_remove_style_class(lv_obj_t *obj, const char *class_name)",
+                "{",
+                "    if (obj == NULL || class_name == NULL) return;",
+            ]
+            for idx, cls_name in enumerate(non_empty_classes):
+                kw = "if" if idx == 0 else "else if"
+                escaped = _escape_c_string(cls_name)
+                apply_lines.append(f"    {kw} (strcmp(class_name, {escaped}) == 0) {{")
+                remove_lines.append(f"    {kw} (strcmp(class_name, {escaped}) == 0) {{")
+                for style_var, selector in self.class_style_index[cls_name]:
+                    apply_lines.append(f"        lv_obj_add_style(obj, &{style_var}, {selector});")
+                    remove_lines.append(
+                        f"        lv_obj_remove_style(obj, &{style_var}, {selector});"
+                    )
+                apply_lines.append("    }")
+                remove_lines.append("    }")
+            apply_lines.append("}")
+            remove_lines.append("}")
+            style_helper_lines = ["", *apply_lines, "", *remove_lines]
         all_decls = [
             *self.transition_decls,
             *self.gradient_decls,
@@ -1746,7 +1788,7 @@ class _LvglEmitter:
             *self.data_style_decls,
             *var_decls,
         ]
-        return [*all_decls, "", *init_lines]
+        return [*all_decls, "", *init_lines, *style_helper_lines]
 
     def emit(self) -> tuple[EmittedFile, ...]:
         screens = self.document.all_screens()

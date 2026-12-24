@@ -126,6 +126,11 @@ def test_tokens_style_classes_components_icons_fonts_multiscreen_and_focus() -> 
     assert set(files) == {"ui_lvgl.h", "ui_lvgl.c", "ui_icons.h", "ui_icons.c"}
     assert "ui_init_styles();" in files["ui_lvgl.c"]
     assert "static lv_style_t ui_style_card_main_default;" in files["ui_lvgl.c"]
+    assert "void ui_apply_style_class(lv_obj_t *obj, const char *class_name);" in files["ui_lvgl.h"]
+    assert (
+        "void ui_remove_style_class(lv_obj_t *obj, const char *class_name);" in files["ui_lvgl.h"]
+    )
+    assert 'strcmp(class_name, "card") == 0' in files["ui_lvgl.c"]
     assert "LV_FONT_MONTSERRAT_16" in files["ui_lvgl.c"]
     assert "ui_get_focus_group_home" in files["ui_lvgl.h"]
     assert "ui_create_screen_settings" in files["ui_lvgl.h"]
