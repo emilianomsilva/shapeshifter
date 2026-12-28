@@ -241,3 +241,57 @@ def test_discovery_commands_and_init_roundtrip(tmp_path: Path) -> None:
     )
     assert conv_res.exit_code == 0, conv_res.stderr
     assert (tmp_path / "out" / "ui_lvgl.c").is_file()
+
+
+def test_short_flags_across_commands(tmp_path: Path) -> None:
+    help_root = runner.invoke(app, ["-h"])
+    assert help_root.exit_code == 0
+    assert "validate" in help_root.stdout
+    assert "convert" in help_root.stdout
+
+    ver = runner.invoke(app, ["-V"])
+    assert ver.exit_code == 0
+    assert ver.stdout.startswith("shapeshifter ")
+
+    preview_help = runner.invoke(app, ["preview", "-h"])
+    assert preview_help.exit_code == 0
+    for flag in ("-o", "-t", "-s", "-H", "-w", "-m", "-b", "--no-watch", "--no-maximize"):
+        assert flag in preview_help.stdout
+
+    t_res = runner.invoke(app, ["targets", "-j"])
+    assert t_res.exit_code == 0
+    assert json.loads(t_res.stdout)["targets"][0]["id"] == "lvgl"
+
+    assert runner.invoke(app, ["guide", "-p"]).exit_code == 0
+    assert runner.invoke(app, ["schema", "-p"]).exit_code == 0
+
+    w_res = runner.invoke(app, ["widgets", "-k", "chart", "-j"])
+    assert w_res.exit_code == 0
+    assert json.loads(w_res.stdout)["kind"] == "chart"
+
+    st_res = runner.invoke(app, ["styles", "-p", "transition", "-j"])
+    assert st_res.exit_code == 0
+    assert json.loads(st_res.stdout)["property"] == "transition"
+
+    ic_res = runner.invoke(app, ["icons", "-s", "solid", "-j"])
+    assert ic_res.exit_code == 0
+    assert json.loads(ic_res.stdout)["sets"] == ["solid"]
+
+    starter = tmp_path / "app.json"
+    init1 = runner.invoke(app, ["init", str(starter), "-s", "home", "-t", "Home"])
+    assert init1.exit_code == 0, init1.stderr
+    init2 = runner.invoke(app, ["init", str(starter), "-s", "home", "-t", "Home2", "-f"])
+    assert init2.exit_code == 0, init2.stderr
+
+    val_res = runner.invoke(app, ["validate", str(starter), "-f", "json", "-p", "touch"])
+    assert val_res.exit_code == 0, val_res.stderr
+    assert json.loads(val_res.stdout)["ok"] is True
+
+    out_dir = tmp_path / "out_short"
+    conv_res = runner.invoke(
+        app,
+        ["convert", str(starter), "-T", "lvgl", "-o", str(out_dir), "-f", "json", "-p", "touch"],
+    )
+    assert conv_res.exit_code == 0, conv_res.stderr
+    assert json.loads(conv_res.stdout)["ok"] is True
+    assert (out_dir / "ui_lvgl.c").is_file()

@@ -3,29 +3,52 @@
 The only CLI command/entry point is **`shapeshifter`** (the Python distribution
 is `shapeshifter-py`; imports use `shapeshifter_py`).
 
-After `uv sync`, run commands with `uv run shapeshifter ...` or link
-`.venv/bin/shapeshifter` onto `PATH` (for example `~/.local/bin/shapeshifter`).
+Install globally (editable, recommended during development):
+
+```sh
+uv tool install --editable .
+```
+
+Or run directly with `uv run shapeshifter ...` after `uv sync`.
 
 ## Commands
 
 ### Version & help
 
 ```sh
-shapeshifter --version
-shapeshifter --help
+shapeshifter -V            # or --version
+shapeshifter -h            # or --help
+shapeshifter <cmd> -h      # detailed options, examples, and defaults
 ```
 
-Every subcommand includes concrete usage examples in `--help`.
+### Short flags summary
+
+| Flag | Long option | Commands |
+| --- | --- | --- |
+| `-h` | `--help` | all |
+| `-V` | `--version` | root |
+| `-j` | `--json` | `targets`, `widgets`, `styles`, `icons` |
+| `-p` | `--profile` / `--path` / `--prop` | `validate`, `convert` / `guide`, `schema` / `styles` |
+| `-f` | `--format` / `--force` | `validate`, `convert` / `init` |
+| `-t` | `--theme` / `--title` | `validate`, `convert`, `preview` / `init` |
+| `-T` | `--to` | `convert` |
+| `-o` | `--output` | `convert`, `preview` |
+| `-s` | `--size` / `--set` / `--screen-id` | `preview` / `icons` / `init` |
+| `-k` | `--kind` | `widgets` |
+| `-H` | `--handlers` | `preview` |
+| `-w` | `--watch` (paired with `--no-watch`) | `preview` |
+| `-m` | `--maximize` (paired with `--no-maximize`) | `preview` |
+| `-b` | `--build-only` | `preview` |
 
 ### Self-discovery (agent-friendly from any directory)
 
 ```sh
-shapeshifter guide [--path]                    # bundled llms.txt authoring guide
-shapeshifter schema [--path]                   # bundled Draft 2020-12 JSON Schema
-shapeshifter targets [--json]                  # registered emitters (lvgl)
-shapeshifter widgets [--kind chart] [--json]   # 46 LVGL v9.6.1 widgets & properties
-shapeshifter styles [--prop transition] [--json] # supported style props, parts, states
-shapeshifter icons [--set lucide] [--json]     # 6 icon sets (3 built-in + lucide/tabler/material)
+shapeshifter guide [-p]                    # bundled llms.txt authoring guide
+shapeshifter schema [-p]                   # bundled Draft 2020-12 JSON Schema
+shapeshifter targets [-j]                  # registered emitters (lvgl)
+shapeshifter widgets [-k chart] [-j]       # 46 LVGL v9.6.1 widgets & properties
+shapeshifter styles [-p transition] [-j]   # supported style props, parts, states
+shapeshifter icons [-s lucide] [-j]        # 6 icon sets (3 built-in + lucide/tabler/material)
 ```
 
 ### Scaffold a starter project
@@ -97,8 +120,10 @@ asset, font, and handler C changes with debounce, rebuilds incrementally, and
 relaunches only after a successful build. Failed builds print diagnostics and
 keep the last successful preview process running. `--handlers` may be repeated
 and compiles user C callbacks as strong symbols over weak preview stubs.
-`--build-only` compiles without launching or watching; `--no-watch` launches
-once; `--size WxH` and `--theme <name>` override preview defaults.
+`--build-only` (`-b`) compiles without launching or watching; `--no-watch` launches
+once; `--size WxH` (`-s`) and `--theme <name>` (`-t`) override preview defaults.
+Set `SHAPESHIFTER_LVGL_DIR` when running `preview` from a non-editable install
+outside the repository.
 
 `tools/preview.py` remains as a compatibility wrapper around the same builder.
 

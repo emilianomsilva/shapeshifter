@@ -42,15 +42,23 @@ from shapeshifter_py.widgets_data import WIDGETS_WITH_DATA
 
 _CLI_EPILOG = (
     "Examples:\n\n"
-    "  shapeshifter init my_ui/app.json\n"
-    "  shapeshifter validate my_ui/app.json --profile touch --format json\n"
-    "  shapeshifter convert my_ui/app.json --to lvgl -o build/lvgl\n"
-    "  shapeshifter preview my_ui/app.json --handlers my_ui/handlers.c\n"
-    "  shapeshifter widgets --kind chart --json\n"
-    "  shapeshifter icons --set rounded\n"
-    "  shapeshifter guide\n"
+    '  shapeshifter init my_ui/app.json -s main -t "My App"\n'
+    "  shapeshifter validate my_ui/app.json -p touch -f json\n"
+    "  shapeshifter preview my_ui/app.json -H my_ui/handlers.c\n"
+    "  shapeshifter convert my_ui/app.json -T lvgl -o build/lvgl\n\n"
+    "Self-discovery (run from any directory):\n\n"
+    "  shapeshifter targets -j\n"
+    "  shapeshifter widgets -k chart -j\n"
+    "  shapeshifter styles -p transition -j\n"
+    "  shapeshifter icons -s lucide -j\n"
+    "  shapeshifter guide            # print bundled llms.txt authoring guide\n"
     "  shapeshifter schema > ui_json_v1.schema.json\n\n"
-    "Exit codes: 0 success (warnings allowed), 1 compile/validation error, 2 usage error."
+    "Generated LVGL output (`convert -T lvgl`):\n\n"
+    "  ui_lvgl.{h,c} plus optional ui_icons.{h,c}, ui_assets.{h,c}, and ui_fonts.{h,c}.\n\n"
+    "Environment:\n\n"
+    "  SHAPESHIFTER_LVGL_DIR  Path to LVGL v9.6.1 source tree for `preview`\n"
+    "                         (defaults to vendored `vendor/lvgl` in editable installs).\n\n"
+    "Exit codes: 0 success (warnings allowed), 1 compile/validation/runtime error, 2 usage error."
 )
 
 app = typer.Typer(
@@ -59,6 +67,7 @@ app = typer.Typer(
     epilog=_CLI_EPILOG,
     add_completion=False,
     no_args_is_help=True,
+    context_settings={"help_option_names": ["-h", "--help"]},
 )
 
 
@@ -98,20 +107,21 @@ def root(
         bool,
         typer.Option(
             "--version",
+            "-V",
             callback=_version_callback,
             is_eager=True,
             help="Show the shapeshifter version and exit.",
         ),
     ] = False,
 ) -> None:
-    """Catalog-driven UI compiler for LVGL v9.6.1 C and HTML5/CSS3 previews."""
+    """Catalog-driven UI compiler for LVGL v9.6.1 C."""
 
 
 @app.command()
 def targets(
     as_json: Annotated[
         bool,
-        typer.Option("--json", help="Emit target metadata as JSON."),
+        typer.Option("--json", "-j", help="Emit target metadata as JSON."),
     ] = False,
 ) -> None:
     """List registered output targets.
@@ -152,15 +162,15 @@ def validate(
     ],
     output_format: Annotated[
         OutputFormat,
-        typer.Option("--format", help="Output format for diagnostics."),
+        typer.Option("--format", "-f", help="Output format for diagnostics."),
     ] = OutputFormat.TEXT,
     profile: Annotated[
         CliProfile,
-        typer.Option("--profile", help="Target interaction profile for checks."),
+        typer.Option("--profile", "-p", help="Target interaction profile for checks."),
     ] = CliProfile.DESKTOP,
     theme: Annotated[
         str | None,
-        typer.Option("--theme", help="Named theme override from the document's themes."),
+        typer.Option("--theme", "-t", help="Named theme override from the document's themes."),
     ] = None,
 ) -> None:
     """Validate a UI JSON document against the canonical schema and LVGL catalog.
@@ -215,7 +225,7 @@ def convert(
     ],
     target: Annotated[
         str,
-        typer.Option("--to", help="Output target id (e.g. 'lvgl')."),
+        typer.Option("--to", "-T", help="Output target id (e.g. 'lvgl')."),
     ] = "lvgl",
     output_dir: Annotated[
         Path,
@@ -223,25 +233,27 @@ def convert(
     ] = Path("build/ui"),
     output_format: Annotated[
         OutputFormat,
-        typer.Option("--format", help="Output format for diagnostics."),
+        typer.Option("--format", "-f", help="Output format for diagnostics."),
     ] = OutputFormat.TEXT,
     profile: Annotated[
         CliProfile,
-        typer.Option("--profile", help="Target interaction profile for checks."),
+        typer.Option("--profile", "-p", help="Target interaction profile for checks."),
     ] = CliProfile.DESKTOP,
     theme: Annotated[
         str | None,
-        typer.Option("--theme", help="Named theme override from the document's themes."),
+        typer.Option("--theme", "-t", help="Named theme override from the document's themes."),
     ] = None,
 ) -> None:
     """Compile a UI JSON document for a registered output target.
 
     Packs declared PNG/BMP `assets` and TrueType `.ttf` `fonts` (with optional
     metadata stripping and BMP glyph subsetting) at the CLI edge before emission.
+    Writes `ui_lvgl.{h,c}` plus optional `ui_icons.{h,c}`, `ui_assets.{h,c}`,
+    and `ui_fonts.{h,c}` into `-o/--output`.
 
     Examples:
-      shapeshifter convert app.json --to lvgl -o build/lvgl
-      shapeshifter convert app.json --to lvgl --theme light -o build/ui --format json
+      shapeshifter convert app.json -T lvgl -o build/lvgl
+      shapeshifter convert app.json -t light -o build/ui -f json -p touch
     """
     loaded = load_json_with_imports(input_file)
     if not loaded.ok or loaded.data is None:
@@ -344,43 +356,58 @@ def preview(
     ] = Path("build/preview"),
     theme: Annotated[
         str | None,
-        typer.Option("--theme", help="Named theme override from the document's themes."),
+        typer.Option("--theme", "-t", help="Named theme override from the document's themes."),
     ] = None,
     size: Annotated[
         str | None,
-        typer.Option("--size", help="Explicit preview WxH, e.g. 1280x720."),
+        typer.Option("--size", "-s", help="Explicit preview WxH, e.g. 1280x720."),
     ] = None,
     handlers: Annotated[
         list[Path] | None,
         typer.Option(
             "--handlers",
+            "-H",
             help="Custom C handler source compiled into the preview (repeatable).",
         ),
     ] = None,
     watch: Annotated[
         bool,
-        typer.Option("--watch/--no-watch", help="Rebuild and relaunch when project files change."),
+        typer.Option(
+            "--watch/--no-watch",
+            "-w",
+            help="Rebuild and relaunch when project files change.",
+        ),
     ] = True,
     maximize: Annotated[
         bool,
-        typer.Option("--maximize/--no-maximize", help="Maximize the preview window on launch."),
+        typer.Option(
+            "--maximize/--no-maximize",
+            "-m",
+            help="Maximize the preview window on launch.",
+        ),
     ] = True,
     build_only: Annotated[
         bool,
-        typer.Option("--build-only", help="Compile the preview without launching or watching."),
+        typer.Option(
+            "--build-only",
+            "-b",
+            help="Compile the preview without launching or watching.",
+        ),
     ] = False,
 ) -> None:
     """Compile and live-preview a UI document as native LVGL/SDL2 C.
 
+    Requires `gcc`, `pkg-config`, SDL2 development headers (`libsdl2-dev`), and
+    an LVGL v9.6.1 tree (`vendor/lvgl` in editable installs or SHAPESHIFTER_LVGL_DIR).
     Watches the document's directory (imports, assets, fonts, and handler C
     sources), rebuilds incrementally, and relaunches the preview window on
     successful builds. Failed builds keep the last successful window alive and
     print diagnostics to stderr.
 
     Examples:
-      shapeshifter preview frontend/app.json --handlers frontend/handlers.c
-      shapeshifter preview app.json --theme catppuccin_mocha --size 1280x800
-      shapeshifter preview app.json --build-only -o build/preview
+      shapeshifter preview frontend/app.json -H frontend/handlers.c
+      shapeshifter preview app.json -t catppuccin_mocha -s 1280x800
+      shapeshifter preview app.json -b -o build/preview
     """
     explicit_size: tuple[int, int] | None = None
     if size is not None:
@@ -414,7 +441,7 @@ def preview(
 def guide(
     path_only: Annotated[
         bool,
-        typer.Option("--path", help="Print the filesystem path of the bundled llms.txt."),
+        typer.Option("--path", "-p", help="Print the filesystem path of the bundled llms.txt."),
     ] = False,
 ) -> None:
     """Print the bundled LLM/agent authoring guide (llms.txt).
@@ -437,7 +464,7 @@ def guide(
 def schema(
     path_only: Annotated[
         bool,
-        typer.Option("--path", help="Print the filesystem path of the bundled JSON Schema."),
+        typer.Option("--path", "-p", help="Print the filesystem path of the bundled JSON Schema."),
     ] = False,
 ) -> None:
     """Print the bundled Draft 2020-12 JSON Schema (ui_json_v1.schema.json).
@@ -464,7 +491,7 @@ def widgets(
     ] = None,
     as_json: Annotated[
         bool,
-        typer.Option("--json", help="Emit widget catalog metadata as JSON."),
+        typer.Option("--json", "-j", help="Emit widget catalog metadata as JSON."),
     ] = False,
 ) -> None:
     """List LVGL v9.6.1 widget kinds, properties, guards, and structured data support.
@@ -550,7 +577,7 @@ def styles(
     ] = None,
     as_json: Annotated[
         bool,
-        typer.Option("--json", help="Emit style property metadata as JSON."),
+        typer.Option("--json", "-j", help="Emit style property metadata as JSON."),
     ] = False,
 ) -> None:
     """List supported style properties, parts, states, and typography scale.
@@ -621,6 +648,7 @@ def icons(
         str | None,
         typer.Option(
             "--set",
+            "-s",
             help=(
                 "Filter to one icon set ('outline', 'solid', 'rounded', "
                 "'lucide', 'tabler', 'material')."
@@ -629,7 +657,7 @@ def icons(
     ] = None,
     as_json: Annotated[
         bool,
-        typer.Option("--json", help="Emit icon registry metadata as JSON."),
+        typer.Option("--json", "-j", help="Emit icon registry metadata as JSON."),
     ] = False,
 ) -> None:
     """List built-in and framework icon sets (Lucide, Tabler, Material) and glyph names.
@@ -678,15 +706,15 @@ def init(
     ] = Path("app.json"),
     screen_id: Annotated[
         str,
-        typer.Option("--screen-id", help="Root screen identifier (C identifier)."),
+        typer.Option("--screen-id", "-s", help="Root screen identifier (C identifier)."),
     ] = "main",
     title: Annotated[
         str,
-        typer.Option("--title", help="Screen title."),
+        typer.Option("--title", "-t", help="Screen title."),
     ] = "Shapeshifter App",
     force: Annotated[
         bool,
-        typer.Option("--force", help="Overwrite the output file if it already exists."),
+        typer.Option("--force", "-f", help="Overwrite the output file if it already exists."),
     ] = False,
 ) -> None:
     """Scaffold a minimal, immediately-valid starter UI JSON document.
