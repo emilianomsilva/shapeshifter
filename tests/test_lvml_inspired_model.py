@@ -399,42 +399,6 @@ def test_components_slots_actions_compile_against_vendored_lvgl(tmp_path: Path) 
     assert proc.returncode == 0, proc.stderr
 
 
-def test_html_target_rejects_actions_and_templates_instead_of_dropping_them() -> None:
-    from shapeshifter_py.emitters.html import emit_html
-
-    doc = _base_doc(
-        state={"count": {"type": "int", "default": 0}},
-        children=[
-            {
-                "id": "inc",
-                "kind": "button",
-                "actions": [{"type": "adjust_state", "state": "count", "delta": 1}],
-            }
-        ],
-        extra={
-            "templates": {
-                "row": {
-                    "params": {"name": {"type": "string"}},
-                    "root": {
-                        "id": "row",
-                        "kind": "label",
-                        "properties": {"text": "${name}"},
-                    },
-                }
-            }
-        },
-    )
-    parsed = parse_data(doc)
-    assert parsed.ok, parsed.diagnostics
-    assert parsed.document is not None
-    res = emit_html(parsed.document)
-    assert not res.ok
-    assert not res.files
-    assert {d.code for d in res.diagnostics} == {"unsupported-html-feature"}
-    paths = {d.path for d in res.diagnostics}
-    assert paths == {"$.templates", "$.screen.root.children[0].actions"}
-
-
 def test_action_callback_names_are_reserved_against_external_handlers() -> None:
     doc = _base_doc(
         state={"count": {"type": "int", "default": 0}},

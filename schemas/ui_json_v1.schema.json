@@ -3038,7 +3038,7 @@
     },
     "UiAssetDef": {
       "additionalProperties": false,
-      "description": "Declared image asset packed into ``ui_assets.{h,c}`` / HTML data URIs.",
+      "description": "Declared image asset packed into ``ui_assets.{h,c}``.",
       "properties": {
         "data_base64": {
           "anyOf": [
@@ -3470,7 +3470,7 @@
     },
     "UiFontDef": {
       "additionalProperties": false,
-      "description": "Declared TrueType font embedded via LVGL ``lv_tiny_ttf`` and CSS ``@font-face``.",
+      "description": "Declared TrueType font embedded via LVGL ``lv_tiny_ttf``.",
       "properties": {
         "data_base64": {
           "anyOf": [
@@ -6635,7 +6635,7 @@
     },
     "UiTransform": {
       "additionalProperties": false,
-      "description": "2D affine transform matrix mapped to LVGL ``lv_obj_set_transform`` / CSS.",
+      "description": "2D affine transform matrix mapped to LVGL ``lv_obj_set_transform``.",
       "properties": {
         "rotate": {
           "default": 0.0,
@@ -11254,7 +11254,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/UiAssetDef"
       },
-      "description": "Declared PNG/BMP image assets packed into ui_assets.{h,c} and HTML data URIs.",
+      "description": "Declared PNG/BMP image assets packed into ui_assets.{h,c}.",
       "propertyNames": {
         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
       },
@@ -11295,7 +11295,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/UiFontDef"
       },
-      "description": "Declared TrueType (.ttf) fonts packed into ui_fonts.{h,c} (LV_USE_TINY_TTF) and HTML @font-face data URIs.",
+      "description": "Declared TrueType (.ttf) fonts packed into ui_fonts.{h,c} (LV_USE_TINY_TTF).",
       "propertyNames": {
         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
       },

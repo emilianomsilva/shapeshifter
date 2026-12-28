@@ -219,15 +219,6 @@ def test_new_data_builders_and_spinbox_bind_emit_and_compile(tmp_path: Path) -> 
     assert "lv_spinbox_bind_value(ui_rpm_box, ui_get_subject_rpm());" in c_src
     assert "#if !defined(LV_USE_TRANSLATION) || !(LV_USE_TRANSLATION)" in c_src
 
-    html_res = compile_json_text(json.dumps(doc), target="html")
-    assert html_res.ok, html_res.diagnostics
-    index = next(f.content for f in html_res.files if f.path == "index.html")
-    assert "Overview" in index
-    assert "Confirm" in index
-    assert 'data-tiles="2"' in index
-    assert 'data-lottie-src="&amp;spinner_lottie"' in index
-    assert 'data-pinyin-dict="&amp;custom_py_dict"' in index
-
     if shutil.which("gcc") is not None:
         for f in res.files:
             (tmp_path / f.path).write_text(f.content, encoding="utf-8")
@@ -295,11 +286,6 @@ def test_deprecated_win_data_builder_and_3dtexture_src(tmp_path: Path) -> None:
     assert 'lv_win_add_title(ui_w, "Settings");' in c_src
     assert "lv_win_add_button(ui_w, &close_ic, 36);" in c_src
     assert "lv_3dtexture_set_src(ui_tex, 42);" in c_src
-
-    html_res = compile_json_text(json.dumps(win_doc), target="html")
-    assert html_res.ok, html_res.diagnostics
-    index = next(f.content for f in html_res.files if f.path == "index.html")
-    assert "Settings" in index
 
     if shutil.which("gcc") is not None:
         win_only = {

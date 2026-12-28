@@ -239,15 +239,6 @@ def test_full_parity_slots_bindings_bezier_and_ext_areas_compile_werror(tmp_path
     assert "lv_obj_t *ui_tile_lbl = lv_label_create(ui_tlv_tile_1);" in c_src
     assert "#if !defined(LV_USE_FLOAT) || !(LV_USE_FLOAT)" in c_src
 
-    html_res = compile_json_text(json.dumps(doc), target="html")
-    assert html_res.ok, html_res.diagnostics
-    index = next(f.content for f in html_res.files if f.path == "index.html")
-    assert 'data-slot="tab_a"' in index
-    assert 'data-slot="tab_b"' in index
-    assert 'data-slot="t1"' in index
-    assert "In Tab A" in index
-    assert "On Tile 1" in index
-
     if shutil.which("gcc") is not None:
         for f in res.files:
             (tmp_path / f.path).write_text(f.content, encoding="utf-8")

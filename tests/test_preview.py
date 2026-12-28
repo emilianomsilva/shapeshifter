@@ -90,6 +90,24 @@ def test_live_preview_rebuilds_relaunches_and_keeps_last_good_on_error(
         stopped.append(proc)
 
     monkeypatch.setattr(preview_mod, "build_preview", fake_build)
+    watcher_ready = threading.Event()
+    import watchfiles.main as watchfiles_main
+
+    real_rust_notify = watchfiles_main.RustNotify
+
+    class _ReadyRustNotify:
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            self._inner = real_rust_notify(*args, **kwargs)  # type: ignore[arg-type]
+
+        def __enter__(self) -> object:
+            watcher = self._inner.__enter__()
+            watcher_ready.set()
+            return watcher
+
+        def __exit__(self, *args: object) -> object:
+            return self._inner.__exit__(*args)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(watchfiles_main, "RustNotify", _ReadyRustNotify)
     stop_event = threading.Event()
     errors: list[BaseException] = []
 
@@ -113,6 +131,7 @@ def test_live_preview_rebuilds_relaunches_and_keeps_last_good_on_error(
     thread.start()
     try:
         _wait_for(lambda: len(builds) >= 1 and len(launched) == 1)
+        assert watcher_ready.wait(timeout=5.0), "file watcher did not start in time"
         first_proc = launched[0]
 
         input_file.write_text('{"version":"1.0.0","x":1}', encoding="utf-8")
@@ -190,3 +209,22 @@ def test_granular_class_padding_is_not_reset_by_container_defaults() -> None:
     assert "lv_obj_set_style_pad_all(ui_bar, 0" not in c_src
     assert "lv_style_set_pad_hor(&ui_style_bar_main_default, 8);" in c_src
     assert "lv_style_set_pad_ver(&ui_style_bar_main_default, 4);" in c_src
+
+
+def test_preview_main_c_detects_screen_resolution_and_starts_maximized(tmp_path: Path) -> None:
+    (tmp_path / "ui_lvgl.h").write_text("void ui_create_screen_app(lv_obj_t *parent);\n")
+    preview_mod._write_main_c(tmp_path, "app", 800, 480, "My App", maximize=True, auto_size=True)
+    main_c = (tmp_path / "main.c").read_text(encoding="utf-8")
+    assert "#include <SDL2/SDL.h>" in main_c
+    assert "SDL_GetDisplayUsableBounds(0, &usable)" in main_c
+    assert "SDL_GetDesktopDisplayMode(0, &dm)" in main_c
+    assert "SDL_MaximizeWindow(sdl_win)" in main_c
+    assert "lv_sdl_window_set_resizeable(disp, true)" in main_c
+    assert "lv_sdl_window_set_size(disp, actual_w, actual_h)" in main_c
+    assert "lv_obj_set_size(scr, lv_pct(100), lv_pct(100))" in main_c
+
+    preview_mod._write_main_c(tmp_path, "app", 1280, 720, "My App", maximize=False, auto_size=False)
+    fixed_c = (tmp_path / "main.c").read_text(encoding="utf-8")
+    assert "int win_w = 1280;" in fixed_c
+    assert "int win_h = 720;" in fixed_c
+    assert "SDL_MaximizeWindow" not in fixed_c

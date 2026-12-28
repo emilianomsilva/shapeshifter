@@ -52,7 +52,6 @@ def test_targets_text() -> None:
     assert result.exit_code == 0
     assert result.stdout.strip().splitlines() == [
         "lvgl\tC\timplemented\tLVGL v9.6.1 C emitter",
-        "html\tHTML/CSS\timplemented\tHTML5/CSS3 flexbox preview emitter",
     ]
 
 
@@ -66,12 +65,6 @@ def test_targets_json() -> None:
                 "id": "lvgl",
                 "language": "C",
                 "description": "LVGL v9.6.1 C emitter",
-                "status": "implemented",
-            },
-            {
-                "id": "html",
-                "language": "HTML/CSS",
-                "description": "HTML5/CSS3 flexbox preview emitter",
                 "status": "implemented",
             },
         ]

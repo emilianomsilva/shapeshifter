@@ -166,17 +166,14 @@ def build_schema() -> dict[str, Any]:
         "type": "object",
         "propertyNames": {"pattern": r"^[A-Za-z_][A-Za-z0-9_]*$"},
         "additionalProperties": {"$ref": "#/$defs/UiAssetDef"},
-        "description": (
-            "Declared PNG/BMP image assets packed into ui_assets.{h,c} and HTML data URIs."
-        ),
+        "description": "Declared PNG/BMP image assets packed into ui_assets.{h,c}.",
     }
     schema["properties"]["fonts"] = {
         "type": "object",
         "propertyNames": {"pattern": r"^[A-Za-z_][A-Za-z0-9_]*$"},
         "additionalProperties": {"$ref": "#/$defs/UiFontDef"},
         "description": (
-            "Declared TrueType (.ttf) fonts packed into ui_fonts.{h,c} (LV_USE_TINY_TTF) "
-            "and HTML @font-face data URIs."
+            "Declared TrueType (.ttf) fonts packed into ui_fonts.{h,c} (LV_USE_TINY_TTF)."
         ),
     }
 

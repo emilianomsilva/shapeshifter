@@ -1,4 +1,4 @@
-"""Tests for Wave D pure-stdlib PNG/BMP asset packing and LVGL/HTML emission."""
+"""Tests for Wave D pure-stdlib PNG/BMP asset packing and LVGL emission."""
 
 from __future__ import annotations
 
@@ -136,11 +136,6 @@ def test_cli_pack_assets_lvgl_html_and_gcc_werror(tmp_path: Path) -> None:
     assert "extern const lv_image_dsc_t external_banner;" in h_src
     assert "extern const lv_image_dsc_t brand_logo;" not in h_src
     assert "LV_IMAGE_HEADER_MAGIC" in (out_lvgl / "ui_assets.c").read_text(encoding="utf-8")
-
-    out_html = tmp_path / "html"
-    hres = runner.invoke(app, ["convert", str(app_json), "--to", "html", "-o", str(out_html)])
-    assert hres.exit_code == 0, hres.stderr
-    assert 'src="data:image/png;base64,' in (out_html / "index.html").read_text(encoding="utf-8")
 
     if shutil.which("gcc") is not None:
         conf = (_LVGL_DIR / "lv_conf_template.h").read_text(encoding="utf-8")

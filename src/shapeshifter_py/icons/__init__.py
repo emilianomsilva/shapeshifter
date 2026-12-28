@@ -4,7 +4,7 @@ Built-in 1-bpp bitmap sets (original, MIT, zero extra LVGL flags):
 - ``outline``, ``solid``, ``rounded`` (24 glyphs, ``U+E000..U+E017``)
 
 Proper framework TrueType icon font sets (subsetted TTFs under ``icons/fonts/``,
-rendered via ``lv_tiny_ttf`` in LVGL C and ``@font-face`` in HTML5/CSS3):
+rendered via ``lv_tiny_ttf`` in LVGL C):
 - ``lucide`` (Lucide Icons — ISC license, 112 glyphs)
 - ``tabler`` (Tabler Icons — MIT license, 70 glyphs)
 - ``material`` (Material Icons — Apache-2.0 license, 70 glyphs)
@@ -12,7 +12,6 @@ rendered via ``lv_tiny_ttf`` in LVGL C and ``@font-face`` in HTML5/CSS3):
 
 from __future__ import annotations
 
-import base64
 from pathlib import Path
 from typing import cast
 
@@ -41,7 +40,6 @@ FRAMEWORK_ICON_FAMILIES: dict[str, str] = cast(dict[str, str], FRAMEWORK_ICON_DA
 ICON_BITMAPS: dict[str, dict[str, tuple[int, ...]]] = cast(
     dict[str, dict[str, tuple[int, ...]]], ICON_DATA["bitmaps"]
 )
-ICON_SVG_PATHS: dict[str, str] = cast(dict[str, str], ICON_DATA["svg_paths"])
 
 
 def is_framework_icon_set(icon_set: str) -> bool:
@@ -107,59 +105,6 @@ def framework_icon_ttf_bytes(icon_set: str) -> bytes:
     if icon_set not in FRAMEWORK_ICON_SETS:
         raise ValueError(f"not a framework icon set: {icon_set!r}")
     return (_FONTS_DIR / f"{icon_set}.ttf").read_bytes()
-
-
-def icon_svg(icon_set: str, name: str, size: int = 16) -> str:
-    """Render an inline SVG icon matching built-in ``icon_set`` for the HTML emitter."""
-    body = ICON_SVG_PATHS[name]
-    if icon_set == "solid":
-        attrs = (
-            'fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="miter"'
-        )
-    elif icon_set == "rounded":
-        attrs = (
-            'fill="none" stroke="currentColor" stroke-width="2.2" '
-            'stroke-linecap="round" stroke-linejoin="round"'
-        )
-    else:
-        attrs = (
-            'fill="none" stroke="currentColor" stroke-width="1.7" '
-            'stroke-linecap="square" stroke-linejoin="miter"'
-        )
-    return (
-        f'<svg class="ss-icon ss-icon-{icon_set}" width="{size}" height="{size}" '
-        f'viewBox="0 0 24 24" aria-hidden="true" {attrs}>{body}</svg>'
-    )
-
-
-def icon_html(icon_set: str, name: str, size: int = 16) -> str:
-    """Render HTML markup for any built-in SVG or framework TTF icon."""
-    if icon_set in FRAMEWORK_ICON_SETS:
-        cp = FRAMEWORK_ICON_CODEPOINTS[icon_set][name]
-        family = FRAMEWORK_ICON_FAMILIES[icon_set]
-        return (
-            f'<span class="ss-icon ss-icon-{icon_set}" '
-            f"style=\"font-family:'{family}';font-size:{size}px;line-height:1;"
-            f'display:inline-flex;align-items:center;justify-content:center;" '
-            f'aria-hidden="true">&#x{cp:X};</span>'
-        )
-    return icon_svg(icon_set, name, size=size)
-
-
-def render_html_icon_font_css(used_sets: tuple[str, ...]) -> list[str]:
-    """Return ``@font-face`` CSS rules embedding used framework TTF icon fonts."""
-    rules: list[str] = []
-    for icon_set in sorted(used_sets):
-        if icon_set not in FRAMEWORK_ICON_SETS:
-            continue
-        b64 = base64.b64encode(framework_icon_ttf_bytes(icon_set)).decode("ascii")
-        family = FRAMEWORK_ICON_FAMILIES[icon_set]
-        rules.append(
-            f'@font-face {{ font-family: "{family}"; '
-            f'src: url("data:font/ttf;base64,{b64}") format("truetype"); '
-            "font-weight: normal; font-style: normal; font-display: block; }"
-        )
-    return rules
 
 
 def render_lvgl_icon_fonts_h(
@@ -340,17 +285,13 @@ __all__ = [
     "ICON_GRID",
     "ICON_NAMES",
     "ICON_SETS",
-    "ICON_SVG_PATHS",
     "framework_icon_ttf_bytes",
     "icon_c_utf8_literal",
     "icon_codepoint",
     "DEFAULT_FRAMEWORK_ICON_SIZE",
     "icon_font_expr",
     "icon_font_symbol",
-    "icon_html",
-    "icon_svg",
     "is_framework_icon_set",
-    "render_html_icon_font_css",
     "render_lvgl_icon_fonts_c",
     "render_lvgl_icon_fonts_h",
     "resolve_icon",

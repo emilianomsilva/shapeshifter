@@ -105,7 +105,9 @@ def test_lucide_ttf_glyphs_have_outlines_and_em_advance() -> None:
     for name, cp in codepoints.items():
         gid = cmap.get(cp)
         assert gid is not None, f"Lucide {name} U+{cp:04X} missing from cmap"
-        assert offsets[gid + 1] > offsets[gid], f"Lucide {name} has empty outline"
+        assert offsets[gid] < offsets[gid + 1] <= len(glyf), (
+            f"Lucide {name} has invalid/empty outline"
+        )
         adv = struct.unpack_from(">H", hmtx, min(gid, num_hmetrics - 1) * 4)[0]
         assert adv == 1024, f"Lucide {name} advance {adv} != 1024"
 
@@ -188,22 +190,6 @@ def test_framework_icons_matrix_transform_and_data_compile_werror(tmp_path: Path
     assert "lv_table_set_cell_user_data(ui_tbl, 0U, 1U, cell_meta_0);" in c_src
     assert "#if !defined(LV_USE_TINY_TTF) || !(LV_USE_TINY_TTF)" in c_src
     assert "#if !defined(LV_USE_MATRIX) || !(LV_USE_MATRIX)" in c_src
-
-    html_res = compile_json_text(json.dumps(doc), target="html")
-    assert html_res.ok, html_res.diagnostics
-    html_files = {f.path: f.content for f in html_res.files}
-    assert '@font-face { font-family: "ss-icon-lucide";' in html_files["styles.css"]
-    assert '@font-face { font-family: "ss-icon-tabler";' in html_files["styles.css"]
-    assert '@font-face { font-family: "ss-icon-material";' in html_files["styles.css"]
-    assert (
-        "transform: translate(10px, -4.5px) rotate(15deg) skew(2deg, 0deg) scale(1.25, 0.9);"
-        in (html_files["styles.css"])
-    )
-    assert "ss-icon-lucide" in html_files["index.html"]
-    assert "font-size:20px" in html_files["index.html"]
-    assert "ss-icon-tabler" in html_files["index.html"]
-    assert "ss-icon-material" in html_files["index.html"]
-    assert "ss-icon-outline" in html_files["index.html"]
 
     if shutil.which("gcc") is not None:
         for name, content in files.items():

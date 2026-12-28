@@ -11,7 +11,8 @@ htmlcov/
 dist/
 build/
 
-# Editors / OS
+# Editors / OS / local indexes
 .DS_Store
 .idea/
 .vscode/
+.codegraph/

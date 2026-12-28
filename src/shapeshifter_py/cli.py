@@ -45,7 +45,6 @@ _CLI_EPILOG = (
     "  shapeshifter init my_ui/app.json\n"
     "  shapeshifter validate my_ui/app.json --profile touch --format json\n"
     "  shapeshifter convert my_ui/app.json --to lvgl -o build/lvgl\n"
-    "  shapeshifter convert my_ui/app.json --to html --theme light -o build/html\n"
     "  shapeshifter preview my_ui/app.json --handlers my_ui/handlers.c\n"
     "  shapeshifter widgets --kind chart --json\n"
     "  shapeshifter icons --set rounded\n"
@@ -56,10 +55,7 @@ _CLI_EPILOG = (
 
 app = typer.Typer(
     name="shapeshifter",
-    help=(
-        "Catalog-driven UI compiler: strict JSON IR to LVGL v9.6.1 C "
-        "and HTML5/CSS3 flexbox previews."
-    ),
+    help="Catalog-driven UI compiler: strict JSON IR to LVGL v9.6.1 C.",
     epilog=_CLI_EPILOG,
     add_completion=False,
     no_args_is_help=True,
@@ -219,7 +215,7 @@ def convert(
     ],
     target: Annotated[
         str,
-        typer.Option("--to", help="Output target id ('lvgl' or 'html')."),
+        typer.Option("--to", help="Output target id (e.g. 'lvgl')."),
     ] = "lvgl",
     output_dir: Annotated[
         Path,
@@ -245,8 +241,7 @@ def convert(
 
     Examples:
       shapeshifter convert app.json --to lvgl -o build/lvgl
-      shapeshifter convert app.json --to html --theme light -o build/html
-      shapeshifter convert app.json --to lvgl -o build/ui --format json
+      shapeshifter convert app.json --to lvgl --theme light -o build/ui --format json
     """
     loaded = load_json_with_imports(input_file)
     if not loaded.ok or loaded.data is None:

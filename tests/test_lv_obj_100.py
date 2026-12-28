@@ -131,15 +131,6 @@ def test_lv_obj_declarative_apis_emit_and_compile_werror(tmp_path: Path) -> None
     assert "#if !defined(LV_USE_OBJ_ID) || !(LV_USE_OBJ_ID)" in c_src
     assert "#if !defined(LV_USE_EXT_DATA) || !(LV_USE_EXT_DATA)" in c_src
 
-    html_res = compile_json_text(json.dumps(doc), target="html")
-    assert html_res.ok, html_res.diagnostics
-    html_files = {f.path: f.content for f in html_res.files}
-    assert 'data-name="main_root"' in html_files["index.html"]
-    assert 'data-obj-id="root_uid"' in html_files["index.html"]
-    assert 'data-scroll-x="10"' in html_files["index.html"]
-    assert 'data-fade-in="200,50"' in html_files["index.html"]
-    assert "all: unset;" in html_files["styles.css"]
-
     if shutil.which("gcc") is not None:
         for f in res.files:
             (tmp_path / f.path).write_text(f.content, encoding="utf-8")

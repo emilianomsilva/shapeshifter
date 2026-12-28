@@ -6,7 +6,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from shapeshifter_py.emitters.base import EmitResult
-from shapeshifter_py.emitters.html import emit_html
 from shapeshifter_py.emitters.lvgl import emit_lvgl
 from shapeshifter_py.ir.models import UiDocument
 
@@ -30,17 +29,10 @@ _TARGETS: tuple[TargetInfo, ...] = (
         description="LVGL v9.6.1 C emitter",
         status="implemented",
     ),
-    TargetInfo(
-        id="html",
-        language="HTML/CSS",
-        description="HTML5/CSS3 flexbox preview emitter",
-        status="implemented",
-    ),
 )
 
 _EMITTERS: dict[str, EmitterFn] = {
     "lvgl": emit_lvgl,
-    "html": emit_html,
 }
 
 

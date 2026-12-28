@@ -182,19 +182,6 @@ def test_wave_c_lvgl_and_html_emission() -> None:
     assert "ui_open_overlay_confirm_dlg();" in c_src
     assert "on_ping(NULL);" in c_src
 
-    # HTML emitter
-    html_res = compile_json_text(json.dumps(doc), target="html")
-    assert html_res.ok, html_res.diagnostics
-    index = next(f.content for f in html_res.files if f.path == "index.html")
-    css = next(f.content for f in html_res.files if f.path == "styles.css")
-    assert 'id="overlay-confirm_dlg"' in index
-    assert "window.uiOpenOverlay" in index
-    assert "window.uiSetLanguage" in index
-    assert 'data-i18n="hello"' in index
-    assert 'data-shortcut="Ctrl+K"' in index
-    assert 'data-click-anim="ss-kf-btn_open-0"' in index
-    assert "@keyframes ss-kf-hero_lbl-0" in css
-
 
 def test_wave_c_validation_errors() -> None:
     bad_anim = {

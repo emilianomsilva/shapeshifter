@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "shapeshifter-py"
 version = "0.1.1"
-description = "Catalog-driven UI compiler: strict JSON IR to LVGL v9.6.1 C and HTML5/CSS3 previews"
+description = "Catalog-driven UI compiler: strict JSON IR to LVGL v9.6.1 C"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"

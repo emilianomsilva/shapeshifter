@@ -132,14 +132,6 @@ def test_cli_pack_fonts_lvgl_html_and_gcc_werror(tmp_path: Path) -> None:
     assert res2.exit_code == 0, res2.stderr
     assert (out_lvgl / "ui_fonts.c").read_bytes() == (out_lvgl_2 / "ui_fonts.c").read_bytes()
 
-    out_html = tmp_path / "html"
-    hres = runner.invoke(app, ["convert", str(app_json), "--to", "html", "-o", str(out_html)])
-    assert hres.exit_code == 0, hres.stderr
-    css_src = (out_html / "styles.css").read_text(encoding="utf-8")
-    assert '@font-face { font-family: "ss-font-my_bold";' in css_src
-    assert 'src: url("data:font/ttf;base64,' in css_src
-    assert 'font-family: "ss-font-my_bold", system-ui, sans-serif; font-size: 20px;' in css_src
-
     if shutil.which("gcc") is not None:
         conf = (_LVGL_DIR / "lv_conf_template.h").read_text(encoding="utf-8")
         conf = conf.replace('#if 0 /* Set this to "1" to enable content */', "#if 1", 1)

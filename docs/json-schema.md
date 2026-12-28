@@ -67,13 +67,13 @@ Because the format is greenfield, the initial full schema starts at version
 - `translations` and `default_language` (optional): multi-language string
   tables consumed by label `"t:<key>"` references.
 - `assets` (optional): declared PNG/BMP image assets (`path` or `data_base64`,
-  `format`: `"argb8888"` or `"rgb565"`) packed into `ui_assets.{h,c}` and HTML
-  data URIs when referenced via `&symbol`.
+  `format`: `"argb8888"` or `"rgb565"`) packed into `ui_assets.{h,c}` when
+  referenced via `&symbol`.
 - `fonts` (optional): declared TrueType (`.ttf`) fonts (`path` or
   `data_base64`, `size` in pixels, `strip_metadata`: `true` by default,
   optional `subset_chars` for pure-stdlib BMP glyph subsetting) packed into
-  `ui_fonts.{h,c}` (`lv_tiny_ttf_create_data`) and HTML `@font-face` data URIs
-  when referenced via `text_font: "&symbol"` (or `spangroup` span `font`).
+  `ui_fonts.{h,c}` (`lv_tiny_ttf_create_data`) when referenced via
+  `text_font: "&symbol"` (or `spangroup` span `font`).
 - Unknown fields are rejected at every level.
 
 ## Every widget

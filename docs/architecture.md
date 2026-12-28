@@ -23,7 +23,7 @@ semantic validator
 emitter capability check
     |
     v
-target emitter  [lvgl -> C, html -> HTML5/CSS3]
+target emitter  [lvgl -> C]
 ```
 
 Parsers never know about LVGL. Emitters never parse JSON. The CLI is the only

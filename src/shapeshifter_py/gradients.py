@@ -126,37 +126,11 @@ def parse_grad_spec(value: Any) -> tuple[GradSpec | None, str | None]:
     )
 
 
-def _stop_to_css(stop: GradStop) -> str:
-    pct = f"{round(stop.frac * 100 / 255, 1):g}%"
-    if stop.opa >= 255:
-        return f"{stop.color} {pct}"
-    r = int(stop.color[1:3], 16)
-    g = int(stop.color[3:5], 16)
-    b = int(stop.color[5:7], 16)
-    a = f"{stop.opa / 255.0:.3f}".rstrip("0").rstrip(".") or "0"
-    return f"rgba({r}, {g}, {b}, {a}) {pct}"
-
-
-def css_gradient_value(spec: GradSpec) -> str:
-    """Format a :class:`GradSpec` as a CSS ``background-image`` gradient."""
-    stops = ", ".join(_stop_to_css(s) for s in spec.stops)
-    if spec.dir == "ver":
-        return f"linear-gradient(to bottom, {stops})"
-    if spec.dir == "hor":
-        return f"linear-gradient(to right, {stops})"
-    if spec.dir == "linear":
-        return f"linear-gradient(135deg, {stops})"
-    if spec.dir == "radial":
-        return f"radial-gradient(circle, {stops})"
-    return f"conic-gradient(from {spec.start_angle}deg, {stops})"
-
-
 __all__ = [
     "COMPLEX_GRAD_DIRS",
     "GRAD_DIRS",
     "GRAD_EXTENDS",
     "GradSpec",
     "GradStop",
-    "css_gradient_value",
     "parse_grad_spec",
 ]

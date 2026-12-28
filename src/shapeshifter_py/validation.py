@@ -135,7 +135,7 @@ class _Validator:
                 self.error(
                     "invalid-id",
                     f"$.themes.{theme_name}",
-                    "theme name must be a valid C/CSS identifier",
+                    "theme name must be a valid C identifier",
                 )
         if self.document.theme is not None and self.document.theme not in self.document.themes:
             self.error(
@@ -153,7 +153,7 @@ class _Validator:
                 self.error(
                     "invalid-id",
                     cls_path,
-                    "style class name must be a valid C/CSS identifier",
+                    "style class name must be a valid C identifier",
                 )
             self._validate_style_mapping(cls_styles, cls_path)
 

@@ -14,13 +14,12 @@ JSON document (+ optional imports / themes)
     -> canonical UI IR
     -> semantic validation (+ accessibility warnings)
     -> emitter capability check
-    -> target emitter  [implemented: lvgl -> C, html -> HTML5/CSS3]
+    -> target emitter  [implemented: lvgl -> C]
 ```
 
 ## Project status (v0.1.1)
 
-The **v0.1.1** compiler pipeline is implemented for both **LVGL v9.6.1 C** and
-**HTML5/CSS3 flexbox previews**:
+The **v0.1.1** compiler pipeline is implemented for **LVGL v9.6.1 C**:
 
 - Canonical strict/frozen IR models (`src/shapeshifter_py/ir/`), pure-JSON
   multi-file `imports`, named `themes` (`--theme`), reusable `components`
@@ -37,9 +36,9 @@ The **v0.1.1** compiler pipeline is implemented for both **LVGL v9.6.1 C** and
   style properties (plus `enabled` toggle), and **101/173** `BASE_FUNCTIONS`
   (`44` property + `45` alias + `12` emitter).
 - Reactive `state`/`bind` (`lv_subject_t` supporting `int`, `float`, `string`,
-  `bool`, `color`, `pointer` + HTML `window.uiState`), all **13/13** widget
+  `bool`, `color`, `pointer`), all **13/13** widget
   `*_bind_*` APIs, `lv_obj_bind_style` / `lv_obj_bind_style_prop`, runtime
-  theme switching (`ui_set_theme` + `window.uiSetTheme`), typed per-screen
+  theme switching (`ui_set_theme`), typed per-screen
   handle structs (`ui_<screen>_t`), `on_load`/event animations with all **8/8**
   `lv_anim_path_*` curves (including `cubic-bezier(...)`), `lv_layer_top()`
   `overlays`, `translations` (`LV_USE_TRANSLATION`), `ext_click_area` /
@@ -53,7 +52,7 @@ The **v0.1.1** compiler pipeline is implemented for both **LVGL v9.6.1 C** and
   Apache-2.0 — Lucide 112 glyphs built from the exact SVG stroke geometry
   with smooth curve flattening and em-normalized 1024-unit metrics;
   Tabler/Material 70 glyphs each; subsetted TTFs under `icons/fonts/`, rendered
-  via `lv_tiny_ttf` in LVGL C and `@font-face` in HTML5/CSS3).
+  via `lv_tiny_ttf` in LVGL C).
 - Structured `node.data` builders for **21** composite widgets: `animimg`,
   `buttonmatrix`, `calendar`, `canvas` (declarative vector ops + `palette`),
   `chart` (series, `x_values`, `x_start_point`, `cursors`), `dropdown`
@@ -62,11 +61,9 @@ The **v0.1.1** compiler pipeline is implemented for both **LVGL v9.6.1 C** and
   `msgbox`, `scale`, `spangroup`, `table` (`cell_user_data`), `tabview` (with
   `translation_tag` + `slot` children), `tileview` (with `slot` children), and
   `win`.
-- 2D affine matrix `transform` (`lv_obj_set_transform` + `LV_USE_MATRIX` / CSS
-  `transform`).
-- Pure-stdlib PNG/BMP asset packing (`ui_assets.{h,c}` + HTML data URIs) and
-  TrueType (`.ttf`) font embedding (`ui_fonts.{h,c}` via `lv_tiny_ttf` + CSS
-  `@font-face`) with metadata stripping and BMP glyph subsetting
+- 2D affine matrix `transform` (`lv_obj_set_transform` + `LV_USE_MATRIX`).
+- Pure-stdlib PNG/BMP asset packing (`ui_assets.{h,c}`) and
+  TrueType (`.ttf`) font embedding (`ui_fonts.{h,c}` via `lv_tiny_ttf`) with metadata stripping and BMP glyph subsetting
   (`subset_chars`).
 - Generated static JSON Schema (`schemas/ui_json_v1.schema.json`, produced by
   `tools/schema_gen.py`), native `shapeshifter preview` live C/SDL2 runner
@@ -133,15 +130,12 @@ Each `convert --to lvgl` run writes deterministic C/H files:
   packed PNG/BMP `assets` are referenced), and `ui_fonts.{h,c}` (when packed
   `.ttf` `fonts` are referenced).
 
-Accessibility metadata: `input.accessible_label` emits an `aria-label` in
-HTML, writes an accessibility comment in C, and for LVGL also stores the label
-on the object with `lv_obj_set_name_static` when the node has no explicit
-`name`. Generated LVGL code then requires `LV_USE_OBJ_NAME=1`; runtime code can
-read the label back with `lv_obj_get_name` (for example for hover tooltips). If
-an explicit `name` is set, that name is preserved and the accessible label
-remains a comment/HTML `aria-label`.
-
-Use `--to html` to emit deterministic `index.html` and `styles.css` previews.
+Accessibility metadata: `input.accessible_label` writes an accessibility
+comment in C, and for LVGL also stores the label on the object with
+`lv_obj_set_name_static` when the node has no explicit `name`. Generated LVGL
+code then requires `LV_USE_OBJ_NAME=1`; runtime code can read the label back
+with `lv_obj_get_name` (for example for hover tooltips). If an explicit `name`
+is set, that name is preserved and the accessible label remains a comment.
 
 Development checks:
 
@@ -172,10 +166,10 @@ src/shapeshifter_py/          Python package (import name shapeshifter_py)
   catalog/                    Generated LVGL v9.6.1 catalog and accessors
   cli.py                      `shapeshifter` CLI entry point
   diagnostics.py              Structured diagnostics
-  emitters/                   Static target registry, LVGL C & HTML/CSS emitters
+  emitters/                   Static target registry & LVGL C emitter
   font_assets.py              Pure-stdlib TTF validator, stripper, BMP subsetter (ui_fonts.{h,c})
   fonts.py                    Semantic typography scale (xs..3xl + extern symbols)
-  gradients.py                Multi-stop bg_grad validator & CSS formatter
+  gradients.py                Multi-stop bg_grad validator
   templates.py                Runtime template placeholder & param type helpers
   icons/                      Built-in 1-bpp + framework TTF icon font sets
   imports.py                  Pure-JSON multi-file import resolver (CLI edge loader)

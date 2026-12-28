@@ -92,29 +92,6 @@ def parse_shortcut(shortcut: str) -> tuple[int, str] | None:
     return None
 
 
-def css_anim_transform(prop: str, value: int) -> tuple[str, str]:
-    """Return a CSS ``(property, value)`` pair for a keyframe step."""
-    if prop == "opa":
-        return "opacity", f"{max(0.0, min(1.0, value / 255.0)):.3f}".rstrip("0").rstrip(".") or "0"
-    if prop == "translate_x":
-        return "transform", f"translateX({value}px)"
-    if prop == "translate_y":
-        return "transform", f"translateY({value}px)"
-    if prop == "transform_scale":
-        return "transform", f"scale({value / 256.0:.3f})"
-    if prop == "transform_rotation":
-        return "transform", f"rotate({value / 10.0:.1f}deg)"
-    if prop == "x":
-        return "left", f"{value}px"
-    if prop == "y":
-        return "top", f"{value}px"
-    if prop == "width":
-        return "width", f"{value}px"
-    if prop == "height":
-        return "height", f"{value}px"
-    return prop, str(value)
-
-
 def is_translation_ref(text: object) -> str | None:
     """Return the translation key if ``text`` has the form ``'t:<key>'``."""
     if isinstance(text, str) and text.startswith("t:") and len(text) > 2:
@@ -129,7 +106,6 @@ __all__ = [
     "ANIM_PROP_LVGL_EXEC",
     "ANIM_TRIGGERS",
     "ANIM_TRIGGER_LVGL_EVENT",
-    "css_anim_transform",
     "is_translation_ref",
     "parse_shortcut",
 ]

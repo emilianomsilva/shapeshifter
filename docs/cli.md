@@ -22,7 +22,7 @@ Every subcommand includes concrete usage examples in `--help`.
 ```sh
 shapeshifter guide [--path]                    # bundled llms.txt authoring guide
 shapeshifter schema [--path]                   # bundled Draft 2020-12 JSON Schema
-shapeshifter targets [--json]                  # registered emitters (lvgl, html)
+shapeshifter targets [--json]                  # registered emitters (lvgl)
 shapeshifter widgets [--kind chart] [--json]   # 46 LVGL v9.6.1 widgets & properties
 shapeshifter styles [--prop transition] [--json] # supported style props, parts, states
 shapeshifter icons [--set lucide] [--json]     # 6 icon sets (3 built-in + lucide/tabler/material)
@@ -67,7 +67,7 @@ reported without failing the command; any error exits with code `1`.
 
 ```sh
 shapeshifter convert input.json --to lvgl -o out/
-shapeshifter convert examples/filebadger/app.json --to html --theme latte -o out_html/
+shapeshifter convert examples/filebadger/app.json --to lvgl --theme latte -o out_lvgl/
 shapeshifter convert input.json --to lvgl -o out/ --format json --profile touch
 ```
 
@@ -78,7 +78,6 @@ under the requested output directory:
 - `lvgl`: `ui_lvgl.h`, `ui_lvgl.c` (plus `ui_icons.{h,c}` when icons are used,
   `ui_assets.{h,c}` when packed `assets` are referenced, and `ui_fonts.{h,c}`
   when packed TTF `fonts` are referenced)
-- `html`: `index.html`, `styles.css`
 
 Refuses to write outside `-o/--output`. With `--format json`, stdout emits
 `{"ok": bool, "target": str, "files": [...], "diagnostics": [...]}`.

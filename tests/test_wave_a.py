@@ -1,10 +1,10 @@
 """Tests for Wave A LVGL v9.6.1 capabilities.
 
 Covers:
-- Reactive data binding (lv_observer / lv_subject_t + HTML reactive JS)
+- Reactive data binding (lv_observer / lv_subject_t)
 - Typed widget handle structs (ui_<screen>_t + _ex creator)
-- Runtime theme switching (ui_set_theme / ui_theme_id_t + HTML uiSetTheme)
-- Multi-stop gradients (bg_grad -> lv_grad_dsc_t + CSS gradients)
+- Runtime theme switching (ui_set_theme / ui_theme_id_t)
+- Multi-stop gradients (bg_grad -> lv_grad_dsc_t)
 - gcc -std=c11 -Wall -Wextra compile smoke verification against vendor/lvgl/
 """
 
@@ -168,20 +168,6 @@ def test_wave_a_lvgl_and_html_emission() -> None:
     assert "lv_grad_vertical_init(&ui_grad_0);" in c_src
     assert "lv_grad_init_stops(&ui_grad_0, ui_grad_0_c, ui_grad_0_o, ui_grad_0_f, 2);" in c_src
     assert "lv_style_set_bg_grad(&ui_style_accent_grad_main_default, &ui_grad_0);" in c_src
-
-    # HTML emitter
-    html_res = compile_json_text(json.dumps(doc), target="html")
-    assert html_res.ok, html_res.diagnostics
-    index = next(f.content for f in html_res.files if f.path == "index.html")
-    css = next(f.content for f in html_res.files if f.path == "styles.css")
-    assert "var(--tok-bg_surface, #1E1E2E)" in css
-    assert "var(--tok-bg_base, #11111B)" in css
-    assert "background-image: linear-gradient(to bottom," in css
-    assert "window.uiSetTheme" in index
-    assert "window.uiState =" in index
-    assert "window.uiSetState" in index
-    assert 'data-bind-value="volume"' in index
-    assert 'data-bind-checked="muted"' in index
 
 
 def test_wave_a_validation_errors() -> None:

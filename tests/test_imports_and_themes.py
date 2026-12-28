@@ -144,15 +144,6 @@ def test_named_themes_selection_override_and_html_output() -> None:
     assert "0xEFF1F5" in light_c
     assert "0x4C4F69" in light_c
 
-    light_html = compile_json_text(json.dumps(doc), target="html", theme="light")
-    assert light_html.ok, light_html.diagnostics
-    index_html = next(f.content for f in light_html.files if f.path == "index.html")
-    styles_css = next(f.content for f in light_html.files if f.path == "styles.css")
-    assert '<html lang="en" data-theme="light">' in index_html
-    assert '[data-theme="dark"]' in styles_css
-    assert '[data-theme="light"]' in styles_css
-    assert "--tok-r_sm: 4;" in styles_css
-
 
 def test_unknown_theme_and_direct_ir_validation() -> None:
     doc = {

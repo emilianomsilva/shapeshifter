@@ -110,14 +110,8 @@ def test_style_class_and_inline_transitions_dedup_and_emit_lvgl_and_html() -> No
     assert "LV_STYLE_TRANSFORM_SCALE_X, LV_STYLE_TRANSFORM_SCALE_Y" in c_src
     assert "LV_STYLE_PAD_TOP, LV_STYLE_PAD_BOTTOM, LV_STYLE_PAD_LEFT, LV_STYLE_PAD_RIGHT" in c_src
 
-    html_res = compile_json_text(json.dumps(doc), target="html")
-    assert html_res.ok, html_res.diagnostics
-    css = next(f.content for f in html_res.files if f.path == "styles.css")
-    assert "transition: background-color 150ms ease-out 10ms, color 150ms ease-out 10ms;" in css
-    assert "cubic-bezier(0.34, 1.56, 0.64, 1)" in css
 
-
-def test_screen_transition_lvgl_and_html() -> None:
+def test_screen_transition_lvgl() -> None:
     doc = {
         "version": "1.0.0",
         "screen": {
@@ -157,16 +151,6 @@ def test_screen_transition_lvgl_and_html() -> None:
     assert "lv_screen_load_anim(next, LV_SCREEN_LOAD_ANIM_MOVE_RIGHT, 180, 0, false);" in c_src
     assert "ui_nav_to_settings_fade_in_200_25_1" in c_src
     assert "ui_nav_to_home_move_right_180_0_0" in c_src
-
-    html_res = compile_json_text(json.dumps(doc), target="html")
-    assert html_res.ok, html_res.diagnostics
-    index = next(f.content for f in html_res.files if f.path == "index.html")
-    css = next(f.content for f in html_res.files if f.path == "styles.css")
-    assert 'data-nav-anim="fade_in"' in index
-    assert 'data-nav-duration="200"' in index
-    assert 'data-nav-delay="25"' in index
-    assert "@keyframes ss-fade-in" in css
-    assert "@keyframes ss-move-right" in css
 
 
 def test_transition_validation_errors() -> None:
@@ -262,16 +246,6 @@ def test_filebadger_multipage_and_transitions(tmp_path: Path) -> None:
     assert "lv_screen_load_anim(next, LV_SCREEN_LOAD_ANIM_FADE_IN, 200, 0, true);" in c_src
     assert "lv_screen_load_anim(next, LV_SCREEN_LOAD_ANIM_MOVE_RIGHT, 220, 0, true);" in c_src
     assert "lv_style_transition_dsc_init(" in c_src
-
-    out_html = tmp_path / "fb_html"
-    hres = runner.invoke(app, ["convert", str(app_json), "--to", "html", "-o", str(out_html)])
-    assert hres.exit_code == 0, hres.stderr
-    index = (out_html / "index.html").read_text(encoding="utf-8")
-    css = (out_html / "styles.css").read_text(encoding="utf-8")
-    assert 'id="screen-filebadger"' in index
-    assert 'id="screen-settings"' in index
-    assert "transition:" in css
-    assert "@keyframes ss-fade-in" in css
 
 
 def test_shorthand_dedup() -> None:

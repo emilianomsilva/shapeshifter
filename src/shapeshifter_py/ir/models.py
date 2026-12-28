@@ -237,7 +237,7 @@ class UiAnimation(StrictModel):
 
 
 class UiAssetDef(StrictModel):
-    """Declared image asset packed into ``ui_assets.{h,c}`` / HTML data URIs."""
+    """Declared image asset packed into ``ui_assets.{h,c}``."""
 
     path: str | None = None
     format: str = "argb8888"
@@ -246,7 +246,7 @@ class UiAssetDef(StrictModel):
 
 
 class UiFontDef(StrictModel):
-    """Declared TrueType font embedded via LVGL ``lv_tiny_ttf`` and CSS ``@font-face``."""
+    """Declared TrueType font embedded via LVGL ``lv_tiny_ttf``."""
 
     path: str | None = None
     size: int = 16
@@ -374,7 +374,7 @@ class UiComponentDef(StrictModel):
 
 
 class UiTransform(StrictModel):
-    """2D affine transform matrix mapped to LVGL ``lv_obj_set_transform`` / CSS."""
+    """2D affine transform matrix mapped to LVGL ``lv_obj_set_transform``."""
 
     translate_x: float = 0.0
     translate_y: float = 0.0

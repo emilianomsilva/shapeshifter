@@ -1,7 +1,7 @@
 """Shared declarative transition constants and validators.
 
 Single source of truth consumed by semantic validation, JSON Schema generation,
-and both LVGL v9.6.1 C and HTML5/CSS3 emitters. Pure and I/O-free.
+and the LVGL v9.6.1 C emitter. Pure and I/O-free.
 """
 
 from __future__ import annotations
@@ -80,63 +80,6 @@ _SHORTHAND_LVGL_STYLE_PROPS: dict[str, tuple[str, ...]] = {
     "transform_scale": ("LV_STYLE_TRANSFORM_SCALE_X", "LV_STYLE_TRANSFORM_SCALE_Y"),
 }
 
-_CSS_PROP_MAP: dict[str, tuple[str, ...]] = {
-    "bg_color": ("background-color",),
-    "bg_opa": ("background-color", "opacity"),
-    "opa": ("opacity",),
-    "opa_layered": ("opacity",),
-    "text_color": ("color",),
-    "text_opa": ("color",),
-    "text_letter_space": ("letter-spacing",),
-    "text_line_space": ("line-height",),
-    "border_color": ("border-color",),
-    "border_opa": ("border-color",),
-    "border_width": ("border-width",),
-    "outline_color": ("outline-color",),
-    "outline_opa": ("outline-color",),
-    "outline_width": ("outline-width",),
-    "outline_pad": ("outline-offset",),
-    "radius": ("border-radius",),
-    "shadow_width": ("box-shadow",),
-    "shadow_opa": ("box-shadow",),
-    "shadow_color": ("box-shadow",),
-    "shadow_offset_x": ("box-shadow",),
-    "shadow_offset_y": ("box-shadow",),
-    "shadow_spread": ("box-shadow",),
-    "pad_all": ("padding",),
-    "pad_hor": ("padding-left", "padding-right"),
-    "pad_ver": ("padding-top", "padding-bottom"),
-    "pad_top": ("padding-top",),
-    "pad_bottom": ("padding-bottom",),
-    "pad_left": ("padding-left",),
-    "pad_right": ("padding-right",),
-    "pad_row": ("row-gap",),
-    "pad_column": ("column-gap",),
-    "pad_gap": ("gap",),
-    "margin_all": ("margin",),
-    "margin_hor": ("margin-left", "margin-right"),
-    "margin_ver": ("margin-top", "margin-bottom"),
-    "margin_top": ("margin-top",),
-    "margin_bottom": ("margin-bottom",),
-    "margin_left": ("margin-left",),
-    "margin_right": ("margin-right",),
-    "width": ("width",),
-    "height": ("height",),
-    "min_width": ("min-width",),
-    "max_width": ("max-width",),
-    "min_height": ("min-height",),
-    "max_height": ("max-height",),
-    "size": ("width", "height"),
-    "translate_x": ("transform",),
-    "translate_y": ("transform",),
-    "transform_scale": ("transform",),
-    "transform_scale_x": ("transform",),
-    "transform_scale_y": ("transform",),
-    "transform_rotation": ("transform",),
-    "transform_skew_x": ("transform",),
-    "transform_skew_y": ("transform",),
-}
-
 TRANSITIONABLE_STYLE_PROPS: frozenset[str] = frozenset(
     name for name in STYLE_PROPERTIES if name not in _NON_TRANSITIONABLE_PROPS
 )
@@ -165,25 +108,6 @@ def lvgl_style_prop_consts(props: tuple[str, ...]) -> tuple[str, ...]:
                 seen.add(const)
                 out.append(const)
     return tuple(out)
-
-
-def css_transition_value(spec: TransitionSpec) -> str:
-    """Format a :class:`TransitionSpec` as a CSS ``transition`` property value."""
-    _lvgl_cb, css_easing = EASINGS[spec.easing]
-    seen: set[str] = set()
-    css_props: list[str] = []
-    for prop in spec.props:
-        mapped = _CSS_PROP_MAP.get(prop, (prop.replace("_", "-"),))
-        for css_prop in mapped:
-            if css_prop not in seen:
-                seen.add(css_prop)
-                css_props.append(css_prop)
-    parts = [
-        f"{css_prop} {spec.duration_ms}ms {css_easing}"
-        + (f" {spec.delay_ms}ms" if spec.delay_ms else "")
-        for css_prop in css_props
-    ]
-    return ", ".join(parts)
 
 
 def parse_transition_spec(value: Any) -> tuple[TransitionSpec | None, str | None]:
@@ -233,7 +157,6 @@ __all__ = [
     "EASINGS",
     "TRANSITIONABLE_STYLE_PROPS",
     "TransitionSpec",
-    "css_transition_value",
     "lvgl_style_prop_consts",
     "parse_easing",
     "parse_transition_spec",

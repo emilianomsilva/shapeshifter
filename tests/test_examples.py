@@ -80,15 +80,6 @@ def test_example_passes_schema_cli_validate_and_convert(example_path: Path, tmp_
     for path in sorted(out_dir.iterdir()):
         assert path.read_bytes() == (out_dir_2 / path.name).read_bytes()
 
-    # Also verify the HTML/CSS preview target succeeds deterministically.
-    html_dir = tmp_path / f"{slug}_html"
-    html_res = runner.invoke(
-        app, ["convert", str(example_path), "--to", "html", "-o", str(html_dir)]
-    )
-    assert html_res.exit_code == 0, html_res.stderr
-    assert (html_dir / "index.html").is_file()
-    assert (html_dir / "styles.css").is_file()
-
 
 def test_filebadger_theme_override_latte(tmp_path: Path) -> None:
     app_json = _EXAMPLES_DIR / "filebadger" / "app.json"
@@ -101,17 +92,6 @@ def test_filebadger_theme_override_latte(tmp_path: Path) -> None:
     c_src = (lvgl_dir / "ui_lvgl.c").read_text(encoding="utf-8")
     assert "/* Theme: latte */" in c_src
     assert "0xEFF1F5" in c_src
-
-    html_dir = tmp_path / "latte_html"
-    hres = runner.invoke(
-        app,
-        ["convert", str(app_json), "--to", "html", "--theme", "latte", "-o", str(html_dir)],
-    )
-    assert hres.exit_code == 0, hres.stderr
-    assert 'data-theme="latte"' in (html_dir / "index.html").read_text(encoding="utf-8")
-    css = (html_dir / "styles.css").read_text(encoding="utf-8")
-    assert '[data-theme="mocha"]' in css
-    assert '[data-theme="latte"]' in css
 
 
 @pytest.mark.skipif(shutil.which("gcc") is None, reason="gcc not available")

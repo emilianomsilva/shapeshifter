@@ -186,13 +186,6 @@ def test_wave_e_widgets_and_extra_styles_compile_werror(tmp_path: Path) -> None:
     assert "lv_chart_set_x_start_point" in c_src
     assert "lv_chart_add_cursor" in c_src
 
-    out_html = tmp_path / "html"
-    hres = runner.invoke(app, ["convert", str(app_json), "--to", "html", "-o", str(out_html)])
-    assert hres.exit_code == 0, hres.stderr
-    html_src = (out_html / "index.html").read_text(encoding="utf-8")
-    assert 'viewBox="0 0 160 100"' in html_src
-    assert 'data-animimg-frames="&amp;f0,&amp;f1"' in html_src
-
     if shutil.which("gcc") is not None:
         _write_lv_conf(
             out_lvgl,

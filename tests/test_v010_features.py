@@ -1,4 +1,4 @@
-"""Tests for v0.1.0 features: tokens, classes, fonts, icons, input, components, HTML."""
+"""Tests for v0.1.0 features: tokens, classes, fonts, icons, input, components."""
 
 from __future__ import annotations
 
@@ -11,12 +11,10 @@ from pathlib import Path
 import pytest
 
 from shapeshifter_py.diagnostics import Severity
-from shapeshifter_py.emitters.html import emit_html
 from shapeshifter_py.emitters.lvgl import emit_lvgl
 from shapeshifter_py.icons import ICON_NAMES, ICON_SETS
 from shapeshifter_py.parser import parse_data
 from shapeshifter_py.pipeline import compile_json_text, validate_json_text
-from shapeshifter_py.validation import validate_document
 
 _LVGL_DIR = Path(__file__).resolve().parents[1] / "vendor" / "lvgl"
 
@@ -144,17 +142,6 @@ def test_tokens_style_classes_components_icons_fonts_multiscreen_and_focus() -> 
     assert 'lv_obj_set_name_static(ui_go_settings, "Settings");' in files["ui_lvgl.c"]
     assert 'lv_obj_set_name_static(ui_back_home, "Back");' in files["ui_lvgl.c"]
     assert "#if !defined(LV_USE_OBJ_NAME) || !(LV_USE_OBJ_NAME)" in files["ui_lvgl.c"]
-
-    html_res = compile_json_text(text, target="html")
-    assert html_res.ok, html_res.diagnostics
-    hfiles = {f.path: f.content for f in html_res.files}
-    assert set(hfiles) == {"index.html", "styles.css"}
-    assert "--tok-bg: #111827;" in hfiles["styles.css"]
-    assert "ss-icon-outline" in hfiles["index.html"]
-    assert "ss-icon-solid" in hfiles["index.html"]
-    assert "ss-icon-rounded" in hfiles["index.html"]
-    assert 'data-navigate-to="settings"' in hfiles["index.html"]
-    assert 'aria-label="Settings"' in hfiles["index.html"]
     assert len(ICON_SETS) == 6
     assert len(ICON_NAMES) == 24
 
@@ -259,24 +246,6 @@ def test_accessibility_and_touch_profile_warnings() -> None:
     assert touch.ok
     t_codes = {d.code for d in touch.diagnostics if d.severity is Severity.WARNING}
     assert "small-touch-target" in t_codes
-
-
-def test_html_emitter_is_deterministic_and_pure() -> None:
-    parsed = parse_data(
-        {
-            "version": "1.0.0",
-            "screen": {
-                "id": "h",
-                "root": {"id": "r", "kind": "label", "properties": {"text": "<b>hi</b>"}},
-            },
-        }
-    )
-    assert parsed.document is not None
-    assert validate_document(parsed.document) == ()
-    a = emit_html(parsed.document)
-    b = emit_html(parsed.document)
-    assert a.ok and a.files == b.files
-    assert "&lt;b&gt;hi&lt;/b&gt;" in a.files[0].content
 
 
 @pytest.mark.skipif(shutil.which("gcc") is None, reason="gcc not available")

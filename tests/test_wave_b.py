@@ -1,4 +1,4 @@
-"""Tests for Wave B composite data/vector widgets across LVGL, HTML, and gcc."""
+"""Tests for Wave B composite data/vector widgets across LVGL and gcc."""
 
 from __future__ import annotations
 
@@ -182,14 +182,6 @@ def test_wave_b_lvgl_and_html_emission() -> None:
     assert "lv_keyboard_set_map(ui_custom_kb, LV_KEYBOARD_MODE_NUMBER," in c_src
     assert 'lv_dropdown_set_symbol(ui_dd_sym, "v");' in c_src
     assert "LV_FONT_MONTSERRAT_18" in c_src
-
-    html_res = compile_json_text(json.dumps(doc), target="html")
-    assert html_res.ok, html_res.diagnostics
-    index = next(f.content for f in html_res.files if f.path == "index.html")
-    assert "<polyline" in index
-    assert 'class="ss-btnm-key"' in index
-    assert "ONLINE" in index
-    assert "Actions" in index
 
 
 def test_wave_b_validation_errors() -> None:
